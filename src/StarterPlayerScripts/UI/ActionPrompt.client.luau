@@ -81,7 +81,7 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 
 	local touch = inputType == Enum.ProximityPromptInputType.Touch
 	local billboard = New("BillboardGui", {
-		Name = "Prompt_" .. prompt.Name, Adornee = adornee, AlwaysOnTop = true, Active = true,
+		Name = "Prompt_" .. prompt.Name, Adornee = adornee, AlwaysOnTop = false, Active = true,
 		Size = UDim2.fromOffset(320, 72), SizeOffset = Vector2.new(0, 0.5),
 		StudsOffset = Vector3.new(0, 1.5, 0), LightInfluence = 0, MaxDistance = prompt.MaxActivationDistance + 30,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling, ResetOnSpawn = false,

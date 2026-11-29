@@ -4,12 +4,14 @@
 --   * Hydrates EditableMesh parts via GroupChestMeshHydrator on bind and late replication.
 --   * Drives ambient light-blue digital glitch VFX (orbiting/bobbing shards, periodic
 --     glitch snaps, flickering crossing scanline beams, rising glitch sparks, light shimmer).
---   * Animates the hinged lid opening around the rear hinge (+105 deg around +X) with
---     glitch charge-up, 2 trailing neon holographic echo lids, burst particles & shockwave.
+--   * Animates a cinematic claim sequence (glitch charge-up, hinged lid swing with neon echo
+--     lids, sky pillar, coin/gem fountain, camera orbit & reward banner) then smoothly closes
+--     the lid back down so claimed chests always rest closed.
 --   * Syncs GroupChestPrompt and GroupChestSign with RewardsStore.State.
 
 local CollectionService = game:GetService("CollectionService")
 local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -17,9 +19,14 @@ local Workspace = game:GetService("Workspace")
 
 local Assets = ReplicatedStorage:WaitForChild("Assets")
 local GroupChestMeshHydrator = require(Assets:WaitForChild("GroupChestMeshHydrator"))
+local RewardsConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("RewardsConfig"))
+local GroupChestCinematic = require(script.Parent:WaitForChild("GroupChestCinematic"))
 local HubPresence = require(script.Parent:WaitForChild("HubPresence"))
 local AudioManager = require(script.Parent.Parent:WaitForChild("Audio"):WaitForChild("AudioManager"))
+local GroupChestModal = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("GroupChestModal"))
 local RewardsStore = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Hud"):WaitForChild("RewardsStore"))
+
+local localPlayer = Players.LocalPlayer
 
 local STATION_TAG = "GroupChestStation"
 local STATION_NAME = "GroupChestStation"
@@ -27,16 +34,21 @@ local HINGE_LOCAL_OFFSET = Vector3.new(0, 2.85, 2.15)
 
 -- Positive rotation around +X swings the -Z chest front upward and backward from the +Z rear hinge.
 local LID_OPEN_ANGLE_RAD = math.rad(105)
-local LID_OPEN_TWEEN_INFO = TweenInfo.new(0.72, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-local LIGHT_SETTLE_TWEEN_INFO = TweenInfo.new(0.85, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local LID_OPEN_TWEEN_INFO = TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local LID_CLOSE_TWEEN_INFO = TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+local LIGHT_SETTLE_TWEEN_INFO = TweenInfo.new(1.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
-local CHARGE_UP_SECONDS = 0.30
-local ECHO_TRAIL_SECONDS = 0.78
+local CHARGE_UP_SECONDS = 0.85
+local CHARGE_PAUSE_SECONDS = 0.08
+local HOLD_OPEN_SECONDS = 1.65
+local CLOSE_SECONDS = 0.45
+local ECHO_TRAIL_SECONDS = 0.72
 local ERROR_SHAKE_SECONDS = 0.22
 
 local COLOR_ELECTRIC_BLUE = Color3.fromRGB(46, 128, 255)
 local COLOR_ICE_WHITE = Color3.fromRGB(185, 240, 255)
 local COLOR_CYAN_GLOW = Color3.fromRGB(70, 210, 255)
+local COLOR_GOLD_GLOW = Color3.fromRGB(255, 214, 92)
 local COLOR_CLAIMED_GREEN = Color3.fromRGB(110, 245, 165)
 local COLOR_ERROR_TEXT = Color3.fromRGB(255, 115, 115)
 
@@ -94,11 +106,14 @@ type StationState = {
 	Light: PointLight?,
 	SparkEmitter: ParticleEmitter?,
 	BurstEmitter: ParticleEmitter?,
+	GoldBurstEmitter: ParticleEmitter?,
 	Scanlines: { ScanlineBeam },
 	ScanlinesOrigin: CFrame?,
 	Trigger: BasePart?,
 	Prompt: ProximityPrompt?,
 	PromptConn: RBXScriptConnection?,
+	ClickDetector: ClickDetector?,
+	ClickConn: RBXScriptConnection?,
 	SignTitle: TextLabel?,
 	SignSubtitle: TextLabel?,
 	DefaultSubtitleText: string?,
@@ -107,6 +122,8 @@ type StationState = {
 	PendingHydration: boolean,
 	Claiming: boolean,
 	PendingLiveClaim: boolean,
+	IsClaimed: boolean,
+	IsCharging: boolean,
 	IsOpening: boolean,
 	IsOpen: boolean,
 	NextGlitchTick: number,
@@ -230,6 +247,7 @@ type EmitterOpts = {
 	Size: NumberSequence,
 	Transparency: NumberSequence,
 	RotSpeed: NumberRange,
+	Color: ColorSequence?,
 }
 
 local function getOrCreateGlitchEmitter(anchor: BasePart, opts: EmitterOpts): ParticleEmitter
@@ -240,7 +258,7 @@ local function getOrCreateGlitchEmitter(anchor: BasePart, opts: EmitterOpts): Pa
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Name = opts.Name
 	emitter.Texture = SPARK_TEXTURE
-	emitter.Color = ColorSequence.new({
+	emitter.Color = opts.Color or ColorSequence.new({
 		ColorSequenceKeypoint.new(0, COLOR_ICE_WHITE),
 		ColorSequenceKeypoint.new(0.45, COLOR_CYAN_GLOW),
 		ColorSequenceKeypoint.new(1, COLOR_ELECTRIC_BLUE),
@@ -297,23 +315,52 @@ local function ensureCoreVfx(state: StationState)
 		state.BurstEmitter = getOrCreateGlitchEmitter(anchor, {
 			Name = "GroupChestGlitchBurst",
 			Rate = 0,
-			Lifetime = NumberRange.new(0.55, 1.15),
-			Speed = NumberRange.new(7, 17),
-			Spread = Vector2.new(65, 65),
-			Accel = Vector3.new(0, -4, 0),
-			Drag = 2.8,
+			Lifetime = NumberRange.new(0.65, 1.30),
+			Speed = NumberRange.new(9, 22),
+			Spread = Vector2.new(72, 72),
+			Accel = Vector3.new(0, -6, 0),
+			Drag = 2.4,
 			Size = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.18),
-				NumberSequenceKeypoint.new(0.2, 0.34),
-				NumberSequenceKeypoint.new(0.8, 0.14),
+				NumberSequenceKeypoint.new(0, 0.22),
+				NumberSequenceKeypoint.new(0.2, 0.42),
+				NumberSequenceKeypoint.new(0.8, 0.16),
 				NumberSequenceKeypoint.new(1, 0),
 			}),
 			Transparency = NumberSequence.new({
 				NumberSequenceKeypoint.new(0, 0.05),
-				NumberSequenceKeypoint.new(0.65, 0.3),
+				NumberSequenceKeypoint.new(0.65, 0.28),
 				NumberSequenceKeypoint.new(1, 1),
 			}),
-			RotSpeed = NumberRange.new(-180, 180),
+			RotSpeed = NumberRange.new(-210, 210),
+		})
+	end
+
+	if not state.GoldBurstEmitter or state.GoldBurstEmitter.Parent ~= anchor then
+		state.GoldBurstEmitter = getOrCreateGlitchEmitter(anchor, {
+			Name = "GroupChestGoldConfetti",
+			Rate = 0,
+			Lifetime = NumberRange.new(0.85, 1.55),
+			Speed = NumberRange.new(11, 25),
+			Spread = Vector2.new(65, 65),
+			Accel = Vector3.new(0, -14, 0),
+			Drag = 1.8,
+			Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.28),
+				NumberSequenceKeypoint.new(0.25, 0.48),
+				NumberSequenceKeypoint.new(0.75, 0.22),
+				NumberSequenceKeypoint.new(1, 0),
+			}),
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0),
+				NumberSequenceKeypoint.new(0.7, 0.22),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+			RotSpeed = NumberRange.new(-260, 260),
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 248, 200)),
+				ColorSequenceKeypoint.new(0.4, COLOR_GOLD_GLOW),
+				ColorSequenceKeypoint.new(1, COLOR_CYAN_GLOW),
+			}),
 		})
 	end
 
@@ -389,7 +436,7 @@ local function spawnShockwaveRing(origin: CFrame)
 	Debris:AddItem(inner, 0.50)
 end
 
-local function createEchoLid(lidParts: { BasePart }, closedPivot: CFrame, trailFactor: number, index: number): EchoLid
+local function createEchoLid(lidParts: { BasePart }, closedPivot: CFrame, trailFactor: number, index: number, color: Color3?): EchoLid
 	local echoModel = Instance.new("Model")
 	echoModel.Name = "GroupChestLidEcho_" .. index
 	local entries: { EchoPartEntry } = {}
@@ -402,9 +449,9 @@ local function createEchoLid(lidParts: { BasePart }, closedPivot: CFrame, trailF
 					child:Destroy()
 				end
 			end
-			clone.Color = COLOR_CYAN_GLOW
+			clone.Color = color or COLOR_CYAN_GLOW
 			clone.Material = Enum.Material.Neon
-			clone.Transparency = 0.58
+			clone.Transparency = 0.54
 			clone.Anchored = true
 			clone.CanCollide = false
 			clone.CanTouch = false
@@ -442,41 +489,51 @@ end
 local function runChargeUp(state: StationState): boolean
 	local lidGroup = state.LidGroup
 	local closedPivot = state.ClosedPivot
-	AudioManager.Play3D("SummonCharge", getStationPosition(state))
+	state.IsCharging = true
 
 	if state.SparkEmitter then
-		state.SparkEmitter.Rate = 48
+		state.SparkEmitter.Rate = 65
 	end
 
-	-- Phase 1 (0.0s - 0.30s): Glitch charge-up shudder + bright flickering scanlines
+	-- Phase 1: Escalating glitch shudder, pressure micro-rattles & bright flickering scanlines
+	local activeDur = math.max(0.1, CHARGE_UP_SECONDS - CHARGE_PAUSE_SECONDS)
 	local chargeStart = os.clock()
-	while os.clock() - chargeStart < CHARGE_UP_SECONDS do
+	while os.clock() - chargeStart < activeDur do
 		if not state.Model.Parent then
+			state.IsCharging = false
 			return false
 		end
+		local p = math.clamp((os.clock() - chargeStart) / activeDur, 0, 1)
+		local amp = 0.03 + p * 0.11
 		if lidGroup and lidGroup.Parent and closedPivot then
-			local jx = rng:NextNumber(-0.08, 0.08)
-			local jz = rng:NextNumber(-0.04, 0.04)
-			lidGroup:PivotTo(closedPivot * CFrame.new(jx, 0, jz))
+			local jx = rng:NextNumber(-amp, amp)
+			local jz = rng:NextNumber(-amp * 0.55, amp * 0.55)
+			local rattleAngle = math.max(0, math.sin(p * math.pi * 11)) * math.rad(4 + p * 7)
+			lidGroup:PivotTo(closedPivot * CFrame.Angles(rattleAngle, 0, 0) * CFrame.new(jx, 0, jz))
 		end
 		for _, scan in state.Scanlines do
 			if scan.Beam.Parent then
-				scan.Beam.Enabled = rng:NextNumber() > 0.22
-				scan.Beam.Width0 = rng:NextNumber(0.14, 0.24)
-				scan.Beam.Width1 = rng:NextNumber(0.10, 0.18)
-				local dy = rng:NextNumber(-0.32, 0.32)
+				scan.Beam.Enabled = rng:NextNumber() > (0.28 - p * 0.2)
+				scan.Beam.Width0 = rng:NextNumber(0.14, 0.24 + p * 0.14)
+				scan.Beam.Width1 = rng:NextNumber(0.10, 0.18 + p * 0.10)
+				local dy = rng:NextNumber(-0.36, 0.36)
 				scan.Att0.Position = scan.BasePos0 + Vector3.new(0, dy, 0)
 				scan.Att1.Position = scan.BasePos1 + Vector3.new(0, -dy * 0.5, 0)
 			end
 		end
 		if state.Light and state.Light.Parent then
-			state.Light.Brightness = rng:NextNumber(2.1, 4.4)
+			state.Light.Color = COLOR_CYAN_GLOW:Lerp(COLOR_ICE_WHITE, p)
+			state.Light.Brightness = 2.2 + p * 5.2 + rng:NextNumber(-0.35, 0.55)
+			state.Light.Range = 20 + p * 16
 		end
 		RunService.Heartbeat:Wait()
 	end
 
+	-- Brief anticipation "inhale" stillness right before the jackpot blast
 	setLidAlphaPivot(state, 0)
 	setScanlinesIdle(state)
+	state.IsCharging = false
+	task.wait(CHARGE_PAUSE_SECONDS)
 	return state.Model.Parent ~= nil
 end
 
@@ -485,37 +542,39 @@ local function runLidSwingAndBurst(state: StationState)
 	local alphaValue = state.AlphaValue
 	local origin = getStationOrigin(state)
 
-	-- Phase 2 (0.30s - 1.05s): Hinged lid swing, 2 holographic echoes, light flare, burst & audio
+	-- Phase 2: Hinged lid blast open, 3 holographic echoes (cyan/ice/gold), light flare & double burst
 	local echoes: { EchoLid } = {}
 	if closedPivot and #state.LidParts > 0 then
-		table.insert(echoes, createEchoLid(state.LidParts, closedPivot, 0.78, 1))
-		table.insert(echoes, createEchoLid(state.LidParts, closedPivot, 0.54, 2))
+		table.insert(echoes, createEchoLid(state.LidParts, closedPivot, 0.84, 1, COLOR_ICE_WHITE))
+		table.insert(echoes, createEchoLid(state.LidParts, closedPivot, 0.64, 2, COLOR_CYAN_GLOW))
+		table.insert(echoes, createEchoLid(state.LidParts, closedPivot, 0.44, 3, COLOR_GOLD_GLOW))
 	end
 
 	if state.Light and state.Light.Parent then
 		state.ActiveLightTween = cancelTween(state.ActiveLightTween)
 		state.Light.Color = COLOR_ICE_WHITE
-		state.Light.Brightness = 6.5
-		state.Light.Range = 36
+		state.Light.Brightness = 8.5
+		state.Light.Range = 42
 		local lightTween = TweenService:Create(state.Light, LIGHT_SETTLE_TWEEN_INFO, {
-			Brightness = 2.6,
-			Range = 24,
-			Color = COLOR_CYAN_GLOW,
+			Brightness = 3.4,
+			Range = 28,
+			Color = COLOR_GOLD_GLOW,
 		})
 		state.ActiveLightTween = lightTween
 		lightTween:Play()
 	end
 
 	if state.SparkEmitter then
-		state.SparkEmitter.Rate = 12
+		state.SparkEmitter.Rate = 24
 	end
 	if state.BurstEmitter then
-		state.BurstEmitter:Emit(45)
+		state.BurstEmitter:Emit(75)
+	end
+	if state.GoldBurstEmitter then
+		state.GoldBurstEmitter:Emit(60)
 	end
 
 	spawnShockwaveRing(origin)
-	local burstPos = getStationPosition(state)
-	AudioManager.Play3D("SummonBurstRare", burstPos)
 	AudioManager.Play2D("Reward")
 
 	if alphaValue then
@@ -527,84 +586,127 @@ local function runLidSwingAndBurst(state: StationState)
 	else
 		setLidAlphaPivot(state, 1)
 	end
+	state.IsOpen = true
 
-	local swingStart = os.clock()
-	while os.clock() - swingStart < ECHO_TRAIL_SECONDS do
-		if not state.Model.Parent then
-			break
-		end
-		local progress = math.clamp((os.clock() - swingStart) / ECHO_TRAIL_SECONDS, 0, 1)
-		local alpha = if alphaValue then alphaValue.Value else 1
-		local transp = 0.58 + 0.42 * (progress ^ 1.35)
+	task.spawn(function()
+		local swingStart = os.clock()
+		while os.clock() - swingStart < ECHO_TRAIL_SECONDS do
+			if not state.Model.Parent then
+				break
+			end
+			local progress = math.clamp((os.clock() - swingStart) / ECHO_TRAIL_SECONDS, 0, 1)
+			local alpha = if alphaValue then alphaValue.Value else 1
+			local transp = 0.52 + 0.48 * (progress ^ 1.35)
 
-		if closedPivot then
-			for _, echo in echoes do
-				local jx = rng:NextNumber(-0.045, 0.045)
-				local jy = rng:NextNumber(-0.025, 0.025)
-				local echoPivot = closedPivot
-					* CFrame.Angles(LID_OPEN_ANGLE_RAD * (alpha * echo.TrailFactor), 0, 0)
-					* CFrame.new(jx, jy, 0)
-				for _, entry in echo.Parts do
-					if entry.Part.Parent then
-						entry.Part.CFrame = echoPivot * entry.RelOffset
-						entry.Part.Transparency = transp
+			if closedPivot then
+				for _, echo in echoes do
+					local jx = rng:NextNumber(-0.045, 0.045)
+					local jy = rng:NextNumber(-0.025, 0.025)
+					local echoPivot = closedPivot
+						* CFrame.Angles(LID_OPEN_ANGLE_RAD * (alpha * echo.TrailFactor), 0, 0)
+						* CFrame.new(jx, jy, 0)
+					for _, entry in echo.Parts do
+						if entry.Part.Parent then
+							entry.Part.CFrame = echoPivot * entry.RelOffset
+							entry.Part.Transparency = transp
+						end
 					end
 				end
 			end
+			RunService.Heartbeat:Wait()
 		end
-		RunService.Heartbeat:Wait()
-	end
 
-	for _, echo in echoes do
-		echo.Model:Destroy()
-	end
-	if state.Model.Parent then
-		if alphaValue then
-			alphaValue.Value = 1
+		for _, echo in echoes do
+			echo.Model:Destroy()
 		end
-		setLidAlphaPivot(state, 1)
-	end
+	end)
 end
 
-local function playOpenAnimation(state: StationState, instant: boolean)
+local function closeLidSmoothly(state: StationState)
 	if not state.Model.Parent then
 		return
 	end
-	if state.IsOpen and not instant then
-		return
-	end
-
-	if instant then
+	local alphaValue = state.AlphaValue
+	if alphaValue then
 		state.ActiveAlphaTween = cancelTween(state.ActiveAlphaTween)
-		state.ActiveLightTween = cancelTween(state.ActiveLightTween)
-		state.IsOpening = false
-		state.IsOpen = true
-		if state.AlphaValue then
-			state.AlphaValue.Value = 1
-		end
-		setLidAlphaPivot(state, 1)
-		if state.Light and state.Light.Parent then
-			state.Light.Color = COLOR_CYAN_GLOW
-			state.Light.Brightness = 2.6
-			state.Light.Range = 24
-		end
-		if state.SparkEmitter then
-			state.SparkEmitter.Rate = 12
-		end
-		return
+		local closeTween = TweenService:Create(alphaValue, LID_CLOSE_TWEEN_INFO, { Value = 0 })
+		state.ActiveAlphaTween = closeTween
+		closeTween:Play()
+	else
+		setLidAlphaPivot(state, 0)
 	end
+end
 
-	if state.IsOpening then
+local function settleClosedState(state: StationState)
+	state.ActiveAlphaTween = cancelTween(state.ActiveAlphaTween)
+	state.ActiveLightTween = cancelTween(state.ActiveLightTween)
+	state.IsCharging = false
+	state.IsOpen = false
+	if state.AlphaValue then
+		state.AlphaValue.Value = 0
+	end
+	setLidAlphaPivot(state, 0)
+	setScanlinesIdle(state)
+	if state.Light and state.Light.Parent then
+		state.Light.Color = COLOR_CYAN_GLOW
+		state.Light.Brightness = 2.0
+		state.Light.Range = 20
+	end
+	if state.SparkEmitter then
+		state.SparkEmitter.Rate = 12
+	end
+end
+
+local applyStoreState: (state: StationState, storeState: any) -> ()
+
+local function playClaimCinematic(state: StationState)
+	if not state.Model.Parent or state.IsOpening then
 		return
 	end
 	state.IsOpening = true
+	if state.Prompt and state.Prompt.Parent then
+		state.Prompt.Enabled = false
+	end
+	if state.ClickDetector and state.ClickDetector.Parent then
+		state.ClickDetector.MaxActivationDistance = 0
+	end
 
 	task.spawn(function()
-		if runChargeUp(state) then
-			runLidSwingAndBurst(state)
-			state.IsOpen = true
+		-- Drive chest-local anticipation shudder in parallel with the cinematic timeline
+		task.spawn(function()
+			runChargeUp(state)
+		end)
+
+		local rewardCfg = RewardsConfig.GroupChest
+		GroupChestCinematic.Play({
+			Origin = getStationOrigin(state),
+			GoldAmount = rewardCfg.Gold or 50000,
+			GemsAmount = rewardCfg.Gems or 2000,
+			ChargeDuration = CHARGE_UP_SECONDS,
+			HoldOpenDuration = HOLD_OPEN_SECONDS,
+			CloseDuration = CLOSE_SECONDS,
+			OnBlast = function()
+				if state.Model.Parent then
+					runLidSwingAndBurst(state)
+				end
+			end,
+			OnCloseStart = function()
+				closeLidSmoothly(state)
+			end,
+			OnCloseLatch = function()
+				if state.Model.Parent then
+					settleClosedState(state)
+				end
+			end,
+		})
+
+		if state.Model.Parent then
+			settleClosedState(state)
 		end
 		state.IsOpening = false
+		if state.Model.Parent then
+			applyStoreState(state, RewardsStore.State)
+		end
 	end)
 end
 
@@ -614,7 +716,7 @@ local function playErrorShake(state: StationState, message: string?)
 	state.ErrorToken += 1
 	local token = state.ErrorToken
 
-	if state.SignSubtitle and state.SignSubtitle.Parent and not state.IsOpen then
+	if state.SignSubtitle and state.SignSubtitle.Parent and not state.IsClaimed then
 		local sub = state.SignSubtitle
 		if state.DefaultSubtitleText == nil then
 			state.DefaultSubtitleText = sub.Text
@@ -624,7 +726,7 @@ local function playErrorShake(state: StationState, message: string?)
 			sub.Text = string.upper(message)
 			sub.TextColor3 = COLOR_ERROR_TEXT
 			task.delay(2.2, function()
-				if state.ErrorToken == token and not state.IsOpen and sub.Parent and state.DefaultSubtitleText then
+				if state.ErrorToken == token and not state.IsClaimed and sub.Parent and state.DefaultSubtitleText then
 					sub.Text = state.DefaultSubtitleText
 					if state.DefaultSubtitleColor then
 						sub.TextColor3 = state.DefaultSubtitleColor
@@ -660,24 +762,60 @@ local function isGroupChestClaimed(storeState: any): boolean
 		and storeState.GroupChest.Claimed == true
 end
 
-local function applyStoreState(state: StationState, storeState: any)
+applyStoreState = function(state: StationState, storeState: any)
 	if not isGroupChestClaimed(storeState) then
+		state.IsClaimed = false
+		if state.Prompt and state.Prompt.Parent then
+			state.Prompt.ActionText = "Claim 50K Gold + 2K Gems"
+			state.Prompt.Enabled = not state.IsOpening
+		end
+		if state.ClickDetector and state.ClickDetector.Parent then
+			state.ClickDetector.MaxActivationDistance = if state.IsOpening then 0 else 18
+		end
+		if state.SignSubtitle and state.SignSubtitle.Parent and state.DefaultSubtitleText then
+			state.SignSubtitle.Text = state.DefaultSubtitleText
+			if state.DefaultSubtitleColor then
+				state.SignSubtitle.TextColor3 = state.DefaultSubtitleColor
+			end
+		end
 		return
 	end
 
-	if not state.IsOpen and not state.IsOpening and not state.PendingLiveClaim then
-		playOpenAnimation(state, true)
+	state.IsClaimed = true
+
+	-- Claimed chests always rest closed unless actively playing the live claim cinematic.
+	if not state.IsOpening and not state.PendingLiveClaim then
+		settleClosedState(state)
 	end
 
 	if state.Prompt and state.Prompt.Parent then
-		state.Prompt.ActionText = "Claimed"
-		state.Prompt.Enabled = false
+		state.Prompt.ActionText = "View Reward (Claimed)"
+		state.Prompt.Enabled = not state.IsOpening
+	end
+	if state.ClickDetector and state.ClickDetector.Parent then
+		state.ClickDetector.MaxActivationDistance = if state.IsOpening then 0 else 18
 	end
 
 	if state.SignSubtitle and state.SignSubtitle.Parent then
 		state.SignSubtitle.Text = CLAIMED_SUBTITLE_TEXT
 		state.SignSubtitle.TextColor3 = COLOR_CLAIMED_GREEN
 	end
+end
+
+local function requestOpenChest(state: StationState)
+	if state.Claiming or state.IsOpening then
+		return
+	end
+	if GroupChestModal.IsOpen() then
+		return
+	end
+	GroupChestModal.Open(function()
+		if not state.Model.Parent then
+			return
+		end
+		playClaimCinematic(state)
+		applyStoreState(state, RewardsStore.State)
+	end)
 end
 
 local function connectPrompt(state: StationState, prompt: ProximityPrompt?)
@@ -694,25 +832,27 @@ local function connectPrompt(state: StationState, prompt: ProximityPrompt?)
 	end
 
 	state.PromptConn = prompt.Triggered:Connect(function()
-		if state.Claiming or state.IsOpen or state.IsOpening then
-			return
+		requestOpenChest(state)
+	end)
+end
+
+local function connectClickDetector(state: StationState, clickDetector: ClickDetector?)
+	if state.ClickDetector == clickDetector then
+		return
+	end
+	if state.ClickConn then
+		state.ClickConn:Disconnect()
+		state.ClickConn = nil
+	end
+	state.ClickDetector = clickDetector
+	if not clickDetector then
+		return
+	end
+
+	state.ClickConn = clickDetector.MouseClick:Connect(function(who: Player)
+		if who == localPlayer then
+			requestOpenChest(state)
 		end
-		state.Claiming = true
-		state.PendingLiveClaim = true
-		task.spawn(function()
-			local ok, message = RewardsStore.Request("CLAIM_GROUP_CHEST")
-			state.PendingLiveClaim = false
-			state.Claiming = false
-			if not state.Model.Parent then
-				return
-			end
-			if ok then
-				playOpenAnimation(state, false)
-				applyStoreState(state, RewardsStore.State)
-			else
-				playErrorShake(state, message)
-			end
-		end)
 	end)
 end
 
@@ -751,9 +891,7 @@ local function bindLidGroup(state: StationState, lidGroup: Model?)
 		if typeof(updated) == "CFrame" then
 			state.ClosedPivot = updated
 			ensureCoreVfx(state)
-			if state.IsOpen then
-				setLidAlphaPivot(state, 1)
-			elseif not state.IsOpening then
+			if not state.IsOpening then
 				setLidAlphaPivot(state, 0)
 			end
 		end
@@ -765,7 +903,7 @@ local function bindLidGroup(state: StationState, lidGroup: Model?)
 	end
 	local alphaValue = Instance.new("NumberValue")
 	alphaValue.Name = "LidOpenAlpha"
-	alphaValue.Value = if state.IsOpen then 1 else 0
+	alphaValue.Value = 0
 	alphaValue.Parent = lidGroup
 	state.AlphaValue = alphaValue
 
@@ -870,6 +1008,9 @@ local function refreshStation(state: StationState)
 		or model:FindFirstChild("GroupChestPrompt", true)
 	connectPrompt(state, if promptInst and promptInst:IsA("ProximityPrompt") then promptInst else nil)
 
+	local clickInst = model:FindFirstChild("GroupChestClick", true)
+	connectClickDetector(state, if clickInst and clickInst:IsA("ClickDetector") then clickInst else nil)
+
 	local signInst = (if state.Trigger then state.Trigger:FindFirstChild("GroupChestSign", true) else nil)
 		or model:FindFirstChild("GroupChestSign", true)
 	if signInst and signInst:IsA("BillboardGui") then
@@ -934,6 +1075,9 @@ local function unbindStation(model: Model)
 	if state.PromptConn then
 		state.PromptConn:Disconnect()
 	end
+	if state.ClickConn then
+		state.ClickConn:Disconnect()
+	end
 	for _, conn in state.Connections do
 		conn:Disconnect()
 	end
@@ -947,6 +1091,7 @@ local WATCHED_NAMES = {
 	ChestGlitchLight = true,
 	GroupChestTrigger = true,
 	GroupChestPrompt = true,
+	GroupChestClick = true,
 	GroupChestSign = true,
 	Title = true,
 	Subtitle = true,
@@ -977,11 +1122,14 @@ local function bindStation(inst: Instance)
 		Light = nil,
 		SparkEmitter = nil,
 		BurstEmitter = nil,
+		GoldBurstEmitter = nil,
 		Scanlines = {},
 		ScanlinesOrigin = nil,
 		Trigger = nil,
 		Prompt = nil,
 		PromptConn = nil,
+		ClickDetector = nil,
+		ClickConn = nil,
 		SignTitle = nil,
 		SignSubtitle = nil,
 		DefaultSubtitleText = nil,
@@ -990,6 +1138,8 @@ local function bindStation(inst: Instance)
 		PendingHydration = false,
 		Claiming = false,
 		PendingLiveClaim = false,
+		IsClaimed = false,
+		IsCharging = false,
 		IsOpening = false,
 		IsOpen = false,
 		NextGlitchTick = now + rng:NextNumber(0.18, 0.44),
@@ -1005,6 +1155,15 @@ local function bindStation(inst: Instance)
 	GroupChestMeshHydrator.HydratePendingClientParts(inst)
 	refreshStation(state)
 	scheduleHydrateAndRefresh(state, true)
+
+	if RunService:IsStudio() then
+		table.insert(state.Connections, inst:GetAttributeChangedSignal("PreviewCinematic"):Connect(function()
+			if inst:GetAttribute("PreviewCinematic") == true then
+				inst:SetAttribute("PreviewCinematic", false)
+				playClaimCinematic(state)
+			end
+		end))
+	end
 
 	table.insert(state.Connections, inst.DescendantAdded:Connect(function(desc: Instance)
 		if isClientVfx(desc) or isReplaced(desc) then
@@ -1062,20 +1221,25 @@ local function stepStationIdle(state: StationState, now: number)
 	end
 
 	-- Smoothly orbit & bob all 6 Blender GlitchShards around their hydrated base positions
-	local orbitRadius = if state.IsOpen then 0.22 else 0.16
+	-- During cinematic charge-up, spin rapidly and flash gold/ice-white for buildup energy.
+	local charging = state.IsCharging
+	local orbitRadius = if charging then 0.34 elseif state.IsOpen then 0.28 else 0.16
+	local speedMult = if charging then 5.2 elseif state.IsOpen then 2.4 else 1.0
 	for _, shard in state.Shards do
 		local part = shard.Part
 		if part.Parent and not isReplaced(part) then
 			local phase = shard.Index * 1.047
-			local orbitAngle = now * (0.95 + (shard.Index % 3) * 0.18) + phase
-			local bobY = math.sin(now * 2.15 + phase) * 0.24
+			local orbitAngle = now * (0.95 + (shard.Index % 3) * 0.18) * speedMult + phase
+			local bobY = math.sin(now * 2.15 * speedMult + phase) * (if charging then 0.38 else 0.24)
 			local localOrbit = Vector3.new(
 				math.cos(orbitAngle) * orbitRadius,
 				bobY,
 				math.sin(orbitAngle) * orbitRadius * 0.75
 			)
 			local isGlitching = now < shard.GlitchUntil
-			if isGlitching then
+			if charging then
+				part.Color = if (math.floor(now * 22 + shard.Index) % 2 == 0) then COLOR_GOLD_GLOW else COLOR_ICE_WHITE
+			elseif isGlitching then
 				localOrbit += Vector3.new(shard.GlitchOffsetX, shard.GlitchOffsetY, 0)
 				part.Color = shard.GlitchColor
 			else
@@ -1083,9 +1247,9 @@ local function stepStationIdle(state: StationState, now: number)
 			end
 			local worldPos = shard.BaseCFrame.Position + stationRot * localOrbit
 			local localSpin = CFrame.Angles(
-				math.sin(now * 1.4 + phase) * 0.12,
-				now * 0.55 + phase,
-				math.cos(now * 1.1 + phase) * 0.10
+				math.sin(now * 1.4 * speedMult + phase) * 0.18,
+				now * 0.55 * speedMult + phase,
+				math.cos(now * 1.1 * speedMult + phase) * 0.14
 			)
 			part.CFrame = CFrame.new(worldPos) * shard.BaseCFrame.Rotation * localSpin
 		end
@@ -1106,9 +1270,9 @@ local function stepStationIdle(state: StationState, now: number)
 		if state.Light and state.Light.Parent then
 			if now < state.ErrorUntil then
 				state.Light.Brightness = 3.2
-			elseif state.IsOpen then
-				local glowWave = math.sin(now * 2.7) * 0.22
-				state.Light.Brightness = math.clamp(2.6 + glowWave, 2.3, 2.9)
+			elseif state.IsClaimed then
+				local calmWave = math.sin(now * 2.1) * 0.16
+				state.Light.Brightness = math.clamp(1.85 + calmWave, 1.65, 2.05)
 			else
 				local wave = 2.02 + math.sin(now * 3.1) * 0.24 + (if pulsingBeam then 0.14 else 0)
 				state.Light.Brightness = math.clamp(wave, 1.7, 2.4)

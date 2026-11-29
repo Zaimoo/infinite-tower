@@ -4348,7 +4348,7 @@ function Builder.Build(id: number, generation: number): any
 	local sanctuaryText = Instance.new("TextLabel")
 	sanctuaryText.Size = UDim2.fromScale(1, 1)
 	sanctuaryText.BackgroundTransparency = 1
-	sanctuaryText.Font = Enum.Font.GothamBold
+	sanctuaryText.Font = Enum.Font.FredokaOne
 	sanctuaryText.TextScaled = true
 	sanctuaryText.TextColor3 = glowColor
 	sanctuaryText.TextStrokeTransparency = 0.4
@@ -4408,7 +4408,7 @@ function Builder.Build(id: number, generation: number): any
 		-- No plate: outlined text only.
 		lbl.BackgroundTransparency = 1
 		lbl.TextColor3 = Color3.fromRGB(245, 235, 225)
-		lbl.Font = Enum.Font.GothamBold
+		lbl.Font = Enum.Font.FredokaOne
 		lbl.TextSize = 15
 		lbl.TextStrokeColor3 = Color3.fromRGB(10, 6, 14)
 		lbl.TextStrokeTransparency = 0
@@ -4440,7 +4440,7 @@ function Builder.Build(id: number, generation: number): any
 	label.BackgroundTransparency = 1
 	label.TextColor3 = Color3.new(1, 1, 1)
 	label.TextScaled = true
-	label.Font = Enum.Font.GothamBold
+	label.Font = Enum.Font.FredokaOne
 	label.Text = string.format(
 		"FLOOR %d · %s\n%s · %s",
 		id,

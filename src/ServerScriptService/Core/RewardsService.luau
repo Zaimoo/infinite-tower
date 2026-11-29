@@ -331,6 +331,11 @@ local function buildGroupChestModel(parent: Instance, name: string, origin: CFra
 	collider.BottomSurface = Enum.SurfaceType.Smooth
 	collider.Parent = model
 
+	local clickDetector = Instance.new("ClickDetector")
+	clickDetector.Name = "GroupChestClick"
+	clickDetector.MaxActivationDistance = 18
+	clickDetector.Parent = collider
+
 	local coreLightAnchor = Instance.new("Part")
 	coreLightAnchor.Name = "CoreLightAnchor"
 	coreLightAnchor.Size = Vector3.new(1, 1, 1)
@@ -366,6 +371,11 @@ local function buildGroupChestModel(parent: Instance, name: string, origin: CFra
 	trigger.Parent = model
 	model.PrimaryPart = trigger
 
+	local promptAnchor = Instance.new("Attachment")
+	promptAnchor.Name = "PromptAnchor"
+	promptAnchor.Position = Vector3.new(0, 0.2 * scale, -2.8 * scale)
+	promptAnchor.Parent = trigger
+
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "GroupChestPrompt"
 	prompt.ActionText = "Claim 50K Gold + 2K Gems"
@@ -373,7 +383,7 @@ local function buildGroupChestModel(parent: Instance, name: string, origin: CFra
 	prompt.KeyboardKeyCode = Enum.KeyCode.F
 	prompt.MaxActivationDistance = 14
 	prompt.RequiresLineOfSight = false
-	prompt.Parent = trigger
+	prompt.Parent = promptAnchor
 
 	local anchor = Instance.new("Attachment")
 	anchor.Name = "SignAnchor"
@@ -394,7 +404,7 @@ local function buildGroupChestModel(parent: Instance, name: string, origin: CFra
 		label.BackgroundTransparency = 1
 		label.Position = UDim2.fromOffset(0, y)
 		label.Size = UDim2.new(1, 0, 0, h)
-		label.Font = Enum.Font.GothamBlack
+		label.Font = Enum.Font.FredokaOne
 		label.TextSize = textSize
 		label.TextColor3 = color
 		label.TextStrokeTransparency = 0.35

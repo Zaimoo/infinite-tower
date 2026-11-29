@@ -643,7 +643,7 @@ local function playComaVFX(node: any)
 	label.Size = UDim2.fromScale(1, 1)
 	label.AnchorPoint = Vector2.new(0.5, 0.5)
 	label.Position = UDim2.fromScale(0.5, 0.5)
-	label.Font = Enum.Font.GothamBlack
+	label.Font = Enum.Font.FredokaOne
 	label.Text = "COMA"
 	label.TextSize = 34
 	label.TextColor3 = Color3.fromRGB(255, 50, 60)

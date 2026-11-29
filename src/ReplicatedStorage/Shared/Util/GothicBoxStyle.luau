@@ -703,7 +703,7 @@ function GothicBoxStyle.CreateButton(props: {
 	local btn = new("TextButton", {
 		Name = props.Name or "GothicButton",
 		Text = props.Text or "ACTION",
-		Font = Enum.Font.GothamBold,
+		Font = Enum.Font.FredokaOne,
 		TextSize = 14,
 		TextColor3 = C.TextWhite,
 		Size = props.Size or UDim2.fromOffset(180, 44),
@@ -728,7 +728,7 @@ function GothicBoxStyle.CreateCloseButton(parent: GuiObject, onClose: () -> ()):
 		Size = UDim2.fromOffset(32, 32),
 		BackgroundColor3 = Color3.fromRGB(16, 25, 40),
 		Text = "×",
-		Font = Enum.Font.GothamBold,
+		Font = Enum.Font.FredokaOne,
 		TextSize = 22,
 		TextColor3 = C.TextDim,
 		AutoButtonColor = false,

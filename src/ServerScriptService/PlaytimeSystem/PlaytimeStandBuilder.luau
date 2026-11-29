@@ -67,7 +67,7 @@ local function buildEmptyStand(part: BasePart, rank: number)
 	lbl.BackgroundTransparency = 1
 	lbl.Text = ({ "1ST", "2ND", "3RD" })[rank] .. "\n\nNo data yet"
 	lbl.TextSize = 20
-	lbl.Font = Enum.Font.GothamBold
+	lbl.Font = Enum.Font.FredokaOne
 	lbl.TextColor3 = WHITE
 	lbl.TextTransparency = 0.5
 	lbl.TextXAlignment = Enum.TextXAlignment.Center
@@ -140,7 +140,7 @@ local function buildStandDisplay(part: BasePart, rank: number, userId: number, u
 	rankLbl.BackgroundTransparency = 1
 	rankLbl.Text = RANK_TEXT[rank] or (rank .. "TH")
 	rankLbl.TextSize = RANK_SIZE[rank] or 174
-	rankLbl.Font = Enum.Font.GothamBlack
+	rankLbl.Font = Enum.Font.FredokaOne
 	rankLbl.TextColor3 = WHITE
 	rankLbl.TextXAlignment = Enum.TextXAlignment.Center
 	rankLbl.LayoutOrder = 1
@@ -152,7 +152,7 @@ local function buildStandDisplay(part: BasePart, rank: number, userId: number, u
 	nameLbl.BackgroundTransparency = 1
 	nameLbl.Text = "@" .. username
 	nameLbl.TextSize = rank == 1 and 144 or 114
-	nameLbl.Font = Enum.Font.GothamBlack
+	nameLbl.Font = Enum.Font.FredokaOne
 	nameLbl.TextColor3 = NAME_GRADIENTS[rank] and NAME_GRADIENTS[rank].top or WHITE
 	nameLbl.TextXAlignment = Enum.TextXAlignment.Center
 	nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -174,7 +174,7 @@ local function buildStandDisplay(part: BasePart, rank: number, userId: number, u
 	timeLbl.BackgroundTransparency = 1
 	timeLbl.Text = Utils.formatHM(seconds)
 	timeLbl.TextSize = rank == 1 and 114 or 90
-	timeLbl.Font = Enum.Font.GothamBold
+	timeLbl.Font = Enum.Font.FredokaOne
 	timeLbl.TextColor3 = st.borderColor
 	timeLbl.TextXAlignment = Enum.TextXAlignment.Center
 	timeLbl.LayoutOrder = 3

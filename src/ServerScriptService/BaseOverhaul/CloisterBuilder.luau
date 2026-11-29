@@ -635,7 +635,7 @@ local function buildGrandTerrace(model: Model, root: CFrame)
 		local label = Instance.new("TextLabel")
 		label.Size = UDim2.fromScale(1, 1)
 		label.BackgroundTransparency = 1
-		label.Font = Enum.Font.Fondamento
+		label.Font = Enum.Font.FredokaOne
 		label.TextScaled = true
 		label.TextColor3 = Color3.fromRGB(235, 200, 160)
 		label.Text = "THE INFINITE TOWER"

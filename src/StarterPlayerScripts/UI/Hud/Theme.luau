@@ -74,8 +74,8 @@ Theme.Layout = table.freeze({
 -- pieces (banners, the duel and offline-reward popups) share the same tokens.
 Theme.Glass = GildedGrimoire.Glass
 
-Theme.Font = Enum.Font.GothamBold
-Theme.FontBody = Enum.Font.GothamMedium
-Theme.FontBlack = Enum.Font.GothamBlack
+Theme.Font = Enum.Font.FredokaOne
+Theme.FontBody = Enum.Font.FredokaOne
+Theme.FontBlack = Enum.Font.FredokaOne
 
 return table.freeze(Theme)

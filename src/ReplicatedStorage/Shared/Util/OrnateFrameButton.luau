@@ -74,10 +74,9 @@ local CONFIG: ButtonConfig = {
 	-- Authoritative temporary fallback frame ID (from GothicBoxStyle.luau)
 	FALLBACK_FRAME_IMAGE = "rbxassetid://110449235011652",
 
-	-- Typography: Built-in serif closest to inscriptional Roman gothic fantasy.
-	-- Enum.Font.Garamond matches classical dark fantasy serif proportions.
-	FONT = Enum.Font.Garamond,
-	USE_CUSTOM_FONT_FACE = false, -- Default to built-in serif Enum.Font.Garamond (set true to bind to GothicFont.GetFont())
+	-- Typography: Built-in FredokaOne rounded chunky display font.
+	FONT = Enum.Font.FredokaOne,
+	USE_CUSTOM_FONT_FACE = false,
 
 	-- Bronze / gold palette (RGB ~190, 150, 95)
 	COLOR_TITLE = Color3.fromRGB(190, 150, 95),

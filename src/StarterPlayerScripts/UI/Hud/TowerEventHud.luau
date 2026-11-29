@@ -122,7 +122,7 @@ local function tooltip(state: State)
 		rows[key] = Components.GlassText({
 			LayoutOrder = order, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true,
 			TextSize = 12, Text = text, TextColor3 = color or G.Text,
-			FontFace = if italic then Font.new(G.Fonts.Label.Family, Enum.FontWeight.Medium, Enum.FontStyle.Italic) else G.Fonts.Label,
+			FontFace = G.Fonts.Label,
 		})
 		order += 1
 	end
