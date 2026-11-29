@@ -143,7 +143,7 @@ function Feedback.new(parent: Instance): any
 		e.Gui.Size = size
 		e.Gui.MaxDistance = maxDistance
 		e.Gui.StudsOffsetWorldSpace = offset
-		e.Label.Font = Enum.Font.GothamBold
+		e.Label.Font = Enum.Font.FredokaOne
 		e.Label.TextTransparency = 0
 		e.Anchor.Parent = self.Parent
 		return e
@@ -215,7 +215,7 @@ function Feedback.new(parent: Instance): any
 		elseif isWeak then
 			-- 3. Weak / Resisted: Gray font
 			label.TextSize = 19
-			label.Font = Enum.Font.GothamMedium
+			label.Font = Enum.Font.FredokaOne
 			label.Text = "-" .. Format(math.max(1, math.round(amount)))
 			label.TextColor3 = Color3.fromRGB(160, 160, 165)
 			label.TextStrokeColor3 = Color3.fromRGB(35, 35, 40)

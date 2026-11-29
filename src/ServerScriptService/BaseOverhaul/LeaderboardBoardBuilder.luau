@@ -68,15 +68,8 @@ local function newInst(className: string, props: { [string]: any }): Instance
 	return inst
 end
 
-local function applyCinzelFont(lbl: TextLabel, family: string, weight: Enum.FontWeight)
-	local ok, face = pcall(function()
-		return Font.fromName(family, weight)
-	end)
-	if ok and face then
-		lbl.FontFace = face
-	else
-		lbl.Font = Enum.Font.Garamond
-	end
+local function applyCinzelFont(lbl: TextLabel, _family: string, _weight: Enum.FontWeight)
+	lbl.Font = Enum.Font.FredokaOne
 end
 
 local function makeLabel(

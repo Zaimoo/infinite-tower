@@ -68,7 +68,7 @@ SettingsConfig.DEFAULTS = table.freeze({
 	Scale = 1.0,
 
 	Theme = "Gold" :: ThemeName, -- Gilded Grimoire antique gold
-	Font = "Gotham" :: FontName,
+	Font = "Fredoka" :: FontName,
 })
 
 SettingsConfig.THEMES = table.freeze({

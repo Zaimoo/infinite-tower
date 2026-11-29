@@ -141,7 +141,7 @@ function View.new(playerGui: Instance): View
 	skip.Name = "Skip"
 	skip.Size = UDim2.fromScale(1, 1)
 	skip.BackgroundColor3 = SKIP_BG
-	skip.Font = Enum.Font.GothamBold
+	skip.Font = Enum.Font.FredokaOne
 	skip.TextSize = 16
 	skip.TextColor3 = SKIP_TEXT
 	skip.Text = "Skip"
@@ -188,7 +188,7 @@ function View.new(playerGui: Instance): View
 	queueTitle.Name = "Title"
 	queueTitle.BackgroundTransparency = 1
 	queueTitle.Size = UDim2.new(1, 0, 0, 34)
-	queueTitle.Font = Enum.Font.GothamBlack
+	queueTitle.Font = Enum.Font.FredokaOne
 	queueTitle.TextSize = 28
 	queueTitle.TextColor3 = QUEUE_TITLE
 	queueTitle.Text = "SERVER FULL"
@@ -204,7 +204,7 @@ function View.new(playerGui: Instance): View
 	queueDetail.BackgroundTransparency = 1
 	queueDetail.Position = UDim2.fromOffset(0, 40)
 	queueDetail.Size = UDim2.new(1, 0, 0, 26)
-	queueDetail.Font = Enum.Font.GothamBold
+	queueDetail.Font = Enum.Font.FredokaOne
 	queueDetail.TextSize = 18
 	queueDetail.TextColor3 = SKIP_TEXT
 	queueDetail.Text = ""

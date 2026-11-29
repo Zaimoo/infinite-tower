@@ -236,7 +236,9 @@ local function RewardsPanel(props: { Width: number, OnClose: () -> () })
 			ClaimedTone = Tones.Deep,
 			Bottom = if not groupClaimed then Tones.Azure.Bottom else Tones.Deep.Bottom,
 			Busy = busy,
-			OnClaim = function() send("CLAIM_GROUP_CHEST") end,
+			OnClaim = function()
+				require(script.Parent.Parent:WaitForChild("GroupChestModal")).Open()
+			end,
 		})
 
 		-- Playtime -------------------------------------------------------------------------------

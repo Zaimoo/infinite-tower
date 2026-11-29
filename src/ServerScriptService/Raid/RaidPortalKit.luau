@@ -199,7 +199,7 @@ function Kit.Build(parent: Instance): Portal
 		l.BackgroundTransparency = 1
 		l.Position = UDim2.fromOffset(0, y)
 		l.Size = UDim2.new(1, 0, 0, h)
-		l.Font = Enum.Font.GothamBlack
+		l.Font = Enum.Font.FredokaOne
 		l.TextSize = size
 		l.TextColor3 = color
 		l.TextStrokeTransparency = 0.35

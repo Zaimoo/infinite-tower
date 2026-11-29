@@ -50,15 +50,17 @@ GildedGrimoire.InkWidth = table.freeze({ Window = 3.5, Panel = 3, Card = 3, Row 
 GildedGrimoire.Radius = table.freeze({ Window = 16, Panel = 12, Card = 12, Row = 10, Slot = 10, Button = 10, Compact = 8 })
 GildedGrimoire.RailInset = 3
 
-local function font(family: string, weight: Enum.FontWeight, fallback: Enum.Font): Font
-	local ok, face = pcall(function() return Font.fromName(family, weight) end)
-	return if ok and face then face else Font.fromEnum(fallback)
+local function builtInFont(enumFont: Enum.Font): Font
+	local ok, face = pcall(function() return Font.fromEnum(enumFont) end)
+	return if ok and face then face else Font.fromEnum(Enum.Font.GothamBlack)
 end
 
+local FREDOKA = builtInFont(Enum.Font.FredokaOne)
+
 GildedGrimoire.Fonts = {
-	Title = font("CinzelDecorative", Enum.FontWeight.Heavy, Enum.Font.GothamBlack), -- titles, labels, buttons
-	Number = font("Cinzel", Enum.FontWeight.Heavy, Enum.Font.GothamBlack), -- big numbers, counters
-	Body = font("Cinzel", Enum.FontWeight.Bold, Enum.Font.GothamBold), -- sentences, details
+	Title = FREDOKA, -- titles, labels, buttons
+	Number = FREDOKA, -- big numbers, counters
+	Body = FREDOKA, -- sentences, details
 }
 
 -- HUD card tokens. Historically "Clear Glass" (thin white hairlines over a see-through near-black
@@ -89,9 +91,9 @@ GildedGrimoire.Glass = table.freeze({
 	TileRadius = 6,
 	Tween = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 	Fonts = table.freeze({
-		Label = font("Cinzel", Enum.FontWeight.Bold, Enum.Font.GothamMedium), -- UI chrome
-		Number = font("Cinzel", Enum.FontWeight.Heavy, Enum.Font.GothamBold), -- numbers, headlines
-		Display = font("Cinzel", Enum.FontWeight.Bold, Enum.Font.GothamBold), -- hero names, Squad Power
+		Label = FREDOKA, -- UI chrome
+		Number = FREDOKA, -- numbers, headlines
+		Display = FREDOKA, -- hero names, Squad Power
 	}),
 })
 
@@ -364,13 +366,16 @@ local function retheme(obj: Instance)
 	if obj:GetAttribute("Grimoire") then return end
 	local legacy = obj.Font
 	local family = string.lower(obj.FontFace.Family)
-	local isCinzel = string.find(family, "cinzel") ~= nil
+	local isReplacedFamily = string.find(family, "cinzel") ~= nil
+		or string.find(family, "gotham") ~= nil
+		or string.find(family, "buildersans") ~= nil
+		or string.find(family, "garamond") ~= nil
 	local role: string? = nil
 	if HEAVY_FONTS[legacy] then
 		role = "Title"
 	elseif BODY_FONTS[legacy] then
 		role = if obj.TextSize >= 20 or (legacy == Enum.Font.GothamBold and obj.TextSize >= 16) then "Title" else "Body"
-	elseif isCinzel then
+	elseif isReplacedFamily then
 		role = if obj.TextSize >= 16 then "Title" else "Body"
 	end
 	if not role then return end -- custom fonts (numbers on cards, emoji glyphs) are left alone

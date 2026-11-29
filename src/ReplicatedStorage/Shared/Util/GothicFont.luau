@@ -30,10 +30,10 @@ local hasFontWeight, _ = pcall(function()
 	return true
 end)
 
--- Built-in Classical Roman fantasy families available natively in Roblox Studio:
-local PRIMARY_FAMILY = "CinzelDecorative"
-local SECONDARY_FAMILY = "Cinzel"
-local DECORATIVE_FAMILY = "CinzelDecorative"
+-- Built-in chunky rounded display family available natively in Roblox Studio:
+local PRIMARY_FAMILY = "FredokaOne"
+local SECONDARY_FAMILY = "FredokaOne"
+local DECORATIVE_FAMILY = "FredokaOne"
 
 -- Colors sampled directly from the inscriptional navigation specification
 local C = {
@@ -57,8 +57,8 @@ local C = {
 GothicFont.Palette = C
 
 -- Fallback Enum.Font for legacy methods that require Enum.Font
-GothicFont.LegacyFont = (pcall(function() return Enum.Font.Garamond end) and Enum.Font.Garamond) or nil
-GothicFont.LegacyBold = (pcall(function() return Enum.Font.Garamond end) and Enum.Font.Garamond) or nil
+GothicFont.LegacyFont = (pcall(function() return Enum.Font.FredokaOne end) and Enum.Font.FredokaOne) or nil
+GothicFont.LegacyBold = (pcall(function() return Enum.Font.FredokaOne end) and Enum.Font.FredokaOne) or nil
 
 -- Resolves the Font object for a given weight
 function GothicFont.GetFont(weight: FontWeightType?): any
@@ -73,28 +73,11 @@ function GothicFont.GetFont(weight: FontWeightType?): any
 		end
 	end
 
-	-- Use native Cinzel Roman Inscriptional serif
-	local success, font = pcall(function()
-		return Font.fromName(PRIMARY_FAMILY, w)
+	local ok, face = pcall(function()
+		return Font.fromEnum(Enum.Font.FredokaOne)
 	end)
-
-	if success and font then
-		return font
-	end
-
-	-- Fallback to Trajan
-	local s2, font2 = pcall(function()
-		return Font.fromName(SECONDARY_FAMILY, w)
-	end)
-	if s2 and font2 then
-		return font2
-	end
-
-	local s3, fallback = pcall(function()
-		return Font.fromEnum(Enum.Font.Garamond)
-	end)
-	if s3 and fallback then
-		return fallback
+	if ok and face then
+		return face
 	end
 
 	return nil
