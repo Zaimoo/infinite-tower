@@ -57,9 +57,9 @@ This document turns the simulator's v4 candidate set into game work. It covers w
 | 5 | Telegraph lock: circles track until `0.8 s` before impact | C12 | M | 4 |
 | 6 | Wind-ups shorten with depth | C4 | S | 4 |
 | 7 | Boss damage and HP curve: heavy Signatures, fixed fight length | C3, C3b, C3c | M | 1; ramp the key only with 2, 3 and 9 live |
-| 8 | Real Phase 2. Built on `feat/combat-real-phase2` (`BossPhaseRules`) | C5 | S | 1 |
+| 8 | Real Phase 2. Merged in PR #390 (`BossPhaseRules`) | C5 | S | 1 |
 | 9 | Anti-kite: gap-closer leap and enrage | C14, C15 | M | 4, 5 |
-| 10 | Mercy buff after 3 failed attempts | C10 | S | 0 (attempt counter) |
+| 10 | Mercy buff after 3 failed attempts. Version 1 built on `feat/combat-mercy-buff` (`MercyRules`) | C10 | S | 0 (attempt counter) |
 | 11 | Signature answer for every archetype (no-Healer lock) | new | M | design first, then 7 |
 | 12 | Attunement cap `2.5x` | C9 | S | the economy v3 Attunement reference change |
 | later | Biome mechanic ladder; Master pressure experiment; no-sprint fallback | C8, C11, C13 | L | 5–9 |
@@ -340,6 +340,17 @@ Where: `TowerEncounterRuntime.luau:1050`.
 **Tests:** a spec on the buff levels and removal on clear.
 
 **GDD:** §2.5 or §5.3.
+
+
+**As built (version 1):**
+
+- `ReplicatedStorage/Shared/Util/MercyRules.luau` holds the rules (pure, shared so the HUD can read `MercyPercent`). The level is `clamp(failed - 2, 0, 3)`, so the 4th attempt gets `+5%` and the 6th on `+15%`, as `expected_attempts` in `combat.py` models it.
+- `BossFightTracker:FailedAttempts(player, floorId)` counts the floor's attempts this session, minus a fight still open there. Wipes, resets and abandons all count; a clear forgets the floor.
+- `CombatSimulation.attunedMultiplier` multiplies ATK and HP by the mercy for the squad's floor (`SquadFloorId` when assigned), so every stat path picks it up.
+  - The 1 s stat refresh scales current HP with the change, so `+5%` max HP is not a `5%` wound.
+  - It sets the `MercyPercent` player attribute; the HUD chip is in `BoostStrip`.
+- **Telemetry:** `tower_boss_fight` already uses its three custom fields, so the level goes to `tower_boss_fight_detail` as kind `mercy`, with value = level. The level is the one the fight opened with (`Summary.Mercy`).
+- **Not built: version 2** (saving `profile.Tower.BossAttempts` with a `SyncProfile` migration). Until then, leaving the game resets the count.
 
 ---
 

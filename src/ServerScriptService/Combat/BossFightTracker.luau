@@ -11,9 +11,10 @@
 -- the ones that were not hit at impact by what saved them: a Recall, an auto-evade, or moving away (the Master
 -- pulling the squad out, or the hero walking off). Chase time (the mob has nobody in reach: kiting), leash and
 -- no-target resets, and hero-seconds healed in a sanctuary mid-fight flag the exploits the plan lists (§4.3).
--- Attempts are counted per session; they are not saved.
+-- Attempts are counted per session; they are not saved. They also drive the mercy buff (MercyRules, plan Step 10).
 local RS = game:GetService("ReplicatedStorage")
 local Timeline = require(RS.Shared.Util.AttackTimeline)
+local MercyRules = require(RS.Shared.Util.MercyRules)
 
 local Tracker = {}
 Tracker.__index = Tracker
@@ -42,12 +43,14 @@ export type Summary = {
 	ChaseSeconds: number,
 	SanctuarySeconds: number, -- hero-seconds healed in a sanctuary while the fight was open
 	Resets: number,
+	Mercy: number, -- mercy level (0-3) the heroes had when the fight opened (MercyRules; 0 with BossMercy off)
 }
 
 export type Deps = {
 	PowerRatio: (player: Player, floorId: number) -> number?,
 	OnEnd: (player: Player, summary: Summary) -> (),
 	OnOpen: ((player: Player) -> ())?, -- a new fight opened (CombatTuning enrolls the player on their first)
+	MercyEnabled: ((player: Player) -> boolean)?, -- CombatTuning BossMercy for this player
 }
 
 type Fight = {
@@ -96,7 +99,9 @@ function Tracker:Open(player: Player, mob: any, role: string, now: number): Figh
 		byFloor = {}
 		self.Attempts[player] = byFloor
 	end
-	byFloor[floorId] = (byFloor[floorId] or 0) + 1
+	local failed = byFloor[floorId] or 0 -- a clear forgets the floor, so every earlier attempt failed
+	local mercyOk, mercyOn = pcall(self.Deps.MercyEnabled or function() return false end, player)
+	byFloor[floorId] = failed + 1
 	local ok, ratio = pcall(self.Deps.PowerRatio, player, floorId)
 	local summary: Summary = {
 		FloorId = floorId,
@@ -117,6 +122,7 @@ function Tracker:Open(player: Player, mob: any, role: string, now: number): Figh
 		ChaseSeconds = 0,
 		SanctuarySeconds = 0,
 		Resets = 0,
+		Mercy = if mercyOk and mercyOn == true then MercyRules.Level(failed) else 0,
 	}
 	local created: Fight = { Player = player, Mob = mob, StartedAt = now, LastEventAt = now, Summary = summary }
 	self.Fights[player] = created
@@ -124,6 +130,17 @@ function Tracker:Open(player: Player, mob: any, role: string, now: number): Figh
 		pcall(self.Deps.OnOpen, player)
 	end
 	return created
+end
+
+-- Attempts on `floorId` this session that did not clear, not counting a fight still open there. Mercy reads this.
+function Tracker:FailedAttempts(player: Player, floorId: number): number
+	local byFloor = self.Attempts[player]
+	local count = byFloor and byFloor[floorId] or 0
+	local open = self.Fights[player]
+	if open and open.Summary.FloorId == floorId then
+		count -= 1
+	end
+	return math.max(0, count)
 end
 
 function Tracker:Close(player: Player, result: string, now: number)

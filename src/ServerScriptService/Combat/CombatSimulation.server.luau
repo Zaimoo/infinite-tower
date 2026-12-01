@@ -52,6 +52,7 @@ local TowerRuns=require(script.Parent.TowerRunService)
 local RAID_FLOOR=require(game:GetService("ReplicatedStorage").Shared.Config.RaidConfig).FloorId -- off-map raid arena (docs/raid-boss-plan.md)
 local TowerRun=require(Shared.Util.TowerRun)
 local AttackTimeline=require(Shared.Util.AttackTimeline)
+local MercyRules=require(Shared.Util.MercyRules)
 local HeroActionTiming=require(Shared.Util.HeroActionTiming)
 local ReforgeRules=require(Shared.Util.ReforgeRules)
 local HeroImpactQueue=require(script.Parent.HeroImpactQueue)
@@ -116,9 +117,28 @@ end
 
 -- Training Grounds multipliers for ATK and HP, each reduced by Rift Attunement when a hero out-powers what its Master's
 -- highest floor allows. Damage and HP are capped apart, so a huge weapon never shrinks the hero's HP.
-local function attunedMultiplier(player: Player, profile: any, hero: any, artifact: any?): (number, number)
+-- Step 10 (C10): the mercy buff after three failed boss or Alpha attempts on the squad's floor (MercyRules,
+-- CombatTuning BossMercy). Also publishes the bonus for the HUD chip.
+local function mercyMultiplier(player: Player): number
+	local level = 0
+	if BossFights and CombatTuning:Get("BossMercy", player) == true then
+		local state = Tower.GetState(player)
+		local floorId = if state then (if state.SquadAssignment then state.SquadFloorId else state.FloorId) else nil
+		if floorId and floorId > 0 then
+			level = MercyRules.Level(BossFights:FailedAttempts(player, floorId))
+		end
+	end
+	local pct = MercyRules.Percent(level)
+	local shown = if pct > 0 then pct else nil
+	if player:GetAttribute(MercyRules.ATTRIBUTE) ~= shown then player:SetAttribute(MercyRules.ATTRIBUTE, shown) end
+	return MercyRules.Multiplier(level)
+end
+-- ATK and HP multipliers (attunement, training, mercy), and the mercy part alone.
+local function attunedMultiplier(player: Player, profile: any, hero: any, artifact: any?): (number, number, number)
 	local training = getDataManager().GetTrainingMultiplier and getDataManager().GetTrainingMultiplier(player) or 1.0
-	return StatFormulas.GetAttunedMultipliers(hero, artifact, training, StatFormulas.GetAttunementCap(profile.MaxFloorReached))
+	local atk, hp = StatFormulas.GetAttunedMultipliers(hero, artifact, training, StatFormulas.GetAttunementCap(profile.MaxFloorReached))
+	local mercy = mercyMultiplier(player)
+	return atk * mercy, hp * mercy, mercy
 end
 
 --============================================================================
@@ -2771,7 +2791,7 @@ local function stepHeroSimulation(simHero: SimHero, dt: number, now: number)
 		local currentHero = profile and profile.Heroes[simHero.HeroUUID]
 		if currentHero then
 			local artifact = StatFormulas.GetEquippedArtifact(profile, currentHero)
-			local atkMult, hpMult = attunedMultiplier(simHero.Owner, profile, currentHero, artifact)
+			local atkMult, hpMult, mercy = attunedMultiplier(simHero.Owner, profile, currentHero, artifact)
 			local effATK, effHP, _, interval = StatFormulas.GetEffectiveCombatStats(currentHero, false, false, artifact, atkMult, hpMult)
 			simHero.AttackInterval = interval
 			simHero.EffectiveATK = effATK
@@ -2782,6 +2802,14 @@ local function stepHeroSimulation(simHero: SimHero, dt: number, now: number)
 				simHero.MaxHPBuffExpires = nil
 			end
 			simHero.MaxHP = math.round(effHP * hpBuffMult)
+			-- Mercy changes keep the hero's HP share: +5% max HP heals 5% too, and a clear takes it back.
+			local lastMercy = simHero.MercyMult
+			if lastMercy ~= mercy then
+				simHero.MercyMult = mercy
+				if lastMercy and simHero.State ~= "COMA" and simHero.CurrentHP > 0 then
+					simHero.CurrentHP = math.max(1, math.round(simHero.CurrentHP * mercy / lastMercy))
+				end
+			end
 		end
 	end
 	simHero.CurrentHP = math.min(simHero.CurrentHP, simHero.MaxHP)
@@ -3370,6 +3398,7 @@ BossFights=BossFightTracker.new({
  OnEnd=function(player: Player, summary: any) TowerTelemetry.BossFight(player, summary) end,
  -- A player's first boss or Alpha fight enrolls them in any CombatTuning experiment they meet.
  OnOpen=function(player: Player) CombatTuning:Reached(player) end,
+ MercyEnabled=function(player: Player) return CombatTuning:Get("BossMercy",player)==true end,
 })
 Encounters=EncounterRuntime.new({Tower=Tower,Heroes=ActiveHeroesByNetId,Mobs=ActiveMobsByNetId,Navigation=HeroNavigation,Allocate=allocateNetId,
  Tuning=CombatTuning,

@@ -68,6 +68,7 @@ function Telemetry.BossFight(player: Player, s: any)
 		{ "chase_seconds", math.round(s.ChaseSeconds) },
 		{ "sanctuary_seconds", math.round(s.SanctuarySeconds) },
 		{ "resets", s.Resets },
+		{ "mercy", s.Mercy or 0 }, -- the mercy level (1-3) the squad fought with (plan Step 10)
 	}
 	for _, pair in counts do
 		if pair[2] > 0 then

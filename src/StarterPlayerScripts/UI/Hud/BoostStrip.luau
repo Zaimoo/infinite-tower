@@ -4,6 +4,8 @@
 -- left, beside the currency bar. Each boost's end time is a player attribute set by the server
 -- (PotionConfig.Attribute, on the server clock), so the chips count down with no messages.
 -- Tapping the strip opens the Backpack, where potions are drunk.
+-- The strip also carries the boss mercy chip ("+10%", MercyRules.ATTRIBUTE) while the server grants it
+-- (docs/balance/COMBAT_IMPLEMENTATION_PLAN.md Step 10).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local React = require(ReplicatedStorage:WaitForChild("Packages"):WaitForChild("React"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local PotionConfig = require(Shared:WaitForChild("Config"):WaitForChild("PotionConfig"))
+local MercyRules = require(Shared:WaitForChild("Util"):WaitForChild("MercyRules"))
 local Grimoire = require(Shared:WaitForChild("Util"):WaitForChild("GildedGrimoire"))
 local Components = require(script.Parent:WaitForChild("Components"))
 
@@ -21,6 +24,14 @@ local BoostStrip = {}
 
 BoostStrip.ChipWidth = 78
 BoostStrip.Height = 30
+local MERCY_TINT = Color3.fromRGB(255, 196, 120)
+
+-- The mercy bonus in whole percent for the local player (0 when none).
+function BoostStrip.Mercy(): number
+	local player = Players.LocalPlayer
+	local pct = player and player:GetAttribute(MercyRules.ATTRIBUTE)
+	return if type(pct) == "number" and pct > 0 then pct else 0
+end
 
 -- Seconds left on an effect's boost for the local player (0 when it is off).
 function BoostStrip.Remaining(effect: string): number
@@ -49,6 +60,9 @@ function BoostStrip.useClock()
 				setTick(os.clock())
 			end))
 		end
+		table.insert(conns, player:GetAttributeChangedSignal(MercyRules.ATTRIBUTE):Connect(function()
+			setTick(os.clock())
+		end))
 		task.spawn(function()
 			while alive do
 				task.wait(1)
@@ -84,6 +98,20 @@ function BoostStrip.Strip(props: { Left: number, Bottom: number, OnActivated: ()
 			Time = e("TextLabel", {
 				Position = UDim2.fromOffset(30, 0), Size = UDim2.new(1, -34, 1, 0), BackgroundTransparency = 1, FontFace = Components.NumberFont,
 				TextSize = 14, TextColor3 = potion.Tint, TextXAlignment = Enum.TextXAlignment.Left, Text = BoostStrip.Clock(left), ZIndex = 4,
+			}),
+		})
+	end
+	local mercy = BoostStrip.Mercy()
+	if mercy > 0 then
+		count += 1
+		chips.Mercy = Components.Panel({
+			Name = "Boost_Mercy", LayoutOrder = 0, Size = UDim2.fromOffset(BoostStrip.ChipWidth, BoostStrip.Height), Radius = 9,
+			Top = Tones.Slate.Top, Bottom = Tones.Deep.Bottom, Rail = MERCY_TINT,
+		}, {
+			Icon = Components.IconAt("Blessing", 22, { Position = UDim2.fromOffset(5, 4), ZIndex = 4 }),
+			Value = e("TextLabel", {
+				Position = UDim2.fromOffset(30, 0), Size = UDim2.new(1, -34, 1, 0), BackgroundTransparency = 1, FontFace = Components.NumberFont,
+				TextSize = 14, TextColor3 = MERCY_TINT, TextXAlignment = Enum.TextXAlignment.Left, Text = string.format("+%d%%", mercy), ZIndex = 4,
 			}),
 		})
 	end
