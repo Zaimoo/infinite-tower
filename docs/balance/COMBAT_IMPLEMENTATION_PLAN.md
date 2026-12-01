@@ -52,8 +52,8 @@ This document turns the simulator's v4 candidate set into game work. It covers w
 | 0 | Measurement: telemetry, fight simulator, Studio bench (branch `feat/balance-phase0-combat-model`) | – | done | – |
 | 1 | `CombatTuning` switchboard (ConfigService plus Studio overrides). Built in PR #383 (`feat/combat-tuning`). After both PRs merge, `BossFightTracker` calls `Reached(player)` and supplies `CanRefresh` | – | S | 0 |
 | 2 | Exploit fixes: sanctuary and leash resets. Merged in PR #387 (`CombatResets`) | C6 | S | 1 |
-| 3 | Recall rework: cooldown, shorter pause, landing spot, Perfect Recall. Built on `feat/combat-recall-rework` (`RecallRules`) | C1, C1b, C1c, C2 | M | 1 |
-| 4 | Per-action timings in `AttackTimeline` (refactor, no behaviour change) | – | S | 1 |
+| 3 | Recall rework: cooldown, shorter pause, landing spot, Perfect Recall. Merged in PR #388 (`RecallRules`) | C1, C1b, C1c, C2 | M | 1 |
+| 4 | Per-action timings in `AttackTimeline` (refactor, no behaviour change). Built on `refactor/combat-action-timings` | – | S | 1 |
 | 5 | Telegraph lock: circles track until `0.8 s` before impact | C12 | M | 4 |
 | 6 | Wind-ups shorten with depth | C4 | S | 4 |
 | 7 | Boss damage and HP curve: heavy Signatures, fixed fight length | C3, C3b, C3c | M | 1; ramp the key only with 2, 3 and 9 live |
@@ -180,6 +180,15 @@ Where: `CombatSimulation.server.luau`.
 - Keep the public message (`PublicAction`) the same.
 
 **Tests:** extend `tests/tower-combat.spec.luau`. The same inputs must give the same results as before. Add a case where an action with a scaled wind-up impacts at the scaled time.
+
+
+**As built:**
+
+- `Start(actor, target, definition, now, overrides?)` copies `MaxLatenessSeconds` and `HalfArcCos` onto the action too. `Step` and `Contains` read the shape, range, radius, arc, impact time, recovery and lateness from the action. Only `DamageMultiplier` still comes from the kit.
+- `overrides` takes `WindupSeconds` (absolute) and `WindupScale`. The impact moves with the wind-up, and the travel time is kept. The lock lead is left to Step 5, which adds `LockAt`.
+- `TowerEncounterRuntime:Threats()` reports the action's `HalfArcCos`.
+- `PublicAction` is unchanged: it already sends the action's `WindupSeconds` and `ImpactOffsetSeconds`.
+- No `CombatTuning` key, because no caller passes overrides yet. The simulator needs no new setting: `combat.py` already times each cast on its own (`windup_ladder`, `aim_lock_lead`).
 
 ---
 

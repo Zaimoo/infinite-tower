@@ -1,5 +1,6 @@
 --!strict
 -- Pure authority: no timers, remotes, markers, or client-owned damage.
+-- `definition` (the kit move) still supplies DamageMultiplier; timings and shape come from the action.
 local A={}
 function A.Same(a: any,b: any): boolean
 	return a~=nil and b~=nil and a.FloorId==b.FloorId and a.RoomGeneration==b.RoomGeneration
@@ -25,17 +26,29 @@ local function segmentDistance(p,a,b)
 	local dx,dz=p.X-(a.X+t*vx),p.Z-(a.Z+t*vz)
 	return math.sqrt(dx*dx+dz*dz)
 end
-function A.Start(actor: any,target: any,definition: any,now: number): any
+-- Each action carries its own timings and shape, copied from the kit at Start, so a cast can differ from the shared
+-- definition (docs/balance/COMBAT_IMPLEMENTATION_PLAN.md Step 4). `overrides` (optional):
+--   WindupSeconds: the wind-up for this cast (Step 6 shortens it with depth); otherwise the kit's.
+--   WindupScale:   multiplies the wind-up (after WindupSeconds).
+-- Flight time (ImpactOffsetSeconds - WindupSeconds) is kept, so the impact moves with the wind-up.
+function A.Start(actor: any,target: any,definition: any,now: number,overrides: any?): any
 	assert(A.Alive(actor) and A.Alive(target) and A.Same(actor,target))
 	actor.ActionCounter=(actor.ActionCounter or 0)+1
 	assert(actor.ActionCounter<4294967296,"Action identity exhausted")
 	local aim=definition.Shape=="SELF_DISC" and actor.Position or target.Position
+	local windup,impact=definition.WindupSeconds,definition.ImpactOffsetSeconds
+	if overrides and windup then
+		local w=(overrides.WindupSeconds or windup)*(overrides.WindupScale or 1)
+		assert(w==w and w>=0,"Invalid wind-up override")
+		impact+=w-windup;windup=w
+	end
 	return {Actor=A.Identity(actor),Target=A.Identity(target),ActionSequence=actor.ActionCounter,
 		EnemyId=actor.EnemyId,AttackId=definition.Id,AnimationKey=definition.AnimationKey,
-		StartServerTime=now,WindupSeconds=definition.WindupSeconds,TravelSeconds=definition.TravelSeconds or 0,
-		ImpactOffsetSeconds=definition.ImpactOffsetSeconds,RecoverySeconds=definition.RecoverySeconds,
+		StartServerTime=now,WindupSeconds=windup,TravelSeconds=definition.TravelSeconds or 0,
+		ImpactOffsetSeconds=impact,RecoverySeconds=definition.RecoverySeconds,
+		MaxLatenessSeconds=definition.MaxLatenessSeconds,
 		Origin=actor.Position,Aim=aim,Yaw=actor.Yaw,Shape=definition.Shape,Range=definition.Range,
-		Radius=definition.Radius,Status="WINDUP",Impacted=false,Hits={}}
+		Radius=definition.Radius,HalfArcCos=definition.HalfArcCos,Status="WINDUP",Impacted=false,Hits={}}
 end
 function A.Cancel(action: any,reason: string): boolean
 	if action.Status=="CANCELED" or action.Status=="COMPLETE" then return false end
@@ -44,16 +57,16 @@ end
 function A.Contains(action: any,actor: any,target: any,definition: any): boolean
 	if not A.Alive(target) or not A.Same(actor,target) or not A.Matches(actor,action.Actor) then return false end
 	if math.abs(actor.Position.Y-target.Position.Y)>11 then return false end
-	if definition.Shape=="ARC" then
+	if action.Shape=="ARC" then
 		local d=distance(action.Origin,target.Position)
-		if d>definition.Range then return false end
+		if d>action.Range then return false end
 		if d<.01 then return true end
 		local dot=((target.Position.X-action.Origin.X)*-math.sin(action.Yaw)+(target.Position.Z-action.Origin.Z)*-math.cos(action.Yaw))/d
-		return dot>=definition.HalfArcCos
-	elseif definition.Shape=="PROJECTILE" then
-		return segmentDistance(target.Position,action.Origin,action.Aim)<=definition.Radius
+		return dot>=(action.HalfArcCos or definition.HalfArcCos)
+	elseif action.Shape=="PROJECTILE" then
+		return segmentDistance(target.Position,action.Origin,action.Aim)<=action.Radius
 	end
-	return distance(action.Aim,target.Position)<=definition.Radius
+	return distance(action.Aim,target.Position)<=action.Radius
 end
 -- Calls can be repeated or skipped. An action never applies an impact twice.
 -- Long stalls cancel rather than delivering an untelegraphed catch-up hit.
@@ -63,9 +76,9 @@ function A.Step(action: any,actor: any,target: any,definition: any,now: number,s
 		or not A.Matches(target,action.Target) or not A.Same(actor,target) or safe(actor) or safe(target) then
 		A.Cancel(action,"INVALID_IDENTITY_OR_SAFETY");return "CANCEL"
 	end
-	local elapsed=now-action.StartServerTime
-	if not action.Impacted and elapsed>=definition.ImpactOffsetSeconds then
-		if elapsed-definition.ImpactOffsetSeconds>definition.MaxLatenessSeconds then A.Cancel(action,"MISSED_IMPACT_DEADLINE");return "CANCEL" end
+	local elapsed,impactAt=now-action.StartServerTime,action.ImpactOffsetSeconds
+	if not action.Impacted and elapsed>=impactAt then
+		if elapsed-impactAt>(action.MaxLatenessSeconds or definition.MaxLatenessSeconds) then A.Cancel(action,"MISSED_IMPACT_DEADLINE");return "CANCEL" end
 		action.Impacted=true;action.Status="RECOVERY"
 		for _,victim in candidates do
 			local key=tostring(victim.NetId)..":"..tostring(victim.EntityGeneration)
@@ -75,7 +88,7 @@ function A.Step(action: any,actor: any,target: any,definition: any,now: number,s
 		end
 		return "IMPACT"
 	end
-	if elapsed>=definition.ImpactOffsetSeconds+definition.RecoverySeconds then action.Status="COMPLETE";return "COMPLETE" end
+	if elapsed>=impactAt+action.RecoverySeconds then action.Status="COMPLETE";return "COMPLETE" end
 	return nil
 end
 return table.freeze(A)

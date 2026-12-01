@@ -94,6 +94,38 @@ test("Each life action counter advances and cancellation is terminal",function()
 	local m,h,d,a=fixture();assert(A.Cancel(a,"LEASH"));assert(A.Step(a,m,h,d,10.7,safe,{h},function() error("Canceled") end)==nil)
 	assert(A.Start(m,h,d,11).ActionSequence==2)
 end)
+-- Step 4: each action carries its own timings and shape (docs/balance/COMBAT_IMPLEMENTATION_PLAN.md §7).
+test("Without overrides the action copies the kit's timings and shape",function()
+	for _,enemyId in {"mob_moss_crawler","elite_vinebound","mob_lantern_spore"} do
+		for _,d in C.Get(enemyId).Attacks do
+			local m,h=actor(1,0,0),actor(2,0,-4);m.EnemyId=enemyId
+			local a=A.Start(m,h,d,10)
+			assert(a.WindupSeconds==d.WindupSeconds and a.ImpactOffsetSeconds==d.ImpactOffsetSeconds and a.RecoverySeconds==d.RecoverySeconds)
+			assert(a.Shape==d.Shape and a.Range==d.Range and a.Radius==d.Radius and a.HalfArcCos==d.HalfArcCos and a.MaxLatenessSeconds==d.MaxLatenessSeconds)
+			local b=A.Start(m,h,d,10,{});assert(b.WindupSeconds==a.WindupSeconds and b.ImpactOffsetSeconds==a.ImpactOffsetSeconds)
+		end
+	end
+end)
+test("Step and Contains read the action, not the shared kit",function()
+	local m,h,d,a=fixture();local kit=table.clone(d)
+	kit.ImpactOffsetSeconds=99;kit.RecoverySeconds=99;kit.Range=0;kit.Radius=0;kit.Shape="TARGET_DISC"
+	local hits=0
+	assert(A.Step(a,m,h,kit,10+d.ImpactOffsetSeconds+.01,safe,{h},function() hits+=1 end)=="IMPACT" and hits==1)
+	assert(A.Step(a,m,h,kit,10+d.ImpactOffsetSeconds+d.RecoverySeconds+.01,safe,{h},function() end)=="COMPLETE")
+end)
+test("A scaled wind-up impacts at the scaled time and keeps the flight time",function()
+	local m,h=actor(1,0,0),actor(2,0,-20);m.EnemyId="elite_vinebound"
+	local d=C.Get(m.EnemyId).Attacks[2];local a=A.Start(m,h,d,10,{WindupScale=.5})
+	local flight=d.ImpactOffsetSeconds-d.WindupSeconds
+	assert(math.abs(a.WindupSeconds-d.WindupSeconds*.5)<1e-9 and math.abs(a.ImpactOffsetSeconds-(a.WindupSeconds+flight))<1e-9)
+	local hits=0;local early=10+a.ImpactOffsetSeconds-.01
+	assert(A.Step(a,m,h,d,early,safe,{h},function() hits+=1 end)==nil and hits==0)
+	assert(A.Step(a,m,h,d,10+a.ImpactOffsetSeconds+.01,safe,{h},function() hits+=1 end)=="IMPACT" and hits==1)
+	-- An absolute wind-up works too, and a projectile keeps its travel time.
+	local p,t=actor(1,0,0),actor(2,0,-24);p.EnemyId="mob_lantern_spore"
+	local pd=C.Get(p.EnemyId).Attacks[1];local pa=A.Start(p,t,pd,10,{WindupSeconds=1})
+	assert(pa.WindupSeconds==1 and math.abs(pa.ImpactOffsetSeconds-(1+pd.TravelSeconds))<1e-9)
+end)
 local function presentation()
 	local m,h,d,a=fixture();a.Kind="START";local meta={[m.NetId]=A.Identity(m)}
 	return S.New(),a,meta,m
