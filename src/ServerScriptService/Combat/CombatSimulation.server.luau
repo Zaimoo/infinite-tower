@@ -33,6 +33,8 @@ local RelicConfig = require(Shared:WaitForChild("Config"):WaitForChild("RelicCon
 local TowerHardcore=require(Shared.Config.TowerHardcoreConfig)
 local StatBalance=require(Shared.Config.StatBalance)
 local EncounterRuntime=require(script.Parent.TowerEncounterRuntime)
+-- Combat switchboard (docs/balance/COMBAT_IMPLEMENTATION_PLAN.md §4): every key defaults to today's live value.
+local CombatTuning=require(script.Parent.CombatTuningService).Start()
 local TowerRuns=require(script.Parent.TowerRunService)
 local RAID_FLOOR=require(game:GetService("ReplicatedStorage").Shared.Config.RaidConfig).FloorId -- off-map raid arena (docs/raid-boss-plan.md)
 local TowerRun=require(Shared.Util.TowerRun)
@@ -3616,6 +3618,7 @@ local function stepCombatHeartbeat(deltaTime: number)
 	local now = os.clock()
 	debug.profilebegin("CombatSim.Encounters")
 	Encounters:Tick(dt)
+	CombatTuning:Step() -- applies config changes held back while fights ran
 	debug.profileend()
 
 	for player in pairs(ActiveMasters) do
