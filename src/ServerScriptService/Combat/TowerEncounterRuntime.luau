@@ -18,6 +18,7 @@ local AffixRules = require(RS.Shared.Util.AffixRules)
 local Protocol = require(RS.Shared.Util.TowerProtocol)
 local CombatResets = require(script.Parent.CombatResets)
 local RecallRules = require(script.Parent.RecallRules)
+local WindupLadder = require(script.Parent.WindupLadder)
 local BossPhaseRules = require(script.Parent.BossPhaseRules)
 local Runtime = {}
 
@@ -65,14 +66,35 @@ function Runtime.new(api: any): any
 		}
 		return r
 	end
-	-- Step 5 (C12): how long before impact a Biome Boss's or Alpha's TARGET_DISC / ARC stops following its target,
-	-- read for the Master who summoned the boss, else the targeted hero's Master. 0: fixed where it starts.
-	function self:LockLead(m, target)
-		if not api.Tuning then return 0 end
+	-- The Master whose CombatTuning values a mob's cast uses: who summoned the boss, else the targeted hero's Master.
+	function self:TuningPlayer(m, target)
 		local player = if m.SummonedByUserId then game:GetService("Players"):GetPlayerByUserId(m.SummonedByUserId) else nil
 		if not player and target and typeof(target.Owner) == "Instance" then player = target.Owner end
-		local lead = api.Tuning:Get("TelegraphLockLead", player)
+		return player
+	end
+	-- Step 5 (C12): how long before impact a Biome Boss's or Alpha's TARGET_DISC / ARC stops following its target.
+	-- 0: fixed where it starts.
+	function self:LockLead(m, target)
+		if not api.Tuning then return 0 end
+		local lead = api.Tuning:Get("TelegraphLockLead", self:TuningPlayer(m, target))
 		return if type(lead) == "number" and lead == lead and lead > 0 then lead else 0
+	end
+	-- The AttackTimeline.Start overrides for a hostile cast, or nil for the kit's own timings. Step 5: the telegraph lock
+	-- (bosses and Alphas). Step 6 (C4): with TelegraphWindupScale on, Signatures and Specials wind up faster with
+	-- depth (WindupLadder); raid bosses keep their kits.
+	function self:CastOverrides(m, target, move)
+		local overrides = nil
+		local lead = if m.BossFightRole then self:LockLead(m, target) else 0
+		if lead > 0 then overrides = { LockLeadSeconds = lead } end
+		if api.Tuning and not m.RaidBoss and not m.RaidAdd
+			and api.Tuning:Get("TelegraphWindupScale", self:TuningPlayer(m, target)) == true then
+			local windup = WindupLadder.Windup(move, m.FloorId)
+			if windup then
+				overrides = overrides or {}
+				overrides.WindupSeconds = windup
+			end
+		end
+		return overrides
 	end
 	function self:Cancel(m, reason)
 		if m.Action and Timeline.Cancel(m.Action, reason) then
@@ -1244,8 +1266,7 @@ function Runtime.new(api: any): any
 		if chosen then
 			-- Boss and Alpha fights feed tower_boss_fight telemetry (BossFightTracker); raid bosses have their own.
 			m.BossFightRole = if m.RaidBoss or m.RaidAdd then nil elseif m.Role == "BOSS" then "BOSS" elseif e.Alpha then "ALPHA" else nil
-			local lead = if m.BossFightRole then self:LockLead(m, target) else 0
-			m.Action = Timeline.Start(m, target, chosen, now, if lead > 0 then { LockLeadSeconds = lead } else nil)
+			m.Action = Timeline.Start(m, target, chosen, now, self:CastOverrides(m, target, chosen))
 			m.ActionSequence = m.Action.ActionSequence
 			m.State = "WINDUP"
 			m.Cooldowns[chosen.Id] = now + chosen.CooldownSeconds * AffixRules.CooldownMultiplier(m)

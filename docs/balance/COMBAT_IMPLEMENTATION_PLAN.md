@@ -55,7 +55,7 @@ This document turns the simulator's v4 candidate set into game work. It covers w
 | 3 | Recall rework: cooldown, shorter pause, landing spot, Perfect Recall. Merged in PR #388 (`RecallRules`) | C1, C1b, C1c, C2 | M | 1 |
 | 4 | Per-action timings in `AttackTimeline` (refactor, no behaviour change). Merged in PR #389 | – | S | 1 |
 | 5 | Telegraph lock: circles track until `0.8 s` before impact. Built on `feat/combat-telegraph-lock` (`AttackTimeline.LockAt`/`Track`) | C12 | M | 4 |
-| 6 | Wind-ups shorten with depth | C4 | S | 4 |
+| 6 | Wind-ups shorten with depth. Built on `feat/combat-windup-ladder` (`WindupLadder`) | C4 | S | 4 |
 | 7 | Boss damage and HP curve: heavy Signatures, fixed fight length | C3, C3b, C3c | M | 1; ramp the key only with 2, 3 and 9 live |
 | 8 | Real Phase 2. Merged in PR #390 (`BossPhaseRules`) | C5 | S | 1 |
 | 9 | Anti-kite: gap-closer leap and enrage | C14, C15 | M | 4, 5 |
@@ -251,6 +251,13 @@ Where: `CombatSimulation.server.luau`.
 **Tests:** a spec that F10 keeps the live wind-ups and F50 uses the short ones.
 
 **GDD:** §5.
+
+**As built:**
+
+- `ServerScriptService/Combat/WindupLadder.luau` (pure) holds the ladder, with the simulator's formulas (`combat.py` `build_kit`). Signatures move linearly to `1.2 s` / `1.4 s`. A Special is multiplied by `1 - t * 0.4/1.4`, so the Elite Special goes `1.4 -> 1.0 s` and the Alpha quake (also a Special, `1.6 s`) to about `1.14 s`. The floor is `1.0 s`, and no wind-up gets longer than the kit's.
+- `TowerEncounterRuntime:CastOverrides` builds `Start`'s overrides for every hostile cast: the Step 5 lock lead (bosses and Alphas) plus `WindupSeconds` when `TelegraphWindupScale` is on. The key is read for the same Master as the lock (`TuningPlayer`). Raid bosses and raid adds keep their kits. The lock counts back from the shortened impact.
+- No client change: `EnemyAnimator` and the telegraph warning already time themselves from the message's `WindupSeconds` and `ImpactOffsetSeconds`.
+- The simulator already has `windup_ladder`, so it needs no new setting.
 
 ---
 
