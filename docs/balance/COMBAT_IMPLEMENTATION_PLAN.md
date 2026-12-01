@@ -51,7 +51,7 @@ This document turns the simulator's v4 candidate set into game work. It covers w
 | ---: | --- | --- | :---: | --- |
 | 0 | Measurement: telemetry, fight simulator, Studio bench (branch `feat/balance-phase0-combat-model`) | – | done | – |
 | 1 | `CombatTuning` switchboard (ConfigService plus Studio overrides). Built in PR #383 (`feat/combat-tuning`). After both PRs merge, `BossFightTracker` calls `Reached(player)` and supplies `CanRefresh` | – | S | 0 |
-| 2 | Exploit fixes: sanctuary and leash resets | C6 | S | 1 |
+| 2 | Exploit fixes: sanctuary and leash resets. Built on `feat/combat-exploit-resets` (`CombatResets`) | C6 | S | 1 |
 | 3 | Recall rework: cooldown, shorter pause, landing spot, Perfect Recall | C1, C1b, C1c, C2 | M | 1 |
 | 4 | Per-action timings in `AttackTimeline` (refactor, no behaviour change) | – | S | 1 |
 | 5 | Telegraph lock: circles track until `0.8 s` before impact | C12 | M | 4 |
@@ -132,7 +132,7 @@ Steps 2, 3, 4, 8 and 10 do not touch the same code and can be worked in parallel
 - A spec on the heal pause.
 - The bench's `sanctuary` and `leash` probes must report `Exploit = false` and the boss's HP restored.
 
-**Telemetry to watch:** `tower_boss_fight_detail` `sanctuary_seconds` falls to about 0. `resets` stays, but every reset now restores the boss.
+**Telemetry to watch:** `tower_boss_fight_detail` `sanctuary_seconds` falls to about 0. A boss reset now ends the fight with `tower_boss_fight` result `reset`, and the boss is back to full.
 
 **GDD:** §2.5 (sanctuary) and §5.3.
 

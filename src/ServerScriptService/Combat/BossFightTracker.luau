@@ -5,7 +5,8 @@
 -- what happens, and nothing here changes combat.
 --
 -- A fight opens when a boss or Alpha starts a move on one of the Master's heroes, and ends with a clear (the mob
--- dies), a wipe (the squad is down), or an abandon (the Master leaves the floor, leaves the game or goes quiet).
+-- dies), a wipe (the squad is down), a reset (the mob gave up and healed, CombatResets), or an abandon (the Master
+-- leaves the floor, leaves the game or goes quiet).
 -- For every Special or Signature it records which heroes stood in the shape when the wind-up started, then sorts
 -- the ones that were not hit at impact by what saved them: a Recall, an auto-evade, or moving away (the Master
 -- pulling the squad out, or the hero walking off). Chase time (the mob has nobody in reach: kiting), leash and
@@ -25,7 +26,7 @@ Tracker.ACTION_TTL = 30
 export type Summary = {
 	FloorId: number,
 	Role: string, -- "BOSS" | "ALPHA"
-	Result: string, -- "clear" | "wipe" | "abandon"
+	Result: string, -- "clear" | "wipe" | "reset" | "abandon"
 	Duration: number,
 	Attempt: number,
 	PowerRatio: number?, -- tower squad power / RecommendedPower when the fight opened
@@ -278,6 +279,19 @@ function Tracker:MobDied(mob: any, now: number)
 	end
 	for _, player in cleared do
 		self:Close(player, "clear", now)
+	end
+end
+
+-- The boss or Alpha gave up and healed (CombatResets): every fight on it ends as "reset".
+function Tracker:MobReset(mob: any, now: number)
+	local reset = {}
+	for player, fight in self.Fights do
+		if fight.Mob == mob then
+			table.insert(reset, player)
+		end
+	end
+	for _, player in reset do
+		self:Close(player, "reset", now)
 	end
 end
 
