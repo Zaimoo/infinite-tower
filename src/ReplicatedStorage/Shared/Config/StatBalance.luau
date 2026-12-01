@@ -88,7 +88,7 @@ for _,v in legacyBuilds do
 	local power=B.RarityPower[v[6]]*B.WeaponStarMultipliers[v[7]]
 	local damage=math.round(40*g*(1+power/B.WeaponPowerDivisor))
 	local interval=B.ScheduledInterval(.85/(1+B.RaritySpeed[v[6]]))
-	table.insert(legacyAnchors,{Floor=v[1],DPS=v[2]*damage/interval,HP=math.round(300*g),Size=v[2]})
+	table.insert(legacyAnchors,{Floor=v[1],DPS=v[2]*damage/interval,HP=math.round(300*g),MinHP=math.round(300*g),Size=v[2]})
 end
 -- From Floor 10 the curve follows the squad a Master is expected to field under today's rules: every hero is
 -- summoned at 1★, promotes x1.5 per star, levels 1-10 per star, and its rarity factor is HeroRarityCombat.
@@ -114,13 +114,14 @@ for _,row in B.ExpectedSquads do
 	local w=row.Weapon
 	local power=B.RarityPower[w[1]]*B.WeaponStarMultipliers[w[2]]
 	local interval=B.ScheduledInterval(.85/(1+B.RaritySpeed[w[1]]))
-	local dps,logHP=0,0
+	local dps,logHP,minHP=0,0,math.huge
 	for _,h in row.Heroes do
 		local g=B.HeroRarityCombat(h[1])*B.HeroPromotionMultiplier^(h[2]-1)*B.LevelMultiplier^((h[2]-1)*10+h[3]-1)
 		dps+=math.round(40*g*(1+power/B.WeaponPowerDivisor))/interval
 		logHP+=math.log(300*g)
+		minHP=math.min(minHP,300*g)
 	end
-	table.insert(anchors,{Floor=row.Floor,DPS=dps,HP=math.exp(logHP/#row.Heroes),Size=#row.Heroes})
+	table.insert(anchors,{Floor=row.Floor,DPS=dps,HP=math.exp(logHP/#row.Heroes),MinHP=minHP,Size=#row.Heroes})
 end
 -- Sawtooth inside each 5-floor biome: floor 1 is a breather after the previous boss, floor 4 and the boss floor are walls.
 B.BiomeStep=table.freeze({.85,.95,1.05,1.15,1.3})
@@ -135,18 +136,42 @@ function B.ExpectedSquadSize(floor: number): number
 	for _,v in list do if v.Floor<=floor then a=v end end
 	return a.Size
 end
-function B.GetFloorStats(floor: number, role: string): any?
-	if not B.Integer(floor,1,50) then return nil end
-	local multipliers=B.RoleMultipliers[role]
-	if not multipliers then return nil end
+-- The on-curve squad at `floor`, interpolated between anchor rows: DPS (sum), HP (geometric mean), MinHP (weakest hero).
+function B.AnchorAt(floor: number): {DPS: number, HP: number, MinHP: number}
 	local list=anchorsFor(floor)
 	local a,b=list[1],list[#list]
 	for _,v in list do if v.Floor<=floor then a=v end;if v.Floor>=floor then b=v;break end end
 	local t=a.Floor==b.Floor and 0 or (floor-a.Floor)/(b.Floor-a.Floor)
-	local dps=a.DPS*(b.DPS/a.DPS)^t
-	local hp=a.HP*(b.HP/a.HP)^t
+	return {DPS=a.DPS*(b.DPS/a.DPS)^t,HP=a.HP*(b.HP/a.HP)^t,MinHP=a.MinHP*(b.MinHP/a.MinHP)^t}
+end
+function B.GetFloorStats(floor: number, role: string): any?
+	if not B.Integer(floor,1,50) then return nil end
+	local multipliers=B.RoleMultipliers[role]
+	if not multipliers then return nil end
+	local anchor=B.AnchorAt(floor)
 	local step=B.BiomeStep[(floor-1)%5+1]
-	return {MaxHP=math.round(dps*multipliers[1]*step),ATK=math.round(hp*multipliers[2]*step)}
+	return {MaxHP=math.round(anchor.DPS*multipliers[1]*step),ATK=math.round(anchor.HP*multipliers[2]*step)}
+end
+-- Step 7 (C3b, C3c) boss curve, docs/balance/COMBAT_IMPLEMENTATION_PLAN.md: a Biome Boss's fixed stats from the
+-- on-curve squad, as in the fight simulator (tools/econ-model/combat.py `boss_ttk_seconds`, `boss_basic_hits`).
+--   MaxHP = squad DPS x BossCurveUptime x fightSeconds (how long the on-curve squad takes with no dodging)
+--   ATK   = squad geometric-mean hero HP x basicShare  (0.125: a basic is 1/8 of a typical hero's HP)
+-- Either part at 0 keeps today's value (`live`). CombatTuning BossFightSeconds and BossBasicShare.
+-- Guard: ATK is capped so a full v4 Signature 2 (x BossSignature2Mult, BossCurveRules) deals at most BossSignatureCap of
+-- the weakest on-curve hero's HP. The simulator's squads (economy v3) keep it under 91% from the geometric mean alone;
+-- today's ExpectedSquads spread wider (geometric mean up to 3.9x the weakest on Floor 10), so the cap does the work there.
+B.BossCurveUptime=.75
+B.BossSignature2Mult=3.9
+B.BossSignatureCap=.91
+function B.BossCurveStats(floor: number, live: {MaxHP: number, ATK: number}, fightSeconds: number?, basicShare: number?): {MaxHP: number, ATK: number}
+	local anchor=B.AnchorAt(floor)
+	local hp,atk=live.MaxHP,live.ATK
+	if fightSeconds and fightSeconds>0 then hp=math.max(1,math.round(anchor.DPS*B.BossCurveUptime*fightSeconds)) end
+	if basicShare and basicShare>0 then
+		local cap=math.floor(anchor.MinHP*B.BossSignatureCap/B.BossSignature2Mult)
+		atk=math.max(1,math.min(math.round(anchor.HP*basicShare),cap))
+	end
+	return {MaxHP=hp,ATK=atk}
 end
 
 -- Floors 1-9 scale tower fights below the legacy reference: Floor 1 fits the starter pair, Floors 5-9 a

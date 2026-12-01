@@ -20,6 +20,7 @@ local CombatResets = require(script.Parent.CombatResets)
 local RecallRules = require(script.Parent.RecallRules)
 local WindupLadder = require(script.Parent.WindupLadder)
 local AntiKiteRules = require(script.Parent.AntiKiteRules)
+local BossCurveRules = require(script.Parent.BossCurveRules)
 local BossPhaseRules = require(script.Parent.BossPhaseRules)
 local Runtime = {}
 
@@ -255,6 +256,17 @@ function Runtime.new(api: any): any
 				atk = math.round(55 * (1.045 ^ (floorId - 1)))
 			end
 			gold = math.round(800 * (1.055 ^ (floorId - 1)))
+		end
+		-- Step 7 (C3b, C3c): with BossFightSeconds / BossBasicShare set for the summoning Master, the boss's fixed HP
+		-- and ATK come from the on-curve squad (StatBalance.BossCurveStats). 0 keeps today's values.
+		if api.Tuning then
+			local seconds = api.Tuning:Get("BossFightSeconds", player)
+			local share = api.Tuning:Get("BossBasicShare", player)
+			if (type(seconds) == "number" and seconds > 0) or (type(share) == "number" and share > 0) then
+				local curve = StatBalance.BossCurveStats(floorId, { MaxHP = maxHP, ATK = atk },
+					if type(seconds) == "number" then seconds else nil, if type(share) == "number" then share else nil)
+				maxHP, atk = curve.MaxHP, curve.ATK
+			end
 		end
 
 		if not e then
@@ -1149,7 +1161,9 @@ function Runtime.new(api: any): any
 				if not api.Navigation.CanAttack(m.Position, v.Position) then return end
 				self.Metrics.Hits += 1
 				if m.BossFightRole and api.BossFight then api.BossFight:Hit(m, v, hitAction) end
-				local amount = math.max(1, math.round(m.ATK * mult * SupportRules.AtkMultiplier(m, now)
+				-- Step 7: a boss or Alpha cast carries its own (SignatureDamageScale-blended) multiplier.
+				local castMult = if hitAction and hitAction.DamageMultiplier then hitAction.DamageMultiplier else mult
+				local amount = math.max(1, math.round(m.ATK * castMult * SupportRules.AtkMultiplier(m, now)
 					* AffixRules.AtkMultiplier(m) * AffixRules.AuraAtk(m, self:AffixedNear(m))))
 				-- Ranged shapes can be reflected (Caspian's Looking-Glass Bulwark).
 				api.Damage(v, amount, m, definition ~= nil and (definition.Shape == "PROJECTILE" or definition.Shape == "TARGET_DISC"))
@@ -1294,6 +1308,11 @@ function Runtime.new(api: any): any
 			m.BossFightRole = fightRole
 			if fightRole and not m.FightStartedAt then self:StartFight(m, target, now) end
 			m.Action = Timeline.Start(m, target, chosen, now, self:CastOverrides(m, target, chosen))
+			if fightRole and api.Tuning then
+				-- Step 7 (C3): heavy Signatures, blended from the kit's multiplier by SignatureDamageScale.
+				local scale = api.Tuning:Get("SignatureDamageScale", self:TuningPlayer(m, target))
+				m.Action.DamageMultiplier = BossCurveRules.Multiplier(chosen, fightRole, scale)
+			end
 			m.ActionSequence = m.Action.ActionSequence
 			m.State = "WINDUP"
 			m.Cooldowns[chosen.Id] = now + chosen.CooldownSeconds * AffixRules.CooldownMultiplier(m)
