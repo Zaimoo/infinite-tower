@@ -69,6 +69,8 @@ function Telemetry.BossFight(player: Player, s: any)
 		{ "sanctuary_seconds", math.round(s.SanctuarySeconds) },
 		{ "resets", s.Resets },
 		{ "mercy", s.Mercy or 0 }, -- the mercy level (1-3) the squad fought with (plan Step 10)
+		{ "leap", s.Leaps or 0 }, -- gap-closer leaps (plan Step 9)
+		{ "enraged", s.Enraged or 0 }, -- 1 when the fight reached the enrage (plan Step 9)
 	}
 	for _, pair in counts do
 		if pair[2] > 0 then
