@@ -37,6 +37,15 @@ local BossFightTracker=require(script.Parent.BossFightTracker)
 local TowerTelemetry=require(script.Parent.TowerTelemetry)
 -- Boss and Alpha fight ledger for tower_boss_fight telemetry; created with the encounter runtime below.
 local BossFights: any = nil
+-- Combat switchboard (docs/balance/COMBAT_IMPLEMENTATION_PLAN.md §4): every key defaults to today's live value.
+-- Published config changes wait until the player (or, for global values, everyone) is out of boss fights.
+local CombatTuning=require(script.Parent.CombatTuningService).Start({
+	CanRefresh = function(player: Player?): boolean
+		if not BossFights then return true end
+		if player then return BossFights.Fights[player] == nil end
+		return next(BossFights.Fights) == nil
+	end,
+})
 local TowerRuns=require(script.Parent.TowerRunService)
 local RAID_FLOOR=require(game:GetService("ReplicatedStorage").Shared.Config.RaidConfig).FloorId -- off-map raid arena (docs/raid-boss-plan.md)
 local TowerRun=require(Shared.Util.TowerRun)
@@ -3321,6 +3330,8 @@ BossFights=BossFightTracker.new({
   return StatFormulas.GetTowerSquadPower(profile)/recommended
  end,
  OnEnd=function(player: Player, summary: any) TowerTelemetry.BossFight(player, summary) end,
+ -- A player's first boss or Alpha fight enrolls them in any CombatTuning experiment they meet.
+ OnOpen=function(player: Player) CombatTuning:Reached(player) end,
 })
 Encounters=EncounterRuntime.new({Tower=Tower,Heroes=ActiveHeroesByNetId,Mobs=ActiveMobsByNetId,Navigation=HeroNavigation,Allocate=allocateNetId,
  BossFight=BossFights,
@@ -3646,6 +3657,7 @@ local function stepCombatHeartbeat(deltaTime: number)
 		local state = Tower.GetState(player)
 		return state and state.FloorId or nil
 	end)
+	CombatTuning:Step() -- applies config changes held back while fights ran
 	debug.profileend()
 
 	for player in pairs(ActiveMasters) do

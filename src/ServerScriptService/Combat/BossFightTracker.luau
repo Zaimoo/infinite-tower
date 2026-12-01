@@ -45,6 +45,7 @@ export type Summary = {
 export type Deps = {
 	PowerRatio: (player: Player, floorId: number) -> number?,
 	OnEnd: (player: Player, summary: Summary) -> (),
+	OnOpen: ((player: Player) -> ())?, -- a new fight opened (CombatTuning enrolls the player on their first)
 }
 
 type Fight = {
@@ -116,6 +117,9 @@ function Tracker:Open(player: Player, mob: any, role: string, now: number): Figh
 	}
 	local created: Fight = { Player = player, Mob = mob, StartedAt = now, LastEventAt = now, Summary = summary }
 	self.Fights[player] = created
+	if self.Deps.OnOpen then
+		pcall(self.Deps.OnOpen, player)
+	end
 	return created
 end
 

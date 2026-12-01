@@ -93,6 +93,21 @@ test("Sweep abandons fights the Master walked away from or left",function()
 	assert(#ended==2 and ended[2].Player==q,"q went quiet past the idle timeout")
 end)
 
+test("OnOpen fires once per new fight (CombatTuning enrolls on the first)",function()
+	local opened={}
+	local t=Tracker.new({PowerRatio=function() return 1 end,OnEnd=function() end,OnOpen=function(p) table.insert(opened,p) end})
+	local p=player("f")
+	local m=boss(10)
+	local h=hero(p,1,5)
+	t:ActionStarted(m,"BOSS",Timeline.Start(m,h,ARC,0),ARC,{h},0)
+	t:ActionStarted(m,"BOSS",Timeline.Start(m,h,ARC,3),ARC,{h},3)
+	assert(#opened==1 and opened[1]==p,"same fight: one call")
+	t:MobDied(m,10)
+	local m2=boss(10);m2.NetId=901
+	t:ActionStarted(m2,"BOSS",Timeline.Start(m2,h,ARC,20),ARC,{h},20)
+	assert(#opened==2,"a new fight calls again")
+end)
+
 test("Raid bosses and plain mobs are not tracked",function()
 	assert(Tracker.IsTracked(boss(10)))
 	local raid=boss(10);raid.RaidBoss=true
