@@ -17,6 +17,7 @@ local PatrolPath = require(RS.Shared.Util.PatrolPath)
 local AffixRules = require(RS.Shared.Util.AffixRules)
 local Protocol = require(RS.Shared.Util.TowerProtocol)
 local CombatResets = require(script.Parent.CombatResets)
+local RecallRules = require(script.Parent.RecallRules)
 local Runtime = {}
 
 function Runtime.new(api: any): any
@@ -121,6 +122,24 @@ function Runtime.new(api: any): any
 			end
 		end
 		return threats
+	end
+	-- Step 3 (C2, Perfect Recall): how many enemy Specials and Signatures would hit this hero, where it stands now, within
+	-- `within` seconds. The same test as an impact: the shape, then line of sight.
+	function self:PendingImpactsOn(hero: any, within: number, optNow: number?): number
+		if not Timeline.Alive(hero) then return 0 end
+		local now = optNow or workspace:GetServerTimeNow()
+		local count = 0
+		for _, m in pairs(api.Mobs) do
+			local action = m.TowerEnemy and m.IsAlive and m.Action
+			if action then
+				local definition = Config.Attack(m.EnemyId, action.AttackId)
+				if definition and RecallRules.ThreatLandsWithin(action, definition, now, within)
+					and Timeline.Contains(action, m, hero, definition) and api.Navigation.CanAttack(m.Position, hero.Position) then
+					count += 1
+				end
+			end
+		end
+		return count
 	end
 	function self:BossPresentation(context)
 		for _, m in pairs(api.Mobs) do

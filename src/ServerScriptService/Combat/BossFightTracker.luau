@@ -37,6 +37,7 @@ export type Summary = {
 	DodgedByEvade: number,
 	DodgedByMove: number,
 	Recalls: number,
+	PerfectRecalls: number, -- Recalls that took a hero out of a Special or Signature within 0.5 s of impact
 	Overdrives: number,
 	ChaseSeconds: number,
 	SanctuarySeconds: number, -- hero-seconds healed in a sanctuary while the fight was open
@@ -111,6 +112,7 @@ function Tracker:Open(player: Player, mob: any, role: string, now: number): Figh
 		DodgedByEvade = 0,
 		DodgedByMove = 0,
 		Recalls = 0,
+		PerfectRecalls = 0,
 		Overdrives = 0,
 		ChaseSeconds = 0,
 		SanctuarySeconds = 0,
@@ -220,6 +222,14 @@ function Tracker:Recall(player: Player, now: number)
 	local fight = self.Fights[player]
 	if fight then
 		fight.Summary.Recalls += 1
+		fight.LastEventAt = now
+	end
+end
+
+function Tracker:PerfectRecall(player: Player, now: number)
+	local fight = self.Fights[player]
+	if fight then
+		fight.Summary.PerfectRecalls += 1
 		fight.LastEventAt = now
 	end
 end

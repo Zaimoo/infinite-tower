@@ -4,16 +4,31 @@
 -- Tower-floor and duel gating, and the remote, used by both the Right Rail and the Q/E/L1/R1
 -- bindings. The server re-checks cooldowns and blocks Recall in a duel; this is display + intent.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local WhistleCommand = Remotes:WaitForChild("CombatRemotes"):WaitForChild("WhistleCommand") :: RemoteEvent
 
 local AudioManager = require(script.Parent.Parent.Parent:WaitForChild("Audio"):WaitForChild("AudioManager"))
+local CombatTuning = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("CombatTuning"))
 
 local Whistles = {}
 
-Whistles.Cooldown = table.freeze({ Overdrive = 20, Recall = 6 })
+-- Overdrive is fixed. Recall's cooldown and pause are CombatTuning keys the server publishes as player attributes.
+local OVERDRIVE_COOLDOWN = 20
+
+function Whistles.CooldownOf(kind: string): number
+	if kind == "Recall" then
+		return CombatTuning.ReadAttribute(Players.LocalPlayer, "RecallCooldown")
+	end
+	return OVERDRIVE_COOLDOWN
+end
+
+-- Seconds the squad stops attacking after a Recall.
+function Whistles.RecallPause(): number
+	return CombatTuning.ReadAttribute(Players.LocalPlayer, "RecallPacify")
+end
 local CODE = { Overdrive = 1, Recall = 2 }
 
 local lastUsed: { [string]: number } = { Overdrive = -999, Recall = -999 }
@@ -56,7 +71,7 @@ end
 
 -- Seconds left on a whistle's cooldown (0 when ready).
 function Whistles.Remaining(kind: string): number
-	return math.max(0, (Whistles.Cooldown :: any)[kind] - (os.clock() - lastUsed[kind]))
+	return math.max(0, Whistles.CooldownOf(kind) - (os.clock() - lastUsed[kind]))
 end
 
 -- Why a whistle can't be used right now, or nil when it can.
