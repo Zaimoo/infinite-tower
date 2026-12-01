@@ -39,6 +39,7 @@ local GildedGrimoire = require(Shared:WaitForChild("Util"):WaitForChild("GildedG
 local GrimoireIcons = require(Shared:WaitForChild("Util"):WaitForChild("GrimoireIcons"))
 local GrimoireSummonButton = require(Shared:WaitForChild("Util"):WaitForChild("GrimoireSummonButton"))
 local StatFormulas = require(Shared:WaitForChild("Util"):WaitForChild("StatFormulas"))
+local SummonCutsceneRules = require(Shared:WaitForChild("Util"):WaitForChild("SummonCutsceneRules"))
 local HeroCatalog = require(Shared:WaitForChild("Config"):WaitForChild("HeroCatalog"))
 local ArtifactCatalog = require(Shared:WaitForChild("Config"):WaitForChild("ArtifactCatalog"))
 local WeaponVfxConfig = require(Shared:WaitForChild("Config"):WaitForChild("WeaponVfxConfig"))
@@ -70,6 +71,9 @@ local ARTIFACT_STAR_COLOR: { [number]: Color3 } = {
 
 export type Options = {
 	BannerId: string?, -- "CALL_OF_THE_RIFT" | "A_STARS_ARRIVAL" (tints tease & hero circle)
+	PackKind: string?, -- "STAR_PACK" | "GILDED_MIRROR" | "MIRROR_SPARK" | "GILDED_ANVIL" | "ANVIL_SPARK"
+	PackTheme: ("STAR_PACK" | "GILDED_MIRROR" | "GILDED_ANVIL")?,
+	PrecomputedNew: { [string]: boolean }?, -- server-snapshotted UUID -> true for packs
 	IsNew: ((raw: any) -> boolean)?, -- shows the NEW badge (first copy of a template)
 	OnAgain: ((count: number) -> any)?, -- results screen: SUMMON AGAIN x1 / x10
 	OnContinue: (() -> ())?, -- called when closing/continuing (reopens initial summon panel)
@@ -78,6 +82,19 @@ export type Options = {
 	Currency: string?,
 	Icon: string?,
 }
+
+local function getPortalCutscene(): any
+	local existing = (_G :: any).SummonPortalCutscene
+	if existing then
+		return existing
+	end
+	local rendering = script.Parent.Parent:FindFirstChild("Rendering")
+	local mod = rendering and rendering:FindFirstChild("SummonPortalCutscene")
+	if mod and mod:IsA("ModuleScript") then
+		return (require :: any)(mod)
+	end
+	return nil
+end
 
 type Item = {
 	Name: string,
@@ -221,7 +238,10 @@ function SummonReveal.new(gui: ScreenGui)
 
 	local playerGui = (gui:IsA("BasePlayerGui") and gui) or gui:FindFirstAncestorOfClass("PlayerGui") or (if gui.Parent and gui.Parent:IsA("BasePlayerGui") then gui.Parent else nil)
 	local targetGui: Instance = gui
-	if playerGui and playerGui:IsA("BasePlayerGui") then
+	if gui:GetAttribute("DedicatedRevealGui") == true and gui:IsA("ScreenGui") then
+		targetGui = gui
+		self.RevealGui = gui
+	elseif playerGui and playerGui:IsA("BasePlayerGui") then
 		local existing = playerGui:FindFirstChild("SummonRevealGui") :: ScreenGui?
 		if existing then
 			targetGui = existing
@@ -814,8 +834,9 @@ function SummonReveal.ForgeCharge(self: any, run: number, item: Item, reduced: b
 end
 
 -- One beat: the charge (rift circle or forge strikes), the burst, then the card flips in.
-function SummonReveal.Beat(self: any, run: number, item: Item): boolean
+function SummonReveal.Beat(self: any, run: number, item: Item, index: number?): boolean
 	self:StopFx()
+	self.JustPlayedWalkout = false
 	self.Card.Visible = false
 	self.CardBack.Visible = false
 	self.Rays.Visible = false
@@ -825,6 +846,59 @@ function SummonReveal.Beat(self: any, run: number, item: Item): boolean
 
 	local charged = if self.IsArtifact then self:ForgeCharge(run, item, reduced) else self:RiftCharge(run, item, reduced)
 	if not charged then return false end
+
+	-- Non-walkout 10x Gilded Mirror pulls get an upgraded looking-glass crack & shatter card beat.
+	local wantsWalkout = (not self.IsArtifact) and self.WalkoutPlan ~= nil and index ~= nil and self.WalkoutPlan[index] == true
+	local packTheme = self.Options and self.Options.PackTheme
+	if not wantsWalkout and not self.IsArtifact and (packTheme == "GILDED_MIRROR" or (self.Options and self.Options.PackKind == "GILDED_MIRROR")) then
+		Fx.MirrorFrame(self.Stage, item.Color, Color3.fromRGB(255, 224, 140), if reduced then 0.2 else 0.48, Z + 6)
+		if not self:Wait(run, if reduced then 0.14 else 0.32) then return false end
+	end
+
+	-- Eligible Legendary/Mythical pulls & Premium Pack climaxes launch the 3D Portal Walk-Out & SummonPose.
+	if wantsWalkout then
+		local portalCutscene = getPortalCutscene()
+		if portalCutscene and portalCutscene.Play then
+			self.Scrim.Visible = false
+			if self.RevealGui and self.RevealGui:IsA("ScreenGui") then
+				self.RevealGui.Enabled = false
+			end
+			local res = portalCutscene.Play(item.Hero, {
+				PackKind = self.Options.PackKind,
+				BannerId = self.Options.BannerId,
+				IsNew = item.New,
+				ShowSkip = self.Items ~= nil and #self.Items > 1,
+			})
+			if self.Run ~= run then return false end
+			if self.RevealGui and self.RevealGui:IsA("ScreenGui") then
+				self.RevealGui.Enabled = true
+			end
+			self.Scrim.Visible = true
+			self.Orb.Visible = false
+			self.Circle.Root.Visible = false
+			self.JustPlayedWalkout = true
+			if res and res.Skipped then
+				self:Skip()
+				return false
+			end
+			self.Card.Visible = true
+			self.Card.Size = UDim2.fromOffset(CARD_W, CARD_H)
+			self.CardScale.Scale = 1
+			self:FillCard(item)
+			self.Glow.Visible = item.Emphasis > 0
+			if self.Glow:IsA("ImageLabel") then
+				(self.Glow :: ImageLabel).ImageColor3 = item.Color
+			else
+				self.Glow.BackgroundColor3 = item.Color
+			end
+			if item.Emphasis > 0 then
+				self:ShowRays(item.Color, 1.6)
+				self.StopShimmer = UIFeel.Shimmer(self.Card, Z + 12, true, 1.8)
+			end
+			self:PopStars(run, item)
+			return self.Run == run
+		end
+	end
 
 	-- Burst: the screen flashes in the rarity colour and a shockwave rolls out.
 	self.Flash.BackgroundColor3 = item.Color:Lerp(Color3.new(1, 1, 1), 0.45)
@@ -988,6 +1062,12 @@ function SummonReveal.ShowResults(self: any, items: { Item })
 	self.ResultsBest.Text = if best and best.Emphasis > 0
 		then string.format('Best pull: <font color="#%s">%s · %s</font>', best.Color:ToHex(), best.Name, best.TierName)
 		else string.format("%d summoned", #items)
+	local packTheme = self.Options and self.Options.PackTheme
+	self.ResultsTitle.Text = if packTheme == "STAR_PACK"
+		then "S T A R ' S   A R R I V A L"
+		elseif packTheme == "GILDED_MIRROR" then "T H E   G I L D E D   M I R R O R"
+		elseif packTheme == "GILDED_ANVIL" then "T H E   G I L D E D   A N V I L"
+		else "S U M M O N   R E S U L T S"
 	self.Results.Visible = true
 	UIFeel.PopIn(self.Results, 0.9, 0.25)
 	self:ShowActions()
@@ -1031,7 +1111,7 @@ end
 -- CONTINUE always; SUMMON AGAIN x1 / x10 when the caller wired OnAgain.
 function SummonReveal.ShowActions(self: any)
 	local opts: Options = self.Options
-	local canAgain = opts.OnAgain ~= nil
+	local canAgain = opts.OnAgain ~= nil and opts.PackKind == nil
 	self.Again1.Root.Visible = canAgain
 	self.Again10.Root.Visible = canAgain
 	if canAgain then
@@ -1119,11 +1199,20 @@ function SummonReveal.Play(self: any, list: { any }, isArtifact: boolean?, opts:
 		self.Forge.Root.Visible = false
 	end
 	local isNew = self.Options.IsNew
+	local newMap = self.Options.PrecomputedNew
 	local items: { Item } = {}
 	for _, raw in list do
-		table.insert(items, describe(raw, isArtifact == true, if isNew then isNew(raw) else false))
+		local markedNew = if isNew then isNew(raw) elseif newMap and type(raw) == "table" and type(raw.UUID) == "string" then newMap[raw.UUID] == true else false
+		table.insert(items, describe(raw, isArtifact == true, markedNew))
 	end
 	self.Items = items
+	self.WalkoutPlan = if isArtifact == true
+		then nil
+		else SummonCutsceneRules.ComputeHeroWalkoutPlan(list, {
+			PackKind = self.Options.PackKind,
+			BannerId = self.Options.BannerId,
+			IsNewMap = newMap,
+		})
 
 	self.Results.Visible, self.Actions.Visible = false, false
 	self.Counter.Visible = #items > 1
@@ -1158,12 +1247,14 @@ function SummonReveal.Play(self: any, list: { any }, isArtifact: boolean?, opts:
 			self.Fast = false
 			self.Counter.Text = string.format("%d / %d", i, #items)
 			UIFeel.Pop(self.Counter, 0.25)
-			if not self:Beat(run, item) then return end
+			if not self:Beat(run, item, i) then return end
 			if #items == 1 then
 				self:ShowActions()
 				return
 			end
-			if not self:WaitTap(run) then return end
+			if not self.JustPlayedWalkout then
+				if not self:WaitTap(run) then return end
+			end
 		end
 		if self.Run == run then self:ShowResults(items) end
 	end)

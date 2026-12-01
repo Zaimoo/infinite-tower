@@ -158,6 +158,7 @@ local function AnvilWeaponTile(props: { Order: number, WeaponId: string, Focused
 		Bottom = Tones.Deep.Bottom, Rail = rail, ZIndex = 5,
 		[React.Event.Activated] = function() props.OnSelectFocus(seed.Type) end,
 	}, {
+		FocusBreathe = if props.Focused then e(BannerFx.Breathe, { Amount = 0.04, Period = 2.0 }) else nil,
 		Badge = Panel({
 			AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -9),
 			Size = UDim2.fromOffset(92, 20), Radius = 10,
@@ -213,6 +214,7 @@ end
 local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> () })
 	local restricted, setRestricted = React.useState(true) -- hide summon packs until the policy says otherwise
 	local status, setStatus = React.useState("")
+	local chargingRow, setChargingRow = React.useState(nil :: string?)
 	local forgePass = ShopConfig.Passes and ShopConfig.Passes.ForgeAutoRoll
 	local forgePassAttr = forgePass and forgePass.Attribute or "OwnsForgeAutoRoll"
 	local ownsForgePass, setOwnsForgePass = React.useState(LocalPlayer:GetAttribute(forgePassAttr) == true)
@@ -233,6 +235,7 @@ local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> ()
 		end)
 		local conn = MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId, _productId, purchased)
 			if userId == LocalPlayer.UserId then
+				setChargingRow(nil)
 				setStatus(if purchased then "Thank you! Your purchase is on its way." else "Purchase cancelled.")
 			end
 		end)
@@ -259,6 +262,16 @@ local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> ()
 		if offer.ProductId == 0 then
 			setStatus(offer.Label .. " isn't on sale yet.")
 			return
+		end
+		local banner = offer.Grant and (offer.Grant :: any).Banner
+		if banner == "A_STARS_ARRIVAL" then
+			setChargingRow("Starfall")
+		elseif banner == "GILDED_MIRROR" then
+			setChargingRow("Mirror")
+		elseif banner == "GILDED_ANVIL" then
+			setChargingRow("Anvil")
+		else
+			setChargingRow(nil)
 		end
 		setStatus("Opening Roblox checkout…")
 		MarketplaceService:PromptProductPurchase(LocalPlayer, offer.ProductId)
@@ -345,7 +358,7 @@ local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> ()
 		local gilt = Color3.fromRGB(212, 175, 90)
 		rows.Featured = Panel({ LayoutOrder = 3, Size = UDim2.new(1, 0, 0, 470), Radius = 16,
 			Top = Tones.Violet.Top:Lerp(gilt, 0.25), Bottom = Tones.Deep.Bottom, Rail = gilt }, {
-			Fx = e(BannerFx.Backdrop, { Color = Color3.fromRGB(56, 189, 248), Accent = gilt, Radius = 16, ZIndex = 4 }),
+			Fx = e(BannerFx.Backdrop, { Color = Color3.fromRGB(56, 189, 248), Accent = gilt, Radius = 16, ZIndex = 4, Variant = "Starfall", Charging = chargingRow == "Starfall" }),
 			Crest = IconAt("Spark", 54, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 10), ZIndex = 6 }),
 			Title = Heavy({ Position = UDim2.fromOffset(22, 14), Size = UDim2.new(1, -220, 0, 46), MaxSize = 42, TextXAlignment = Enum.TextXAlignment.Left,
 				Text = featured.Title, ZIndex = 6 }),
@@ -424,7 +437,7 @@ local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> ()
 
 		rows.Mirror = Panel({ LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 548), Radius = 16,
 			Top = Tones.Crimson.Top:Lerp(Color3.fromRGB(180, 40, 50), 0.35), Bottom = Tones.Crimson.Bottom, Rail = TEXT.Gold }, {
-			Fx = e(BannerFx.Backdrop, { Color = Color3.fromRGB(255, 214, 120), Accent = TEXT.Gold, Motes = 20, Radius = 16, ZIndex = 4 }),
+			Fx = e(BannerFx.Backdrop, { Color = Color3.fromRGB(255, 214, 120), Accent = TEXT.Gold, Motes = 20, Radius = 16, ZIndex = 4, Variant = "Mirror", Charging = chargingRow == "Mirror" }),
 			Crest = IconAt("Spark", 54, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 10), ZIndex = 6 }),
 			Title = Heavy({ Position = UDim2.fromOffset(22, 14), Size = UDim2.new(1, -220, 0, 46), MaxSize = 42, TextXAlignment = Enum.TextXAlignment.Left,
 				Text = mirror.Title, ZIndex = 6 }),
@@ -507,7 +520,7 @@ local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> ()
 		local anvilGold = Color3.fromRGB(240, 186, 68)
 		rows.Anvil = Panel({ LayoutOrder = 2, Size = UDim2.new(1, 0, 0, if narrow then 680 else 538), Radius = 16,
 			Top = Tones.Deep.Top:Lerp(Color3.fromRGB(168, 108, 28), 0.45), Bottom = Tones.Deep.Bottom, Rail = anvilGold }, {
-			Fx = e(BannerFx.Backdrop, { Color = Color3.fromRGB(255, 224, 128), Accent = Color3.fromRGB(255, 248, 212), Motes = 22, Radius = 16, ZIndex = 4 }),
+			Fx = e(BannerFx.Backdrop, { Color = Color3.fromRGB(255, 224, 128), Accent = Color3.fromRGB(255, 248, 212), Motes = 22, Radius = 16, ZIndex = 4, Variant = "Anvil", Charging = chargingRow == "Anvil" }),
 			Crest = IconAt("Forge", 54, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 10), ZIndex = 6 }),
 			Title = Heavy({ Position = UDim2.fromOffset(22, 14), Size = UDim2.new(1, -220, 0, 46), MaxSize = 42, TextXAlignment = Enum.TextXAlignment.Left,
 				Text = anvilShop.Title, ZIndex = 6 }),

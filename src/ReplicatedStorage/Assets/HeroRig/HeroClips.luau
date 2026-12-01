@@ -31,7 +31,7 @@ export type Clip = {
 local HeroClips = {}
 
 HeroClips.WEAPON_TYPES = table.freeze({ "UNARMED", "BOW", "SWORD_SHIELD", "DAGGERS", "AXE", "STAFF", "TOME" })
-HeroClips.WEAPON_STATES = table.freeze({ "Idle", "Move", "AttackBasic", "AttackSpecial", "AttackSkill" })
+HeroClips.WEAPON_STATES = table.freeze({ "Idle", "Move", "AttackBasic", "AttackSpecial", "AttackSkill", "SummonPose" })
 HeroClips.SHARED_STATES = table.freeze({
 	"Hit",
 	"Coma",
@@ -81,12 +81,12 @@ local function merge(base: Pose, overrides: Pose?): Pose
 	return result
 end
 
-local function clip(duration: number, looped: boolean, keys: { { any } }): Clip
+local function clip(duration: number, looped: boolean, keys: { { any } }, markers: { [string]: number }?): Clip
 	local list: { Key } = {}
 	for _, k in keys do
 		table.insert(list, { T = k[1], Pose = k[2], Linear = if k[3] == true then true else nil })
 	end
-	return { Duration = duration, Looped = looped, Keys = list }
+	return { Duration = duration, Looped = looped, Keys = list, Markers = markers }
 end
 
 -- Idle with a slow breath: the stance, then the stance with a slightly raised chest.
@@ -250,6 +250,13 @@ do
 			{ 0.6, merge(guard, { Waist = { -25, 0, 0 }, LeftShoulder = { 60, 0, -10 }, RightShoulder = { 60, 0, 10 }, LeftElbow = { 10, 0, 0 }, RightElbow = { 10, 0, 0 }, RootOffset = { 0, -0.35, 0 } }) },
 			{ 1, guard },
 		}),
+		SummonPose = clip(2.30, false, {
+			{ 0, idle },
+			{ 0.20, merge(guard, { Waist = { -8, 18, 0 }, LeftShoulder = { 55, 0, -20 }, RightShoulder = { 115, 0, 20 }, RightElbow = { 45, 0, 0 }, RootOffset = { 0, -0.1, 0 } }) },
+			{ 0.45, merge(fistUp, { Waist = { 8, -10, 0 }, Neck = { -6, 10, 0 }, LeftShoulder = { 32, 0, -28 }, LeftElbow = { 40, 0, 0 }, RootOffset = { 0, 0.08, 0 } }) },
+			{ 0.88, merge(fistUp, { Waist = { 6, -8, 0 }, Neck = { -4, 8, 0 }, RootOffset = { 0, 0.06, 0 } }) },
+			{ 1, idle },
+		}, { PoseHit = 0.45 }),
 	}
 end
 
@@ -384,6 +391,13 @@ do
 			{ 0.86, merge(skyLoose, { Waist = { 16, -30, 0 }, RightElbow = { 112, 0, 0 }, RootOffset = { 0, 0, 0.08 } }) },
 			{ 1, ready },
 		}, { Set = 0.42, Full = 0.64 }),
+		SummonPose = clip(2.30, false, {
+			{ 0, ready },
+			{ 0.20, merge(set, { RootOffset = { 0, -0.06, 0 } }) },
+			{ 0.44, merge(ready, { Root = { 0, -48, 0 }, Waist = { 8, -28, 0 }, Neck = { -4, 76, 0 }, LeftShoulder = { 92, -4, -80 }, LeftElbow = { 2, 0, 0 }, RightShoulder = { 84, 36, -62 }, RightElbow = { 108, 0, 0 }, LeftHip = { 14, 0, -6 }, LeftKnee = { -16, 0, 0 }, RightHip = { -10, 0, 6 }, RootOffset = { 0, -0.08, 0 } }) },
+			{ 0.88, merge(ready, { Root = { 0, -48, 0 }, Waist = { 6, -26, 0 }, Neck = { -4, 74, 0 }, LeftShoulder = { 92, -4, -80 }, LeftElbow = { 2, 0, 0 }, RightShoulder = { 84, 36, -62 }, RightElbow = { 108, 0, 0 }, LeftHip = { 14, 0, -6 }, LeftKnee = { -16, 0, 0 }, RightHip = { -10, 0, 6 }, RootOffset = { 0, -0.06, 0 } }) },
+			{ 1, ready },
+		}, { PoseHit = 0.44 }),
 	}
 end
 
@@ -438,6 +452,13 @@ do
 			{ 0.8, merge(cut, { Waist = { -28, 0, 0 }, Neck = { 14, 0, 0 }, RightShoulder = { 42, 0, 0 }, RootOffset = { 0, -0.46, -0.08 }, LeftKnee = { -52, 0, 0 }, RightKnee = { -45, 0, 0 }, LeftHip = { 40, 0, -6 }, RightHip = { 10, 0, 6 } }) },
 			{ 1, guard },
 		}),
+		SummonPose = clip(2.30, false, {
+			{ 0, guard },
+			{ 0.20, merge(bash, { Waist = { -4, 24, 0 }, RightShoulder = { 132, 16, 22 }, RootOffset = { 0, -0.18, 0 } }) },
+			{ 0.44, merge(guard, { Waist = { -8, -16, 0 }, Neck = { 6, 16, 0 }, LeftShoulder = { 78, 20, -6 }, LeftElbow = { 28, 0, 0 }, RightShoulder = { 148, 12, 16 }, RightElbow = { 18, 0, 0 }, LeftHip = { 46, 0, -8 }, LeftKnee = { -68, 0, 0 }, LeftAnkle = { 18, 0, 8 }, RightHip = { -16, 0, 8 }, RightKnee = { -58, 0, 0 }, RightAnkle = { 26, 0, -8 }, RootOffset = { 0, -0.58, 0 } }) },
+			{ 0.88, merge(guard, { Waist = { -6, -14, 0 }, Neck = { 4, 14, 0 }, LeftShoulder = { 76, 18, -6 }, LeftElbow = { 28, 0, 0 }, RightShoulder = { 144, 12, 16 }, RightElbow = { 18, 0, 0 }, LeftHip = { 46, 0, -8 }, LeftKnee = { -68, 0, 0 }, LeftAnkle = { 18, 0, 8 }, RightHip = { -16, 0, 8 }, RightKnee = { -58, 0, 0 }, RightAnkle = { 26, 0, -8 }, RootOffset = { 0, -0.56, 0 } }) },
+			{ 1, guard },
+		}, { PoseHit = 0.44 }),
 	}
 end
 
@@ -498,6 +519,14 @@ do
 			{ 0.9, merge(crouched, { Waist = { -16, 0, 0 }, LeftShoulder = { 96, 0, 22 }, RightShoulder = { 96, 0, -22 }, LeftElbow = { 6, 0, 0 }, RightElbow = { 6, 0, 0 }, RootOffset = { 0, -0.34, -0.16 } }) },
 			{ 1, crouched },
 		}),
+		SummonPose = clip(2.30, false, {
+			{ 0, ready },
+			{ 0.14, merge(crouched, { Root = { 0, 120, 0 }, LeftShoulder = { 56, 0, -45 }, RightShoulder = { 56, 0, 45 }, RootOffset = { 0, -0.20, 0 } }), true },
+			{ 0.28, merge(crouched, { Root = { 0, -120, 0 }, LeftShoulder = { 64, 0, -52 }, RightShoulder = { 64, 0, 52 }, RootOffset = { 0, -0.24, 0 } }), true },
+			{ 0.42, merge(crouched, { Root = { 0, 0, 0 }, Waist = { -20, -24, 0 }, Neck = { 14, 24, 0 }, LeftShoulder = { 92, 18, 28 }, LeftElbow = { 42, 0, 0 }, RightShoulder = { 48, -16, 68 }, RightElbow = { 14, 0, 0 }, LeftHip = { 38, 0, -8 }, LeftKnee = { -64, 0, 0 }, LeftAnkle = { 16, 0, 6 }, RightHip = { 14, 0, 8 }, RightKnee = { -54, 0, 0 }, RightAnkle = { 22, 0, -6 }, RootOffset = { 0, -0.60, 0 } }) },
+			{ 0.88, merge(crouched, { Root = { 0, 0, 0 }, Waist = { -18, -22, 0 }, Neck = { 12, 22, 0 }, LeftShoulder = { 88, 16, 26 }, LeftElbow = { 42, 0, 0 }, RightShoulder = { 46, -14, 64 }, RightElbow = { 14, 0, 0 }, LeftHip = { 38, 0, -8 }, LeftKnee = { -64, 0, 0 }, LeftAnkle = { 16, 0, 6 }, RightHip = { 14, 0, 8 }, RightKnee = { -54, 0, 0 }, RightAnkle = { 22, 0, -6 }, RootOffset = { 0, -0.56, 0 } }) },
+			{ 1, ready },
+		}, { PoseHit = 0.42 }),
 	}
 end
 
@@ -578,6 +607,14 @@ do
 			{ 0.86, merge(slam, { Waist = { -26, 48, 0 }, RootOffset = { 0, -0.42, -0.06 } }) },
 			{ 1, rest },
 		}),
+		SummonPose = clip(2.30, false, {
+			{ 0, rest },
+			{ 0.16, merge(high, { Waist = { 12, 8, 0 }, RootOffset = { 0, 0.16, 0 } }) },
+			{ 0.30, merge(slam, { RootOffset = { 0, -0.58, 0 } }), true },
+			{ 0.44, merge(high, { Waist = { 18, 10, 0 }, Neck = { -22, -8, 0 }, LeftHip = { 16, 0, -12 }, LeftKnee = { -26, 0, 0 }, RightHip = { 16, 0, 12 }, RightKnee = { -26, 0, 0 }, RootOffset = { 0, -0.06, 0 } }) },
+			{ 0.88, merge(high, { Waist = { 16, 8, 0 }, Neck = { -18, -6, 0 }, LeftHip = { 16, 0, -12 }, LeftKnee = { -26, 0, 0 }, RightHip = { 16, 0, 12 }, RightKnee = { -26, 0, 0 }, RootOffset = { 0, -0.06, 0 } }) },
+			{ 1, rest },
+		}, { PoseHit = 0.44 }),
 	}
 end
 
@@ -631,6 +668,13 @@ do
 			{ 0.86, merge(raised, { Waist = { 14, 0, 0 }, RightShoulder = { 175, 0, 0 }, LeftShoulder = { 172, 0, 0 }, RootOffset = { 0, 0.14, 0 } }) },
 			{ 1, stand },
 		}),
+		SummonPose = clip(2.30, false, {
+			{ 0, stand },
+			{ 0.20, merge(gather, { Waist = { -4, 14, 0 }, RootOffset = { 0, 0.18, 0 } }) },
+			{ 0.45, merge(stand, { Waist = { 8, -12, 0 }, Neck = { -6, 12, 0 }, RightShoulder = { 64, 0, 20 }, RightElbow = { 32, 0, 0 }, LeftShoulder = { 96, -14, -16 }, LeftElbow = { 16, 0, 0 }, LeftHip = { 14, 0, -6 }, LeftKnee = { -34, 0, 0 }, RightHip = { 6, 0, 6 }, RightKnee = { -50, 0, 0 }, RootOffset = { 0, 0.90, 0 } }) },
+			{ 0.88, merge(stand, { Waist = { 6, -10, 0 }, Neck = { -4, 10, 0 }, RightShoulder = { 62, 0, 20 }, RightElbow = { 32, 0, 0 }, LeftShoulder = { 92, -12, -16 }, LeftElbow = { 18, 0, 0 }, LeftHip = { 14, 0, -6 }, LeftKnee = { -34, 0, 0 }, RightHip = { 6, 0, 6 }, RightKnee = { -50, 0, 0 }, RootOffset = { 0, 0.84, 0 } }) },
+			{ 1, stand },
+		}, { PoseHit = 0.45 }),
 	}
 end
 
@@ -714,6 +758,13 @@ do
 			{ 0.85, merge(ATTACK_STANCE, { LeftShoulder = { 70, 0, -35 }, RightShoulder = { 70, 0, 35 }, Waist = { -2, 0, 0 } }) },
 			{ 1, read },
 		}),
+		SummonPose = clip(2.30, false, {
+			{ 0, read },
+			{ 0.20, merge(gather, { RootOffset = { 0, 0.16, 0 } }) },
+			{ 0.45, merge(read, { Waist = { 4, 8, 0 }, Neck = { -6, 10, 4 }, LeftShoulder = { 44, -16, -10 }, LeftElbow = { 52, 0, 0 }, RightShoulder = { 126, -12, 36 }, RightElbow = { 20, 0, 0 }, LeftHip = { 8, 0, -5 }, LeftKnee = { -22, 0, 0 }, RightHip = { 4, 0, 5 }, RightKnee = { -32, 0, 0 }, RootOffset = { 0, 0.55, 0 } }) },
+			{ 0.88, merge(read, { Waist = { 4, 6, 0 }, Neck = { -4, 8, 4 }, LeftShoulder = { 42, -16, -10 }, LeftElbow = { 52, 0, 0 }, RightShoulder = { 122, -10, 34 }, RightElbow = { 20, 0, 0 }, LeftHip = { 8, 0, -5 }, LeftKnee = { -22, 0, 0 }, RightHip = { 4, 0, 5 }, RightKnee = { -32, 0, 0 }, RootOffset = { 0, 0.50, 0 } }) },
+			{ 1, read },
+		}, { PoseHit = 0.45 }),
 	}
 end
 
@@ -1218,6 +1269,15 @@ do
 			{ 0.91, judgment },
 			{ 1, poised },
 		}, { Charge = 0.07, Release = 0.56, Nock = 0.95 }, { Set = 0.38, Full = 0.48 }),
+		SummonPose = signature(2.30, {
+			{ 0, poised },
+			{ 0.14, spinA, true },
+			{ 0.26, spinB, true },
+			{ 0.36, spinC },
+			{ 0.50, skyDraw },
+			{ 0.88, merge(skyDraw, { Waist = { 20, -18, 0 }, Neck = { 34, 40, -34 }, RootOffset = { 0, -0.18, 0 } }) },
+			{ 1, poised },
+		}, { PoseHit = 0.50 }),
 	}
 end
 
@@ -1638,6 +1698,14 @@ do
 			{ 0.93, merge(crossed, { Waist = { -26, 0, 0 } }) },
 			{ 1, stalk },
 		}, { Charge = 0.05, Release = 0.3 }),
+		SummonPose = signature(2.30, {
+			{ 0, stalk },
+			{ 0.14, merge(stalk, { Root = { 0, 120, 0 }, Waist = { -16, 20, 0 }, RootOffset = { 0, -0.18, 0 } }), true },
+			{ 0.28, merge(stalk, { Root = { 0, -120, 0 }, LeftShoulder = { 60, 0, -55 }, RightShoulder = { 60, 0, 55 }, RootOffset = { 0, -0.12, 0 } }), true },
+			{ 0.42, merge(stalk, { Root = { 0, 0, 0 }, Waist = { -26, 0, 0 }, Neck = { 16, 0, 0 }, LeftShoulder = { 96, -24, 16 }, LeftElbow = { 42, 0, 0 }, RightShoulder = { 96, 24, -16 }, RightElbow = { 42, 0, 0 }, LeftKnee = { -64, 0, 0 }, RightKnee = { -54, 0, 0 }, RootOffset = { 0, -0.58, 0 } }) },
+			{ 0.88, merge(stalk, { Waist = { -22, 0, 0 }, Neck = { 14, 0, 0 }, LeftShoulder = { 90, -22, 14 }, LeftElbow = { 46, 0, 0 }, RightShoulder = { 90, 22, -14 }, RightElbow = { 46, 0, 0 }, LeftKnee = { -60, 0, 0 }, RightKnee = { -50, 0, 0 }, RootOffset = { 0, -0.52, 0 } }) },
+			{ 1, stalk },
+		}, { PoseHit = 0.42 }),
 	}
 	-- The spinning cut lands on the same Release as the hook.
 	Alternates.hero_han = {
@@ -1750,6 +1818,13 @@ do
 			{ 0.85, merge(fling, { Waist = { -20, -30, 0 }, RootOffset = { 0, -0.45, 0 } }) },
 			{ 1, p.Crouched },
 		}, { Release = 0.55 }),
+		SummonPose = signature(2.30, {
+			{ 0, aloof },
+			{ 0.20, merge(crossed, { Waist = { 6, 14, 0 }, RootOffset = { 0, 0.04, 0 } }) },
+			{ 0.44, merge(rip, { Waist = { -14, -26, 0 }, Neck = { 6, 24, 2 }, LeftShoulder = { 34, 0, -64 }, RightShoulder = { 34, 0, 64 }, LeftElbow = { 16, 0, 0 }, RightElbow = { 16, 0, 0 }, LeftKnee = { -54, 0, 0 }, RightKnee = { -44, 0, 0 }, RootOffset = { 0, -0.44, 0 } }) },
+			{ 0.88, merge(aloof, { Waist = { -10, -20, 0 }, Neck = { 4, 20, 2 }, LeftShoulder = { 28, 0, -48 }, RightShoulder = { 26, 0, 44 }, LeftKnee = { -42, 0, 0 }, RightKnee = { -34, 0, 0 }, RootOffset = { 0, -0.32, 0 } }) },
+			{ 1, aloof },
+		}, { PoseHit = 0.44 }),
 	}
 end
 
@@ -1925,6 +2000,14 @@ do
 			{ 0.92, wrench },
 			{ 1, p.Rest },
 		}, { Charge = 0.1, Release = 0.6 }),
+		SummonPose = signature(2.30, {
+			{ 0, brawler },
+			{ 0.16, merge(coil, { Waist = { -6, 36, 0 }, RootOffset = { 0, -0.16, 0 } }) },
+			{ 0.30, merge(whirlA, { Root = { 0, 120, 0 }, RootOffset = { 0, -0.18, 0 } }), true },
+			{ 0.45, merge(brawler, { Waist = { 14, -14, 0 }, Neck = { -16, 12, 0 }, LeftKnee = { -40, 0, 0 }, RightKnee = { -36, 0, 0 }, RootOffset = { 0, -0.28, 0 } }) },
+			{ 0.88, merge(brawler, { Waist = { 10, -10, 0 }, Neck = { -12, 10, 0 }, LeftKnee = { -34, 0, 0 }, RightKnee = { -30, 0, 0 }, RootOffset = { 0, -0.22, 0 } }) },
+			{ 1, brawler },
+		}, { PoseHit = 0.45 }),
 	}
 end
 
@@ -1979,6 +2062,13 @@ do
 			{ 0.88, merge(ATTACK_STANCE, { Waist = { -10, 0, 0 }, LeftShoulder = { 85, 0, -15 }, RightShoulder = { 85, 0, 15 } }) },
 			{ 1, p.Stand },
 		}, { Release = 0.72 }),
+		SummonPose = signature(2.30, {
+			{ 0, sunward },
+			{ 0.20, merge(p.Stand, { Waist = { 12, 0, 0 }, Neck = { 14, 0, 0 }, RightShoulder = { 155, 0, 18 }, LeftShoulder = { 148, 0, -32 }, RootOffset = { 0, 0.32, 0 } }) },
+			{ 0.46, merge(sunward, { Waist = { 8, 8, 0 }, Neck = { -6, -6, 0 }, RightShoulder = { 24, 0, 34 }, RightElbow = { 30, 0, 0 }, LeftShoulder = { 76, -12, -22 }, LeftElbow = { 46, 0, 0 }, LeftHip = { 12, 0, -6 }, LeftKnee = { -28, 0, 0 }, RightHip = { 6, 0, 6 }, RightKnee = { -42, 0, 0 }, RootOffset = { 0, 0.72, 0 } }) },
+			{ 0.88, merge(sunward, { Waist = { 6, 8, 0 }, Neck = { -5, -5, 0 }, RightShoulder = { 22, 0, 32 }, RightElbow = { 30, 0, 0 }, LeftShoulder = { 70, -10, -18 }, LeftElbow = { 50, 0, 0 }, LeftHip = { 12, 0, -6 }, LeftKnee = { -28, 0, 0 }, RightHip = { 6, 0, 6 }, RightKnee = { -42, 0, 0 }, RootOffset = { 0, 0.66, 0 } }) },
+			{ 1, sunward },
+		}, { PoseHit = 0.46 }),
 	}
 end
 
@@ -2108,6 +2198,13 @@ do
 			{ 0.95, glasses }, -- a beat on the bridge of the glasses
 			{ 1, ready },
 		}, { Charge = 0.15, Release = 0.5 }),
+		SummonPose = signature(2.30, {
+			{ 0, calculating },
+			{ 0.20, merge(crush, { Waist = { -8, -8, 0 }, RootOffset = { 0, 0.20, 0 } }) },
+			{ 0.48, merge(glasses, { Waist = { 4, 6, 0 }, Neck = { -6, -4, 0 }, LeftHip = { 12, 0, -6 }, LeftKnee = { -26, 0, 0 }, RightHip = { 6, 0, 6 }, RightKnee = { -40, 0, 0 }, RootOffset = { 0, 0.64, 0 } }) },
+			{ 0.88, merge(glasses, { Waist = { 2, 4, 0 }, Neck = { -5, -2, 0 }, LeftHip = { 12, 0, -6 }, LeftKnee = { -26, 0, 0 }, RightHip = { 6, 0, 6 }, RightKnee = { -40, 0, 0 }, RootOffset = { 0, 0.58, 0 } }) },
+			{ 1, calculating },
+		}, { PoseHit = 0.48 }),
 	}
 end
 
@@ -2256,6 +2353,13 @@ do
 			{ 0.82, sweep },
 			{ 1, p.Carry },
 		}, { Charge = 0.2, Release = 0.68, Nock = 0.9 }, { Set = 0.2, Full = 0.4 }),
+		SummonPose = signature(2.30, {
+			{ 0, poised },
+			{ 0.20, merge(turnAway, { Waist = { 0, 28, 0 }, LeftShoulder = { 54, -18, -14 }, RightShoulder = { 18, 12, 16 } }) },
+			{ 0.45, merge(glintDraw, { Root = { 0, -34, 0 }, Waist = { 4, -20, 0 }, Neck = { 12, 44, -18 }, RootOffset = { 0, -0.08, 0 } }) },
+			{ 0.88, merge(glintDraw, { Root = { 0, -32, 0 }, Waist = { 4, -18, 0 }, Neck = { 10, 42, -16 }, RootOffset = { 0, -0.06, 0 } }) },
+			{ 1, poised },
+		}, { PoseHit = 0.45 }),
 	}
 end
 
@@ -2324,6 +2428,13 @@ do
 			{ 0.88, flingOut }, -- slashes both out as the last one shatters
 			{ 1, ready },
 		}, { Charge = 0.12, Release = 0.3 }),
+		SummonPose = signature(2.30, {
+			{ 0, guard },
+			{ 0.20, merge(summon, { Waist = { -6, 0, 0 }, RootOffset = { 0, -0.18, 0 } }) },
+			{ 0.44, merge(flingOut, { Waist = { -16, 0, 0 }, Neck = { 10, 0, 0 }, LeftKnee = { -58, 0, 0 }, RightKnee = { -50, 0, 0 }, RootOffset = { 0, -0.50, 0 } }) },
+			{ 0.88, merge(flingOut, { Waist = { -14, 0, 0 }, Neck = { 8, 0, 0 }, LeftShoulder = { 62, 0, -60 }, RightShoulder = { 62, 0, 60 }, LeftKnee = { -54, 0, 0 }, RightKnee = { -46, 0, 0 }, RootOffset = { 0, -0.44, 0 } }) },
+			{ 1, guard },
+		}, { PoseHit = 0.44 }),
 	}
 end
 
@@ -2378,6 +2489,13 @@ do
 			{ 0.85, raised },
 			{ 1, stand },
 		}, { Release = 0.55 }),
+		SummonPose = signature(2.30, {
+			{ 0, stand },
+			{ 0.20, merge(planted, { RootOffset = { 0, -0.34, 0 } }) },
+			{ 0.46, merge(raised, { Waist = { 8, -12, 0 }, Neck = { -6, 12, 0 }, RightShoulder = { 172, 0, 8 }, RightElbow = { 12, 0, 0 }, LeftHip = { 42, 0, -8 }, LeftKnee = { -62, 0, 0 }, RightKnee = { -52, 0, 0 }, RootOffset = { 0, -0.52, 0 } }) },
+			{ 0.88, merge(raised, { Waist = { 6, -10, 0 }, RightShoulder = { 166, 0, 10 }, RightElbow = { 16, 0, 0 }, LeftHip = { 40, 0, -8 }, LeftKnee = { -60, 0, 0 }, RightKnee = { -50, 0, 0 }, RootOffset = { 0, -0.48, 0 } }) },
+			{ 1, stand },
+		}, { PoseHit = 0.46 }),
 	}
 end
 
@@ -2474,6 +2592,13 @@ do
 			{ 0.9, overhead },
 			{ 1, p.Stand },
 		}, { Charge = 0.25, Release = 0.5 }), 0),
+		SummonPose = floating(signature(2.30, {
+			{ 0, regent },
+			{ 0.20, merge(overhead, { Waist = { 6, 20, 0 }, RootOffset = { 0, 0.28, 0 } }) },
+			{ 0.48, merge(overhead, { Waist = { 10, -14, 0 }, Neck = { -6, 12, 0 }, RightShoulder = { 166, 0, 18 }, LeftShoulder = { 166, 0, -18 }, RootOffset = { 0, 0.56, 0 } }) },
+			{ 0.88, merge(overhead, { Waist = { 8, -12, 0 }, Neck = { -4, 10, 0 }, RightShoulder = { 160, 0, 18 }, LeftShoulder = { 160, 0, -18 }, RootOffset = { 0, 0.50, 0 } }) },
+			{ 1, regent },
+		}, { PoseHit = 0.48 }), 0),
 	}
 end
 
@@ -2640,6 +2765,13 @@ do
 		AttackBasic = forehand,
 		AttackSpecial = lastStand,
 		AttackSkill = signature(2.4, frenzyKeys, { Charge = 0.1, Release = 0.36 }),
+		SummonPose = signature(2.30, {
+			{ 0, carry },
+			{ 0.20, with(p.Slam, wide, { Waist = { -22, 16, 0 }, LeftKnee = { -52, 0, 0 }, RightKnee = { -46, 0, 0 }, RootOffset = { 0, -0.44, 0 } }) },
+			{ 0.46, with(p.High, wide, { Waist = { 20, 0, 0 }, Neck = { -30, 0, 0 }, RootOffset = { 0, 0.12, 0 } }) },
+			{ 0.88, with(p.High, wide, { Waist = { 16, 0, 0 }, Neck = { -24, 0, 0 }, RootOffset = { 0, 0.08, 0 } }) },
+			{ 1, carry },
+		}, { PoseHit = 0.46 }),
 	}
 	Alternates.hero_rook = { AttackBasic = backhand }
 end

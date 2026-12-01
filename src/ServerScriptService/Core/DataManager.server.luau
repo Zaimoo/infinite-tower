@@ -23,6 +23,7 @@ local TowerRun = require(Shared.Util.TowerRun)
 local FortressTree = require(Shared:WaitForChild("Util"):WaitForChild("FortressTree"))
 local InventoryCapacity = require(Shared:WaitForChild("Util"):WaitForChild("InventoryCapacity"))
 local SummonLuck = require(Shared:WaitForChild("Util"):WaitForChild("SummonLuck"))
+local SummonCutsceneRules = require(Shared:WaitForChild("Util"):WaitForChild("SummonCutsceneRules"))
 local MirrorBanner = require(Shared:WaitForChild("Util"):WaitForChild("MirrorBanner"))
 local AnvilBanner = require(Shared:WaitForChild("Util"):WaitForChild("AnvilBanner"))
 local Onboarding = require(Shared:WaitForChild("Util"):WaitForChild("Onboarding"))
@@ -195,6 +196,7 @@ local ClaimMirrorSparkFunc = progressionRemote("ClaimMirrorSpark", "RemoteFuncti
 local SetAnvilFocusFunc = progressionRemote("SetAnvilFocus", "RemoteFunction") :: RemoteFunction
 local ClaimAnvilSparkFunc = progressionRemote("ClaimAnvilSpark", "RemoteFunction") :: RemoteFunction
 local AnvilRevealEvent = progressionRemote("AnvilReveal", "RemoteEvent") :: RemoteEvent
+local PremiumPackRevealEvent = progressionRemote("PremiumPackReveal", "RemoteEvent") :: RemoteEvent
 
 --============================================================================
 -- 1. EXPORTED TYPE DEFINITIONS
@@ -592,6 +594,29 @@ function DataManager.PostNews(item: any, endsIn: number?)
 	NewsService.Post(item, endsIn)
 end
 
+function DataManager.FirePremiumPackReveal(player: Player, payload: any)
+	if player and player.Parent == Players then
+		if type(payload) == "table" and payload.EventId == nil then
+			payload.EventId = HttpService:GenerateGUID(false)
+		end
+		PremiumPackRevealEvent:FireClient(player, payload)
+	end
+end
+
+function DataManager.PostBigPullNews(player: Player, summonedList: { HeroInstance })
+	for _, hero in ipairs(summonedList) do
+		if type(hero) == "table" and type(hero.Rarity) == "number" and hero.Rarity >= 6 then
+			NewsService.Post({
+				Kind = "BIG_PULL",
+				ActorUserId = player.UserId,
+				ActorName = player.DisplayName,
+				ItemName = hero.DisplayName,
+				Tier = hero.Rarity,
+			})
+		end
+	end
+end
+
 -- Reputation (NotorietyService, B6): a theft, a bounty claimed or an escape by `player` against
 -- `victimUserId`. Training, friends and the daily per-victim cap are filtered there.
 function DataManager.RecordNotoriety(player: Player, kind: string, victimUserId: number, training: boolean?)
@@ -969,6 +994,7 @@ function DataManager.RollMirrorSummons(player: Player, count: number): ({ HeroIn
 	if MirrorBanner.AddPulls(spark, count) > 0 then
 		DataManager.SendToast(player, "Spark ready|Choose any Gilded Mirror hero in the Store", "SUCCESS")
 	end
+	DataManager.PostBigPullNews(player, summonedList)
 	return summonedList, bestTier, 0, HeroCatalog.MirrorBanner, "MirrorSpark", false
 end
 
@@ -1000,7 +1026,6 @@ function DataManager.RollAnvilSummons(player: Player, count: number): ({ Artifac
 	if AnvilBanner.AddPulls(spark, safeCount) > 0 then
 		DataManager.SendToast(player, "Spark ready|Choose any Gildforged weapon in the Store", "SUCCESS")
 	end
-	AnvilRevealEvent:FireClient(player, summonedList)
 	return summonedList, true, nil
 end
 
@@ -1173,10 +1198,20 @@ ClaimMirrorSparkFunc.OnServerInvoke = function(player: Player, heroId: any)
 		return { Success = false, Message = "Hero inventory full" }
 	end
 	spark.Selections -= 1
+	local ownedBefore = SummonCutsceneRules.CollectOwnedTemplates(profile.Heroes)
 	local uuid, hero = DataManager.CreateHeroFromSeed(heroId :: string)
 	profile.Heroes[uuid] = hero
+	local newUUIDs = SummonCutsceneRules.StampNewMap(ownedBefore, { hero })
+	DataManager.PostBigPullNews(player, { hero })
 	DataManager.SendToast(player, string.format("Spark|%s joins your roster", hero.DisplayName), "SUCCESS")
 	DataManager.SyncProfile(player)
+	DataManager.FirePremiumPackReveal(player, {
+		PackKind = "MIRROR_SPARK",
+		BannerId = "GILDED_MIRROR",
+		Label = hero.DisplayName,
+		Items = { hero },
+		NewUUIDs = newUUIDs,
+	})
 	return { Success = true, Hero = hero }
 end
 
@@ -1220,11 +1255,20 @@ ClaimAnvilSparkFunc.OnServerInvoke = function(player: Player, choice: any)
 	if not claimed or not claimedId then
 		return { Success = false, Message = "Couldn't claim the Spark." }
 	end
+	local ownedBefore = SummonCutsceneRules.CollectOwnedTemplates(profile.Artifacts)
 	local uuid, artifact = DataManager.CreateArtifact(claimedId, 1, 8)
 	profile.Artifacts[uuid] = artifact
+	local newUUIDs = SummonCutsceneRules.StampNewMap(ownedBefore, { artifact })
 	DataManager.SendToast(player, string.format("Spark|%s forged in your armory", artifact.DisplayName), "SUCCESS")
 	DataManager.SyncProfile(player)
-	AnvilRevealEvent:FireClient(player, { artifact })
+	DataManager.FirePremiumPackReveal(player, {
+		PackKind = "ANVIL_SPARK",
+		BannerId = "GILDED_ANVIL",
+		Label = artifact.DisplayName,
+		Items = { artifact },
+		NewUUIDs = newUUIDs,
+		FocusType = spark.Focus,
+	})
 	return { Success = true, Artifact = artifact }
 end
 
@@ -2035,13 +2079,22 @@ if game:GetService("RunService"):IsStudio() then
 		local profile = player and ActiveProfiles[player]
 		if not player or not profile then return end
 		local count = if string.match(message, "^%S+%s+10") then 10 else 1
+		local ownedBefore = SummonCutsceneRules.CollectOwnedTemplates(profile.Heroes)
 		local summoned = DataManager.RollMirrorSummons(player, count)
+		local newUUIDs = SummonCutsceneRules.StampNewMap(ownedBefore, summoned)
 		local names = {}
 		for _, hero in summoned do table.insert(names, hero.DisplayName) end
 		local spark = MirrorBanner.EnsureSpark(profile)
 		DataManager.SendToast(player, string.format("[Dev] %s · Spark %d/%d (%d to pick)", table.concat(names, ", "),
 			spark.Pulls, HeroCatalog.MirrorBanner.SparkPulls, spark.Selections), "SUCCESS")
 		DataManager.SyncProfile(player)
+		DataManager.FirePremiumPackReveal(player, {
+			PackKind = "GILDED_MIRROR",
+			BannerId = "GILDED_MIRROR",
+			Label = "The Gilded Mirror",
+			Items = summoned,
+			NewUUIDs = newUUIDs,
+		})
 	end)
 
 	-- Studio-only chat command: `/anvilpull [1|10] [focus]` simulates Gilded Anvil Robux pack pulls.
@@ -2058,17 +2111,27 @@ if game:GetService("RunService"):IsStudio() then
 		if focusArg then
 			AnvilBanner.SetFocus(profile, string.upper(focusArg))
 		end
+		local ownedBefore = SummonCutsceneRules.CollectOwnedTemplates(profile.Artifacts)
 		local summoned, ok, err = DataManager.RollAnvilSummons(player, count)
 		if not ok then
 			DataManager.SendToast(player, "[Dev] " .. tostring(err), "WARN")
 			return
 		end
+		local newUUIDs = SummonCutsceneRules.StampNewMap(ownedBefore, summoned)
 		local names = {}
 		for _, art in summoned do table.insert(names, art.DisplayName) end
 		local spark = AnvilBanner.EnsureSpark(profile)
 		DataManager.SendToast(player, string.format("[Dev] %s · Focus %s · Spark %d/%d (%d to pick)", table.concat(names, ", "),
 			spark.Focus, spark.Pulls, AnvilBanner.SPARK_COST, spark.Selections), "SUCCESS")
 		DataManager.SyncProfile(player)
+		DataManager.FirePremiumPackReveal(player, {
+			PackKind = "GILDED_ANVIL",
+			BannerId = "GILDED_ANVIL",
+			Label = "The Gilded Anvil",
+			Items = summoned,
+			NewUUIDs = newUUIDs,
+			FocusType = spark.Focus,
+		})
 	end)
 
 	-- Studio-only chat command: `/floors [n]` sets the caller's tower progress so floors 1..n are open

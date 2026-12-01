@@ -19,7 +19,9 @@ local RunService = game:GetService("RunService")
 
 local ShopConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("ShopConfig"))
 local AnvilBanner = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("AnvilBanner"))
+local MirrorBanner = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("MirrorBanner"))
 local InventoryCapacity = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("InventoryCapacity"))
+local SummonCutsceneRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("SummonCutsceneRules"))
 
 --============================================================================
 -- PERMANENT GAMEPASSES (e.g. Forge Auto-Roll)
@@ -36,6 +38,15 @@ local function grantPass(player: Player, pass: ShopConfig.PassOffer, notify: boo
 		local dm = _G.DataManager
 		if dm and dm.SendToast then
 			dm.SendToast(player, pass.Label .. " unlocked!", "SUCCESS")
+		end
+		if dm and dm.FirePremiumPackReveal then
+			dm.FirePremiumPackReveal(player, {
+				OfferId = pass.Id,
+				PackKind = "TREASURY",
+				CurrencyKind = "ForgeAutoRoll",
+				Label = pass.Label,
+				SubLabel = "PERMANENT FORGE AUTO-ROLL UNLOCKED",
+			})
 		end
 	end
 end
@@ -134,6 +145,9 @@ end
 -- Cached per player; a failed lookup counts as restricted (the safe answer).
 local restrictedCache: { [Player]: boolean } = {}
 local function paidRandomRestricted(player: Player): boolean
+	if RunService:IsStudio() and workspace:GetAttribute("StudioAllowPaidRandom") == true then
+		return false
+	end
 	local cached = restrictedCache[player]
 	if cached ~= nil then return cached end
 	local ok, info = pcall(function()
@@ -147,8 +161,8 @@ Players.PlayerRemoving:Connect(function(player)
 	restrictedCache[player] = nil
 end)
 
--- Applies one grant to the loaded profile. Returns a toast line.
-local function grant(player: Player, offer: ShopConfig.Offer): string
+-- Applies one grant to the loaded profile. Returns (toast line, suppressToast).
+local function grant(player: Player, offer: ShopConfig.Offer): (string, boolean?)
 	local dm = dataManager()
 	local profile = dm.GetProfile(player)
 	assert(profile, "profile not loaded")
@@ -156,38 +170,122 @@ local function grant(player: Player, offer: ShopConfig.Offer): string
 	if g.Kind == "Gems" then
 		profile.Currencies.Gems += g.Amount
 		dm.SyncProfile(player)
-		return string.format("Purchase complete: +%d Gems!", g.Amount)
+		if dm.FirePremiumPackReveal then
+			dm.FirePremiumPackReveal(player, {
+				OfferId = offer.Id,
+				PackKind = "TREASURY",
+				CurrencyKind = "Gems",
+				CurrencyAmount = g.Amount,
+				Label = offer.Label,
+				SubLabel = string.format("+%d Gems", g.Amount),
+			})
+		end
+		return string.format("Purchase complete: +%d Gems!", g.Amount), false
 	elseif g.Kind == "Gold" then
 		-- Gold packs scale with the buyer's frontier floor at the moment the receipt is granted.
 		local amount = ShopConfig.GrantAmount(offer, profile.HighestClearedFloor)
 		profile.Currencies.Gold += amount
 		dm.SyncProfile(player)
-		return string.format("Purchase complete: +%d Gold!", amount)
+		if dm.FirePremiumPackReveal then
+			dm.FirePremiumPackReveal(player, {
+				OfferId = offer.Id,
+				PackKind = "TREASURY",
+				CurrencyKind = "Gold",
+				CurrencyAmount = amount,
+				Label = offer.Label,
+				SubLabel = string.format("+%d Gold", amount),
+			})
+		end
+		return string.format("Purchase complete: +%d Gold!", amount), false
 	elseif g.Kind == "BattlePass" then
 		local message = dm.UnlockPremiumPass(player)
 		dm.SyncProfile(player)
-		return message
+		if dm.FirePremiumPackReveal then
+			dm.FirePremiumPackReveal(player, {
+				OfferId = offer.Id,
+				PackKind = "TREASURY",
+				CurrencyKind = "BattlePass",
+				Label = offer.Label or "Premium Battle Pass",
+				SubLabel = "ROYAL BATTLE PASS UNLOCKED",
+			})
+		end
+		return message, false
 	else
 		if AnvilBanner.IsBanner(g.Banner) then
 			local cap = InventoryCapacity.ArtifactCap(profile.FortressTree)
 			assert(InventoryCapacity.ArtifactCount(profile) + g.Amount <= cap, "Artifact inventory full")
+			local ownedBefore = SummonCutsceneRules.CollectOwnedTemplates(profile.Artifacts)
 			local summoned, ok, err = dm.RollAnvilSummons(player, g.Amount)
 			assert(ok, err or "Gilded Anvil roll failed")
+			local newUUIDs = SummonCutsceneRules.StampNewMap(ownedBefore, summoned)
+			local focusType = if type(profile.AnvilSpark) == "table" then profile.AnvilSpark.Focus else AnvilBanner.DEFAULT_FOCUS
 			dm.SyncProfile(player)
+			if dm.FirePremiumPackReveal then
+				dm.FirePremiumPackReveal(player, {
+					OfferId = offer.Id,
+					PackKind = "GILDED_ANVIL",
+					BannerId = "GILDED_ANVIL",
+					Label = offer.Label or "The Gilded Anvil",
+					Items = summoned,
+					NewUUIDs = newUUIDs,
+					FocusType = focusType,
+				})
+				return "", true
+			end
 			local names = {}
 			for _, art in summoned do
 				table.insert(names, art.DisplayName)
 			end
-			return "Pack opened: " .. table.concat(names, ", ")
+			return "Pack opened: " .. table.concat(names, ", "), false
 		end
-		local summoned = dm.RollSummons(player, g.Banner or "A_STARS_ARRIVAL", g.Amount)
+		local bannerId = g.Banner or "A_STARS_ARRIVAL"
+		local ownedBefore = SummonCutsceneRules.CollectOwnedTemplates(profile.Heroes)
+		local summoned = dm.RollSummons(player, bannerId, g.Amount)
+		local newUUIDs = SummonCutsceneRules.StampNewMap(ownedBefore, summoned)
 		dm.SyncProfile(player)
+		if dm.FirePremiumPackReveal then
+			local packKind = if MirrorBanner.IsBanner(bannerId) then "GILDED_MIRROR" else "STAR_PACK"
+			dm.FirePremiumPackReveal(player, {
+				OfferId = offer.Id,
+				PackKind = packKind,
+				BannerId = bannerId,
+				Label = offer.Label or (if packKind == "GILDED_MIRROR" then "The Gilded Mirror" else "Star's Arrival Pack"),
+				Items = summoned,
+				NewUUIDs = newUUIDs,
+			})
+			return "", true
+		end
 		local names = {}
 		for _, hero in summoned do
 			table.insert(names, string.format("%s %d★", hero.DisplayName, hero.Stars or 1))
 		end
-		return "Pack opened: " .. table.concat(names, ", ")
+		return "Pack opened: " .. table.concat(names, ", "), false
 	end
+end
+
+if RunService:IsStudio() then
+	workspace:GetAttributeChangedSignal("StudioTriggerShopOffer"):Connect(function()
+		local offerId = workspace:GetAttribute("StudioTriggerShopOffer")
+		if type(offerId) ~= "string" or offerId == "" then
+			return
+		end
+		local offer = ShopConfig.ById(offerId)
+		if not offer then
+			warn("[ShopService] Unknown StudioTriggerShopOffer: " .. tostring(offerId))
+			return
+		end
+		for _, p in ipairs(Players:GetPlayers()) do
+			local ok, msg, suppress = pcall(grant, p, offer)
+			if not ok then
+				warn("[ShopService] StudioTriggerShopOffer failed: " .. tostring(msg))
+			elseif not suppress and type(msg) == "string" and msg ~= "" then
+				local dm = dataManager()
+				if dm and dm.SendToast then
+					dm.SendToast(p, msg, "SUCCESS")
+				end
+			end
+		end
+	end)
 end
 
 MarketplaceService.ProcessReceipt = function(receipt: any): Enum.ProductPurchaseDecision
@@ -214,7 +312,7 @@ MarketplaceService.ProcessReceipt = function(receipt: any): Enum.ProductPurchase
 	end
 	if not table.find(purchaseIds, purchaseId) then
 		inFlight[purchaseId] = true
-		local ok, result = pcall(grant, player, offer)
+		local ok, result, suppressToast = pcall(grant, player, offer)
 		inFlight[purchaseId] = nil
 		if not ok then
 			warn("[ShopService] Grant failed: " .. tostring(result))
@@ -233,7 +331,9 @@ MarketplaceService.ProcessReceipt = function(receipt: any): Enum.ProductPurchase
 				(_G :: any).DonatedLeaderboard.AddDonated(player.UserId, robuxSpent)
 			end
 		end
-		dm.SendToast(player, result :: string, "SUCCESS")
+		if not suppressToast and type(result) == "string" and result ~= "" then
+			dm.SendToast(player, result, "SUCCESS")
+		end
 	end
 
 	-- Studio without API access saves nothing, so there is nothing to wait for.
