@@ -4,6 +4,7 @@
 -- Reads workspace attribute BossBenchPolicy on every telegraph the server starts (TowerAction START):
 --   "none"    does nothing (auto-evade and skills only)
 --   "recall"  presses Recall 0.6 s into every Special or Signature (the "Recall reflex" policy)
+--   "perfect" presses Recall 0.3 s before every Special or Signature lands (Perfect Recall, combat plan Step 3)
 --   "kite"    0.35 s into every telegraph, basics included, sprints the Master 22 studs away from the boss so the
 --             squad disengages and follows, then walks back after the impact (the "Kite only" policy)
 local Players = game:GetService("Players")
@@ -22,6 +23,10 @@ _G.BossBenchClient = towerAction.OnClientEvent:Connect(function(_context, messag
 	local impactIn = (message.StartServerTime + message.ImpactOffsetSeconds) - workspace:GetServerTimeNow()
 	if policy == "recall" and not basic then
 		task.delay(math.max(0, math.min(0.6, impactIn - 0.15)), function()
+			whistle:FireServer(2)
+		end)
+	elseif policy == "perfect" and not basic then
+		task.delay(math.max(0, impactIn - 0.3), function()
 			whistle:FireServer(2)
 		end)
 	elseif policy == "kite" and os.clock() >= busyUntil then

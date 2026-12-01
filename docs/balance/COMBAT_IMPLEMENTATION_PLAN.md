@@ -51,8 +51,8 @@ This document turns the simulator's v4 candidate set into game work. It covers w
 | ---: | --- | --- | :---: | --- |
 | 0 | Measurement: telemetry, fight simulator, Studio bench (branch `feat/balance-phase0-combat-model`) | – | done | – |
 | 1 | `CombatTuning` switchboard (ConfigService plus Studio overrides). Built in PR #383 (`feat/combat-tuning`). After both PRs merge, `BossFightTracker` calls `Reached(player)` and supplies `CanRefresh` | – | S | 0 |
-| 2 | Exploit fixes: sanctuary and leash resets | C6 | S | 1 |
-| 3 | Recall rework: cooldown, shorter pause, landing spot, Perfect Recall | C1, C1b, C1c, C2 | M | 1 |
+| 2 | Exploit fixes: sanctuary and leash resets. Merged in PR #387 (`CombatResets`) | C6 | S | 1 |
+| 3 | Recall rework: cooldown, shorter pause, landing spot, Perfect Recall. Built on `feat/combat-recall-rework` (`RecallRules`) | C1, C1b, C1c, C2 | M | 1 |
 | 4 | Per-action timings in `AttackTimeline` (refactor, no behaviour change) | – | S | 1 |
 | 5 | Telegraph lock: circles track until `0.8 s` before impact | C12 | M | 4 |
 | 6 | Wind-ups shorten with depth | C4 | S | 4 |
@@ -132,7 +132,7 @@ Steps 2, 3, 4, 8 and 10 do not touch the same code and can be worked in parallel
 - A spec on the heal pause.
 - The bench's `sanctuary` and `leash` probes must report `Exploit = false` and the boss's HP restored.
 
-**Telemetry to watch:** `tower_boss_fight_detail` `sanctuary_seconds` falls to about 0. `resets` stays, but every reset now restores the boss.
+**Telemetry to watch:** `tower_boss_fight_detail` `sanctuary_seconds` falls to about 0. A boss reset now ends the fight with `tower_boss_fight` result `reset`, and the boss is back to full.
 
 **GDD:** §2.5 (sanctuary) and §5.3.
 
@@ -158,6 +158,14 @@ Where: `CombatSimulation.server.luau`.
 **Telemetry:** add a `perfect_recall` kind to `tower_boss_fight_detail`. Watch `dodge_recall` per fight. The simulator expects average players to Recall about `2–3` times a fight.
 
 **GDD:** §4.5.
+
+**As built:**
+
+- The rules live in `ServerScriptService/Combat/RecallRules.luau` (pure), with `TowerEncounterRuntime:PendingImpactsOn(hero, within)`. Only Specials and Signatures count toward Perfect Recall, not basic attacks or ally casts, as in the simulator. A hit also needs line of sight, as an impact does.
+- The tower's "Recall squad" action (`CanRecall`) uses the same cooldown.
+- If the landing spot is in a sanctuary during a fight, the squad lands on the Master instead.
+- The gauge goes to the skill gauge (`Stamina`), and the client gets a gold `WHISTLE_E_PERFECT` pulse plus a toast.
+- `RecallPacify` is also a client key, so the squad panel's "Recalled" chip lasts as long as the pause.
 
 ---
 

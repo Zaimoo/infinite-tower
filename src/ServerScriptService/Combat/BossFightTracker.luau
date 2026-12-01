@@ -5,7 +5,8 @@
 -- what happens, and nothing here changes combat.
 --
 -- A fight opens when a boss or Alpha starts a move on one of the Master's heroes, and ends with a clear (the mob
--- dies), a wipe (the squad is down), or an abandon (the Master leaves the floor, leaves the game or goes quiet).
+-- dies), a wipe (the squad is down), a reset (the mob gave up and healed, CombatResets), or an abandon (the Master
+-- leaves the floor, leaves the game or goes quiet).
 -- For every Special or Signature it records which heroes stood in the shape when the wind-up started, then sorts
 -- the ones that were not hit at impact by what saved them: a Recall, an auto-evade, or moving away (the Master
 -- pulling the squad out, or the hero walking off). Chase time (the mob has nobody in reach: kiting), leash and
@@ -25,7 +26,7 @@ Tracker.ACTION_TTL = 30
 export type Summary = {
 	FloorId: number,
 	Role: string, -- "BOSS" | "ALPHA"
-	Result: string, -- "clear" | "wipe" | "abandon"
+	Result: string, -- "clear" | "wipe" | "reset" | "abandon"
 	Duration: number,
 	Attempt: number,
 	PowerRatio: number?, -- tower squad power / RecommendedPower when the fight opened
@@ -36,6 +37,7 @@ export type Summary = {
 	DodgedByEvade: number,
 	DodgedByMove: number,
 	Recalls: number,
+	PerfectRecalls: number, -- Recalls that took a hero out of a Special or Signature within 0.5 s of impact
 	Overdrives: number,
 	ChaseSeconds: number,
 	SanctuarySeconds: number, -- hero-seconds healed in a sanctuary while the fight was open
@@ -110,6 +112,7 @@ function Tracker:Open(player: Player, mob: any, role: string, now: number): Figh
 		DodgedByEvade = 0,
 		DodgedByMove = 0,
 		Recalls = 0,
+		PerfectRecalls = 0,
 		Overdrives = 0,
 		ChaseSeconds = 0,
 		SanctuarySeconds = 0,
@@ -223,6 +226,14 @@ function Tracker:Recall(player: Player, now: number)
 	end
 end
 
+function Tracker:PerfectRecall(player: Player, now: number)
+	local fight = self.Fights[player]
+	if fight then
+		fight.Summary.PerfectRecalls += 1
+		fight.LastEventAt = now
+	end
+end
+
 function Tracker:Overdrive(player: Player, now: number)
 	local fight = self.Fights[player]
 	if fight then
@@ -278,6 +289,19 @@ function Tracker:MobDied(mob: any, now: number)
 	end
 	for _, player in cleared do
 		self:Close(player, "clear", now)
+	end
+end
+
+-- The boss or Alpha gave up and healed (CombatResets): every fight on it ends as "reset".
+function Tracker:MobReset(mob: any, now: number)
+	local reset = {}
+	for player, fight in self.Fights do
+		if fight.Mob == mob then
+			table.insert(reset, player)
+		end
+	end
+	for _, player in reset do
+		self:Close(player, "reset", now)
 	end
 end
 

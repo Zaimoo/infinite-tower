@@ -34,6 +34,8 @@ local TowerHardcore=require(Shared.Config.TowerHardcoreConfig)
 local StatBalance=require(Shared.Config.StatBalance)
 local EncounterRuntime=require(script.Parent.TowerEncounterRuntime)
 local BossFightTracker=require(script.Parent.BossFightTracker)
+local CombatResets=require(script.Parent.CombatResets)
+local RecallRules=require(script.Parent.RecallRules)
 local TowerTelemetry=require(script.Parent.TowerTelemetry)
 -- Boss and Alpha fight ledger for tower_boss_fight telemetry; created with the encounter runtime below.
 local BossFights: any = nil
@@ -145,8 +147,7 @@ local OVERDRIVE_DURATION = 5.0
 local OVERDRIVE_STAMINA_COST = 5.0
 local OVERDRIVE_ATK_SPEED_MULT = 1.40
 
-local RECALL_COOLDOWN = 6.0
-local RECALL_PACIFY_DURATION = 2.0
+-- Recall's cooldown, pause, landing spot and Perfect Recall come from CombatTuning (RecallRules, plan Step 3).
 
 local COMA_DURATION_DEFAULT = 60
 
@@ -2041,13 +2042,49 @@ WhistleCommandRemote.OnServerEvent:Connect(function(player: Player, commandCode:
 		dm.SyncProfile(player)
 
 	elseif commandCode == 2 then
-		-- [E] EMERGENCY RECALL WHISTLE (6s CD, active tactical dodge / reposition, DOES NOT HEAL)
+		-- [E] EMERGENCY RECALL WHISTLE (RecallCooldown, active tactical dodge / reposition, DOES NOT HEAL)
 		if DuelByPlayer[player] then return end
-		if (now - masterState.LastRecallClock) < RECALL_COOLDOWN then return end
+		local recallRules = RecallRules.Settings(CombatTuning, player)
+		if (now - masterState.LastRecallClock) < recallRules.Cooldown then return end
+		-- Step 2 (C6): no recalling the squad into a sanctuary while a boss or Alpha fight is open.
+		if BossFights and BossFights.Fights[player] and Tower.GetSafety(Tower.Context(player), masterPos).CombatSafe == true then
+			dm.SendToast(player, "Can't recall here|Not into the sanctuary during a boss fight", "WARN")
+			return
+		end
 		masterState.LastRecallClock = now
 		ProgressionActivity[player] = now
 		local recallServerTime = workspace:GetServerTimeNow()
 		if BossFights then BossFights:Recall(player, recallServerTime) end
+
+		-- Step 3 (C1c): land behind the Master, away from the boss or Alpha being fought (never into a sanctuary).
+		local fight = BossFights and BossFights.Fights[player]
+		local fightMob = fight and fight.Mob
+		local bossPos = if fightMob and fightMob.IsAlive ~= false then fightMob.Position else nil
+		local landing = RecallRules.LandingSpot(masterPos, bossPos, recallRules.LandingOffset)
+		if landing ~= masterPos and Tower.GetSafety(Tower.Context(player), landing).CombatSafe == true then
+			landing = masterPos
+		end
+
+		-- Step 3 (C2): Perfect Recall. Heroes a Special or Signature was about to hit gain skill gauge.
+		local perfectHeroes = 0
+		if recallRules.PerfectGauge > 0 and Encounters then
+			local profile = dm.GetProfile(player)
+			for uuid, simHero in pairs(masterState.DeployedHeroes) do
+				if simHero.CurrentHP > 0 and simHero.State ~= "COMA"
+					and Encounters:PendingImpactsOn(simHero, RecallRules.PERFECT_WINDOW, recallServerTime) > 0 then
+					perfectHeroes += 1
+					simHero.Stamina = RecallRules.PerfectGauge(simHero.Stamina, recallRules.PerfectGauge)
+					if profile and profile.Heroes[uuid] then
+						profile.Heroes[uuid].CurrentStamina = simHero.Stamina
+					end
+				end
+			end
+		end
+		if perfectHeroes > 0 then
+			if BossFights then BossFights:PerfectRecall(player, recallServerTime) end
+			dm.SendToast(player, string.format("Perfect Recall!|%d %s +%d skill gauge", perfectHeroes,
+				if perfectHeroes == 1 then "hero" else "heroes", math.round(recallRules.PerfectGauge)), "SUCCESS")
+		end
 
 		SquadMovement.Reset(player)
 		masterState.FocusedTargetNetId = nil
@@ -2060,10 +2097,10 @@ WhistleCommandRemote.OnServerEvent:Connect(function(player: Player, commandCode:
 			simHero.RecallOverride = true
 
 			if simHero.CurrentHP > 0 and simHero.State ~= "COMA" then
-				-- Living hero: reposition to formation near Master, pacify for 2s (NO HEALING)
-				simHero.Position = HeroNavigation.PlaceNear(masterPos, getFormationOffset(simHero.SlotIndex))
+				-- Living hero: reposition to formation at the landing spot, pacify (RecallPacify; NO HEALING)
+				simHero.Position = HeroNavigation.PlaceNear(landing, getFormationOffset(simHero.SlotIndex))
 				simHero.State = "FOLLOW_MASTER"
-				simHero.PacifiedUntil = now + RECALL_PACIFY_DURATION
+				simHero.PacifiedUntil = now + recallRules.Pacify
 				;(simHero :: any).LastRecallAt = recallServerTime -- BossFightTracker: dodged by Recall
 				simHero.ActionSequence = 0
 				HeroNavigation.Clear(simHero)
@@ -2088,7 +2125,8 @@ WhistleCommandRemote.OnServerEvent:Connect(function(player: Player, commandCode:
 			end
 		end
 
-		Tower.BroadcastAt(CombatVFXRemote, Tower.GetState(player), "WHISTLE_E", masterPos)
+		Tower.BroadcastAt(CombatVFXRemote, Tower.GetState(player), if perfectHeroes > 0 then "WHISTLE_E_PERFECT" else "WHISTLE_E", masterPos)
+		if perfectHeroes > 0 then dm.SyncProfile(player) end
 	end
 end)
 
@@ -3236,7 +3274,7 @@ Tower.RegisterAdapter("Combat",{
   saved.Master.FocusedTargetNetId=saved.FocusedTargetNetId;saved.Master.TargetEnemyUserId=saved.TargetEnemyUserId;saved.Master.LastRecallClock=saved.LastRecallClock
   for _,entry in saved.Heroes do for _,key in {"Position","FloorId","RoomGeneration","EntityGeneration","TargetNetId","State","PacifiedUntil","ActionSequence"} do entry.Ref[key]=entry[key] end;HeroNavigation.Clear(entry.Ref);SquadMovement.Reset(entry.Ref.Owner) end
  end,
- CanRecall=function(player) local m=ActiveMasters[player];return m~=nil and os.clock()-m.LastRecallClock>=RECALL_COOLDOWN end,
+ CanRecall=function(player) local m=ActiveMasters[player];return m~=nil and os.clock()-m.LastRecallClock>=CombatTuning:Get("RecallCooldown",player) end,
   Transfer=function(player,room,recall,anchor)
    local m=ActiveMasters[player];if not m then return end
    SquadMovement.Reset(player)
@@ -3334,6 +3372,7 @@ BossFights=BossFightTracker.new({
  OnOpen=function(player: Player) CombatTuning:Reached(player) end,
 })
 Encounters=EncounterRuntime.new({Tower=Tower,Heroes=ActiveHeroesByNetId,Mobs=ActiveMobsByNetId,Navigation=HeroNavigation,Allocate=allocateNetId,
+ Tuning=CombatTuning,
  BossFight=BossFights,
  Changed=queueFloorBootstrap,
  OnRaidSignature=function(mob,now) if _G.RaidService then _G.RaidService.OnSignature(mob,now) end end,
@@ -3373,6 +3412,7 @@ Encounters=EncounterRuntime.new({Tower=Tower,Heroes=ActiveHeroesByNetId,Mobs=Act
        damage -= absorbed
    end
    local actualDamage=math.min(victim.CurrentHP,damage)
+   if damage>0 then victim.LastDamagedAt=os.clock() end -- CombatResets: sanctuary healing waits after a hit
    victim.CurrentHP=math.max(0,victim.CurrentHP-damage)
    Tower.BroadcastAt(CombatVFXRemote,victim,"HIT_SPARK",victim.Position,actualDamage,false,true)
    if victim.CurrentHP<=0 then knockHeroIntoComa(victim,COMA_DURATION_DEFAULT) end
@@ -3690,7 +3730,8 @@ local function stepCombatHeartbeat(deltaTime: number)
 		stepHeroSimulation(simHero, dt, now)
 		-- Phase 6: the tower sanctuary is where standing heroes recover. Downed heroes only stand back up on a transition.
 		if simHero.FloorId > 0 and simHero.State ~= "COMA" and simHero.CurrentHP > 0 and simHero.CurrentHP < simHero.MaxHP
-			and not simHero.DuelId and Tower.GetSafety(simHero, simHero.Position).CanRecoverWipe == true then
+			and not simHero.DuelId and Tower.GetSafety(simHero, simHero.Position).CanRecoverWipe == true
+			and CombatResets.SanctuaryHealAllowed(simHero, now, BossFights ~= nil and BossFights.Fights[simHero.Owner] ~= nil) then
 			simHero.CurrentHP = math.min(simHero.MaxHP, simHero.CurrentHP + simHero.MaxHP * TowerHardcore.SanctuaryHealPerSecond * dt)
 			if BossFights then BossFights:Sanctuary(simHero.Owner, dt) end
 		end

@@ -63,6 +63,7 @@ function Telemetry.BossFight(player: Player, s: any)
 		{ "dodge_evade", s.DodgedByEvade },
 		{ "dodge_move", s.DodgedByMove },
 		{ "recall", s.Recalls },
+		{ "perfect_recall", s.PerfectRecalls or 0 },
 		{ "overdrive", s.Overdrives },
 		{ "chase_seconds", math.round(s.ChaseSeconds) },
 		{ "sanctuary_seconds", math.round(s.SanctuarySeconds) },

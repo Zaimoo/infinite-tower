@@ -16,6 +16,8 @@ local SupportRules = require(RS.Shared.Util.SupportRules)
 local PatrolPath = require(RS.Shared.Util.PatrolPath)
 local AffixRules = require(RS.Shared.Util.AffixRules)
 local Protocol = require(RS.Shared.Util.TowerProtocol)
+local CombatResets = require(script.Parent.CombatResets)
+local RecallRules = require(script.Parent.RecallRules)
 local Runtime = {}
 
 function Runtime.new(api: any): any
@@ -120,6 +122,24 @@ function Runtime.new(api: any): any
 			end
 		end
 		return threats
+	end
+	-- Step 3 (C2, Perfect Recall): how many enemy Specials and Signatures would hit this hero, where it stands now, within
+	-- `within` seconds. The same test as an impact: the shape, then line of sight.
+	function self:PendingImpactsOn(hero: any, within: number, optNow: number?): number
+		if not Timeline.Alive(hero) then return 0 end
+		local now = optNow or workspace:GetServerTimeNow()
+		local count = 0
+		for _, m in pairs(api.Mobs) do
+			local action = m.TowerEnemy and m.IsAlive and m.Action
+			if action then
+				local definition = Config.Attack(m.EnemyId, action.AttackId)
+				if definition and RecallRules.ThreatLandsWithin(action, definition, now, within)
+					and Timeline.Contains(action, m, hero, definition) and api.Navigation.CanAttack(m.Position, hero.Position) then
+					count += 1
+				end
+			end
+		end
+		return count
 	end
 	function self:BossPresentation(context)
 		for _, m in pairs(api.Mobs) do
@@ -1155,12 +1175,20 @@ function Runtime.new(api: any): any
 		end
 
 		m.TargetNetId = if target then target.NetId else nil
+		-- Step 2 (C6): a boss or Alpha left with no hero to fight for 5 s heals and resets (CombatResets).
+		if (m.Role == "BOSS" or e.Alpha) and not m.RaidBoss and not m.RaidAdd then
+			local engaged = target ~= nil and fromHome <= (m.LeashRadius or Config.LeashRange) and not safe(m)
+			local enabled = if api.Tuning then api.Tuning:Get("BossResetHeal") == true else true
+			if CombatResets.StepBoss(m, now, engaged, enabled) == "RESET" and api.BossFight then
+				api.BossFight:MobReset(m, now)
+			end
+		end
 		if m.Affixes then AffixRules.Regen(m, workspace:GetServerTimeNow()) end
 		local speed = e.MoveSpeed * SupportRules.SpeedMultiplier(m, now) * AffixRules.SpeedMultiplier(m)
 		if fromHome > (m.LeashRadius or Config.LeashRange) or safe(m) or not target then
 			local wasResetting = m.State == "RESET"
 			m.State = if fromHome <= 3 then "IDLE" elseif m.Patrol then "PATROL" else "RESET"
-			-- Telemetry: a boss walking home mid-fight (leash or every hero safe) does not heal (Plan §4.3).
+			-- Telemetry: a boss walking home mid-fight (leash or every hero safe); it heals after 5 s (CombatResets).
 			if m.BossFightRole and api.BossFight and m.State == "RESET" and not wasResetting then
 				api.BossFight:Reset(m, if fromHome > (m.LeashRadius or Config.LeashRange) then "leash" else "no_target", now)
 			end

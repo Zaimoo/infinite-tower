@@ -64,10 +64,10 @@ test("Wipe, then clear: attempts count per floor and reset on the clear",functio
 		t:ActionStarted(m,"BOSS",action,ARC,{h},now)
 	end
 	start(0)
-	t:Recall(p,5);t:Overdrive(p,6);t:HeroDowned(h,20)
+	t:Recall(p,5);t:PerfectRecall(p,5);t:Overdrive(p,6);t:HeroDowned(h,20)
 	t:Wipe(p,20)
 	assert(#ended==1 and ended[1].Summary.Result=="wipe" and ended[1].Summary.Duration==20)
-	assert(ended[1].Summary.Recalls==1 and ended[1].Summary.Overdrives==1 and ended[1].Summary.Downs==1)
+	assert(ended[1].Summary.Recalls==1 and ended[1].Summary.PerfectRecalls==1 and ended[1].Summary.Overdrives==1 and ended[1].Summary.Downs==1)
 	start(100)
 	assert(t.Fights[p].Summary.Attempt==2,"second attempt on the floor")
 	t:Chase(m,3);t:Reset(m,"leash",120);t:Sanctuary(p,4)
@@ -106,6 +106,19 @@ test("OnOpen fires once per new fight (CombatTuning enrolls on the first)",funct
 	local m2=boss(10);m2.NetId=901
 	t:ActionStarted(m2,"BOSS",Timeline.Start(m2,h,ARC,20),ARC,{h},20)
 	assert(#opened==2,"a new fight calls again")
+end)
+
+test("A boss reset ends every fight on it as reset",function()
+	local t,ended=new()
+	local p,q=player("g"),player("h")
+	local m=boss(10)
+	for _,owner in {p,q} do
+		local h=hero(owner,if owner==p then 1 else 2,5)
+		t:ActionStarted(m,"BOSS",Timeline.Start(m,h,ARC,0),ARC,{h},0)
+	end
+	t:MobReset(m,30)
+	assert(#ended==2 and ended[1].Summary.Result=="reset" and ended[2].Summary.Result=="reset")
+	assert(next(t.Fights)==nil,"no fight left open, so sanctuary healing resumes")
 end)
 
 test("Raid bosses and plain mobs are not tracked",function()

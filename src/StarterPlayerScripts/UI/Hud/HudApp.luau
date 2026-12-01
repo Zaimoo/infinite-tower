@@ -106,7 +106,7 @@ local function buildRows(profile: any): ({ any }, string?)
 	end
 	local live = liveHeroes()
 	local now = os.time()
-	local recalled = Whistles.Remaining("Recall") > Whistles.Cooldown.Recall - 2
+	local recalled = Whistles.Remaining("Recall") > Whistles.CooldownOf("Recall") - Whistles.RecallPause()
 	local rows = {}
 	for slot = 1, open do
 		local hero = bySlot[slot]
@@ -751,7 +751,7 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 			Accent = Color3.fromRGB(245, 158, 11),
 			KeyHint = "Q",
 			Cooldown = Whistles.Remaining("Overdrive"),
-			CooldownTotal = Whistles.Cooldown.Overdrive,
+			CooldownTotal = Whistles.CooldownOf("Overdrive"),
 			Disabled = overdriveBlocked ~= nil,
 			DisabledReason = overdriveBlocked,
 			OnActivated = function()
@@ -764,7 +764,7 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 			Accent = Color3.fromRGB(34, 211, 238),
 			KeyHint = "E",
 			Cooldown = Whistles.Remaining("Recall"),
-			CooldownTotal = Whistles.Cooldown.Recall,
+			CooldownTotal = Whistles.CooldownOf("Recall"),
 			Disabled = recallBlocked ~= nil,
 			DisabledReason = recallBlocked,
 			OnActivated = function()
