@@ -53,9 +53,9 @@ ShopConfig.Featured = table.freeze({
 	Banner = "A_STARS_ARRIVAL",
 	ShowcaseTiers = table.freeze({ 7, 6, 5, 4 }), -- LimitedBanner.HeroesByStar tiers shown, top tier largest
 	Offers = table.freeze({
-		table.freeze({ Id = "pack_summon_1", ProductId = 0, RobuxPrice = 39, Label = "Buy 1", Grant = { Kind = "Summons", Amount = 1, Banner = "A_STARS_ARRIVAL" } }),
-		table.freeze({ Id = "pack_summon_5", ProductId = 0, RobuxPrice = 149, Label = "Buy 5", Grant = { Kind = "Summons", Amount = 5, Banner = "A_STARS_ARRIVAL" } }),
-		table.freeze({ Id = "pack_summon_10", ProductId = 0, RobuxPrice = 239, WasPrice = 390, Label = "Buy 10", Tag = "-39%",
+		table.freeze({ Id = "pack_summon_1", ProductId = 3737976801, RobuxPrice = 39, Label = "Buy 1", Grant = { Kind = "Summons", Amount = 1, Banner = "A_STARS_ARRIVAL" } }),
+		table.freeze({ Id = "pack_summon_5", ProductId = 3737976914, RobuxPrice = 149, Label = "Buy 5", Grant = { Kind = "Summons", Amount = 5, Banner = "A_STARS_ARRIVAL" } }),
+		table.freeze({ Id = "pack_summon_10", ProductId = 3737977049, RobuxPrice = 239, WasPrice = 390, Label = "Buy 10", Tag = "-39%",
 			Grant = { Kind = "Summons", Amount = 10, Banner = "A_STARS_ARRIVAL" } }),
 	} :: { Offer }),
 })
@@ -66,8 +66,8 @@ ShopConfig.Mirror = table.freeze({
 	Subtitle = "Heroes that copy your best hero",
 	Banner = "GILDED_MIRROR",
 	Offers = table.freeze({
-		table.freeze({ Id = "pack_mirror_1", ProductId = 0, RobuxPrice = 49, Label = "Buy 1", Grant = { Kind = "Summons", Amount = 1, Banner = "GILDED_MIRROR" } }),
-		table.freeze({ Id = "pack_mirror_10", ProductId = 0, RobuxPrice = 499, Label = "Buy 10",
+		table.freeze({ Id = "pack_mirror_1", ProductId = 3737977251, RobuxPrice = 49, Label = "Buy 1", Grant = { Kind = "Summons", Amount = 1, Banner = "GILDED_MIRROR" } }),
+		table.freeze({ Id = "pack_mirror_10", ProductId = 3737977575, RobuxPrice = 499, Label = "Buy 10",
 			Grant = { Kind = "Summons", Amount = 10, Banner = "GILDED_MIRROR" } }),
 	} :: { Offer }),
 })
@@ -78,23 +78,23 @@ ShopConfig.Anvil = table.freeze({
 	Subtitle = "Six Tier-8 Gildforged relics · Pick your Focus",
 	Banner = "GILDED_ANVIL",
 	Offers = table.freeze({
-		table.freeze({ Id = "pack_anvil_1", ProductId = 0, RobuxPrice = 49, Label = "Buy 1", Grant = { Kind = "Summons", Amount = 1, Banner = "GILDED_ANVIL" } }),
-		table.freeze({ Id = "pack_anvil_10", ProductId = 0, RobuxPrice = 449, WasPrice = 490, Label = "Buy 10", Tag = "-8%",
+		table.freeze({ Id = "pack_anvil_1", ProductId = 3737977796, RobuxPrice = 49, Label = "Buy 1", Grant = { Kind = "Summons", Amount = 1, Banner = "GILDED_ANVIL" } }),
+		table.freeze({ Id = "pack_anvil_10", ProductId = 3737977900, RobuxPrice = 449, WasPrice = 490, Label = "Buy 10", Tag = "-8%",
 			Grant = { Kind = "Summons", Amount = 10, Banner = "GILDED_ANVIL" } }),
 	} :: { Offer }),
 })
 
 ShopConfig.Gems = table.freeze({
-	table.freeze({ Id = "gems_1000", ProductId = 0, RobuxPrice = 19, Label = "Pouch of Gems", Grant = { Kind = "Gems", Amount = 1000 } }),
-	table.freeze({ Id = "gems_2840", ProductId = 0, RobuxPrice = 49, Label = "Sack of Gems", Tag = "+10%", Grant = { Kind = "Gems", Amount = 2840 } }),
-	table.freeze({ Id = "gems_6250", ProductId = 0, RobuxPrice = 99, Label = "Chest of Gems", Tag = "+20%", Grant = { Kind = "Gems", Amount = 6250 } }),
-	table.freeze({ Id = "gems_15700", ProductId = 0, RobuxPrice = 199, Label = "Vault of Gems", Tag = "BEST VALUE", Grant = { Kind = "Gems", Amount = 15700 } }),
+	table.freeze({ Id = "gems_1000", ProductId = 3737978139, RobuxPrice = 19, Label = "Pouch of Gems", Grant = { Kind = "Gems", Amount = 1000 } }),
+	table.freeze({ Id = "gems_2840", ProductId = 3737978237, RobuxPrice = 49, Label = "Sack of Gems", Tag = "+10%", Grant = { Kind = "Gems", Amount = 2840 } }),
+	table.freeze({ Id = "gems_6250", ProductId = 3737978376, RobuxPrice = 99, Label = "Chest of Gems", Tag = "+20%", Grant = { Kind = "Gems", Amount = 6250 } }),
+	table.freeze({ Id = "gems_15700", ProductId = 3737978461, RobuxPrice = 199, Label = "Vault of Gems", Tag = "BEST VALUE", Grant = { Kind = "Gems", Amount = 15700 } }),
 } :: { Offer })
 
 ShopConfig.Gold = table.freeze({
-	table.freeze({ Id = "gold_100k", ProductId = 0, RobuxPrice = 19, Label = "Coin Purse", IncomeMinutes = 10, Grant = { Kind = "Gold", Amount = 100000 } }),
-	table.freeze({ Id = "gold_520k", ProductId = 0, RobuxPrice = 79, Label = "Gold Strongbox", Tag = "+25%", IncomeMinutes = 52, Grant = { Kind = "Gold", Amount = 520000 } }),
-	table.freeze({ Id = "gold_1680k", ProductId = 0, RobuxPrice = 199, Label = "Dragon's Hoard", Tag = "BEST VALUE", IncomeMinutes = 168, Grant = { Kind = "Gold", Amount = 1680000 } }),
+	table.freeze({ Id = "gold_100k", ProductId = 3737978704, RobuxPrice = 19, Label = "Coin Purse", IncomeMinutes = 10, Grant = { Kind = "Gold", Amount = 100000 } }),
+	table.freeze({ Id = "gold_520k", ProductId = 3737978827, RobuxPrice = 79, Label = "Gold Strongbox", Tag = "+25%", IncomeMinutes = 52, Grant = { Kind = "Gold", Amount = 520000 } }),
+	table.freeze({ Id = "gold_1680k", ProductId = 3737978913, RobuxPrice = 199, Label = "Dragon's Hoard", Tag = "BEST VALUE", IncomeMinutes = 168, Grant = { Kind = "Gold", Amount = 1680000 } }),
 } :: { Offer })
 
 export type PassOffer = {
@@ -110,7 +110,7 @@ export type PassOffer = {
 ShopConfig.Passes = table.freeze({
 	ForgeAutoRoll = table.freeze({
 		Id = "pass_forge_autoroll",
-		GamePassId = 0,
+		GamePassId = 2107222315,
 		RobuxPrice = 199,
 		Label = "Forge Auto-Roll",
 		Subtitle = "Auto-reroll Open Forge pedestals until your target rarity appears",
@@ -120,7 +120,7 @@ ShopConfig.Passes = table.freeze({
 
 -- Premium Battle Pass (GDD §4.9). One purchase per season; the Battle Pass window sells it.
 ShopConfig.Pass = table.freeze({
-	table.freeze({ Id = "pass_premium", ProductId = 0, RobuxPrice = 399, Label = "Premium Pass", Grant = { Kind = "BattlePass", Amount = 1 } }),
+	table.freeze({ Id = "pass_premium", ProductId = 3737979143, RobuxPrice = 399, Label = "Premium Pass", Grant = { Kind = "BattlePass", Amount = 1 } }),
 } :: { Offer })
 
 -- Every offer, by ProductId (live products only) and by Id.

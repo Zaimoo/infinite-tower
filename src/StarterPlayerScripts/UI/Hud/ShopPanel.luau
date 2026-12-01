@@ -213,6 +213,9 @@ end
 local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> () })
 	local restricted, setRestricted = React.useState(true) -- hide summon packs until the policy says otherwise
 	local status, setStatus = React.useState("")
+	local forgePass = ShopConfig.Passes and ShopConfig.Passes.ForgeAutoRoll
+	local forgePassAttr = forgePass and forgePass.Attribute or "OwnsForgeAutoRoll"
+	local ownsForgePass, setOwnsForgePass = React.useState(LocalPlayer:GetAttribute(forgePassAttr) == true)
 	local profileFocus = if props.Profile and type(props.Profile.AnvilSpark) == "table" then props.Profile.AnvilSpark.Focus else nil
 	local selectedFocus, setSelectedFocus = React.useState(profileFocus or AnvilBanner.DEFAULT_FOCUS)
 	React.useEffect(function()
@@ -233,11 +236,24 @@ local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> ()
 				setStatus(if purchased then "Thank you! Your purchase is on its way." else "Purchase cancelled.")
 			end
 		end)
+		local function syncPass()
+			setOwnsForgePass(LocalPlayer:GetAttribute(forgePassAttr) == true)
+		end
+		local passAttrConn = LocalPlayer:GetAttributeChangedSignal(forgePassAttr):Connect(syncPass)
+		local passPurchaseConn = MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, _passId, purchased)
+			if player == LocalPlayer then
+				setStatus(if purchased then "GamePass unlocked!" else "Purchase closed.")
+				syncPass()
+			end
+		end)
+		syncPass()
 		return function()
 			ContextActionService:UnbindAction(CLOSE_ACTION)
 			conn:Disconnect()
+			passAttrConn:Disconnect()
+			passPurchaseConn:Disconnect()
 		end
-	end, {})
+	end, { forgePassAttr })
 
 	local function buy(offer: ShopConfig.Offer)
 		if offer.ProductId == 0 then
@@ -530,7 +546,7 @@ local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> ()
 	do
 		local pass = ShopConfig.Passes and ShopConfig.Passes.ForgeAutoRoll
 		if pass then
-			local ownsPass = LocalPlayer:GetAttribute(pass.Attribute) == true
+			local ownsPass = ownsForgePass
 			local livePass = pass.GamePassId ~= 0
 			local t = Tones[if ownsPass then "Jade" elseif livePass then "Gold" else "Slate"]
 			rows.PassesHeader = sectionHeader(8, "Forge", "GAMEPASSES", "Permanent account conveniences")
