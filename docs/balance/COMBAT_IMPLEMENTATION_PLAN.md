@@ -56,7 +56,7 @@ This document turns the simulator's v4 candidate set into game work. It covers w
 | 4 | Per-action timings in `AttackTimeline` (refactor, no behaviour change). Merged in PR #389 | – | S | 1 |
 | 5 | Telegraph lock: circles track until `0.8 s` before impact. Built on `feat/combat-telegraph-lock` (`AttackTimeline.LockAt`/`Track`) | C12 | M | 4 |
 | 6 | Wind-ups shorten with depth. Built on `feat/combat-windup-ladder` (`WindupLadder`) | C4 | S | 4 |
-| 7 | Boss damage and HP curve: heavy Signatures, fixed fight length | C3, C3b, C3c | M | 1; ramp the key only with 2, 3 and 9 live |
+| 7 | Boss damage and HP curve: heavy Signatures, fixed fight length. Built on `feat/combat-boss-curve` (`BossCurveRules`, `StatBalance.BossCurveStats`) | C3, C3b, C3c | M | 1; ramp the key only with 2, 3 and 9 live |
 | 8 | Real Phase 2. Merged in PR #390 (`BossPhaseRules`) | C5 | S | 1 |
 | 9 | Anti-kite: gap-closer leap and enrage. Built on `feat/combat-anti-kite` (`AntiKiteRules`) | C14, C15 | M | 4, 5 |
 | 10 | Mercy buff after 3 failed attempts. Version 1 built on `feat/combat-mercy-buff` (`MercyRules`) | C10 | S | 0 (attempt counter) |
@@ -281,6 +281,14 @@ Where: `CombatSimulation.server.luau`.
 **Telemetry:** `tower_boss_fight_sig_hits`, downs and the clear rate by power band should move toward the simulator's `R = 1.0` row: AFK about `40%`, average about `70%`.
 
 **GDD:** §2.3 and §5 (boss damage).
+
+**As built:**
+
+- The kit data is unchanged. The multipliers are blended per cast instead: when a boss or Alpha (a boss-fight role, not raids) starts a cast, `BossCurveRules.Multiplier` blends it with `SignatureDamageScale`, read for the summoning Master (else the target's Master). The result is stored on the action (`action.DamageMultiplier`), and the hit reads it. So the fallback kit in `SpawnBoss` is covered too, and the key can change between casts without touching the kit. Alpha Specials pick their v4 value by shape (`TARGET_DISC` 2.25, `SELF_DISC` 2.0). The Leap (Step 9) and camp Elites are left alone.
+- `StatBalance.AnchorAt(floor)` exposes the interpolated on-curve squad (DPS, geometric-mean HP and, new, the weakest hero's HP). `GetFloorStats` now reads it, with the same numbers as before. `BossCurveStats(floor, live, fightSeconds, basicShare)` applies the curve. `SpawnBoss` reads `BossFightSeconds` and `BossBasicShare` for the summoning Master. `GetEnemyStats` and `RecommendedPower` are unchanged, so the UI's recommended power still describes today's boss.
+- **Deviation, the guard:** on today's `ExpectedSquads`, the geometric-mean hero has `1.6x–3.9x` the weakest hero's HP. A `0.125` share alone would let a full Signature 2 deal `191%` of the weakest on-curve hero on Floor 10, and over `100%` on F15, F30 and F40. The simulator's `91%` worst case comes from the economy v3 squads, which have not landed (see Step 12). So `BossCurveStats` also caps ATK at `0.91 x weakest HP / 3.9`. Today the cap trims boss ATK on 5 of 10 boss floors, and the worst case becomes exactly `91%` (F40). `tests/boss-curve.spec.luau` asserts the guard on every boss floor. Live already deals `103%` of F10's weakest hero with Signature 2 (ATK x 1.4).
+- The boss-HP line uses the anchor squad's DPS x `0.75`. The simulator sums its Balanced squad's per-archetype DPS x `0.75`, which is close but not identical.
+- Fixed in passing: `tests/tower-run-loop.spec.luau` still expected three Alpha moves. The Step 9 Leap made it four.
 
 ---
 

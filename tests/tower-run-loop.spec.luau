@@ -187,7 +187,7 @@ test("Phase 6 M3b: each biome has one Alpha, used as the boss of floors 1-4 only
 		assert(alpha.Id ~= elite.Id and alpha.DisplayName ~= elite.DisplayName, "Alpha is a different enemy from the camp Elite")
 		assert(alpha.Rig.ProposedFamily == elite.Rig.ProposedFamily and alpha.Bounds.Height > elite.Bounds.Height)
 		local kit = Combat.Get(alpha.Id)
-		assert(kit.Alpha == true and #kit.Attacks == 3, "Alpha kit: cleave, targeted disc and self quake")
+		assert(kit.Alpha == true and #kit.Attacks == 4 and kit.Attacks[4].Leap == true, "Alpha kit: cleave, targeted disc, self quake and the Step 9 Leap")
 		local hasQuake = false
 		for _, a in kit.Attacks do if a.Shape == "SELF_DISC" then hasQuake = true end end
 		assert(hasQuake)
