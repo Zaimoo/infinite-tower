@@ -296,32 +296,29 @@ focusColorCorrection.Contrast = 0.04
 focusColorCorrection.Enabled = false
 
 local isFocusModeActive = false
+local isCutsceneViewportClear = false
 local currentOverlayTween: Tween? = nil
 local currentBlurTween: Tween? = nil
 local currentCCTween: Tween? = nil
 
-local function applyFocusMode(isFocused: boolean, _options: { [string]: any }?)
-	if isFocusModeActive == isFocused then return end
-	isFocusModeActive = isFocused
-
+local function syncFocusBackdrop(durationOverride: number?)
 	if currentOverlayTween then currentOverlayTween:Cancel() currentOverlayTween = nil end
 	if currentBlurTween then currentBlurTween:Cancel() currentBlurTween = nil end
 	if currentCCTween then currentCCTween:Cancel() currentCCTween = nil end
 
 	local reduced = UIFeel.ReducedMotion()
-	local duration = if isFocused then (if reduced then 0.05 else 0.22) else (if reduced then 0.05 else 0.18)
+	local showBackdrop = isFocusModeActive and not isCutsceneViewportClear
+	local duration = durationOverride or (if showBackdrop then (if reduced then 0.05 else 0.22) else (if reduced then 0.05 else 0.18))
 	local ease = Enum.EasingStyle.Quad
 	local dir = Enum.EasingDirection.Out
 
-	if isFocused then
-		-- 1. Dimmer Backdrop
+	if showBackdrop then
 		modalFocusOverlay.Visible = true
 		currentOverlayTween = TweenService:Create(modalFocusOverlay, TweenInfo.new(duration, ease, dir), {
 			BackgroundTransparency = 0.35,
 		})
 		currentOverlayTween:Play()
 
-		-- 2. 3D Lighting Polish
 		focusBlur.Enabled = true
 		currentBlurTween = TweenService:Create(focusBlur, TweenInfo.new(duration, ease, dir), {
 			Size = 8,
@@ -333,37 +330,23 @@ local function applyFocusMode(isFocused: boolean, _options: { [string]: any }?)
 			Brightness = -0.08,
 		})
 		currentCCTween:Play()
-
-		-- 3. World Interactions & Clutter
-		pcall(function() ProximityPromptService.Enabled = false end)
-
-		local lbGui = PlayerGui:FindFirstChild("CustomLeaderboardGui") :: ScreenGui?
-		if lbGui then lbGui.Enabled = false end
-
-		local topBarRight = PlayerGui:FindFirstChild("TopBarRightScreenGui") :: ScreenGui?
-		if topBarRight then topBarRight.Enabled = false end
-
-		-- 4. React HUD Rails & Squad Drawer (keeps Currencies visible in Overlay)
-		Store.SetModalFocus(true)
 	else
-		-- 1. Dimmer Backdrop
 		currentOverlayTween = TweenService:Create(modalFocusOverlay, TweenInfo.new(duration, ease, dir), {
 			BackgroundTransparency = 1,
 		})
 		currentOverlayTween:Play()
 		currentOverlayTween.Completed:Connect(function()
-			if not isFocusModeActive then
+			if not (isFocusModeActive and not isCutsceneViewportClear) then
 				modalFocusOverlay.Visible = false
 			end
 		end)
 
-		-- 2. 3D Lighting Polish
 		currentBlurTween = TweenService:Create(focusBlur, TweenInfo.new(duration, ease, dir), {
 			Size = 0,
 		})
 		currentBlurTween:Play()
 		currentBlurTween.Completed:Connect(function()
-			if not isFocusModeActive then
+			if not (isFocusModeActive and not isCutsceneViewportClear) then
 				focusBlur.Enabled = false
 			end
 		end)
@@ -373,12 +356,32 @@ local function applyFocusMode(isFocused: boolean, _options: { [string]: any }?)
 		})
 		currentCCTween:Play()
 		currentCCTween.Completed:Connect(function()
-			if not isFocusModeActive then
+			if not (isFocusModeActive and not isCutsceneViewportClear) then
 				focusColorCorrection.Enabled = false
 			end
 		end)
+	end
+end
 
-		-- 3. World Interactions & Clutter
+local function applyFocusMode(isFocused: boolean, _options: { [string]: any }?)
+	if isFocusModeActive == isFocused then return end
+	isFocusModeActive = isFocused
+	syncFocusBackdrop(nil)
+
+	if isFocused then
+		-- World Interactions & Clutter
+		pcall(function() ProximityPromptService.Enabled = false end)
+
+		local lbGui = PlayerGui:FindFirstChild("CustomLeaderboardGui") :: ScreenGui?
+		if lbGui then lbGui.Enabled = false end
+
+		local topBarRight = PlayerGui:FindFirstChild("TopBarRightScreenGui") :: ScreenGui?
+		if topBarRight then topBarRight.Enabled = false end
+
+		-- React HUD Rails & Squad Drawer (keeps Currencies visible in Overlay)
+		Store.SetModalFocus(true)
+	else
+		-- World Interactions & Clutter
 		pcall(function() ProximityPromptService.Enabled = true end)
 
 		local lbGui = PlayerGui:FindFirstChild("CustomLeaderboardGui") :: ScreenGui?
@@ -387,7 +390,7 @@ local function applyFocusMode(isFocused: boolean, _options: { [string]: any }?)
 		local topBarRight = PlayerGui:FindFirstChild("TopBarRightScreenGui") :: ScreenGui?
 		if topBarRight then topBarRight.Enabled = true end
 
-		-- 4. React HUD Rails & Squad Drawer
+		-- React HUD Rails & Squad Drawer
 		Store.SetModalFocus(false)
 	end
 end
@@ -406,6 +409,14 @@ local function setModalFocusMode(isFocused: boolean, options: { [string]: any }?
 end
 
 _G.SetModalFocusMode = setModalFocusMode
+_G.SetCutsceneViewportClear = function(clear: boolean)
+	local nextClear = clear == true
+	if isCutsceneViewportClear == nextClear then
+		return
+	end
+	isCutsceneViewportClear = nextClear
+	syncFocusBackdrop(if nextClear then 0.08 else 0.16)
+end
 _G.IsModalFocusMode = function(): boolean
 	return isFocusModeActive
 end

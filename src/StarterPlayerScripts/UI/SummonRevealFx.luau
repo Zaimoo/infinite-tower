@@ -283,4 +283,74 @@ function Fx.Ember(parent: Instance, at: UDim2, color: Color3, z: number)
 	task.delay(life + 0.05, function() p:Destroy() end)
 end
 
+-- Ornate looking-glass frame that spiderweb-cracks and shatters for non-walkout Gilded Mirror beats.
+function Fx.MirrorFrame(parent: Instance, color: Color3, accent: Color3, dur: number, z: number?)
+	local zi = z or 86
+	local reduced = UIFeel.ReducedMotion()
+	local center = UDim2.fromScale(0.5, 0.47)
+	local frame = new("Frame", {
+		Name = "MirrorFrame",
+		AnchorPoint = CENTERED,
+		Position = center,
+		Size = UDim2.fromOffset(290, 404),
+		BackgroundColor3 = color:Lerp(Color3.fromRGB(220, 236, 255), 0.55),
+		BackgroundTransparency = 0.72,
+		BorderSizePixel = 0,
+		ZIndex = zi,
+	}, parent)
+	new("UICorner", { CornerRadius = UDim.new(0, 14) }, frame)
+	new("UIStroke", { Color = accent, Thickness = 3.2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, frame)
+
+	local cracks = {}
+	for i = 1, 5 do
+		local c = new("Frame", {
+			AnchorPoint = CENTERED,
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(2, 0),
+			Rotation = (i - 1) * 34 - 55,
+			BackgroundColor3 = accent,
+			BorderSizePixel = 0,
+			ZIndex = zi + 1,
+		}, frame)
+		table.insert(cracks, c)
+	end
+
+	local crackAt = math.max(0.08, dur * 0.45)
+	task.delay(crackAt, function()
+		if not frame.Parent then return end
+		UIFeel.Sfx("MirrorShatterEmp", 1.15, 0.45)
+		for _, c in cracks do
+			if c.Parent then
+				tween(c, 0.14, { Size = UDim2.fromOffset(2, 260) }, Enum.EasingStyle.Quart)
+			end
+		end
+		if not reduced then
+			for i = 1, 12 do
+				local shard = new("Frame", {
+					AnchorPoint = CENTERED,
+					Position = center + UDim2.fromOffset(math.random(-90, 90), math.random(-130, 130)),
+					Size = UDim2.fromOffset(math.random(10, 20), math.random(12, 24)),
+					Rotation = math.random(-35, 35),
+					BackgroundColor3 = if i % 3 == 0 then accent else Color3.fromRGB(225, 240, 255),
+					BackgroundTransparency = 0.15,
+					BorderSizePixel = 0,
+					ZIndex = zi + 2,
+				}, parent)
+				local dx = math.random(-220, 220)
+				local dy = math.random(-200, 220)
+				tween(shard, 0.42, {
+					Position = center + UDim2.fromOffset(dx, dy),
+					Rotation = math.random(-180, 180),
+					BackgroundTransparency = 1,
+				}, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+				task.delay(0.45, function() if shard.Parent then shard:Destroy() end end)
+			end
+		end
+		tween(frame, 0.2, { BackgroundTransparency = 1, Size = UDim2.fromOffset(330, 444) })
+	end)
+	task.delay(crackAt + 0.25, function()
+		if frame.Parent then frame:Destroy() end
+	end)
+end
+
 return Fx
