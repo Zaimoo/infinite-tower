@@ -34,6 +34,7 @@ local TowerHardcore=require(Shared.Config.TowerHardcoreConfig)
 local StatBalance=require(Shared.Config.StatBalance)
 local EncounterRuntime=require(script.Parent.TowerEncounterRuntime)
 local BossFightTracker=require(script.Parent.BossFightTracker)
+local CombatResets=require(script.Parent.CombatResets)
 local TowerTelemetry=require(script.Parent.TowerTelemetry)
 -- Boss and Alpha fight ledger for tower_boss_fight telemetry; created with the encounter runtime below.
 local BossFights: any = nil
@@ -2044,6 +2045,11 @@ WhistleCommandRemote.OnServerEvent:Connect(function(player: Player, commandCode:
 		-- [E] EMERGENCY RECALL WHISTLE (6s CD, active tactical dodge / reposition, DOES NOT HEAL)
 		if DuelByPlayer[player] then return end
 		if (now - masterState.LastRecallClock) < RECALL_COOLDOWN then return end
+		-- Step 2 (C6): no recalling the squad into a sanctuary while a boss or Alpha fight is open.
+		if BossFights and BossFights.Fights[player] and Tower.GetSafety(Tower.Context(player), masterPos).CombatSafe == true then
+			dm.SendToast(player, "Can't recall here|Not into the sanctuary during a boss fight", "WARN")
+			return
+		end
 		masterState.LastRecallClock = now
 		ProgressionActivity[player] = now
 		local recallServerTime = workspace:GetServerTimeNow()
@@ -3334,6 +3340,7 @@ BossFights=BossFightTracker.new({
  OnOpen=function(player: Player) CombatTuning:Reached(player) end,
 })
 Encounters=EncounterRuntime.new({Tower=Tower,Heroes=ActiveHeroesByNetId,Mobs=ActiveMobsByNetId,Navigation=HeroNavigation,Allocate=allocateNetId,
+ Tuning=CombatTuning,
  BossFight=BossFights,
  Changed=queueFloorBootstrap,
  OnRaidSignature=function(mob,now) if _G.RaidService then _G.RaidService.OnSignature(mob,now) end end,
@@ -3373,6 +3380,7 @@ Encounters=EncounterRuntime.new({Tower=Tower,Heroes=ActiveHeroesByNetId,Mobs=Act
        damage -= absorbed
    end
    local actualDamage=math.min(victim.CurrentHP,damage)
+   if damage>0 then victim.LastDamagedAt=os.clock() end -- CombatResets: sanctuary healing waits after a hit
    victim.CurrentHP=math.max(0,victim.CurrentHP-damage)
    Tower.BroadcastAt(CombatVFXRemote,victim,"HIT_SPARK",victim.Position,actualDamage,false,true)
    if victim.CurrentHP<=0 then knockHeroIntoComa(victim,COMA_DURATION_DEFAULT) end
@@ -3690,7 +3698,8 @@ local function stepCombatHeartbeat(deltaTime: number)
 		stepHeroSimulation(simHero, dt, now)
 		-- Phase 6: the tower sanctuary is where standing heroes recover. Downed heroes only stand back up on a transition.
 		if simHero.FloorId > 0 and simHero.State ~= "COMA" and simHero.CurrentHP > 0 and simHero.CurrentHP < simHero.MaxHP
-			and not simHero.DuelId and Tower.GetSafety(simHero, simHero.Position).CanRecoverWipe == true then
+			and not simHero.DuelId and Tower.GetSafety(simHero, simHero.Position).CanRecoverWipe == true
+			and CombatResets.SanctuaryHealAllowed(simHero, now, BossFights ~= nil and BossFights.Fights[simHero.Owner] ~= nil) then
 			simHero.CurrentHP = math.min(simHero.MaxHP, simHero.CurrentHP + simHero.MaxHP * TowerHardcore.SanctuaryHealPerSecond * dt)
 			if BossFights then BossFights:Sanctuary(simHero.Owner, dt) end
 		end

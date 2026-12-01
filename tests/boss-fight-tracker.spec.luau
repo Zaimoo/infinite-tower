@@ -108,6 +108,19 @@ test("OnOpen fires once per new fight (CombatTuning enrolls on the first)",funct
 	assert(#opened==2,"a new fight calls again")
 end)
 
+test("A boss reset ends every fight on it as reset",function()
+	local t,ended=new()
+	local p,q=player("g"),player("h")
+	local m=boss(10)
+	for _,owner in {p,q} do
+		local h=hero(owner,if owner==p then 1 else 2,5)
+		t:ActionStarted(m,"BOSS",Timeline.Start(m,h,ARC,0),ARC,{h},0)
+	end
+	t:MobReset(m,30)
+	assert(#ended==2 and ended[1].Summary.Result=="reset" and ended[2].Summary.Result=="reset")
+	assert(next(t.Fights)==nil,"no fight left open, so sanctuary healing resumes")
+end)
+
 test("Raid bosses and plain mobs are not tracked",function()
 	assert(Tracker.IsTracked(boss(10)))
 	local raid=boss(10);raid.RaidBoss=true

@@ -611,7 +611,7 @@ Already logged:
 - **`UnlockAllFloorsForTesting`** is `true` in live Studio (`TowerFloorConfig.luau:37`). It must be `false` before any progression playtest or launch.
 - **`ShopConfig` IDs and `PolicyService`.** All `ProductId`s and `GamePassId`s are `0`. Keep them at `0` until `RestrictedGemsPerPull` parity and the paid-random-items gap are fixed.
 - **`ProfilePersistence` Studio fallback.** `ProfilePersistence.Load` sets `available = true` even when Studio API access fails on `UpdateAsync`, so join stalls for 14+ s and the tester is kicked. There are also 6 boot errors on `rbxassetid://203785492`.
-- **Combat exploit fix:** the sanctuary reset is confirmed (Section 4.3, item 6). Ship C6 before any difficulty playtest or tuning.
+- **Combat exploit fix:** the sanctuary reset is confirmed (Section 4.3, item 6). C6 is built (`CombatResets`, combat implementation plan Step 2) and must ship before any difficulty playtest or tuning.
 - **DevEx eligibility:** Avatar Settings must be `R15 Only`.
 - **GDD sync.** Every shipped candidate updates `docs/GAME_DESIGN.MD` in the same PR: §2.3 for Phase 2 and Signatures, and §4.2 for the curve.
 - **Git:** branch from `main`, conventional commits, one PR per phase item, no stacked PRs.
