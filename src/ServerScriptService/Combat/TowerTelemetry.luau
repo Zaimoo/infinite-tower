@@ -36,4 +36,43 @@ function Telemetry.RunEnd(player: Player, summary: any)
 	end
 end
 
+-- Plan §8: one boss or Alpha fight (BossFightTracker.Summary). Field values stay categories: the floor as "F05".."F50",
+-- the result, and buckets for power and attempts. Counts that are zero are not sent.
+local function powerBand(ratio: number?): string
+	if not ratio then return "unknown" end
+	if ratio < 0.8 then return "r<0.8" end
+	if ratio < 1.0 then return "r0.8-1.0" end
+	if ratio < 1.3 then return "r1.0-1.3" end
+	if ratio < 1.6 then return "r1.3-1.6" end
+	return "r1.6+"
+end
+Telemetry.PowerBand = powerBand
+
+function Telemetry.BossFight(player: Player, s: any)
+	local floor = string.format("F%02d", s.FloorId)
+	local attempt = if s.Attempt >= 4 then "4+" else tostring(s.Attempt)
+	-- value = fight seconds; fields = result, floor, power band.
+	log(player, "tower_boss_fight", math.round(s.Duration), s.Result, floor, powerBand(s.PowerRatio))
+	-- value = heroes downed; fields = result, floor, attempt number.
+	log(player, "tower_boss_fight_downs", s.Downs, s.Result, floor, attempt)
+	-- value = hero hits taken from Specials and Signatures; fields = result, floor, power band.
+	log(player, "tower_boss_fight_sig_hits", s.SignatureHits, s.Result, floor, powerBand(s.PowerRatio))
+	-- value = count; fields = what it was, floor, result. Dodges by cause, player inputs, and exploit signals.
+	local counts = {
+		{ "dodge_recall", s.DodgedByRecall },
+		{ "dodge_evade", s.DodgedByEvade },
+		{ "dodge_move", s.DodgedByMove },
+		{ "recall", s.Recalls },
+		{ "overdrive", s.Overdrives },
+		{ "chase_seconds", math.round(s.ChaseSeconds) },
+		{ "sanctuary_seconds", math.round(s.SanctuarySeconds) },
+		{ "resets", s.Resets },
+	}
+	for _, pair in counts do
+		if pair[2] > 0 then
+			log(player, "tower_boss_fight_detail", pair[2], pair[1], floor, s.Result)
+		end
+	end
+end
+
 return Telemetry

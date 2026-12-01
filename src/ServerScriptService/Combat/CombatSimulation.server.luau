@@ -33,8 +33,19 @@ local RelicConfig = require(Shared:WaitForChild("Config"):WaitForChild("RelicCon
 local TowerHardcore=require(Shared.Config.TowerHardcoreConfig)
 local StatBalance=require(Shared.Config.StatBalance)
 local EncounterRuntime=require(script.Parent.TowerEncounterRuntime)
+local BossFightTracker=require(script.Parent.BossFightTracker)
+local TowerTelemetry=require(script.Parent.TowerTelemetry)
+-- Boss and Alpha fight ledger for tower_boss_fight telemetry; created with the encounter runtime below.
+local BossFights: any = nil
 -- Combat switchboard (docs/balance/COMBAT_IMPLEMENTATION_PLAN.md §4): every key defaults to today's live value.
-local CombatTuning=require(script.Parent.CombatTuningService).Start()
+-- Published config changes wait until the player (or, for global values, everyone) is out of boss fights.
+local CombatTuning=require(script.Parent.CombatTuningService).Start({
+	CanRefresh = function(player: Player?): boolean
+		if not BossFights then return true end
+		if player then return BossFights.Fights[player] == nil end
+		return next(BossFights.Fights) == nil
+	end,
+})
 local TowerRuns=require(script.Parent.TowerRunService)
 local RAID_FLOOR=require(game:GetService("ReplicatedStorage").Shared.Config.RaidConfig).FloorId -- off-map raid arena (docs/raid-boss-plan.md)
 local TowerRun=require(Shared.Util.TowerRun)
@@ -762,6 +773,7 @@ local function knockHeroIntoComa(simHero: SimHero, _baseComaSeconds: number?)
 	dm.SyncProfile(simHero.Owner)
 
 	Tower.BroadcastAt(CombatVFXRemote, simHero, "HERO_COMA", simHero.Position, simHero.NetId)
+	if BossFights then BossFights:HeroDowned(simHero, workspace:GetServerTimeNow()) end
 
 	local masterState = ActiveMasters[simHero.Owner]
 
@@ -779,6 +791,7 @@ local function knockHeroIntoComa(simHero: SimHero, _baseComaSeconds: number?)
 	if not hasAliveHero and masterState and not masterState.IsSquadWiped then
 		masterState.CanCollectLoot = false
 		masterState.IsSquadWiped = true
+		if BossFights then BossFights:Wipe(simHero.Owner, workspace:GetServerTimeNow()) end
 		if simHero.Owner.Character then
 			simHero.Owner.Character:SetAttribute("SquadWiped", true)
 		end
@@ -1168,7 +1181,11 @@ local function awardParticipationXP(mob: SimMob)
 end
 
 local function handleMobDeath(mob: SimMob, killerPlayer: Player)
-	if (mob :: any).TowerEnemy then Encounters:Death(mob,killerPlayer);return end
+	if (mob :: any).TowerEnemy then
+		if BossFights then BossFights:MobDied(mob, workspace:GetServerTimeNow()) end
+		Encounters:Death(mob,killerPlayer)
+		return
+	end
 	if not mob.IsAlive then return end
 	mob.IsAlive = false
 	awardParticipationXP(mob)
@@ -2009,6 +2026,7 @@ WhistleCommandRemote.OnServerEvent:Connect(function(player: Player, commandCode:
 		end
 		masterState.LastOverdriveClock = now
 		ProgressionActivity[player] = now
+		if BossFights then BossFights:Overdrive(player, workspace:GetServerTimeNow()) end
 
 		local profile = dm.GetProfile(player)
 		for uuid, simHero in pairs(masterState.DeployedHeroes) do
@@ -2028,6 +2046,8 @@ WhistleCommandRemote.OnServerEvent:Connect(function(player: Player, commandCode:
 		if (now - masterState.LastRecallClock) < RECALL_COOLDOWN then return end
 		masterState.LastRecallClock = now
 		ProgressionActivity[player] = now
+		local recallServerTime = workspace:GetServerTimeNow()
+		if BossFights then BossFights:Recall(player, recallServerTime) end
 
 		SquadMovement.Reset(player)
 		masterState.FocusedTargetNetId = nil
@@ -2044,6 +2064,7 @@ WhistleCommandRemote.OnServerEvent:Connect(function(player: Player, commandCode:
 				simHero.Position = HeroNavigation.PlaceNear(masterPos, getFormationOffset(simHero.SlotIndex))
 				simHero.State = "FOLLOW_MASTER"
 				simHero.PacifiedUntil = now + RECALL_PACIFY_DURATION
+				;(simHero :: any).LastRecallAt = recallServerTime -- BossFightTracker: dodged by Recall
 				simHero.ActionSequence = 0
 				HeroNavigation.Clear(simHero)
 
@@ -2583,6 +2604,7 @@ local function stepCombatManeuver(simHero: SimHero, targetMob: SimMob, inRange: 
 					if plan.Kind == "EVADE" then
 						-- The cooldown runs from the start of the dodge; a hero still on it takes the next hit.
 						h.NextEvadeAt = now + HeroCombatMovement.Profile(simHero.Archetype).EvadeCooldown
+						h.LastEvadeAt = workspace:GetServerTimeNow() -- BossFightTracker: dodged by auto-evade
 					elseif plan.Kind == "KITE" then
 						-- Like a dodge, the kite cooldown runs from the start of the step back.
 						h.NextKiteAt = now + HeroCombatMovement.KITE_COOLDOWN
@@ -3300,7 +3322,19 @@ if RunService:IsStudio() then
  end
 end
 
+BossFights=BossFightTracker.new({
+ PowerRatio=function(player: Player, floorId: number): number?
+  local profile=getDataManager().GetProfile(player)
+  local recommended=TowerRewards.RecommendedPower(floorId)
+  if not profile or not recommended or recommended<=0 then return nil end
+  return StatFormulas.GetTowerSquadPower(profile)/recommended
+ end,
+ OnEnd=function(player: Player, summary: any) TowerTelemetry.BossFight(player, summary) end,
+ -- A player's first boss or Alpha fight enrolls them in any CombatTuning experiment they meet.
+ OnOpen=function(player: Player) CombatTuning:Reached(player) end,
+})
 Encounters=EncounterRuntime.new({Tower=Tower,Heroes=ActiveHeroesByNetId,Mobs=ActiveMobsByNetId,Navigation=HeroNavigation,Allocate=allocateNetId,
+ BossFight=BossFights,
  Changed=queueFloorBootstrap,
  OnRaidSignature=function(mob,now) if _G.RaidService then _G.RaidService.OnSignature(mob,now) end end,
  Announce=function(floorId,text)
@@ -3530,6 +3564,7 @@ Encounters=EncounterRuntime.new({Tower=Tower,Heroes=ActiveHeroesByNetId,Mobs=Act
 })
 if RunService:IsStudio() then
  CombatSimulation.DebugEncounters=Encounters
+ CombatSimulation.DebugBossFights=BossFights -- tests/studio-boss-bench.luau reads fight summaries
  CombatSimulation.DebugBootstrap=bootstrapAll
  CombatSimulation.DebugKillTowerMob=function(mob,killer) assert(mob.TowerEnemy);Encounters:Death(mob,killer) end
 end
@@ -3618,6 +3653,10 @@ local function stepCombatHeartbeat(deltaTime: number)
 	local now = os.clock()
 	debug.profilebegin("CombatSim.Encounters")
 	Encounters:Tick(dt)
+	BossFights:Sweep(workspace:GetServerTimeNow(), function(player: Player): number?
+		local state = Tower.GetState(player)
+		return state and state.FloorId or nil
+	end)
 	CombatTuning:Step() -- applies config changes held back while fights ran
 	debug.profileend()
 
@@ -3653,6 +3692,7 @@ local function stepCombatHeartbeat(deltaTime: number)
 		if simHero.FloorId > 0 and simHero.State ~= "COMA" and simHero.CurrentHP > 0 and simHero.CurrentHP < simHero.MaxHP
 			and not simHero.DuelId and Tower.GetSafety(simHero, simHero.Position).CanRecoverWipe == true then
 			simHero.CurrentHP = math.min(simHero.MaxHP, simHero.CurrentHP + simHero.MaxHP * TowerHardcore.SanctuaryHealPerSecond * dt)
+			if BossFights then BossFights:Sanctuary(simHero.Owner, dt) end
 		end
 	end
 	debug.profileend()
