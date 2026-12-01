@@ -243,6 +243,11 @@ type VisualNode = {
 
 local MetadataByNetId: { [number]: any } = {}
 local VisualNodesByNetId: { [number]: VisualNode } = {}
+-- Step 5 telegraph lock: a tracking boss telegraph follows its target as drawn here.
+EnemyAnimation.SetTargetResolver(function(netId: number): Vector3?
+	local node = VisualNodesByNetId[netId]
+	return if node and node.RootPart.Parent then node.RootPart.Position else nil
+end)
 local LastMetadataRequestClock = -math.huge
 local METADATA_REQUEST_INTERVAL = 1.0
 
@@ -1069,6 +1074,15 @@ local function applyAction(message)
   if node and not node.DeathAt and node.Model:GetAttribute("EntityGeneration")==id.EntityGeneration and active and not active.Terminal
    and active.Sequence==message.ActionSequence and not active.ImpactShown then
    active.ImpactShown=true;EnemyAnimation.Contact(node,message,View.Origin,now)
+  end
+  return
+ end
+ if message.Kind=="LOCK" then -- Step 5: a tracking telegraph froze; it does not change the action's lifecycle
+  local node=id and VisualNodesByNetId[id.NetId]
+  local active=Actions.Actors[ActionState.Key(id)]
+  if node and not node.DeathAt and node.Model:GetAttribute("EntityGeneration")==id.EntityGeneration and active and not active.Terminal
+   and active.Sequence==message.ActionSequence then
+   EnemyAnimation.Lock(node,message,View.Origin,now)
   end
   return
  end
