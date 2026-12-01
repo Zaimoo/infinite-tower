@@ -30,6 +30,8 @@ end
 -- definition (docs/balance/COMBAT_IMPLEMENTATION_PLAN.md Step 4). `overrides` (optional):
 --   WindupSeconds: the wind-up for this cast (Step 6 shortens it with depth); otherwise the kit's.
 --   WindupScale:   multiplies the wind-up (after WindupSeconds).
+--   LockLeadSeconds: Step 5 telegraph lock (CombatTuning TelegraphLockLead). A TARGET_DISC's centre and an ARC's facing
+--                    follow the target until this long before impact (LockAt), then freeze. 0 or nil: fixed at Start.
 -- Flight time (ImpactOffsetSeconds - WindupSeconds) is kept, so the impact moves with the wind-up.
 function A.Start(actor: any,target: any,definition: any,now: number,overrides: any?): any
 	assert(A.Alive(actor) and A.Alive(target) and A.Same(actor,target))
@@ -48,7 +50,20 @@ function A.Start(actor: any,target: any,definition: any,now: number,overrides: a
 		ImpactOffsetSeconds=impact,RecoverySeconds=definition.RecoverySeconds,
 		MaxLatenessSeconds=definition.MaxLatenessSeconds,
 		Origin=actor.Position,Aim=aim,Yaw=actor.Yaw,Shape=definition.Shape,Range=definition.Range,
-		Radius=definition.Radius,HalfArcCos=definition.HalfArcCos,Status="WINDUP",Impacted=false,Hits={}}
+		Radius=definition.Radius,HalfArcCos=definition.HalfArcCos,Status="WINDUP",Impacted=false,Hits={},
+		LockAt=A.LockAt(definition.Shape,now,impact,overrides and overrides.LockLeadSeconds),Locked=false}
+end
+-- When a tracking telegraph locks, or nil when it is fixed from the start (other shapes, no lead, or a lead as long
+-- as the whole cast).
+function A.LockAt(shape: string,now: number,impactOffset: number,lead: number?): number?
+	if not lead or lead~=lead or lead<=0 or (shape~="TARGET_DISC" and shape~="ARC") or impactOffset-lead<=0 then return nil end
+	return now+impactOffset-lead
+end
+-- Re-aims a tracking telegraph at its target: a disc's centre moves under it, an arc (and the caster) turns to face it.
+function A.Track(action: any,actor: any,target: any)
+	local dx,dz=target.Position.X-action.Origin.X,target.Position.Z-action.Origin.Z
+	if action.Shape=="TARGET_DISC" then action.Aim=target.Position end
+	if dx*dx+dz*dz>.0001 then action.Yaw=math.atan2(-dx,-dz);actor.Yaw=action.Yaw end
 end
 function A.Cancel(action: any,reason: string): boolean
 	if action.Status=="CANCELED" or action.Status=="COMPLETE" then return false end
@@ -76,6 +91,13 @@ function A.Step(action: any,actor: any,target: any,definition: any,now: number,s
 		or not A.Matches(target,action.Target) or not A.Same(actor,target) or safe(actor) or safe(target) then
 		A.Cancel(action,"INVALID_IDENTITY_OR_SAFETY");return "CANCEL"
 	end
+	-- A tracking telegraph follows its target until LockAt, then freezes; the step that freezes it returns "LOCK"
+	-- (once) unless the impact lands in the same step.
+	local locked=false
+	if action.LockAt and not action.Locked then
+		A.Track(action,actor,target)
+		if now>=action.LockAt then action.Locked=true;locked=true end
+	end
 	local elapsed,impactAt=now-action.StartServerTime,action.ImpactOffsetSeconds
 	if not action.Impacted and elapsed>=impactAt then
 		if elapsed-impactAt>(action.MaxLatenessSeconds or definition.MaxLatenessSeconds) then A.Cancel(action,"MISSED_IMPACT_DEADLINE");return "CANCEL" end
@@ -89,6 +111,6 @@ function A.Step(action: any,actor: any,target: any,definition: any,now: number,s
 		return "IMPACT"
 	end
 	if elapsed>=impactAt+action.RecoverySeconds then action.Status="COMPLETE";return "COMPLETE" end
-	return nil
+	return if locked then "LOCK" else nil
 end
 return table.freeze(A)

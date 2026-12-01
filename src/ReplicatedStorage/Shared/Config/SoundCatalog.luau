@@ -227,6 +227,20 @@ SoundCatalog.Entries = freezeCatalog({
 		MaxDuration = 1.0,
 		FadeOutSeconds = 0.15,
 	},
+	-- A boss telegraph stops following its target (COMBAT_IMPLEMENTATION_PLAN.md Step 5): a bright, short "shing" that
+	-- says "move now". Loud and far-reaching so it cuts through the boss fight.
+	TelegraphLock = {
+		Id = "",
+		SourceFile = "weapons/sword_unsheath",
+		Category = "SFX",
+		Volume = 0.9,
+		Pitch = 1.25,
+		RollOffMin = 30,
+		RollOffMax = 160,
+		Cooldown = 0.1,
+		MaxDuration = 0.45,
+		FadeOutSeconds = 0.1,
+	},
 	BowDraw = {
 		Id = "rbxassetid://9113161553",
 		SourceFile = "weapons/hitting_air",

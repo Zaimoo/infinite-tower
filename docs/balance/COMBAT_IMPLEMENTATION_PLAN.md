@@ -54,7 +54,7 @@ This document turns the simulator's v4 candidate set into game work. It covers w
 | 2 | Exploit fixes: sanctuary and leash resets. Merged in PR #387 (`CombatResets`) | C6 | S | 1 |
 | 3 | Recall rework: cooldown, shorter pause, landing spot, Perfect Recall. Merged in PR #388 (`RecallRules`) | C1, C1b, C1c, C2 | M | 1 |
 | 4 | Per-action timings in `AttackTimeline` (refactor, no behaviour change). Merged in PR #389 | – | S | 1 |
-| 5 | Telegraph lock: circles track until `0.8 s` before impact | C12 | M | 4 |
+| 5 | Telegraph lock: circles track until `0.8 s` before impact. Built on `feat/combat-telegraph-lock` (`AttackTimeline.LockAt`/`Track`) | C12 | M | 4 |
 | 6 | Wind-ups shorten with depth | C4 | S | 4 |
 | 7 | Boss damage and HP curve: heavy Signatures, fixed fight length | C3, C3b, C3c | M | 1; ramp the key only with 2, 3 and 9 live |
 | 8 | Real Phase 2. Merged in PR #390 (`BossPhaseRules`) | C5 | S | 1 |
@@ -225,6 +225,15 @@ Where: `CombatSimulation.server.luau`.
 - A phone check in Device Simulator: the lock flash must read clearly at `0.8 s`.
 
 **GDD:** §5.3 and §8.1 (new `LOCK` action kind).
+
+**As built:**
+
+- `AttackTimeline.Start` takes `overrides.LockLeadSeconds` and stores `LockAt` (nil for other shapes, no lead, or a lead as long as the cast). `Step` calls `Track` until `LockAt`: a disc's `Aim` moves to the target, and an arc's `Yaw` (and the caster's) turns to face it. The step that crosses `LockAt` sets `Locked` and returns `"LOCK"` once, unless the impact lands in the same step. The server steps at 10 Hz, so the lock is at most `0.1 s` late.
+- Scope: Biome Bosses and Alphas only (the boss-fight roles), not ordinary mobs or raid bosses. The plan did not name the scope. This matches the simulator, which only plays boss and Alpha fights, and the plan's "intended for bosses". `TowerEncounterRuntime:LockLead` reads `TelegraphLockLead` for the Master who summoned the boss, else the targeted hero's Master.
+- `PublicAction` adds `LockAt` and `Locked`. The runtime sends the `LOCK` as an ordinary action message and counts it in `Metrics.Locks`. `BossFightTracker:ActionResolved` ignores it.
+- Client: `EnemyAnimationController` pivots a tracking warning about its centre (disc) or its caster (arc) each frame, towards the target's rendered `RootPart` (`SetTargetResolver`, set by `EntityRenderer`). It follows until `LOCK` arrives, at most `0.5 s` past `LockAt`. `Lock` snaps to the server's aim, flashes every part white for `0.3 s`, adds an expanding ring and plays `TelegraphLock` (the sword-unsheath clip, pitched up). `EntityRenderer.applyAction` handles `LOCK` before the action-state machine, so a `LOCK` never ends the action.
+- The simulator already models C12 (`aim_lock_lead`, `0.8` in the v4 set), so it needs no new setting.
+- Not done: the Device Simulator phone check. Studio's viewport was not rendering during the bench, so the flash was checked headless (the controller driven by hand), not by eye.
 
 ---
 

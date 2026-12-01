@@ -25,6 +25,15 @@ function Controller.SetSfxCallback(cb: ((soundKey: string, pos: Vector3, pitch: 
 	sfxCallback = cb
 end
 
+-- Step 5 telegraph lock: where a tracked target is drawn (world position), so a tracking telegraph can follow it.
+local targetResolver: ((netId: number) -> Vector3?)? = nil
+local LOCK_GRACE = 0.5 -- keep following this long past LockAt while the LOCK message is in flight
+local LOCK_FLASH = Color3.fromRGB(255, 250, 235)
+
+function Controller.SetTargetResolver(fn: ((netId: number) -> Vector3?)?)
+	targetResolver = fn
+end
+
 function Controller.ClassifyAudio(enemyId: string?): "CONSTRUCT" | "COLOSSUS" | "SLIME" | "BEAST" | "BOSS" | "BIPED"
 	local spec: any = if enemyId then Config.Get(enemyId) else nil
 	local fam = string.upper(tostring((spec and (spec.RigFamily or spec.CatalogFamily)) or ""))
@@ -208,8 +217,17 @@ function Controller.Action(node: any, action: any, origin: Vector3, now: number)
 		end
 	end
 
+	-- Step 5: a tracking TARGET_DISC / ARC (the server sent LockAt) moves as one model about its centre or caster.
+	local tracking = (action.Shape == "TARGET_DISC" or action.Shape == "ARC") and type(action.LockAt) == "number"
+		and not action.Locked and type(action.Target) == "table"
+	model.WorldPivot = if action.Shape == "ARC" then CFrame.new(worldOrigin) * CFrame.Angles(0, action.Yaw, 0) else CFrame.new(worldAim)
 	model.Parent = workspace.ClientVisualEntities
 	effects[key] = {
+		Shape = action.Shape,
+		Origin = worldOrigin,
+		AimY = worldAim.Y,
+		TrackNetId = if tracking then action.Target.NetId else nil,
+		LockAt = if tracking then action.LockAt else nil,
 		Model = model,
 		EndAt = due,
 		Started = action.StartServerTime,
@@ -221,6 +239,50 @@ function Controller.Action(node: any, action: any, origin: Vector3, now: number)
 		StartPos = worldOrigin + Vector3.new(0, 3.1, 0),
 		EndPos = worldAim + Vector3.new(0, 2.2, 0),
 	}
+end
+
+-- Places a telegraph for a disc centre (TARGET_DISC) or a point the arc faces (ARC), in world space.
+local function pivotTowards(effect: any, point: Vector3)
+	if effect.Shape == "ARC" then
+		local dx, dz = point.X - effect.Origin.X, point.Z - effect.Origin.Z
+		if dx * dx + dz * dz > .0001 then
+			effect.Model:PivotTo(CFrame.new(effect.Origin) * CFrame.Angles(0, math.atan2(-dx, -dz), 0))
+		end
+	else
+		effect.Model:PivotTo(CFrame.new(point.X, effect.AimY, point.Z))
+	end
+end
+
+-- Step 5: the server's LOCK. The telegraph snaps to the final aim and flashes, with a sound: move now.
+function Controller.Lock(node: any, action: any, origin: Vector3, now: number)
+	local key = tostring(node.NetId) .. ":" .. action.ActionSequence
+	local effect = effects[key]
+	if not effect or effect.Locked then return end
+	effect.Locked = true
+	if effect.Shape == "ARC" then
+		effect.Model:PivotTo(CFrame.new(effect.Origin) * CFrame.Angles(0, action.Yaw, 0))
+	else
+		local aim = origin + action.Aim
+		effect.Model:PivotTo(CFrame.new(aim.X, effect.AimY, aim.Z))
+	end
+	if now - action.LockAt > .4 then return end -- a late LOCK snaps without a stale cue
+	local tween = game:GetService("TweenService")
+	for _, part in effect.Model:GetChildren() do
+		if part:IsA("BasePart") then
+			local p = part :: BasePart
+			local color, alpha = p.Color, p.Transparency
+			p.Color, p.Transparency = LOCK_FLASH, math.min(alpha, .05)
+			tween:Create(p, TweenInfo.new(.3), { Color = color, Transparency = alpha }):Play()
+		end
+	end
+	local centre = effect.Model:GetPivot().Position
+	local size = if effect.Shape == "ARC" then (action.Range or 10) * 2 else math.max(4, (action.Radius or 2) * 2)
+	local ring = groundPart(workspace.ClientVisualEntities, Vector3.new(.12, size * .6, size * .6),
+		CFrame.new(centre.X, effect.AimY + .05, centre.Z) * CFrame.Angles(0, 0, math.pi / 2), LOCK_FLASH, .1)
+	ring.Shape = Enum.PartType.Cylinder
+	tween:Create(ring, TweenInfo.new(.25), { Size = Vector3.new(.06, size * 1.1, size * 1.1), Transparency = 1 }):Play()
+	game:GetService("Debris"):AddItem(ring, .3)
+	emitSfx("TelegraphLock", centre)
 end
 
 function Controller.Cancel(node: any)
@@ -421,6 +483,10 @@ function Controller.StepEffects(now: number)
 		if now >= effect.EndAt then
 			clearEffect(key)
 		else
+			if effect.TrackNetId and not effect.Locked and now < effect.LockAt + LOCK_GRACE and targetResolver then
+				local at = targetResolver(effect.TrackNetId)
+				if at then pivotTowards(effect, at) end
+			end
 			local total = math.max(.05, effect.Due - effect.Started)
 			local progress = math.clamp((now - effect.Started) / total, 0, 1)
 			if effect.ProgressDisc then

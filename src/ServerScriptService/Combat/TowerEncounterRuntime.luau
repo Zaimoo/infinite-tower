@@ -60,8 +60,19 @@ function Runtime.new(api: any): any
 			Radius = a.Radius,
 			Range = a.Range,
 			CancelReason = a.CancelReason,
+			LockAt = a.LockAt, -- Step 5: the client moves the telegraph with the target until this server time
+			Locked = a.Locked,
 		}
 		return r
+	end
+	-- Step 5 (C12): how long before impact a Biome Boss's or Alpha's TARGET_DISC / ARC stops following its target,
+	-- read for the Master who summoned the boss, else the targeted hero's Master. 0: fixed where it starts.
+	function self:LockLead(m, target)
+		if not api.Tuning then return 0 end
+		local player = if m.SummonedByUserId then game:GetService("Players"):GetPlayerByUserId(m.SummonedByUserId) else nil
+		if not player and target and typeof(target.Owner) == "Instance" then player = target.Owner end
+		local lead = api.Tuning:Get("TelegraphLockLead", player)
+		return if type(lead) == "number" and lead == lead and lead > 0 then lead else 0
 	end
 	function self:Cancel(m, reason)
 		if m.Action and Timeline.Cancel(m.Action, reason) then
@@ -1140,7 +1151,8 @@ function Runtime.new(api: any): any
 					if combo then m.Cooldowns[combo] = now end -- Step 8: Signature 2 follows Signature 1
 				end
 				if result == "IMPACT" then self.Metrics.Impacts += 1
-				elseif result == "CANCEL" then self.Metrics.Canceled += 1 end
+				elseif result == "CANCEL" then self.Metrics.Canceled += 1
+				elseif result == "LOCK" then self.Metrics.Locks = (self.Metrics.Locks or 0) + 1 end -- Step 5: one LOCK message
 				api.Send(m, self:PublicAction(action, result))
 			end
 			m.State = action.Status
@@ -1230,14 +1242,15 @@ function Runtime.new(api: any): any
 			end
 		end
 		if chosen then
-			m.Action = Timeline.Start(m, target, chosen, now)
+			-- Boss and Alpha fights feed tower_boss_fight telemetry (BossFightTracker); raid bosses have their own.
+			m.BossFightRole = if m.RaidBoss or m.RaidAdd then nil elseif m.Role == "BOSS" then "BOSS" elseif e.Alpha then "ALPHA" else nil
+			local lead = if m.BossFightRole then self:LockLead(m, target) else 0
+			m.Action = Timeline.Start(m, target, chosen, now, if lead > 0 then { LockLeadSeconds = lead } else nil)
 			m.ActionSequence = m.Action.ActionSequence
 			m.State = "WINDUP"
 			m.Cooldowns[chosen.Id] = now + chosen.CooldownSeconds * AffixRules.CooldownMultiplier(m)
 				* (if m.Role == "BOSS" then BossPhaseRules.CooldownScale(chosen, m.Phase or 1, m.Phase2Rules == true) else 1)
 			self.Metrics.Started += 1
-			-- Boss and Alpha fights feed tower_boss_fight telemetry (BossFightTracker); raid bosses have their own.
-			m.BossFightRole = if m.RaidBoss or m.RaidAdd then nil elseif m.Role == "BOSS" then "BOSS" elseif e.Alpha then "ALPHA" else nil
 			if m.BossFightRole and api.BossFight then
 				api.BossFight:ActionStarted(m, m.BossFightRole, m.Action, chosen, targets, now)
 			end
