@@ -47,8 +47,8 @@ CombatTuning.Keys = table.freeze({
 	AttunementHeadroom = table.freeze({ Default = 1.25, Min = 1, Max = 5, Step = 12, Note = "Rift Attunement headroom" }),
 } :: { [string]: Spec })
 
--- Keys the client needs: the telegraph renderer, the enrage timer and the Recall button.
-CombatTuning.ClientKeys = table.freeze({ "TelegraphLockLead", "BossEnrageSeconds", "RecallCooldown" })
+-- Keys the client needs: the telegraph renderer, the enrage timer, the Recall button and the squad panel's "Recalled" pause.
+CombatTuning.ClientKeys = table.freeze({ "TelegraphLockLead", "BossEnrageSeconds", "RecallCooldown", "RecallPacify" })
 
 function CombatTuning.Default(key: string): any
 	local spec = CombatTuning.Keys[key]

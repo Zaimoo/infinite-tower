@@ -104,6 +104,10 @@ local CurrentProfile: any = nil
 local SelectedMercDirective: string = "PARASITE"
 local LastQClock = -99
 local LastEClock = -99
+local CombatTuning = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("CombatTuning"))
+local function recallCooldown(): number -- CombatTuning RecallCooldown, published by the server
+	return CombatTuning.ReadAttribute(LocalPlayer, "RecallCooldown")
+end
 
 --============================================================================
 -- UI BUILDER HELPERS
@@ -1375,7 +1379,7 @@ local recallHandle = createFloatingIconButton(
 	true,
 	function()
 		local now = os.clock()
-		local eRem = math.max(0, 6.0 - (now - LastEClock))
+		local eRem = math.max(0, recallCooldown() - (now - LastEClock))
 		if eRem <= 0 then
 			triggerHUDWhistleCooldown("E")
 			if WhistleCommandRemote then
@@ -2157,7 +2161,7 @@ RunService.RenderStepped:Connect(function()
 	local qRem = math.max(0, 20.0 - (now - LastQClock))
 	paintWhistle(overdriveHandle, math.ceil(qRem), "ready", ACTION_COLORS.Overdrive, false)
 
-	local eRem = math.max(0, 6.0 - (now - LastEClock))
+	local eRem = math.max(0, recallCooldown() - (now - LastEClock))
 	local novaStart = cs and cs.NovaCastStartClock or 0
 	local novaElapsed = if novaStart > 0 then (now - novaStart) else 999
 	local inNovaOptimalWindow = (novaElapsed >= 1.1 and novaElapsed <= 2.8)

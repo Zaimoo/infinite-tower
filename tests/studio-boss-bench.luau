@@ -6,7 +6,7 @@
 -- for calibration runs). Studio MCP's execute_luau has its own _G, so load this file as a ModuleScript in
 -- ServerScriptService and require it from a Script you parent there, which shares the game's _G; pass options in and
 -- read results out through workspace attributes (JSON). Drive the player from the Client datamodel with
--- tests/studio-boss-bench-client.luau (policies "none", "recall" and "kite" read the workspace attribute
+-- tests/studio-boss-bench-client.luau (policies "none", "recall", "perfect" and "kite" read the workspace attribute
 -- BossBenchPolicy, which this script sets). opts: Floor (a boss floor), Fights, R, TTK, BasicHits, Timeout,
 -- Policy, Probe ("none" | "sanctuary" | "leash": at 60% boss HP, move the Master and squad into the Arrival
 -- sanctuary, or 125 studs out past the leash, for 12 s and compare HP before and after).

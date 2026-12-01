@@ -64,10 +64,10 @@ test("Wipe, then clear: attempts count per floor and reset on the clear",functio
 		t:ActionStarted(m,"BOSS",action,ARC,{h},now)
 	end
 	start(0)
-	t:Recall(p,5);t:Overdrive(p,6);t:HeroDowned(h,20)
+	t:Recall(p,5);t:PerfectRecall(p,5);t:Overdrive(p,6);t:HeroDowned(h,20)
 	t:Wipe(p,20)
 	assert(#ended==1 and ended[1].Summary.Result=="wipe" and ended[1].Summary.Duration==20)
-	assert(ended[1].Summary.Recalls==1 and ended[1].Summary.Overdrives==1 and ended[1].Summary.Downs==1)
+	assert(ended[1].Summary.Recalls==1 and ended[1].Summary.PerfectRecalls==1 and ended[1].Summary.Overdrives==1 and ended[1].Summary.Downs==1)
 	start(100)
 	assert(t.Fights[p].Summary.Attempt==2,"second attempt on the floor")
 	t:Chase(m,3);t:Reset(m,"leash",120);t:Sanctuary(p,4)

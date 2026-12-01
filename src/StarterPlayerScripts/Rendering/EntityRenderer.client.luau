@@ -1561,7 +1561,9 @@ CombatVFXRemote.OnClientEvent:Connect(function(context: any, vfxType: string, po
 		AudioManager.Play3D("Heal", pos)
 		return
 	end
-	if vfxType == "WHISTLE_Q" or vfxType == "WHISTLE_E" then
+	if vfxType == "WHISTLE_Q" or vfxType == "WHISTLE_E" or vfxType == "WHISTLE_E_PERFECT" then
+		-- WHISTLE_E_PERFECT: a Perfect Recall (combat plan Step 3), the Recall pulse in gold and wider.
+		local perfect = vfxType == "WHISTLE_E_PERFECT"
 		if vfxType == "WHISTLE_Q" then
 			AudioManager.Play2D("WhistleOverdrive")
 		else
@@ -1571,7 +1573,9 @@ CombatVFXRemote.OnClientEvent:Connect(function(context: any, vfxType: string, po
 		pulse.Shape = Enum.PartType.Cylinder
 		pulse.Size = Vector3.new(0.3, 4, 4)
 		pulse.CFrame = CFrame.new(pos.X, pos.Y - 1.5, pos.Z) * CFrame.Angles(0, 0, math.rad(90))
-		pulse.Color = (vfxType == "WHISTLE_Q") and Color3.fromRGB(255, 185, 35) or Color3.fromRGB(55, 240, 255)
+		pulse.Color = if vfxType == "WHISTLE_Q" then Color3.fromRGB(255, 185, 35)
+			elseif perfect then Color3.fromRGB(255, 225, 90)
+			else Color3.fromRGB(55, 240, 255)
 		pulse.Material = Enum.Material.Neon
 		pulse.Transparency = 0.25
 		pulse.Anchored = true
@@ -1581,7 +1585,7 @@ CombatVFXRemote.OnClientEvent:Connect(function(context: any, vfxType: string, po
 		TweenService:Create(
 			pulse,
 			TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-			{ Size = Vector3.new(0.3, 28, 28), Transparency = 1.0 }
+			{ Size = if perfect then Vector3.new(0.3, 40, 40) else Vector3.new(0.3, 28, 28), Transparency = 1.0 }
 		):Play()
 		task.delay(0.5, function()
 			pulse:Destroy()
