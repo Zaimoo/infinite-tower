@@ -44,6 +44,8 @@ export type Summary = {
 	SanctuarySeconds: number, -- hero-seconds healed in a sanctuary while the fight was open
 	Resets: number,
 	Mercy: number, -- mercy level (0-3) the heroes had when the fight opened (MercyRules; 0 with BossMercy off)
+	Leaps: number, -- gap-closer leaps the mob cast (AntiKiteRules; plan Step 9)
+	Enraged: number, -- 1 if the mob's enrage started during the fight (BossEnrageSeconds), else 0
 }
 
 export type Deps = {
@@ -123,6 +125,8 @@ function Tracker:Open(player: Player, mob: any, role: string, now: number): Figh
 		SanctuarySeconds = 0,
 		Resets = 0,
 		Mercy = if mercyOk and mercyOn == true then MercyRules.Level(failed) else 0,
+		Leaps = 0,
+		Enraged = 0,
 	}
 	local created: Fight = { Player = player, Mob = mob, StartedAt = now, LastEventAt = now, Summary = summary }
 	self.Fights[player] = created
@@ -276,6 +280,26 @@ function Tracker:Chase(mob: any, dt: number)
 	for _, fight in self.Fights do
 		if fight.Mob == mob then
 			fight.Summary.ChaseSeconds += dt
+		end
+	end
+end
+
+-- Step 9: the mob leapt at a squad that stayed out of reach.
+function Tracker:Leap(mob: any, now: number)
+	for _, fight in self.Fights do
+		if fight.Mob == mob then
+			fight.Summary.Leaps += 1
+			fight.LastEventAt = now
+		end
+	end
+end
+
+-- Step 9: the mob's enrage started (every hero now takes a flat pulse each second).
+function Tracker:Enraged(mob: any, now: number)
+	for _, fight in self.Fights do
+		if fight.Mob == mob then
+			fight.Summary.Enraged = 1
+			fight.LastEventAt = now
 		end
 	end
 end

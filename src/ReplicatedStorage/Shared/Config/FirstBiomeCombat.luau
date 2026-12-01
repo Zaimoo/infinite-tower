@@ -150,6 +150,15 @@ for enemyId, cat in pairs(MobCatalog.Entries) do
 		}
 	end
 
+	-- Step 9 (C14) gap-closer: every Biome Boss and Alpha carries a Leap, which normal move selection skips; only
+	-- TowerEncounterRuntime's anti-kite rule casts it, with CombatTuning BossGapCloser on (AntiKiteRules). Bosses reuse
+	-- their Awakening clip and Alphas their Special until leap clips exist.
+	if isBoss or cat.Alpha then
+		local leap = move(enemyId .. "_leap", if isBoss then "Awakening" else "Special", "TARGET_DISC", 1.0, .8, 45, 8, 2.0, 8.0)
+		leap.Leap = true
+		table.insert(attacks, leap)
+	end
+
 	C.Entries[enemyId] = {
 		EnemyId = enemyId,
 		DisplayName = cat.DisplayName,

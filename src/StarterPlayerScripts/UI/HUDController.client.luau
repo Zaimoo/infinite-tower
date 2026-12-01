@@ -973,6 +973,31 @@ novaCastLabel.Size = UDim2.new(1, 0, 0, 16)
 novaCastLabel.TextColor3 = GildedGrimoire.Text.Parchment
 novaCastLabel.TextStrokeTransparency = 0
 
+-- Step 9 (C15) boss enrage, shown as BERSERK because Phase 2 already reads ENRAGED: a countdown over the last
+-- BERSERK_WARN_SECONDS (AntiKiteRules.HUD_WARN_SECONDS), then a pulsing red screen edge while every hero takes damage.
+local BERSERK_WARN_SECONDS = 30
+local berserkEdge = Instance.new("Frame")
+berserkEdge.Name = "BerserkEdge"
+berserkEdge.BackgroundTransparency = 1
+berserkEdge.Size = UDim2.fromScale(1, 1)
+berserkEdge.Visible = false
+berserkEdge.ZIndex = 1
+do
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(255, 40, 40)
+	stroke.Thickness = 16
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Parent = berserkEdge
+end
+berserkEdge.Parent = hudGui
+local function paintBerserkEdge(on: boolean)
+	if berserkEdge.Visible ~= on then berserkEdge.Visible = on end
+	if on then
+		local stroke = berserkEdge:FindFirstChildOfClass("UIStroke")
+		if stroke then stroke.Transparency = 0.35 + 0.3 * math.sin(os.clock() * 5) end
+	end
+end
+
 local bannerBossMode: boolean? = nil
 local bossTrailFraction, bossTrailHoldUntil, bossTrailNetId = 1, 0, nil :: number?
 -- Switches the strip between its floor and boss layouts (only when the mode or the screen changes).
@@ -2229,6 +2254,7 @@ RunService.RenderStepped:Connect(function()
 	else
 		paint(bossBanner, "Visible", (hasFloorBoss and curFloor > 0 and not hideFloorHud) or false)
 	end
+	local berserkOn = false
 	if hasFloorBoss and curFloor > 0 then
 		setBannerMode(true)
 		local node = cs.VisualNodes and cs.VisualNodes[floorBoss.NetId]
@@ -2252,6 +2278,18 @@ RunService.RenderStepped:Connect(function()
 		end
 		paint(bossHpTrail, "Size", UDim2.fromScale(bossTrailFraction, 1))
 		local caption = if phase >= 2 then "<font color=\"#FF7A7A\">ENRAGED</font>" else ""
+		local enrageAt = floorBoss.EnrageAt
+		if type(enrageAt) == "number" and not inRaid then
+			local left = enrageAt - workspace:GetServerTimeNow()
+			local sep = if caption ~= "" then "  ·  " else ""
+			if left <= 0 or floorBoss.Enraged then
+				berserkOn = not hideFloorHud
+				caption = caption .. sep .. "<font color=\"#FF3B3B\">BERSERK</font>"
+			elseif left <= BERSERK_WARN_SECONDS then
+				local secs = math.ceil(left)
+				caption = caption .. sep .. string.format("<font color=\"#FFB347\">BERSERK IN %d:%02d</font>", secs // 60, secs % 60)
+			end
+		end
 		if inRaid then
 			local endsAt = ReplicatedStorage:GetAttribute("RaidEndsAt") or 0
 			local left = math.max(0, math.ceil(endsAt - workspace:GetServerTimeNow()))
@@ -2259,6 +2297,7 @@ RunService.RenderStepped:Connect(function()
 		end
 		paint(novaCastLabel, "Text", caption)
 	end
+	paintBerserkEdge(berserkOn)
 	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
 	local personalFloor = TowerFloorConfig.IsFloorId(charFloor) and not Store.ViewingSquad and humanoid ~= nil and humanoid.Health > 0
 	updateClimbStreak(charFloor, personalFloor, if CurrentProfile then CurrentProfile.HighestClearedFloor or 0 else 0)

@@ -58,7 +58,7 @@ This document turns the simulator's v4 candidate set into game work. It covers w
 | 6 | Wind-ups shorten with depth. Built on `feat/combat-windup-ladder` (`WindupLadder`) | C4 | S | 4 |
 | 7 | Boss damage and HP curve: heavy Signatures, fixed fight length | C3, C3b, C3c | M | 1; ramp the key only with 2, 3 and 9 live |
 | 8 | Real Phase 2. Merged in PR #390 (`BossPhaseRules`) | C5 | S | 1 |
-| 9 | Anti-kite: gap-closer leap and enrage | C14, C15 | M | 4, 5 |
+| 9 | Anti-kite: gap-closer leap and enrage. Built on `feat/combat-anti-kite` (`AntiKiteRules`) | C14, C15 | M | 4, 5 |
 | 10 | Mercy buff after 3 failed attempts. Version 1 built on `feat/combat-mercy-buff` (`MercyRules`) | C10 | S | 0 (attempt counter) |
 | 11 | Signature answer for every archetype (no-Healer lock) | new | M | design first, then 7 |
 | 12 | Attunement cap `2.5x` | C9 | S | the economy v3 Attunement reference change |
@@ -339,6 +339,16 @@ Where: `TowerEncounterRuntime.luau:1050`.
 **Telemetry:** `chase_seconds` per fight drops, and the share of fights lasting `> 120 s` is about `0`. Add `leap` and `enraged` kinds to `tower_boss_fight_detail`.
 
 **GDD:** §5.3.
+
+**As built:**
+
+- `AntiKiteRules` (pure) holds the leap numbers, which match `combat.py` `GAP_CLOSER`, plus the leap rule, the enrage clock and the pulse. `FirstBiomeCombat` appends one `Leap = true` move to every boss and Alpha kit. Normal move selection skips it, so the live game never casts it with the key off.
+- Leap rule: when the boss has nothing castable, `ShouldLeap` starts `m.OutOfReachSince` and leaps once 1 s has passed, the target is past basic reach and within 45, and the leap is off cooldown. Casting a kit move clears the clock. This mirrors the simulator, which starts the clock when nothing is castable rather than when no hero is in basic range: the two differ only while a basic is on cooldown. On `IMPACT`, `Navigation.Displace(m, action.Aim)` lands the boss at the locked aim. The entity snapshot carries the new position, so no extra broadcast is needed.
+- Animation: bosses use the `Awakening` slot, as planned. Alphas have no `Awakening` clip, so they use `Special`. The clip builder keys moves by `<slot>:<shape>`, so the boss leap plays the rig's `TARGET_DISC` style (the same as Signature 2), and the spawn roar is untouched.
+- Enrage: `StartFight` sets `FightStartedAt` on the first boss or Alpha action and reads `BossEnrageSeconds` once for the fight. `Tick` runs `StepEnrage` for every fighting boss, including mid-cast (`Tick` only steps mobs with no action). A Step 2 reset, or the `IDLE` grace with `BossResetHeal` off, ends the fight (`EndFight`). The pulse keeps fractional damage, so a second deals exactly one ATK.
+- HUD: the timed enrage reads **BERSERK**, because Phase 2 already reads ENRAGED. `BossPresentation` sends `EnrageAt` and `Enraged`, and the runtime calls `Changed` at fight start, at the enrage and at the reset, so the floor bootstrap carries them.
+- Telemetry: the summary adds `Leaps` and `Enraged`, sent as the `leap` and `enraged` detail kinds.
+- The simulator already models both (`gap_closer`, `enrage_seconds`), so it needs no new setting.
 
 ---
 

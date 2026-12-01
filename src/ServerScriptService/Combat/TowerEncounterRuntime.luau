@@ -19,6 +19,7 @@ local Protocol = require(RS.Shared.Util.TowerProtocol)
 local CombatResets = require(script.Parent.CombatResets)
 local RecallRules = require(script.Parent.RecallRules)
 local WindupLadder = require(script.Parent.WindupLadder)
+local AntiKiteRules = require(script.Parent.AntiKiteRules)
 local BossPhaseRules = require(script.Parent.BossPhaseRules)
 local Runtime = {}
 
@@ -188,6 +189,8 @@ function Runtime.new(api: any): any
 					MaxHP = m.MaxHP,
 					Phase = m.Phase,
 					Phase2Rules = m.Phase2Rules == true, -- Step 8: Phase 2 has real rules (the client tints the boss)
+					EnrageAt = AntiKiteRules.EnrageAt(m), -- Step 9: server time the enrage starts (nil: off or no fight)
+					Enraged = m.EnragedAt ~= nil,
 				}
 			end
 		end
@@ -1168,6 +1171,9 @@ function Runtime.new(api: any): any
 				if result == "IMPACT" and m.RaidBoss and definition and definition.Signature and api.OnRaidSignature then
 					api.OnRaidSignature(m, now) -- opens the Punish Window
 				end
+				if result == "IMPACT" and definition and definition.Leap then
+					api.Navigation.Displace(m, action.Aim) -- Step 9: the boss lands where it aimed (stops at walls)
+				end
 				if result == "IMPACT" and m.Role == "BOSS" then
 					local combo = BossPhaseRules.ComboFollowUp(e.Attacks, definition, m.Phase or 1, m.FloorId, m.Phase2Rules == true)
 					if combo then m.Cooldowns[combo] = now end -- Step 8: Signature 2 follows Signature 1
@@ -1229,8 +1235,15 @@ function Runtime.new(api: any): any
 		if (m.Role == "BOSS" or e.Alpha) and not m.RaidBoss and not m.RaidAdd then
 			local engaged = target ~= nil and fromHome <= (m.LeashRadius or Config.LeashRange) and not safe(m)
 			local enabled = if api.Tuning then api.Tuning:Get("BossResetHeal") == true else true
-			if CombatResets.StepBoss(m, now, engaged, enabled) == "RESET" and api.BossFight then
+			local resetStep = CombatResets.StepBoss(m, now, engaged, enabled)
+			if resetStep == "RESET" and api.BossFight then
 				api.BossFight:MobReset(m, now)
+			end
+			-- Step 9: the boss gave up on the fight; its enrage clock starts again with the next one.
+			if (resetStep == "RESET" or resetStep == "IDLE") and m.FightStartedAt then
+				local hadEnrage = AntiKiteRules.EnrageAt(m) ~= nil
+				AntiKiteRules.EndFight(m)
+				if hadEnrage and m.Role == "BOSS" and api.Changed then api.Changed(m.FloorId) end
 			end
 		end
 		if m.Affixes then AffixRules.Regen(m, workspace:GetServerTimeNow()) end
@@ -1254,9 +1267,11 @@ function Runtime.new(api: any): any
 		m.Yaw = math.atan2(-delta.X, -delta.Z)
 		local chosen = nil
 		local chaseRange = math.huge
+		local fightRole = if m.RaidBoss or m.RaidAdd then nil elseif m.Role == "BOSS" then "BOSS" elseif e.Alpha then "ALPHA" else nil
 		for i = #e.Attacks, 1, -1 do
 			local a = e.Attacks[i]
 			if a.Shape:sub(1, 4) == "ALLY" then continue end -- support kits are cast in StepSupport
+			if a.Leap then continue end -- Step 9: only the anti-kite rule below casts the Leap
 			chaseRange = math.min(chaseRange, a.Range)
 			if now >= (m.Cooldowns[a.Id] or 0) and nearest <= a.Range and api.Navigation.CanAttack(m.Position, target.Position) then
 				chosen = a
@@ -1264,8 +1279,20 @@ function Runtime.new(api: any): any
 			end
 		end
 		if chosen then
+			m.OutOfReachSince = nil
+		elseif fightRole then
+			-- Step 9 (C14): nothing castable; leap onto a target that stays out of basic reach for 1 s.
+			local leap = AntiKiteRules.LeapMove(e.Attacks)
+			local enabled = leap ~= nil and api.Tuning ~= nil and api.Tuning:Get("BossGapCloser", self:TuningPlayer(m, target)) == true
+			if AntiKiteRules.ShouldLeap(m, leap, nearest, e.Attacks[1].Range, now, enabled)
+				and api.Navigation.CanAttack(m.Position, target.Position) then
+				chosen = leap
+			end
+		end
+		if chosen then
 			-- Boss and Alpha fights feed tower_boss_fight telemetry (BossFightTracker); raid bosses have their own.
-			m.BossFightRole = if m.RaidBoss or m.RaidAdd then nil elseif m.Role == "BOSS" then "BOSS" elseif e.Alpha then "ALPHA" else nil
+			m.BossFightRole = fightRole
+			if fightRole and not m.FightStartedAt then self:StartFight(m, target, now) end
 			m.Action = Timeline.Start(m, target, chosen, now, self:CastOverrides(m, target, chosen))
 			m.ActionSequence = m.Action.ActionSequence
 			m.State = "WINDUP"
@@ -1274,6 +1301,7 @@ function Runtime.new(api: any): any
 			self.Metrics.Started += 1
 			if m.BossFightRole and api.BossFight then
 				api.BossFight:ActionStarted(m, m.BossFightRole, m.Action, chosen, targets, now)
+				if chosen.Leap and api.BossFight.Leap then api.BossFight:Leap(m, now) end
 			end
 			api.Send(m, self:PublicAction(m.Action, "START"))
 		else
@@ -1284,6 +1312,32 @@ function Runtime.new(api: any): any
 			end
 		end
 	end
+	-- Step 9 (C15): a boss or Alpha fight starts on its first action. The enrage length is read once, for the fight.
+	function self:StartFight(m, target, now)
+		m.FightStartedAt = now
+		local seconds = if api.Tuning then api.Tuning:Get("BossEnrageSeconds", self:TuningPlayer(m, target)) else nil
+		m.EnrageSeconds = if type(seconds) == "number" and seconds == seconds and seconds > 0 then seconds else nil
+		if m.EnrageSeconds and m.Role == "BOSS" and api.Changed then
+			api.Changed(m.FloorId) -- the HUD reads EnrageAt from the floor bootstrap
+		end
+	end
+	-- Step 9 (C15): once enraged, every hero fighting on the floor takes PULSE_ATK x boss ATK per second.
+	function self:StepEnrage(m, dt, now, targets)
+		local at = AntiKiteRules.EnrageAt(m)
+		if not at or now < at then return end
+		if not m.EnragedAt then
+			m.EnragedAt = now
+			if api.BossFight and api.BossFight.Enraged then api.BossFight:Enraged(m, now) end
+			if m.Role == "BOSS" and api.Changed then api.Changed(m.FloorId) end
+		end
+		local amount = AntiKiteRules.PulseDamage(m, dt)
+		if amount <= 0 then return end
+		for _, t in targets do
+			if Timeline.Alive(t) and api.Tower.Same(m, t) and not t.DuelId and not self:Safe(t) then
+				api.Damage(t, amount, m, false)
+			end
+		end
+	end
 	function self:Tick(dt)
 		local now = workspace:GetServerTimeNow()
 		self:SyncRooms(now)
@@ -1291,6 +1345,11 @@ function Runtime.new(api: any): any
 		for _, m in pairs(api.Mobs) do
 			if m.TowerEnemy and not m.Action then
 				self:Step(m, dt, now, targets)
+			end
+		end
+		for _, m in pairs(api.Mobs) do
+			if m.TowerEnemy and m.IsAlive and m.FightStartedAt then
+				self:StepEnrage(m, dt, now, targets)
 			end
 		end
 	end
