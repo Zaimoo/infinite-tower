@@ -113,7 +113,7 @@ flowchart TD
    - Each of the 10 biomes spans 5 progressively harder floors (50 floors total) with 4 unique biome enemy species (2 Regulars, 1 Elite, and 1 Biome Boss; 40 total enemy species across the Tower). On floors 1–4 of a biome the Elite is the summoned floor champion; on the 5th floor two Elite-led packs hold the Bastions. Enemy health and attack damage follow the stat-reference curve in Section 4.2. Reward scaling remains $\text{Reward} \times 1.055^{\text{Floor}-1}$; stat inflation does not change rewards.
 2. **The Biome Boss Encounter (Floors 5, 10, 15, ..., 50):**
    - The 5th floor of every biome is a dedicated **Biome Boss Arena** (`BOSS_ARENA` layout variant) featuring an 8-column ritual ring, boss braziers, and a massive boss dais fixture (`BossDaisFixture`, $60 \times 2 \times 60\text{ studs}$).
-   - Every Biome Boss transitions dynamically from **Phase 1** to **Phase 2 (Enraged)** below 55% HP and wields devastating signature attacks with distinct authoritative shapes and timings:
+   - Every Biome Boss transitions from **Phase 1** to **Phase 2 (Enraged)** and wields devastating signature attacks with distinct authoritative shapes and timings. Phase 2 is cosmetic at 50% HP until the `BossPhase2` combat switch is on (`BossPhaseRules`, combat plan Step 8). With it on, Phase 2 starts at 55% HP and holds until the boss resets to full. In Phase 2, Signature cooldowns are 25% shorter, and from Biome 3 (Floor 15 on) Signature 1 is followed at once by Signature 2. The boss glows red, and the boss bar reads ENRAGED:
      - **Basic Attacks:** Wide frontal arcs (`ARC`, e.g. `guardian_crush`, 13 studs).
      - **Signature 1:** Expanding circular ground shocks centered on the boss (`SELF_DISC`, e.g. `moss_quake`, 22 studs radius).
      - **Signature 2:** Ranged ground craters placed under distant heroes (`TARGET_DISC`, e.g. `sweeping_roots`, 55 studs cast range, 13 studs radius).
@@ -1085,7 +1085,8 @@ Supports have 70% of a Regular's HP and 50% of its ATK, move at 10 and aggro at 
    - **Per-cast timings:** each cast copies its wind-up, impact time, recovery and shape from the enemy's kit when it starts, and the hit resolves against the cast's own copy. A cast can therefore run a different wind-up from the kit (`AttackTimeline.Start` overrides: `WindupSeconds`, `WindupScale`; the travel time is kept). Today every cast uses the kit's values.
 2. **Coma Skill Check:**
    - Every hero inside a shape when it lands takes the move's damage (the attacker's ATK × the move's multiplier, with support, affix and aura modifiers). A hero brought to 0 HP is **Downed** (sim state `COMA`) until the squad changes floor, goes home or wipes. The Skill Gauge is not touched.
-3. **Punish Window:**
+3. **Phase 2:** see §2.3. With `BossPhase2` on, Phase 2 brings Signatures faster (cooldowns ×0.75) and, from Biome 3, the Signature 1 → Signature 2 combo, so the Punish Window after Signature 1 closes into the next telegraph. Raid bosses keep their own Phase 2 (§5.6).
+4. **Punish Window:**
    - After a Signature lands, a tower boss stays in its recovery (1.2–1.5 s), unable to act. Active Masters trigger **`[Q]` Overdrive Whistle** here to maximise DPS. Tower bosses take no bonus damage in this window; the $+25\%$ damage-taken Punish Window (4 s) belongs to Raid Bosses only (§5.6).
 
 ### 5.4 Biome Boss Loot & Progression Ledger

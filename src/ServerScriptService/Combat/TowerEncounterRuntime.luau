@@ -18,6 +18,7 @@ local AffixRules = require(RS.Shared.Util.AffixRules)
 local Protocol = require(RS.Shared.Util.TowerProtocol)
 local CombatResets = require(script.Parent.CombatResets)
 local RecallRules = require(script.Parent.RecallRules)
+local BossPhaseRules = require(script.Parent.BossPhaseRules)
 local Runtime = {}
 
 function Runtime.new(api: any): any
@@ -153,6 +154,7 @@ function Runtime.new(api: any): any
 					CurrentHP = m.CurrentHP,
 					MaxHP = m.MaxHP,
 					Phase = m.Phase,
+					Phase2Rules = m.Phase2Rules == true, -- Step 8: Phase 2 has real rules (the client tints the boss)
 				}
 			end
 		end
@@ -1068,7 +1070,17 @@ function Runtime.new(api: any): any
 			return
 		end
 		if m.Role == "BOSS" then
-			m.Phase = (m.Enraged or m.CurrentHP <= m.MaxHP * 0.5) and 2 or 1
+			-- Step 8 (C5): real Phase 2 for tower bosses, read for the Master who summoned it (BossPhaseRules).
+			local real = false
+			if not m.RaidBoss and not m.RaidAdd and api.Tuning then
+				local summoner = if m.SummonedByUserId then game:GetService("Players"):GetPlayerByUserId(m.SummonedByUserId) else nil
+				real = api.Tuning:Get("BossPhase2", summoner) == true
+			end
+			local phase = BossPhaseRules.Phase(m, real)
+			if real and phase ~= m.Phase and api.Changed then
+				api.Changed(m.FloorId) -- the boss bar and tint read Phase from the floor bootstrap
+			end
+			m.Phase, m.Phase2Rules = phase, real
 			if now - m.BornAt < 2.2 then
 				m.State = "IDLE"
 				return
@@ -1122,6 +1134,10 @@ function Runtime.new(api: any): any
 			if result then
 				if result == "IMPACT" and m.RaidBoss and definition and definition.Signature and api.OnRaidSignature then
 					api.OnRaidSignature(m, now) -- opens the Punish Window
+				end
+				if result == "IMPACT" and m.Role == "BOSS" then
+					local combo = BossPhaseRules.ComboFollowUp(e.Attacks, definition, m.Phase or 1, m.FloorId, m.Phase2Rules == true)
+					if combo then m.Cooldowns[combo] = now end -- Step 8: Signature 2 follows Signature 1
 				end
 				if result == "IMPACT" then self.Metrics.Impacts += 1
 				elseif result == "CANCEL" then self.Metrics.Canceled += 1 end
@@ -1218,6 +1234,7 @@ function Runtime.new(api: any): any
 			m.ActionSequence = m.Action.ActionSequence
 			m.State = "WINDUP"
 			m.Cooldowns[chosen.Id] = now + chosen.CooldownSeconds * AffixRules.CooldownMultiplier(m)
+				* (if m.Role == "BOSS" then BossPhaseRules.CooldownScale(chosen, m.Phase or 1, m.Phase2Rules == true) else 1)
 			self.Metrics.Started += 1
 			-- Boss and Alpha fights feed tower_boss_fight telemetry (BossFightTracker); raid bosses have their own.
 			m.BossFightRole = if m.RaidBoss or m.RaidAdd then nil elseif m.Role == "BOSS" then "BOSS" elseif e.Alpha then "ALPHA" else nil

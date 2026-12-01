@@ -1154,6 +1154,21 @@ local function consume(buf: buffer)
   end
  end
 end
+-- Step 8 (combat plan): a boss in real Phase 2 glows red. The server sends Phase with each floor bootstrap and
+-- re-sends it when the phase changes; live (cosmetic) Phase 2 keeps today's look.
+local PHASE2_TINT="Phase2Tint"
+local function applyBossPhaseTint(boss)
+ local tinted=boss and boss.Enabled==true and boss.Phase2Rules==true and (boss.Phase or 1)>=2
+ for id,node in pairs(VisualNodesByNetId) do
+  local hl=node.Model:FindFirstChild(PHASE2_TINT)
+  local want=tinted and id==boss.NetId
+  if want and not hl then
+   hl=Instance.new("Highlight");hl.Name=PHASE2_TINT;hl.DepthMode=Enum.HighlightDepthMode.Occluded
+   hl.FillColor=Color3.fromRGB(255,60,40);hl.FillTransparency=.72;hl.OutlineColor=Color3.fromRGB(255,90,60);hl.OutlineTransparency=.15
+   hl.Adornee=if node.Highlight then node.Highlight.Adornee else node.Model;hl.Parent=node.Model
+  elseif hl and not want then hl:Destroy() end
+ end
+end
 TowerRemotes.TowerSnapshot.OnClientEvent:Connect(consume)
 TowerRemotes.TowerEntityState.OnClientEvent:Connect(function(context,message)
  if not Protocol.Same(context,View) or type(message)~="table" then return end
@@ -1217,6 +1232,7 @@ TowerRemotes.TowerEntityState.OnClientEvent:Connect(function(context,message)
   MetadataByNetId=nextMetadata;_G.ClientCombatState.Metadata=MetadataByNetId
   local bootstrapActions=Assembly.Actions
   _G.ClientCombatState.FloorBoss=Assembly.Boss
+  applyBossPhaseTint(Assembly.Boss)
   LastBootstrap=revision;Assembly=nil;Bootstrapped=true;table.clear(UnexpectedSince)
   for _,chunk in pairs(bootstrapActions) do for _,action in chunk do applyAction(action) end end
   local queued=PendingActions;PendingActions={};for _,action in queued do applyAction(action) end
