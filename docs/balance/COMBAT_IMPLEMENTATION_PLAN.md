@@ -60,7 +60,7 @@ This document turns the simulator's v4 candidate set into game work. It covers w
 | 8 | Real Phase 2. Merged in PR #390 (`BossPhaseRules`) | C5 | S | 1 |
 | 9 | Anti-kite: gap-closer leap and enrage. Built on `feat/combat-anti-kite` (`AntiKiteRules`) | C14, C15 | M | 4, 5 |
 | 10 | Mercy buff after 3 failed attempts. Version 1 built on `feat/combat-mercy-buff` (`MercyRules`) | C10 | S | 0 (attempt counter) |
-| 11 | Signature answer for every archetype (no-Healer lock) | new | M | design first, then 7 |
+| 11 | Signature answer for every archetype (no-Healer lock). Built on `feat/combat-signature-answer` (Rally, `NoHealerRally`) | new | M | design first, then 7 |
 | 12 | Attunement cap `2.5x` | C9 | S | the economy v3 Attunement reference change |
 | later | Biome mechanic ladder; Master pressure experiment; no-sprint fallback | C8, C11, C13 | L | 5–9 |
 
@@ -87,6 +87,7 @@ Steps 2, 3, 4, 8 and 10 do not touch the same code and can be worked in parallel
 | `BossGapCloser` | `false` | `true` | Step 9 |
 | `BossEnrageSeconds` | `0` (off) | `120` | Step 9 |
 | `BossMercy` | `false` | `true` | Step 10 |
+| `NoHealerRally` | `0` (off) | `0.10` | Step 11 |
 | `BossResetHeal` | `true` (ships on) | `true` | Step 2 |
 | `AttunementHeadroom` | live | tuned so the cap is `<= 2.5x` | Step 12 |
 
@@ -399,6 +400,25 @@ Where: `TowerEncounterRuntime.luau:1050`.
 - **(c)** Recall's Perfect window also heals `10%`.
 
 Add the chosen one to `combat.py` and to `ArchetypeCombatSkills.luau` (or `HeroSkillEffects`). Ship it before `SignatureDamageScale` goes past `0.5`.
+
+**Simulated (v4 rules, `R = 1.0`, 10 boss floors, 40 fights per cell; average-play clear rate, AFK in brackets):**
+
+| Option | Balanced | No Healer | No Vanguard |
+| --- | --- | --- | --- |
+| none | 70% (38%) | 15% (0%) | 60% (12%) |
+| (a) Skill barrier, 20% for 4 s, every hero | 80% (70%) | 23% (2%) | 75% (43%) |
+| (b) Vanguard barrier also covers allies within 12 studs | 72% (54%) | 19% (0%) | 60% (12%) |
+| (c) Perfect Recall also heals 10% | 71% (38%) | 14% (0%) | 60% (12%) |
+| **Rally**: no Healer fielded, each Skill heals the squad 10% | 70% (38%) | **75% (36%)** | 60% (12%) |
+
+None of the planned options fixes the lock. A squad without a Healer dies to attrition from basics, not to one Signature, so it needs sustain, not a barrier. Option (a) also breaks the AFK target for Balanced squads (38% -> 70%). Rally only acts when the squad fields no Healer, so Balanced squads are untouched. At `R = 0.8` and `1.3` it tracks Balanced too: 13% vs 17% average at `0.8`, and 99%/98% vs 100%/97% (AFK/average) at `1.3`. 8% left squads short (62% average) and 12% overshot (77%, AFK 55%).
+
+**As built (chosen without a separate approval round, at the user's request to approve directly):**
+
+- **Rally:** `CombatTuning.NoHealerRally` (default `0`, v4 `0.10`, max `0.3`). In `HeroSkillEffects.Resolve`, a Skill's first tick calls `Rally`. If the attacker's deployed squad has no Healer (fielded, downed or not), every standing squad hero heals that share of max HP (broadcast `HEAL_SPARK`). Duels pass no `Rally`, so they are unaffected. `CombatSimulation` reads the key for the hero's Master.
+- It applies in every non-duel fight, not only boss fights, because the Skill context does not know whether a boss is engaged. With `0.10` per Skill (one Skill per about 15 attacks per hero), that is modest sustain on ordinary floors too.
+- **Simulator:** `CombatSettings.no_healer_rally` (`V4_RULES = 0.10`). `--verify` passes. `ECONOMY_ESTIMATES.md` was regenerated: No Healer v4 goes `0% / 14%` -> `34% / 75%` (AFK / average), and finding 5 now describes Rally (`run.py` writes the old text only when Rally is off).
+- Not added to `ArchetypeCombatSkills` data: Rally is a squad rule, not a per-hero kit change.
 
 ---
 

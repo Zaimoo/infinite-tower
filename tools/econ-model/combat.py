@@ -91,6 +91,7 @@ class CombatSettings:
     enrage_pulse_atk: float = 1.0                             # C15: boss ATK dealt to every hero per second once enraged
                                                               # (~12.5% of an on-curve hero's HP; a 2x squad takes half that)
     mercy: bool = False                                       # C10: +5% per attempt after the 3rd, up to +15%
+    no_healer_rally: float = 0.0                              # Step 11: no Healer fielded -> every Skill heals the squad this share
 
 
 LIVE_RULES = CombatSettings("Live rules")
@@ -111,6 +112,7 @@ V4_RULES = CombatSettings(
     gap_closer=True,               # C14: sprint stays allowed (C13 is the fallback); the leap punishes holding out
     enrage_seconds=120.0,          # C15: ends the endless kite; on-curve fights take 40-70 s
     mercy=True,                    # C10
+    no_healer_rally=0.10,          # Step 11: a Signature answer for squads with no Healer (Rally)
 )
 V4_CANDIDATES = "C1 + C1b + C1c + C2 + C3 + C3b + C3c + C4 + C5 + C10 + C12 + C14 + C15"
 SCENARIOS = [("Live", "live", LIVE_RULES), ("v3", "proposed", LIVE_RULES), ("v4", "proposed", V4_RULES)]
@@ -323,6 +325,7 @@ def simulate_fight(rng: random.Random, setup: Dict, squad: List[Dict], settings:
             "evade_at": 0.0, "evcd": a["EvadeCooldown"], "bar": 0.0, "bar_until": -1.0,
         })
     van = next((h for h in H if h["Arch"] == "Vanguard"), None)
+    rally = settings.no_healer_rally if not any(h["Arch"] == "Healer" for h in H) else 0.0
 
     st = {"recall_ready": 0.0, "last_recall": -99.0, "taunt_until": -1.0, "act": None}
     move_speed = I.HERO_BASE_SPEED if settings.no_sprint_vs_apex else SPRINT_FOLLOW_SPEED
@@ -399,6 +402,10 @@ def simulate_fight(rng: random.Random, setup: Dict, squad: List[Dict], settings:
             for h in H:
                 while h["alive"] and h["g"] >= 100.0:
                     h["g"] -= 100.0
+                    if rally > 0.0:  # Step 11 Rally (HeroSkillEffects.Rally): the squad has no Healer
+                        for o in H:
+                            if o["alive"]:
+                                o["hp"] = min(o["max"], o["hp"] + rally * o["max"])
                     if h["Arch"] == "Healer":
                         for o in H:
                             if o["alive"]:

@@ -43,6 +43,8 @@ CombatTuning.Keys = table.freeze({
 	BossEnrageSeconds = table.freeze({ Default = 0, Min = 0, Max = 600, Step = 9, Note = "Enrage after this many seconds; 0 = off" }),
 	-- Step 10 (C10).
 	BossMercy = table.freeze({ Default = false, Step = 10, Note = "+5% ATK and HP per attempt after the 3rd, up to +15%" }),
+	-- Step 11: a squad that fields no Healer heals itself on every hero Skill (HeroSkillEffects Rally). 0 = off.
+	NoHealerRally = table.freeze({ Default = 0, Min = 0, Max = 0.3, Step = 11, Note = "Squad heal per Skill (share of max HP) when no Healer is fielded" }),
 	-- Step 12 (C9): StatFormulas ATTUNEMENT headroom (live 1.25).
 	AttunementHeadroom = table.freeze({ Default = 1.25, Min = 1, Max = 5, Step = 12, Note = "Rift Attunement headroom" }),
 } :: { [string]: Spec })
