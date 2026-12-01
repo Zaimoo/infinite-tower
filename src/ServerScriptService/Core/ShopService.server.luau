@@ -24,21 +24,64 @@ local InventoryCapacity = require(ReplicatedStorage:WaitForChild("Shared"):WaitF
 --============================================================================
 -- PERMANENT GAMEPASSES (e.g. Forge Auto-Roll)
 --============================================================================
+local PASS_CHECK_RETRY_DELAYS = { 1, 2, 4 }
+
+local function grantPass(player: Player, pass: ShopConfig.PassOffer, notify: boolean)
+	if player.Parent ~= Players then
+		return
+	end
+	local alreadyOwned = player:GetAttribute(pass.Attribute) == true
+	player:SetAttribute(pass.Attribute, true)
+	if notify and not alreadyOwned then
+		local dm = _G.DataManager
+		if dm and dm.SendToast then
+			dm.SendToast(player, pass.Label .. " unlocked!", "SUCCESS")
+		end
+	end
+end
+
 local function verifyPlayerPasses(player: Player)
 	for _, pass in pairs(ShopConfig.Passes) do
+		if player.Parent ~= Players then
+			return
+		end
+		if player:GetAttribute(pass.Attribute) == true then
+			continue
+		end
+
 		local owns = false
-		if pass.GamePassId ~= 0 then
-			local ok, res = pcall(function()
-				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, pass.GamePassId)
-			end)
-			owns = ok and res == true
-		elseif RunService:IsStudio() then
+		if RunService:IsStudio() then
 			owns = workspace:GetAttribute("StudioGrantAutoRoll") == true
 				or player:GetAttribute("StudioGrantAutoRoll") == true
-				or player:GetAttribute(pass.Attribute) == true
 		end
-		if owns and player.Parent == Players then
-			player:SetAttribute(pass.Attribute, true)
+
+		if not owns and pass.GamePassId ~= 0 then
+			local lastErr: any = nil
+			for attempt = 1, #PASS_CHECK_RETRY_DELAYS + 1 do
+				if player.Parent ~= Players then
+					return
+				end
+				local ok, res = pcall(function()
+					return MarketplaceService:UserOwnsGamePassAsync(player.UserId, pass.GamePassId)
+				end)
+				if ok then
+					owns = res == true
+					lastErr = nil
+					break
+				end
+				lastErr = res
+				local delaySec = PASS_CHECK_RETRY_DELAYS[attempt]
+				if delaySec then
+					task.wait(delaySec)
+				end
+			end
+			if lastErr ~= nil then
+				warn(string.format("[ShopService] UserOwnsGamePassAsync failed for %s (%d): %s", player.Name, pass.GamePassId, tostring(lastErr)))
+			end
+		end
+
+		if owns then
+			grantPass(player, pass, false)
 		end
 	end
 end
@@ -63,20 +106,17 @@ if RunService:IsStudio() then
 end
 
 MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, gamePassId: number, wasPurchased: boolean)
-	if not wasPurchased or not player or player.Parent ~= Players then
+	if not player or player.Parent ~= Players then
 		return
 	end
 	for _, pass in pairs(ShopConfig.Passes) do
 		if pass.GamePassId ~= 0 and pass.GamePassId == gamePassId then
-			local ok, owns = pcall(function()
-				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, pass.GamePassId)
-			end)
-			if (ok and owns) or RunService:IsStudio() then
-				player:SetAttribute(pass.Attribute, true)
-				local dm = _G.DataManager
-				if dm and dm.SendToast then
-					dm.SendToast(player, pass.Label .. " unlocked!", "SUCCESS")
-				end
+			if wasPurchased then
+				-- Server-side PromptGamePassPurchaseFinished(wasPurchased = true) is authoritative;
+				-- UserOwnsGamePassAsync caches false for the session after the join check.
+				grantPass(player, pass, true)
+			elseif player:GetAttribute(pass.Attribute) ~= true then
+				task.spawn(verifyPlayerPasses, player)
 			end
 		end
 	end

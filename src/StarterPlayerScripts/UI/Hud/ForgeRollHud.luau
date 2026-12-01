@@ -369,6 +369,12 @@ local function StatPill(props: { Order: number, Label: string, Value: string, Ac
 	})
 end
 
+local function readOwnsPass(passAttr: string): boolean
+	return LocalPlayer:GetAttribute(passAttr) == true
+		or LocalPlayer:GetAttribute("StudioGrantAutoRoll") == true
+		or Workspace:GetAttribute("StudioGrantAutoRoll") == true
+end
+
 local function ForgeRollHud(props: Props)
 	local nearForge, setNearForge = React.useState(false)
 	local busy, setBusy = React.useState(false)
@@ -376,9 +382,7 @@ local function ForgeRollHud(props: Props)
 	local autoActive, setAutoActive = React.useState(LocalPlayer:GetAttribute("ForgeAutoRollActive") == true)
 	local passConfig = ShopConfig.Passes and ShopConfig.Passes.ForgeAutoRoll
 	local passAttr = passConfig and passConfig.Attribute or "OwnsForgeAutoRoll"
-	local ownsPass, setOwnsPass = React.useState(
-		LocalPlayer:GetAttribute(passAttr) == true or LocalPlayer:GetAttribute("StudioGrantAutoRoll") == true
-	)
+	local ownsPass, setOwnsPass = React.useState(readOwnsPass(passAttr))
 	local dockScaleRef = React.useRef(nil :: UIScale?)
 
 	React.useEffect(function()
@@ -397,9 +401,7 @@ local function ForgeRollHud(props: Props)
 			end
 		end)
 		local function syncPass()
-			setOwnsPass(
-				LocalPlayer:GetAttribute(passAttr) == true or LocalPlayer:GetAttribute("StudioGrantAutoRoll") == true
-			)
+			setOwnsPass(readOwnsPass(passAttr))
 		end
 		local autoConn = LocalPlayer:GetAttributeChangedSignal("ForgeAutoRollActive"):Connect(function()
 			setAutoActive(LocalPlayer:GetAttribute("ForgeAutoRollActive") == true)
@@ -409,14 +411,19 @@ local function ForgeRollHud(props: Props)
 		end)
 		local passConn = LocalPlayer:GetAttributeChangedSignal(passAttr):Connect(syncPass)
 		local studioConn = LocalPlayer:GetAttributeChangedSignal("StudioGrantAutoRoll"):Connect(syncPass)
+		local wsStudioConn = Workspace:GetAttributeChangedSignal("StudioGrantAutoRoll"):Connect(syncPass)
+		syncPass()
+		setAutoActive(LocalPlayer:GetAttribute("ForgeAutoRollActive") == true)
+		setAnimating(LocalPlayer:GetAttribute("ForgeRollAnimating") == true)
 		return function()
 			alive = false
 			autoConn:Disconnect()
 			animConn:Disconnect()
 			passConn:Disconnect()
 			studioConn:Disconnect()
+			wsStudioConn:Disconnect()
 		end
-	end, {})
+	end, { passAttr })
 
 	local profile = props.Profile
 	local forgeUnlocked = profile and profile.Unlocks and profile.Unlocks.Forge == true

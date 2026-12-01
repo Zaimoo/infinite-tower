@@ -3,6 +3,7 @@
 -- Server-authoritative Open Forge pedestal rolling, relic-scaled Gold purchases, world prompt/click
 -- wiring, and the permanent Robux Auto-Roll GamePass loop.
 
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -40,6 +41,7 @@ local deps: Dependencies? = nil
 local rollLockedUntil: { [Player]: number } = {}
 local nextAutoRollAt: { [Player]: number } = {}
 local autoRollActive: { [Player]: boolean } = {}
+local lastPassRecheck: { [Player]: number } = {}
 local boundForgeModels: { [Instance]: { RBXScriptConnection } } = {}
 
 local function computeRollDuration(pedestalCount: number, isAuto: boolean): (number, number)
@@ -81,8 +83,20 @@ local function getForgeModel(plotModel: Instance?): Model?
 end
 
 local function ownsAutoRollPass(player: Player): boolean
-	local attr = ShopConfig.Passes.ForgeAutoRoll.Attribute
-	return player:GetAttribute(attr) == true
+	local pass = ShopConfig.Passes and ShopConfig.Passes.ForgeAutoRoll
+	local attr = if pass then pass.Attribute else "OwnsForgeAutoRoll"
+	if player:GetAttribute(attr) == true then
+		return true
+	end
+	if pass and pass.GamePassId ~= 0 and os.clock() - (lastPassRecheck[player] or 0) >= 10 then
+		lastPassRecheck[player] = os.clock()
+		local ok, owns = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, pass.GamePassId)
+		if ok and owns == true and player.Parent == Players then
+			player:SetAttribute(attr, true)
+			return true
+		end
+	end
+	return false
 end
 
 local function setAutoRollState(player: Player, enabled: boolean)
@@ -491,6 +505,10 @@ end
 function ForgeRollService.Init(dependencies: Dependencies)
 	deps = dependencies
 
+	Players.PlayerRemoving:Connect(function(player: Player)
+		lastPassRecheck[player] = nil
+	end)
+
 	local rerollRemote = ensureRemote(dependencies.ArtifactRemotes, "RerollForge")
 	local buyRemote = ensureRemote(dependencies.ArtifactRemotes, "BuyPedestalArtifact")
 	local autoRemote = ensureRemote(dependencies.ArtifactRemotes, "SetAutoRollConfig")
@@ -580,6 +598,7 @@ end
 function ForgeRollService.Forget(player: Player)
 	rollLockedUntil[player] = nil
 	nextAutoRollAt[player] = nil
+	lastPassRecheck[player] = nil
 	setAutoRollState(player, false)
 end
 
