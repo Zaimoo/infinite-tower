@@ -53,11 +53,11 @@ This document turns the simulator's v4 candidate set into game work. It covers w
 | 1 | `CombatTuning` switchboard (ConfigService plus Studio overrides). Built in PR #383 (`feat/combat-tuning`). After both PRs merge, `BossFightTracker` calls `Reached(player)` and supplies `CanRefresh` | – | S | 0 |
 | 2 | Exploit fixes: sanctuary and leash resets. Merged in PR #387 (`CombatResets`) | C6 | S | 1 |
 | 3 | Recall rework: cooldown, shorter pause, landing spot, Perfect Recall. Merged in PR #388 (`RecallRules`) | C1, C1b, C1c, C2 | M | 1 |
-| 4 | Per-action timings in `AttackTimeline` (refactor, no behaviour change). Built on `refactor/combat-action-timings` | – | S | 1 |
+| 4 | Per-action timings in `AttackTimeline` (refactor, no behaviour change). Merged in PR #389 | – | S | 1 |
 | 5 | Telegraph lock: circles track until `0.8 s` before impact | C12 | M | 4 |
 | 6 | Wind-ups shorten with depth | C4 | S | 4 |
 | 7 | Boss damage and HP curve: heavy Signatures, fixed fight length | C3, C3b, C3c | M | 1; ramp the key only with 2, 3 and 9 live |
-| 8 | Real Phase 2 | C5 | S | 1 |
+| 8 | Real Phase 2. Built on `feat/combat-real-phase2` (`BossPhaseRules`) | C5 | S | 1 |
 | 9 | Anti-kite: gap-closer leap and enrage | C14, C15 | M | 4, 5 |
 | 10 | Mercy buff after 3 failed attempts | C10 | S | 0 (attempt counter) |
 | 11 | Signature answer for every archetype (no-Healer lock) | new | M | design first, then 7 |
@@ -281,6 +281,17 @@ Where: `TowerEncounterRuntime.luau:1050`.
 **Tests:** a spec on the threshold, the cooldown cut and the combo trigger.
 
 **GDD:** §2.3 and §5.3.
+
+
+**As built:**
+
+- The rules live in `ServerScriptService/Combat/BossPhaseRules.luau` (pure). `TowerEncounterRuntime:Step` reads `BossPhase2` for the Master who summoned the boss (`SummonedByUserId`); a bench boss with no summoner reads the global value.
+- Raid bosses and adds never use it; their Phase 2 stays with `RaidService`.
+- Phase 2 holds until the boss is back at full HP, so a heal does not undo it and a reset (Step 2) does. The simulator latches it for the whole fight, which is the same thing, because it has no resets.
+- The cooldown cut multiplies the `AffixRules` cooldown multiplier.
+- `BossPresentation` reaches the client only with a floor bootstrap. On a phase change, the runtime calls `api.Changed(floorId)` (the existing bootstrap queue), so the boss bar's `ENRAGED` caption and the new `Phase2Rules` flag are current.
+- `EntityRenderer` adds a red `Phase2Tint` Highlight to the boss while `Phase2Rules` and `Phase >= 2` hold. With the key off, the look is unchanged: the caption at 50%, and no tint.
+- The simulator setting already exists (`phase2` in `combat.py`).
 
 ---
 
