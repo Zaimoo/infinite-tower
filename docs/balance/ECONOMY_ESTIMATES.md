@@ -212,7 +212,7 @@ Hits and dodges count heroes: one Signature that catches three heroes is three h
 | --- | ---: | ---: | ---: |
 | Balanced | 38% | 70% | 100% |
 | No Vanguard | 12% | 59% | 100% |
-| No Healer | 0% | 14% | 100% |
+| No Healer | 34% | 75% | 100% |
 
 #### Floor 12 Alpha (`R = 1.0`)
 
@@ -238,7 +238,7 @@ Expected attempts to a first clear, from each persona's Power Ratio and skill mi
 2. **Kiting is the strongest dodge, stronger than Recall.** Every boss telegraph locks where it starts and hits wherever heroes stand at impact. A sprinting squad (~50 studs/s) leaves any shape in under 0.5 s, against bosses that walk at 7 studs/s and have no gap-closer or ranged basic. Kite only clears 96% live and 90% on v3, with 0.0 heroes downed per fight, in fights that run about 139 s. Recall needs a cooldown; moving does not.
 3. **Auto-evade and taunt do most of the live dodging for the player.** With no input, heroes dodge 6.3 Special and Signature hits per fight on their own. Recall on every telegraph clears 100% live, the same as doing nothing, so pressing it is a reflex rather than a decision.
 4. **v4 makes skill matter**: Skilled 100%, Average 70%, No input 38% on-curve. Kiting falls to 18%: telegraphs track until 0.8 s before impact (C12), bosses leap onto a squad that holds out of reach (C14), and an enrage at 120 s ends the endless kite (C15). Sprint stays allowed (see the anti-kite table). Recall reflex falls to 50%.
-5. **v4 makes the Healer close to mandatory.** Without one, the squad clears 14% with average play, against 70% for the Balanced squad. That is a gacha-roster lock for anyone who has not pulled a Healer, so Signatures need some answer in every archetype (for example a small personal barrier on each hero's Skill) before C3 ships.
+5. **Rally keeps squads without a Healer in the fight.** Heavy Signatures alone made the Healer close to mandatory (a squad without one cleared about 14% with average play). With Rally (combat plan Step 11: when no Healer is fielded, every hero's Skill heals the squad 10% of max HP), the squad clears 75% with average play, against 70% for the Balanced squad, so no roster is locked out.
 6. **v4 still misses part of the band.** Average play sits just under `75%`, and floors still differ: F35–F40 are harsh and F5–F10 soft, because windups shorten with depth while the squad's power spread changes from floor to floor. Next levers: clearer telegraphs and a Perfect Recall payoff average players actually reach, then per-biome boss ATK and HP trims from the Studio bench.
 
 ---
