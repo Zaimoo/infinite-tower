@@ -113,7 +113,7 @@ function Runtime.new(api: any): any
 					Yaw = action.Yaw,
 					Range = action.Range or 0,
 					Radius = action.Radius or 0,
-					HalfArcCos = definition and definition.HalfArcCos,
+					HalfArcCos = action.HalfArcCos or (definition and definition.HalfArcCos),
 					TimeToImpact = action.ImpactOffsetSeconds - elapsed,
 					Age = elapsed,
 					-- Heroes take basic attacks; only Specials and Signatures are dodged.
