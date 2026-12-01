@@ -913,6 +913,7 @@ function Runtime.new(api: any): any
 						m.LifeGeneration += 1
 						m.DamageLedger = {}
 						m.Cooldowns = {}
+						m.BossFightRole = nil
 						m.State = "IDLE"
 						m.Phase = 1
 						m.ActionSequence = 0
@@ -1076,9 +1077,10 @@ function Runtime.new(api: any): any
 				end
 			end
 			local candidates = targets
-			local onHit = function(v, mult)
+			local onHit = function(v, mult, hitAction)
 				if not api.Navigation.CanAttack(m.Position, v.Position) then return end
 				self.Metrics.Hits += 1
+				if m.BossFightRole and api.BossFight then api.BossFight:Hit(m, v, hitAction) end
 				local amount = math.max(1, math.round(m.ATK * mult * SupportRules.AtkMultiplier(m, now)
 					* AffixRules.AtkMultiplier(m) * AffixRules.AuraAtk(m, self:AffixedNear(m))))
 				-- Ranged shapes can be reflected (Caspian's Looking-Glass Bulwark).
@@ -1094,6 +1096,9 @@ function Runtime.new(api: any): any
 				end
 			end
 			local result = Timeline.Step(action, m, target, definition, now, safe, candidates, onHit)
+			if result and m.BossFightRole and api.BossFight then
+				api.BossFight:ActionResolved(m, action, result, now)
+			end
 			if result then
 				if result == "IMPACT" and m.RaidBoss and definition and definition.Signature and api.OnRaidSignature then
 					api.OnRaidSignature(m, now) -- opens the Punish Window
@@ -1153,7 +1158,12 @@ function Runtime.new(api: any): any
 		if m.Affixes then AffixRules.Regen(m, workspace:GetServerTimeNow()) end
 		local speed = e.MoveSpeed * SupportRules.SpeedMultiplier(m, now) * AffixRules.SpeedMultiplier(m)
 		if fromHome > (m.LeashRadius or Config.LeashRange) or safe(m) or not target then
+			local wasResetting = m.State == "RESET"
 			m.State = if fromHome <= 3 then "IDLE" elseif m.Patrol then "PATROL" else "RESET"
+			-- Telemetry: a boss walking home mid-fight (leash or every hero safe) does not heal (Plan §4.3).
+			if m.BossFightRole and api.BossFight and m.State == "RESET" and not wasResetting then
+				api.BossFight:Reset(m, if fromHome > (m.LeashRadius or Config.LeashRange) then "leash" else "no_target", now)
+			end
 			if fromHome > 3 then
 				api.Navigation.Step(m, m.HomePosition, speed * math.min(dt, .3), os.clock(), dt)
 			end
@@ -1181,9 +1191,15 @@ function Runtime.new(api: any): any
 			m.State = "WINDUP"
 			m.Cooldowns[chosen.Id] = now + chosen.CooldownSeconds * AffixRules.CooldownMultiplier(m)
 			self.Metrics.Started += 1
+			-- Boss and Alpha fights feed tower_boss_fight telemetry (BossFightTracker); raid bosses have their own.
+			m.BossFightRole = if m.RaidBoss or m.RaidAdd then nil elseif m.Role == "BOSS" then "BOSS" elseif e.Alpha then "ALPHA" else nil
+			if m.BossFightRole and api.BossFight then
+				api.BossFight:ActionStarted(m, m.BossFightRole, m.Action, chosen, targets, now)
+			end
 			api.Send(m, self:PublicAction(m.Action, "START"))
 		else
 			m.State = "CHASE"
+			if m.BossFightRole and api.BossFight then api.BossFight:Chase(m, dt) end
 			if nearest > chaseRange * .85 then
 				api.Navigation.Step(m, target.Position, speed * math.min(dt, .3), os.clock(), dt)
 			end
