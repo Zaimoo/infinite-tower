@@ -175,7 +175,8 @@ def verify_live_baseline(live: Dict, prop: Dict) -> None:
     assert round(f10["HPStep"], 2) == 15.10, f"F10 HPStep mismatch: {f10['HPStep']}"
     assert round(f10["WeakestSurvivalHits"], 2) == 1.36, f"F10 survival mismatch: {f10['WeakestSurvivalHits']}"
     assert f10["RecommendedPower"] == 510000, f"F10 RecPower mismatch: {f10['RecommendedPower']}"
-    assert round(f10["AttCapVsAvgHero"], 2) == 14.86, f"F10 AttCap mismatch: {f10['AttCapVsAvgHero']}"
+    # 14.86x in the v2 audit; 9.21x since economy Step 4 raised the permanent-banner seeds the ratio divides by.
+    assert round(f10["AttCapVsAvgHero"], 2) == 9.21, f"F10 AttCap mismatch: {f10['AttCapVsAvgHero']}"
 
     # 3. Weapon factorial bug vs Option A (5,040 vs 22 copies to 7★)
     assert econ["Mythical7StarSingleWeapon"]["Copies1Star"] == 5040

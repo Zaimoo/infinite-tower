@@ -490,18 +490,10 @@ local function createDefaultPlayerProfile(): PlayerProfile
 	local catioUUID, catioHero = DataManager.CreateHeroFromSeed("hero_catio", 1.02)
 	catioHero.Assignment = "BENCHED"
 
-	-- Grant 1★ starter artifacts equipped to matching starting heroes
-	local bowUUID, bowArt = DataManager.CreateArtifact("art_hunters_shortbow", 1, 1)
-	local daggerUUID, daggerArt = DataManager.CreateArtifact("art_rusty_daggers", 1, 1)
+	-- One 1★ starter weapon for each starting hero. New profiles used to get seven more (forge and fodder test
+	-- weapons); economy Step 4 removed them, and saved profiles keep theirs. The Forge pedestals sell the next one.
 	local axeUUID, axeArt = DataManager.CreateArtifact("art_miner_pickaxe", 1, 1)
-
-	-- Additional starter artifacts for forge crafting and fodder testing
-	local riftUUID, riftArt = DataManager.CreateArtifact("art_runic_longsword", 1)
-	local f1_UUID, f1_Art = DataManager.CreateArtifact("art_iron_broadsword", 1, 1)
-	local f2_UUID, f2_Art = DataManager.CreateArtifact("art_rusty_daggers", 1, 1)
-	local f3_UUID, f3_Art = DataManager.CreateArtifact("art_hunters_shortbow", 1, 1)
 	local f4_UUID, f4_Art = DataManager.CreateArtifact("art_miner_pickaxe", 1, 1)
-	local f5_UUID, f5_Art = DataManager.CreateArtifact("art_novice_tome", 1, 1)
 
 	gideHero.EquippedArtifactUUID = axeUUID
 	axeArt.EquippedHeroUUID = gideUUID
@@ -538,15 +530,8 @@ local function createDefaultPlayerProfile(): PlayerProfile
 			[catioUUID] = catioHero,
 		},
 		Artifacts = {
-			[bowUUID] = bowArt,
-			[daggerUUID] = daggerArt,
 			[axeUUID] = axeArt,
-			[riftUUID] = riftArt,
-			[f1_UUID] = f1_Art,
-			[f2_UUID] = f2_Art,
-			[f3_UUID] = f3_Art,
 			[f4_UUID] = f4_Art,
-			[f5_UUID] = f5_Art,
 		},
 		DeployedSquadOrder = { gideUUID },
 		Facilities = {
