@@ -4,6 +4,7 @@
 local MobCatalog = require(script.Parent.MobCatalog)
 local Layout = require(script.Parent.TowerLayout)
 local StatBalance = require(script.Parent.StatBalance)
+local EconomyTuning = require(script.Parent.EconomyTuning)
 local RelicConfig = require(script.Parent.RelicConfig)
 
 export type Encounter = { EnemyId: string, Count: number }
@@ -181,7 +182,20 @@ function Config.RecommendedPower(floorId: number): number
 end
 
 -- Preserve the cap's original reference so changing the UI estimate does not also scale heroes.
+-- Live: a whole floor's mob power x 0.28 (StatFormulas divides it by the expected squad size).
+-- Economy Step 3 (E1, EconomyTuning AttunementPerHero): the on-curve per-hero power (SquadPower / Size) of the active
+-- curve. Past Floor 50 it extrapolates the last anchor step, so the top floors keep the same headroom.
 function Config.AttunementReferencePower(floorId: number): number
+	if EconomyTuning.Read("AttunementPerHero") == true then
+		if floorId > Config.FloorCount then
+			local list = StatBalance.ActiveAnchors()
+			local last, prev = list[#list], list[#list - 1]
+			local perFloor = ((last.SquadPower / last.Size) / (prev.SquadPower / prev.Size)) ^ (1 / (last.Floor - prev.Floor))
+			return roundPower(last.SquadPower / last.Size * perFloor ^ (floorId - Config.FloorCount))
+		end
+		local anchor = StatBalance.AnchorAt(math.max(1, floorId))
+		return roundPower(anchor.SquadPower / anchor.Size)
+	end
 	local floor = Config.Get(floorId)
 	if not floor then return 0 end
 	local total = 0
