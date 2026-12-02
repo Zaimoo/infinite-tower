@@ -160,6 +160,9 @@ TOWER_DIFFICULTY_LIVE = {"HP": 1.35, "ATK": 1.20, "AtkTaperFrom": 40}
 
 # src/ReplicatedStorage/Shared/Util/StatFormulas.luau:194-195
 ATTUNEMENT_HEADROOM = 1.25
+# Combat Step 12 / economy Step 5 (EconomyTuning AttunementHeadroom): with the unified curve and the per-hero reference
+# on, 1.13 keeps the cap <= 2.5x an on-curve hero on every floor (peak 2.48x on F1; 1.25 peaks at 2.74x).
+PROPOSED_ATTUNEMENT_HEADROOM = 1.13
 ATTUNEMENT_FLOORS_AHEAD = 2
 
 # src/ReplicatedStorage/Shared/Config/PitBalanceConfig.luau:13-39
@@ -754,7 +757,7 @@ def get_preset(name: str) -> ModelConfig:
             },
             tower_difficulty={"HP": 1.15, "ATK": 1.10, "AtkTaperFrom": 35},
             attunement_mode="squad_power",
-            attunement_headroom=ATTUNEMENT_HEADROOM,  # unchanged 1.25x: the fix is the per-hero reference, not the headroom
+            attunement_headroom=PROPOSED_ATTUNEMENT_HEADROOM,  # cap <= 2.5x an on-curve hero (economy Step 5)
             banner_seeds=proposed_seeds,
             biome_relic_payouts=proposed_relics,
             kill_gems_by_role={"REGULAR": 0.15, "ELITE": 1.0, "ALPHA": 5.0, "BOSS": 30.0},

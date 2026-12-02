@@ -238,6 +238,7 @@ def analyze_difficulty(cfg: I.ModelConfig) -> Dict:
         perm_sq_pow = compute_permanent_banner_squad_power(f, cfg)
         avg_hero_pow = (perm_sq_pow or interp["SquadPower"]) / interp["Size"]
         att_ratio = caps[f] / avg_hero_pow
+        att_vs_curve = caps[f] / (interp["SquadPower"] / interp["Size"])
 
         rows.append({
             "Floor": f,
@@ -260,6 +261,7 @@ def analyze_difficulty(cfg: I.ModelConfig) -> Dict:
             "RecVsPermRatio": (rec_pow / perm_sq_pow) if perm_sq_pow else None,
             "AttunementCap": caps[f],
             "AttCapVsAvgHero": att_ratio,
+            "AttCapVsCurveHero": att_vs_curve,
         })
 
     # Biome-to-biome anchor DPS jumps
