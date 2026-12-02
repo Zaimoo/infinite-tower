@@ -179,10 +179,10 @@ def verify_live_baseline(live: Dict, prop: Dict) -> None:
     # 14.86x in the v2 audit; 9.21x since economy Step 4 raised the permanent-banner seeds the ratio divides by.
     assert round(f10["AttCapVsAvgHero"], 2) == 9.21, f"F10 AttCap mismatch: {f10['AttCapVsAvgHero']}"
 
-    # 3. Weapon factorial bug vs Option A (5,040 vs 22 copies to 7★)
-    assert econ["Mythical7StarSingleWeapon"]["Copies1Star"] == 5040
+    # 3. Weapon donors: the v2 audit's factorial bug (5,040 copies to 7★) was fixed by economy Step 6 (Option A, 22 copies)
+    assert econ["Mythical7StarSingleWeapon"]["Copies1Star"] == 22
     assert prop["economy"]["Mythical7StarSingleWeapon"]["Copies1Star"] == 22
-    assert econ["Floor50FiveWeaponsCost"]["TotalCopies"] == 600
+    assert econ["Floor50FiveWeaponsCost"]["TotalCopies"] == 55
     assert prop["economy"]["Floor50FiveWeaponsCost"]["TotalCopies"] == 55
 
     # 4. XP & Fortress Tree & Banner Monte Carlo
@@ -527,13 +527,13 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         f"| **Core reaches F20 / F30 / F50** | #1 Pacing | D{ldays['Core'][20]} / D{ldays['Core'][30]} / D{ldays['Core'][50]} | **D{pdays['Core'][20]} / D{pdays['Core'][30]} / D{pdays['Core'][50]}** | Plan: D5–7 / D14–18 / D42–55 |",
         f"| **Grinder content runway (F50)** | #1 Retention | D{ldays['Grinder'][50]} | **D{pdays['Grinder'][50]}** | Under one 28-day season: needs post-F50 endgame |",
         f"| **Casual reaches F20 / F40** | #1 Retention | D{ldays['Casual'][20]} / D{ldays['Casual'][40]} | **D{pdays['Casual'][20]} / D{pdays['Casual'][40]}** | Plan: D10–14 / D45–55 (F40 still late) |",
-        f"| **Mid/endgame Tower Flow Ratio** | #1 Retention | **`{min(x['TowerFlowRatio'] for x in lr['FlowStages']):.0%}`** | **`{min(x['TowerFlowRatio'] for x in pr['FlowStages']):.0%}`** | Auto-synth + Option A + 10x Forge |",
+        f"| **Mid/endgame Tower Flow Ratio** | #1 Retention | **`{min(x['TowerFlowRatio'] for x in lr['FlowStages']):.0%}`** | **`{min(x['TowerFlowRatio'] for x in pr['FlowStages']):.0%}`** | Auto-synth (Step 11); Option A shipped in Step 6 |",
         f"| **Overnight return weight (F30 / F50)** | #1 Retention | `{lr['ReturnHooks'][3]['TotalReturnHookMinutes']:.0f}m` / `{lr['ReturnHooks'][5]['TotalReturnHookMinutes']:.0f}m` | **`{pr['ReturnHooks'][3]['TotalReturnHookMinutes']:.0f}m` / `{pr['ReturnHooks'][5]['TotalReturnHookMinutes']:.0f}m`** | Logging back in is worth playing for at every floor |",
         f"| **Casual Day-7 calendar hits / season** | #1 Retention | `{lr['CasualDay7CompletionsPerSeason']}` | **`{pr['CasualDay7CompletionsPerSeason']}`** | Non-resetting calendar |",
         f"| **Battle Pass Lv.30 (Grinder / Core / Casual)** | #1 / #2 | Day {lr['BattlePass28d']['Grinder']['DayReachedLv30']} / Day {lr['BattlePass28d']['Core']['DayReachedLv30']} / Lv.{lr['BattlePass28d']['Casual']['LevelAtDay28']} | **Day {pr['BattlePass28d']['Grinder']['DayReachedLv30']} / Day {pr['BattlePass28d']['Core']['DayReachedLv30']} / Lv.{pr['BattlePass28d']['Casual']['LevelAtDay28']}** | 28-day habit |",
         f"| **Call of the Rift Mythical `P90`** | #1 Variance | `{lp['HanMonteCarlo']['P90Pulls']:,}` pulls | **`{pp['HanMonteCarlo']['P90Pulls']:,}` pulls** | Tail cut `{han_cut:.1f}x` by the 300-pull Wishlist Spark |",
         f"| **Light Payer F50 vs Core** | #2 Fairness | {ldays['Core'][50] - ldays['LightPayer'][50]} days sooner | **{lp_speedup} days sooner** | Paying is comfort, not a skip (but see §7, limitation 1) |",
-        f"| **Gilded Anvil `7★` cost** | #2 Whale | `{ls['Anvil7StarWhaleCheck']['ExpectedRobux']:,} R$` | **`{ps['Anvil7StarWhaleCheck']['ExpectedRobux']:,} R$`** | An impossible wall becomes a reachable chase |",
+        f"| **Gilded Anvil `7★` cost** | #2 Whale | `{ls['Anvil7StarWhaleCheck']['ExpectedRobux']:,} R$` | **`{ps['Anvil7StarWhaleCheck']['ExpectedRobux']:,} R$`** | Option A shipped in economy Step 6 (was `474,747 R$` in the v2 audit); the difference left is the Relic Gold curve |",
         f"| **R$ per Han spark / per Astrea (mean)** | #2 Whale depth | n/a | **`{ps['MythicalSparkRobux']:,}` / `{astrea_robux:,}` R$** | Cheap for a top Mythical: A/B-test the Gem price (§5.4) |",
         f"| **30-day net USD / 10k installs (Base)** | #2 LTV | `${lbase['Cohort30dUSD_Per10kInstalls']:,}` | **`${pbase['Cohort30dUSD_Per10kInstalls']:,}`** | `${retention_only:,}` of it from the retention assumption alone (§5.3) |",
         "",
@@ -654,8 +654,8 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         f"| **Fortress Tree fixed nodes (8 branches)** | `{_fmt(le['FortressTreeFixedGold'])}` Gold | `{_fmt(pe['FortressTreeFixedGold'])}` Gold | `{pe['FortressTreeFixedGold'] / f50_gold_min:.1f} min` of F50 income in proposed (`{le['FortressTreeFixedGold'] / l_f50_gold_min * 60:.0f} s` in live) |",
         f"| **Core Gold left unspent at F50** | `{_fmt(lp['PersonaSurplus']['Core']['Gold'])}` | `{_fmt(pp['PersonaSurplus']['Core']['Gold'])}` | `{pp['PersonaSurplus']['Core']['Gold'] / f50_gold_min / 60:.1f}h` of F50 income: Gold needs a late sink (endless `rl_endless`, Reforge, cosmetics) or a smaller late Relic curve |",
         f"| **Floor-50 squad hero promotions (5 heroes)** | `{_fmt(le['Floor50SquadHeroPromoGold'])}` G + `{le['Floor50SquadHeroPromoStones']}` Stones | `{_fmt(pe['Floor50SquadHeroPromoGold'])}` G + `{pe['Floor50SquadHeroPromoStones']}` Stones | Squad at its Floor 50 anchor |",
-        f"| **Floor-50 squad weapons (5 weapons)** | **`{le['Floor50FiveWeaponsCost']['TotalCopies']}` copies** (`{_fmt(le['Floor50FiveWeaponsCost']['PedestalGold'] + le['Floor50FiveWeaponsCost']['PromoGold'])}` G) | **`{pe['Floor50FiveWeaponsCost']['TotalCopies']}` copies** (`{_fmt(pe['Floor50FiveWeaponsCost']['PedestalGold'] + pe['Floor50FiveWeaponsCost']['PromoGold'])}` G) | Option A: `11` copies per weapon to `5★` |",
-        f"| **Single `7★` Mythical weapon** | **`{le['Mythical7StarSingleWeapon']['Copies1Star']:,}` copies** (`{_fmt(le['Mythical7StarSingleWeapon']['PedestalGold'] + le['Mythical7StarSingleWeapon']['PromoGold'])}` G) | **`{pe['Mythical7StarSingleWeapon']['Copies1Star']}` copies** (`{_fmt(pe['Mythical7StarSingleWeapon']['PedestalGold'] + pe['Mythical7StarSingleWeapon']['PromoGold'])}` G) | Fixes the `229x` factorial explosion |",
+        f"| **Floor-50 squad weapons (5 weapons)** | **`{le['Floor50FiveWeaponsCost']['TotalCopies']}` copies** (`{_fmt(le['Floor50FiveWeaponsCost']['PedestalGold'] + le['Floor50FiveWeaponsCost']['PromoGold'])}` G) | **`{pe['Floor50FiveWeaponsCost']['TotalCopies']}` copies** (`{_fmt(pe['Floor50FiveWeaponsCost']['PedestalGold'] + pe['Floor50FiveWeaponsCost']['PromoGold'])}` G) | Option A (shipped, economy Step 6): `11` copies per weapon to `5★` (was `600` copies); the Gold gap is the pedestal price curve |",
+        f"| **Single `7★` Mythical weapon** | **`{le['Mythical7StarSingleWeapon']['Copies1Star']:,}` copies** (`{_fmt(le['Mythical7StarSingleWeapon']['PedestalGold'] + le['Mythical7StarSingleWeapon']['PromoGold'])}` G) | **`{pe['Mythical7StarSingleWeapon']['Copies1Star']}` copies** (`{_fmt(pe['Mythical7StarSingleWeapon']['PedestalGold'] + pe['Mythical7StarSingleWeapon']['PromoGold'])}` G) | Option A shipped in economy Step 6 (was `5,040` copies, a `229x` factorial explosion) |",
         "",
         "---",
         "",

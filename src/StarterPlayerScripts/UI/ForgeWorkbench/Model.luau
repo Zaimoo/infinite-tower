@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Catalog = require(ReplicatedStorage.Shared.Config.ArtifactCatalog)
 local Stats = require(ReplicatedStorage.Shared.Util.StatFormulas)
 local EquipBest = require(ReplicatedStorage.Shared.Util.EquipBest)
+local WeaponPromotion = require(ReplicatedStorage.Shared.Util.WeaponPromotion)
 local Types = require(script.Parent.Types)
 type Artifact = Types.Artifact
 type Hero = Types.Hero
@@ -55,9 +56,7 @@ function Model.isEligibleDonor(snapshot: Snapshot, targetId: string?, artifactId
 	local artifact = snapshot.Artifacts[artifactId]
 	if not target or not artifact then return false end
 	if targetId == artifactId then return false end
-	if target.Rarity ~= artifact.Rarity then return false end
-	if (target.Star or 1) ~= (artifact.Star or 1) then return false end
-	return true
+	return WeaponPromotion.IsDonorFor(target, artifact)
 end
 
 function Model.materialReason(snapshot: Snapshot, targetId: string?, artifactId: string): string?
@@ -70,7 +69,7 @@ function Model.materialReason(snapshot: Snapshot, targetId: string?, artifactId:
 	if artifact.Locked then return "Protected · unlock before using" end
 	if target.Star >= Catalog.MaxStars then return "Target is at maximum stars" end
 	if target.Rarity ~= artifact.Rarity then return "Requires the same rarity" end
-	if (target.Star or 1) ~= (artifact.Star or 1) then return "Requires the same star rank" end
+	if (artifact.Star or 1) ~= 1 then return "Only 1★ weapons can be consumed" end
 	return nil
 end
 
@@ -109,6 +108,11 @@ function Model.autoFill(snapshot: Snapshot, targetId: string, selected: { string
 		table.insert(result, artifact.UUID)
 	end
 	return result
+end
+
+-- Batch Auto-Promote preview (economy Step 6): the same plan the server runs.
+function Model.autoPromotePlan(snapshot: Snapshot, targetId: string?): WeaponPromotion.AutoPlan
+	return WeaponPromotion.AutoPromotePlan(snapshot.Artifacts, snapshot.Heroes, snapshot.Gold, snapshot.Gems, targetId or "")
 end
 
 function Model.upgradeReason(snapshot: Snapshot, targetId: string?, materialIds: { string }): string?

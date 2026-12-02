@@ -158,14 +158,14 @@ test("Baseline inventory capacity for Heroes and Artifacts is 50", function()
 	assertEqual(Balance.MaxArtifactInventory, 50, "MaxArtifactInventory must be 50")
 end)
 
-test("Promotion donors are any weapon of the same rarity tier and star rank", function()
+test("Promotion donors are any 1-star weapon of the same rarity tier (economy Step 6, Option A)", function()
 	local target = { Type = "BOW", Rarity = 5, Star = 2 }
-	assert(Promotion.IsDonorFor(target, { Type = "BOW", Rarity = 5, Star = 2 }), "same tier, stars and type")
-	assert(Promotion.IsDonorFor(target, { Type = "STAFF", Rarity = 5, Star = 2 }), "different weapon type allowed")
-	assert(Promotion.IsDonorFor(target, { Type = "SWORD_SHIELD", Rarity = 5, Star = 2 }), "vanguard weapon for bow allowed")
-	assert(Promotion.IsDonorFor(target, { Type = "DAGGERS", Rarity = 5, Star = 2 }), "striker weapon for bow allowed")
-	assert(not Promotion.IsDonorFor(target, { Type = "BOW", Rarity = 4, Star = 2 }), "lower tier")
-	assert(not Promotion.IsDonorFor(target, { Type = "BOW", Rarity = 5, Star = 1 }), "different star rank")
+	assert(Promotion.IsDonorFor(target, { Type = "BOW", Rarity = 5, Star = 1 }), "1-star, same tier and type")
+	assert(Promotion.IsDonorFor(target, { Type = "STAFF", Rarity = 5, Star = 1 }), "different weapon type allowed")
+	assert(Promotion.IsDonorFor(target, { Type = "SWORD_SHIELD", Rarity = 5, Star = 1 }), "vanguard weapon for bow allowed")
+	assert(Promotion.IsDonorFor(target, { Type = "DAGGERS", Rarity = 5, Star = 1 }), "striker weapon for bow allowed")
+	assert(not Promotion.IsDonorFor(target, { Type = "BOW", Rarity = 4, Star = 1 }), "lower tier")
+	assert(not Promotion.IsDonorFor(target, { Type = "BOW", Rarity = 5, Star = 2 }), "2-star donors are no longer accepted")
 	assert(not Promotion.IsDonorFor(target, target), "itself")
 	local std, enh = ArtifactCatalog.GetTierPair(5, "BOW")
 	assert(std and enh)
@@ -240,9 +240,9 @@ local function fixture()
 	local donors = {}
 	for i = 1, 6 do
 		local id = "donor" .. i
-		-- Alternate weapon types across archetypes: any type is valid as long as rarity and stars match.
+		-- Alternate weapon types across archetypes: any type is valid as long as the rarity matches and it is 1-star.
 		local templateId = if i % 2 == 0 then "art_genesis_worldbreaker" else "art_astral_executioner"
-		p.Artifacts[id] = { TemplateId = templateId, Type = types[i] or "SWORD_SHIELD", Star = 6, Rarity = 7 }
+		p.Artifacts[id] = { TemplateId = templateId, Type = types[i] or "SWORD_SHIELD", Star = 1, Rarity = 7 }
 		table.insert(donors, id)
 	end
 	return p, donors
@@ -268,9 +268,6 @@ test("Every promotion step charges exactly once and retains identity, rarity and
 	for star = 1, 6 do
 		local p, d = fixture()
 		p.Artifacts.target.Star = star
-		for _, donorId in ipairs(d) do
-			p.Artifacts[donorId].Star = star
-		end
 		for i = 6, star + 1, -1 do d[i] = nil end
 		local rule = Balance.WeaponPromotionCost(star, 7)
 		p.Currencies.Gold = 300000 + rule.Gold
@@ -300,7 +297,7 @@ test("Malformed, stale, protected and insufficient promotions reject without mut
 		function(p, _d) p.Artifacts.donor1.Locked = true end,
 		function(p, _d) p.Artifacts.donor1.EquippedHeroUUID = "hero" end,
 		function(p, _d) p.Heroes.hero = { EquippedArtifactUUID = "donor1" } end,
-		function(p, _d) p.Artifacts.donor1.Star = p.Artifacts.target.Star - 1 end,
+		function(p, _d) p.Artifacts.donor1.Star = 2 end,
 		function(p, _d) p.Artifacts.donor1.Rarity = 6 end,
 		function(p, _d) p.Currencies.Gold = 0 end,
 		function(p, _d) p.Currencies.Gems = 0 end,
@@ -334,17 +331,17 @@ test("Vanguard mythical artifact can be promoted using striker mythical artifact
 	assertEqual(p.Artifacts.target_vanguard.Star, 2)
 end)
 
-test("Promotion fails if donor has different star count", function()
+test("Promotion fails if a donor is above 1 star", function()
 	local p = {
 		Currencies = { Gold = 50000, Gems = 500 },
 		Heroes = {},
 		Artifacts = {
-			target_vanguard = { TemplateId = "art_genesis_worldbreaker", Type = "SWORD_SHIELD", Star = 2, Rarity = 7 },
-			donor_striker = { TemplateId = "art_void_reapers", Type = "DAGGERS", Star = 1, Rarity = 7 },
+			target_vanguard = { TemplateId = "art_genesis_worldbreaker", Type = "SWORD_SHIELD", Star = 1, Rarity = 7 },
+			donor_striker = { TemplateId = "art_void_reapers", Type = "DAGGERS", Star = 2, Rarity = 7 },
 		},
 	}
 	local ok, msg = Promotion.Promote(p, "target_vanguard", { "donor_striker" })
-	assert(not ok, "Promotion should fail when star ranks do not match")
+	assert(not ok, "Promotion should fail when the donor is not 1-star")
 end)
 
 test("All hero/weapon tiers are finite, monotonic and independent of legacy levels", function()
@@ -378,7 +375,8 @@ test("Low-quality mixed squad exceeds one billion DPS at 75 percent uptime", fun
 		local v = Stats.GetCombatSnapshot(h, { Star = 7, Rarity = 7 })
 		total += v.DPS
 	end
-	assert(math.abs(total * 0.75 - 6952335172) < 2)
+	-- 6,952,335,172 before economy Step 4 raised Aaron's seed (ATK 28 -> 36).
+	assert(math.abs(total * 0.75 - 7197538348.05) < 2)
 	assert(total * 0.75 > 1e9)
 	assertEqual(Balance.GetFloorStats(50, "BOSS").MaxHP, 12908996447831)
 end)

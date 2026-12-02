@@ -1,6 +1,6 @@
 # Economy Implementation Plan: From the Model to the Game
 
-**Status:** in progress, 2026-12-02. Steps 0–4 merged in PRs #399–#403. Every step's key defaults to live behaviour.
+**Status:** in progress, 2026-12-02. Steps 0–5 merged in PRs #399–#404. Every step's key defaults to live behaviour.
 
 **Source:**
 
@@ -31,8 +31,8 @@
 | 2 | Unified F1–F50 stat curve and an accurate `RecommendedPower` (`UnifiedCurve`). Merged in PR #401 | E1 | M | 1 |
 | 3 | Per-hero Attunement reference, extrapolated past F50 (`AttunementPerHero`). Merged in PR #402 | E1 | S | 1 |
 | 4 | Banner seed parity (Aaron, Catio, Ignis, Diran) and no test weapons in new profiles. Merged in PR #403 | E1 | S | – |
-| 5 | **Combat Step 12:** Attunement cap `<= 2.5x`, shown in the squad UI (`AttunementHeadroom`). Built on `feat/economy-attunement-cap` | C9 | S | 2, 3 |
-| 6 | Weapon donor rule Option A and Batch Auto-Promote (ships on: signed) | E2 | M | – |
+| 5 | **Combat Step 12:** Attunement cap `<= 2.5x`, shown in the squad UI (`AttunementHeadroom`). Merged in PR #404 | C9 | S | 2, 3 |
+| 6 | Weapon donor rule Option A and Batch Auto-Promote (ships on: signed). Built on `feat/economy-weapon-donors` | E2 | M | – |
 | 7 | Combat XP curve, the Alpha XP fix, Boss first-clear XP (`CombatXpCurve`) | E4 | S | 1 |
 | 8 | Rested XP pool, shown on the defeat screen (`RestedXpBonus`) | E4 | M | 1, 7 |
 | 9 | Gem re-anchoring: kill Gems, relic payouts, first-clear and quest Gems (`GemReanchor`) | E3 | M | 1 |
@@ -92,6 +92,7 @@ Steps 4, 6 and 7 do not depend on each other and touch different files.
 - **Ships on.** `WeaponPromotion.IsDonorFor`: donors are `1★` weapons of the same rarity (any type), still `1..6` of them per star, so `22` copies make a `7★` instead of `5,040`. Existing `2★+` weapons keep their stars.
 - **Batch Auto-Promote** at the Forge Smelter: promote a chosen weapon as far as its `1★` same-rarity spares and Gold allow, never touching locked or equipped weapons.
 - **Dropped:** the "Gold cost on bulk 10x rerolls" part of E2. The Open Forge reroll is free now (`ForgeRollService`), so there is nothing to price.
+- **As built:** `IsDonorFor` requires `donor.Star == 1`. `WeaponPromotion.AutoPromotePlan` (pure, shared with the UI preview) and `AutoPromote` (runs the plan through `Promote`, one atomic star at a time); Forge action `AUTO_PROMOTE` in `ForgeTransactions`; an `AUTO-PROMOTE → N★` button on the Smelter's materials screen with a two-tap confirm. Spares exclude the target and locked, equipped or enchanted weapons, weakest first. `GuideLessons` counts 1★ spares for the upgrade lesson. The model's `live` preset now uses Option A, so the report's live column reads `22` copies to `7★` (was `5,040`) and the live mid/endgame Tower Flow Ratio `80%` (was `22%`). `tests/forge.spec.luau` also pins the new squad DPS after Step 4's Aaron seed (it failed on main since #403).
 
 ## 10. Step 7: Combat XP curve (E4)
 

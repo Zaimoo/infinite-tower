@@ -54,17 +54,16 @@ local function upgradeCandidate(profile: any): string?
 	local best: string? = nil
 	local lowestCost = math.huge
 	for uuid, artifact in profile.Artifacts do
-		if not artifact.Locked and not artifact.EquippedHeroUUID and not equipped[uuid] then
-			local key = `{artifact.Rarity}:{artifact.Star}`
-			usable[key] = (usable[key] or 0) + 1
+		-- Donors are spare 1★ weapons of the same rarity (economy Step 6, WeaponPromotion.IsDonorFor).
+		if not artifact.Locked and not artifact.EquippedHeroUUID and not equipped[uuid] and (artifact.Star or 1) == 1 then
+			usable[artifact.Rarity] = (usable[artifact.Rarity] or 0) + 1
 		end
 	end
 	for uuid, artifact in profile.Artifacts do
 		local rule = Balance.WeaponPromotionCost(artifact.Star, artifact.Rarity)
 		if rule and profile.Currencies.Gold >= rule.Gold and profile.Currencies.Gems >= rule.Gems then
-			local key = `{artifact.Rarity}:{artifact.Star}`
-			local selfCount = if artifact.Locked or artifact.EquippedHeroUUID or equipped[uuid] then 0 else 1
-			if (usable[key] or 0) - selfCount >= rule.Donors
+			local selfCount = if artifact.Locked or artifact.EquippedHeroUUID or equipped[uuid] or (artifact.Star or 1) ~= 1 then 0 else 1
+			if (usable[artifact.Rarity] or 0) - selfCount >= rule.Donors
 				and (rule.Gold < lowestCost or (rule.Gold == lowestCost and (best == nil or uuid < best))) then
 				best, lowestCost = uuid, rule.Gold
 			end
