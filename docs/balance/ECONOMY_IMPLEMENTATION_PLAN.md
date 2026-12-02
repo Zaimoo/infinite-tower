@@ -1,6 +1,6 @@
 # Economy Implementation Plan: From the Model to the Game
 
-**Status:** in progress, 2026-12-02. Steps 0–13 merged in PRs #399–#412. Every step's key defaults to live behaviour.
+**Status:** built, 2026-12-03. Steps 0–14 merged in PRs #399–#413; the values to publish are in `LAUNCH_PRESET.md`. Every step's key defaults to live behaviour.
 
 **Source:**
 
@@ -40,7 +40,7 @@
 | 11 | Free auto-synthesis of Common/Uncommon fodder (`AutoSynthFodder`). Merged in PR #410 | E3 | S | 1 |
 | 12 | Welcome-back loop: Guard Post frontier share, non-resetting calendar, New Master track, income-scaled Gold (new key `IncomeMinuteRewards`; Pass Gold as income minutes moves to Step 13 `PassV3`). Merged in PR #411 | E5 | M | 1 |
 | 13 | Quest-weighted Battle Pass (`PassV3`: 2,500 XP levels, capped combat XP, bigger quests, post-30 Bonus Chests, v3 rows). Merged in PR #412 | E6 | S | 1 |
-| 14 | Launch preset: the values to publish, re-verified with every key on | – | S | 2–13 |
+| 14 | Launch preset: the values to publish, re-verified with every key on. `LAUNCH_PRESET.md`, merged in PR #413 | – | S | 2–13 |
 
 Steps 4, 6 and 7 do not depend on each other and touch different files.
 
@@ -141,6 +141,8 @@ Steps 4, 6 and 7 do not depend on each other and touch different files.
 ## 17. Step 14: Launch preset
 
 Re-run the model with every key at its v3 value, record the result in `ECONOMY_ESTIMATES.md`, and list the ConfigService values to publish in one table (combat and economy). A Studio pass on Floors 1, 5, 10 and 20 with a fresh profile checks the early game. Turning the keys on in live is the team's call, as A/B tests per unified plan §8.
+
+- **Built:** `LAUNCH_PRESET.md` lists every economy and combat key with its live default and the value to publish, the order, and the model's expectations with every key on (the `proposed` preset already runs with all of them). Still open there: the Studio pass on Floors 1/5/10/20, the Bonus Chest size, Casual pacing past F30 and combat calibration.
 
 ---
 
