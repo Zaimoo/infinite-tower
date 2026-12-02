@@ -165,9 +165,14 @@ end
 
 -- Estimate the squad needed for the apex fight using the same 10 x DPS + HP units as hero power.
 -- Allow 30 seconds for an Alpha, 40 for a Biome Boss, and a health budget of six basic hits.
+-- With the unified curve (economy Step 2, EconomyTuning UnifiedCurve) it is the on-curve squad's power on that floor,
+-- the squad the curve was built from, so squad power / RecommendedPower is the Power Ratio R of the balance plans.
 function Config.RecommendedPower(floorId: number): number
 	local floor = Config.Get(floorId)
 	if not floor then return 0 end
+	if StatBalance.UnifiedCurveOn() then
+		return roundPower(StatBalance.AnchorAt(floorId).SquadPower)
+	end
 	local biome = MobCatalog.Biomes[floor.BiomeIndex]
 	local stats = Config.GetEnemyStats(floorId, floor.BossEnemyId or biome.AlphaEnemyId)
 	if not stats then return 0 end

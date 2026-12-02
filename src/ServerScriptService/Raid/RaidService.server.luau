@@ -153,7 +153,7 @@ local function bossAtk(): number
 	end
 	table.sort(floors)
 	local floor = if #floors > 0 then floors[math.max(1, math.ceil(#floors / 2))] else 1
-	local stats = StatBalance.GetFloorStats(floor, "BOSS") :: any
+	local stats = StatBalance.GetFloorStats(floor, "BOSS", true) :: any -- live curve: raids follow player power
 	return math.max(1, math.round((stats and stats.ATK or 66) * 0.5))
 end
 

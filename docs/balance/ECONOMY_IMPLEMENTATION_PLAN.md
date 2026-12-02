@@ -27,8 +27,8 @@
 | Step | What | Plan ID | Size | Depends on |
 | ---: | --- | --- | :---: | --- |
 | 0 | Model: boss attempts feed the persona calendar; pacing re-checked | §5.3 | S | – |
-| 1 | `EconomyTuning` switchboard (ConfigService, global keys mirrored for the client). Built on `feat/economy-tuning` (`EconomyTuningService`) | – | S | – |
-| 2 | Unified F1–F50 stat curve and an accurate `RecommendedPower` (`UnifiedCurve`) | E1 | M | 1 |
+| 1 | `EconomyTuning` switchboard (ConfigService, global keys mirrored for the client). Merged in PR #400 (`EconomyTuningService`) | – | S | – |
+| 2 | Unified F1–F50 stat curve and an accurate `RecommendedPower` (`UnifiedCurve`). Built on `feat/economy-unified-curve` | E1 | M | 1 |
 | 3 | Per-hero Attunement reference, extrapolated past F50 (`AttunementPerHero`) | E1 | S | 1 |
 | 4 | Banner seed parity (Aaron, Catio, Ignis, Diran) and no test weapons in new profiles | E1 | S | – |
 | 5 | **Combat Step 12:** Attunement cap `<= 2.5x`, shown in the squad UI (`AttunementHeadroom`) | C9 | S | 2, 3 |
@@ -66,6 +66,7 @@ Steps 4, 6 and 7 do not depend on each other and touch different files.
 - **`RecommendedPower`** (`TowerFloorConfig`): with the key on, the on-curve squad power at that floor (what the curve was built from) instead of the apex-mob estimate.
 - **Expect:** worst floor step `1.73x` (live F10 `15.10x`), `5.8x–6.3x` squad DPS per biome.
 - **Tests:** both curves reproduce the model's per-floor HP and ATK; the step and band checks.
+- **As built:** Raids keep today's curve (`GetFloorStats(floor, role, true)`): their bosses follow player power, not the curve. Specs force a key with `EconomyTuning.Override`. In unified mode the permanent-banner squad sits at `1.09x` / `0.95x` of `RecommendedPower` on Floors 10 / 30 (live `1.89x` / `1.77x` short).
 
 ## 6. Step 3: Per-hero Attunement reference (E1)
 

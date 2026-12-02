@@ -22,6 +22,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FacilityConfig = require(Shared:WaitForChild("Config"):WaitForChild("FacilityConfig"))
 local SettingsConfig = require(Shared:WaitForChild("Config"):WaitForChild("SettingsConfig"))
 local TowerFloorConfig = require(Shared:WaitForChild("Config"):WaitForChild("TowerFloorConfig"))
+local StatBalance = require(Shared:WaitForChild("Config"):WaitForChild("StatBalance"))
 
 -- 1234567 -> "1.2M", matching the floor selector's power readout.
 local function abbreviatePower(n: number): string
@@ -33,13 +34,15 @@ local function abbreviatePower(n: number): string
 	return tostring(math.round(n))
 end
 
--- Recommended power per floor; fixed data, so it is computed once per floor instead of every frame.
-local recommendedPowerCache: { [number]: number } = {}
+-- Recommended power per floor; fixed data, so it is computed once per floor instead of every frame. Keyed by the stat
+-- curve too: the server publishes EconomyTuning UnifiedCurve shortly after join.
+local recommendedPowerCache: { [string]: number } = {}
 local function recommendedPower(floorId: number): number
-	local cached = recommendedPowerCache[floorId]
+	local key = floorId .. (if StatBalance.UnifiedCurveOn() then "u" else "l")
+	local cached = recommendedPowerCache[key]
 	if not cached then
 		cached = TowerFloorConfig.RecommendedPower(floorId)
-		recommendedPowerCache[floorId] = cached
+		recommendedPowerCache[key] = cached
 	end
 	return cached
 end
