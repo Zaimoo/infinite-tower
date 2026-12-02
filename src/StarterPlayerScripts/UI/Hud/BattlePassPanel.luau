@@ -72,7 +72,7 @@ local function rewardIcon(reward: Config.Reward): string
 			if reward.Potions[id] then return PotionConfig.Potions[id].Icon end
 		end
 	end
-	return if reward.Gems then "Gems" elseif reward.Gold then "Gold" else "Spark"
+	return if reward.Gems then "Gems" elseif reward.Gold or reward.IncomeMinutes then "Gold" else "Spark"
 end
 
 local function rewardLines(reward: Config.Reward): string
@@ -176,14 +176,14 @@ local function questRow(order: number, height: number, side: number, accent: Col
 			FontFace = Components.NumberFont, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = if ready then TEXT.Gold else TEXT.Muted,
 			Text = string.format("%d / %d", count, quest.Goal), ZIndex = 4 }),
 		Claim = if ready then actionButton({ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -7, 0.5, 0), Size = UDim2.fromOffset(side, math.min(38, height - 10)),
-			Text = string.format("CLAIM +%d", quest.Xp), Disabled = busy, OnActivated = onClaim }) else nil,
+			Text = string.format("CLAIM +%d", BattlePassRules.QuestXp(quest)), Disabled = busy, OnActivated = onClaim }) else nil,
 		-- The XP the quest pays: a gold-edged pill, greyed once it has been claimed.
 		Xp = if not ready then e("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -7, 0.5, 0), Size = UDim2.fromOffset(side, 26),
 			BackgroundColor3 = Color3.fromRGB(11, 16, 24), BackgroundTransparency = if claimed then 0.6 else 0.1, BorderSizePixel = 0, ZIndex = 4 }, {
 			Corner = e("UICorner", { CornerRadius = UDim.new(1, 0) }),
 			Edge = e("UIStroke", { Color = if claimed then Tones.Slate.Rail else GOLD_GLOW, Thickness = 1.4, Transparency = if claimed then 0.5 else 0.25, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
 			Text = Heavy({ Position = UDim2.fromOffset(4, 1), Size = UDim2.new(1, -8, 1, -2), MaxSize = 14, Outline = 1.8, Gold = not claimed,
-				TextColor3 = if claimed then TEXT.Muted else Color3.new(1, 1, 1), Text = if claimed then "CLAIMED" else string.format("+%d XP", quest.Xp), ZIndex = 5 }),
+				TextColor3 = if claimed then TEXT.Muted else Color3.new(1, 1, 1), Text = if claimed then "CLAIMED" else string.format("+%d XP", BattlePassRules.QuestXp(quest)), ZIndex = 5 }),
 		}) else nil,
 	})
 end
@@ -196,6 +196,14 @@ local function grouped(n: number): string
 		if count == 0 then break end
 	end
 	return s
+end
+
+-- PassV3 past the last level: progress to the next Bonus Chest (CLAIM ALL opens the ready ones).
+local function chestLine(state: BattlePassRules.State): string
+	local into, needed = BattlePassRules.ChestProgress(state)
+	local ready = BattlePassRules.ChestsReady(state)
+	local line = string.format("Bonus Chest: %s / %s XP", grouped(into), grouped(needed))
+	return if ready > 0 then line .. string.format(" · %d ready", ready) else line
 end
 
 local function BattlePassPanel(props: { Profile: any, Width: number, Height: number?, OnClose: () -> () })
@@ -323,7 +331,9 @@ local function BattlePassPanel(props: { Profile: any, Width: number, Height: num
 				}),
 			}),
 			Xp = Body({ Position = UDim2.fromOffset(96, 76), Size = UDim2.new(1, -(108 + buttonWidth + 16), 0, 14), TextSize = 12, RichText = false,
-				Text = if maxed then "Max level reached" else string.format("%s / %s XP to level %d", grouped(into), grouped(needed), level + 1), ZIndex = 4 }),
+				Text = if maxed and BattlePassRules.V3() then chestLine(state)
+					elseif maxed then "Max level reached"
+					else string.format("%s / %s XP to level %d", grouped(into), grouped(needed), level + 1), ZIndex = 4 }),
 			Premium = if state.Premium then Heavy({ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -16, 0.5, 0), Size = UDim2.fromOffset(buttonWidth, 30),
 					MaxSize = 18, TextXAlignment = Enum.TextXAlignment.Right, Text = "PREMIUM ACTIVE", ZIndex = 4 })
 				else actionButton({ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0), Size = UDim2.fromOffset(buttonWidth, 46),
@@ -346,8 +356,8 @@ local function BattlePassPanel(props: { Profile: any, Width: number, Height: num
 				Layout = e("UIListLayout", { Padding = UDim.new(0, GAP), SortOrder = Enum.SortOrder.LayoutOrder }),
 				Level = Heavy({ LayoutOrder = 1, Size = UDim2.new(1, 0, 0, LABEL_HEIGHT), MaxSize = 16, Outline = 2, Gold = reached,
 					TextColor3 = if reached then Color3.new(1, 1, 1) else TEXT.Muted, Text = "LEVEL " .. i, ZIndex = 4 }),
-				Free = rewardCard(2, cardHeight, Config.Free[i], BattlePassRules.Status(state, "Free", i), false, busy, function() send("CLAIM", "Free", i) end),
-				Paid = rewardCard(3, cardHeight, Config.Premium[i], BattlePassRules.Status(state, "Premium", i), true, busy, function() send("CLAIM", "Premium", i) end),
+				Free = rewardCard(2, cardHeight, BattlePassRules.Rows("Free")[i], BattlePassRules.Status(state, "Free", i), false, busy, function() send("CLAIM", "Free", i) end),
+				Paid = rewardCard(3, cardHeight, BattlePassRules.Rows("Premium")[i], BattlePassRules.Status(state, "Premium", i), true, busy, function() send("CLAIM", "Premium", i) end),
 			})
 		end
 		local finalWidth = if narrow then 104 else FINAL_COLUMN
@@ -379,8 +389,8 @@ local function BattlePassPanel(props: { Profile: any, Width: number, Height: num
 			Final = e("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 2), Size = UDim2.new(0, finalWidth, 1, -12), BackgroundTransparency = 1 }, {
 				Layout = e("UIListLayout", { Padding = UDim.new(0, GAP), SortOrder = Enum.SortOrder.LayoutOrder }),
 				Title = Heavy({ LayoutOrder = 1, Size = UDim2.new(1, 0, 0, LABEL_HEIGHT), MaxSize = 14, Outline = 2, Text = "FINAL REWARD", ZIndex = 4 }),
-				Free = finalCard(2, cardHeight, Config.Free[Config.MaxLevel], BattlePassRules.Status(state, "Free", Config.MaxLevel), false, showFinal),
-				Paid = finalCard(3, cardHeight, Config.Premium[Config.MaxLevel], BattlePassRules.Status(state, "Premium", Config.MaxLevel), true, showFinal),
+				Free = finalCard(2, cardHeight, BattlePassRules.Rows("Free")[Config.MaxLevel], BattlePassRules.Status(state, "Free", Config.MaxLevel), false, showFinal),
+				Paid = finalCard(3, cardHeight, BattlePassRules.Rows("Premium")[Config.MaxLevel], BattlePassRules.Status(state, "Premium", Config.MaxLevel), true, showFinal),
 			}),
 		})
 		else

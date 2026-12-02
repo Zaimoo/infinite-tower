@@ -6,7 +6,7 @@
 --
 -- Remote (ReplicatedStorage.Remotes.BattlePassRemotes):
 --   BattlePassRequest (RemoteFunction): action "CLAIM" (track "Free" | "Premium", level) or
---       "CLAIM_ALL"; "QUEST_CLAIM" (quest id) or "QUEST_CLAIM_ALL" for quest XP. Returns
+--       "CLAIM_ALL"; "CLAIM_CHESTS" (PassV3 Bonus Chests); "QUEST_CLAIM" (quest id) or "QUEST_CLAIM_ALL" for quest XP. Returns
 --       { Ok, Message }. The state itself reaches the client in the profile
 --       sync (profile.BattlePass).
 -- Premium is unlocked only by ShopService, from a granted Robux receipt (UnlockPremium). In Studio
@@ -22,6 +22,7 @@ local Config = require(ReplicatedStorage.Shared.Config.BattlePassConfig)
 local BattlePassRules = require(ReplicatedStorage.Shared.Util.BattlePassRules)
 local RewardRules = require(ReplicatedStorage.Shared.Util.RewardRules)
 local EconomyTuning = require(ReplicatedStorage.Shared.Config.EconomyTuning)
+local FrontierIncome = require(ReplicatedStorage.Shared.Util.FrontierIncome)
 
 export type Dependencies = {
 	GetProfile: (Player) -> any,
@@ -50,6 +51,11 @@ local function allowRequest(player: Player): boolean
 	return allowed
 end
 
+-- A pass reward with its income minutes (PassV3 rows) turned into Gold at the Master's frontier rate.
+local function resolve(profile: any, reward: BattlePassRules.Reward): BattlePassRules.Reward
+	return RewardRules.Resolve(reward, FrontierIncome.GoldPerMinute(profile.HighestClearedFloor))
+end
+
 -- Moves the profile to the current season. A finished season's unlocked, unclaimed rewards are
 -- granted here, in the same step that resets the track, so they are paid exactly once.
 local function rollover(player: Player, profile: any, state: BattlePassRules.State, now: number)
@@ -57,7 +63,7 @@ local function rollover(player: Player, profile: any, state: BattlePassRules.Sta
 	if not owed then return end
 	local d = deps
 	if #owed > 0 then
-		local reward = RewardRules.Merge(owed)
+		local reward = resolve(profile, RewardRules.Merge(owed))
 		RewardRules.Grant(profile, reward)
 		if d then d.SendToast(player, "Season ended|Unclaimed rewards delivered: " .. RewardRules.Describe(reward), "SUCCESS") end
 	end
@@ -112,13 +118,17 @@ end
 -- Battle Pass XP for a gameplay action (a key of BattlePassConfig.Xp). The caller syncs the profile
 -- as part of its own reward; a level-up syncs here so the rail badge appears at once.
 function BattlePassService.AddXp(player: Player, source: string, count: number?)
-	local base = Config.Xp[source]
+	local base = BattlePassRules.XpFor(source)
 	local d = deps
 	if not base or not d then return end
 	local profile, state = current(player)
 	if not profile or not state then return end
 	local times = math.max(1, count or 1)
 	local amount = math.round(base * times * d.XpMultiplier(player))
+	-- PassV3: kills and relics soft-cap per UTC day (economy Step 13).
+	if BattlePassRules.IsCombatSource(source) then
+		amount = BattlePassRules.CapCombatXp(state, amount, os.time())
+	end
 	local gained = BattlePassRules.AddXp(state, amount)
 	local questDone = false
 	for _, metric in Config.QuestMetrics[source] or {} do
@@ -149,7 +159,7 @@ function BattlePassService.UnlockPremium(player: Player): string
 	if BattlePassRules.UnlockPremium(state) then
 		return "Premium Pass unlocked: " .. BattlePassRules.SeasonName(state.Season)
 	end
-	BattlePassRules.AddXp(state, Config.DuplicatePremiumLevels * Config.XpPerLevel)
+	BattlePassRules.AddXp(state, Config.DuplicatePremiumLevels * BattlePassRules.XpPerLevel())
 	return string.format("Premium Pass already owned: +%d Battle Pass levels", Config.DuplicatePremiumLevels)
 end
 
@@ -169,6 +179,10 @@ local function handle(player: Player, action: any, track: any, level: any): any
 	elseif action == "CLAIM_ALL" then
 		local rewards = BattlePassRules.ClaimAll(state)
 		if #rewards == 0 then return { Ok = false, Message = "Nothing to claim yet." } end
+		reward = RewardRules.Merge(rewards)
+	elseif action == "CLAIM_CHESTS" then
+		local rewards = BattlePassRules.ClaimChests(state)
+		if #rewards == 0 then return { Ok = false, Message = "No Bonus Chest ready yet." } end
 		reward = RewardRules.Merge(rewards)
 	elseif action == "QUEST_CLAIM" or action == "QUEST_CLAIM_ALL" then
 		-- The quest id travels in the `track` argument. The claim is recorded and the XP added
@@ -208,6 +222,7 @@ local function handle(player: Player, action: any, track: any, level: any): any
 
 	-- The claim was recorded and the reward is granted in the same step (nothing yields between
 	-- them), so a repeated request can never pay twice.
+	reward = resolve(profile, reward)
 	RewardRules.Grant(profile, reward)
 	local text = RewardRules.Describe(reward)
 	d.SendToast(player, "Battle Pass|" .. text, "SUCCESS")
