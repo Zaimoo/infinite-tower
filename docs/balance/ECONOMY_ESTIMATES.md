@@ -24,7 +24,7 @@ v3 is a review of v2's model and proposed tuning. Five problems were found and f
 | **Core reaches F20 / F30 / F50** | #1 Pacing | D4 / D11 / D103 | **D4 / D13 / D48** | Plan: D5–7 / D14–18 / D42–55 |
 | **Grinder content runway (F50)** | #1 Retention | D32 | **D20** | Under one 28-day season: needs post-F50 endgame |
 | **Casual reaches F20 / F40** | #1 Retention | D17 / D119 | **D11 / D71** | Plan: D10–14 / D45–55 (F40 still late) |
-| **Mid/endgame Tower Flow Ratio** | #1 Retention | **`80%`** | **`99%`** | Auto-synth + Option A + 10x Forge |
+| **Mid/endgame Tower Flow Ratio** | #1 Retention | **`80%`** | **`99%`** | Auto-synth (Step 11); Option A shipped in Step 6 |
 | **Overnight return weight (F30 / F50)** | #1 Retention | `13m` / `16m` | **`196m` / `223m`** | Logging back in is worth playing for at every floor |
 | **Casual Day-7 calendar hits / season** | #1 Retention | `0` | **`2`** | Non-resetting calendar |
 | **Battle Pass Lv.30 (Grinder / Core / Casual)** | #1 / #2 | Day 1 / Day 2 / Lv.30 | **Day 14 / Day 19 / Lv.26** | 28-day habit |
