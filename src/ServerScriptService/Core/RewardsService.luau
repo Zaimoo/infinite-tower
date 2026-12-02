@@ -253,7 +253,7 @@ local function handle(player: Player, action: any, arg: any): any
 		title = "Weekly chest"
 	elseif action == "CLAIM_NEW_MASTER" then
 		reward, problem = RewardRules.ClaimNewMaster(state, now, opts)
-		title = "New Master""
+		title = "New Master"
 	elseif action == "CLAIM_PLAYTIME" then
 		reward, problem, count = RewardRules.ClaimPlaytime(state, now, arg)
 		title = "Playtime reward"
