@@ -522,8 +522,8 @@ These carry over from v2 and v3. Values are in `ECONOMY_ESTIMATES.md` §5.
    - Rebundle Star's Arrival packs to beat raw Gems by `+25–35%`.
    - Make the Premium Pass worth `5–6x` raw Gems, with a seasonal cosmetic.
    - Align `RestrictedGemsPerPull`.
-   - Let paid summons overflow the `50`-slot cap, so `ProcessReceipt` never holds paid items back.
-   - Credit GamePasses to `DonatedLeaderboard`.
+   - Let paid summons overflow the `50`-slot cap, so `ProcessReceipt` never holds paid items back. **Done 2026-12-03** (the Gilded Anvil was the one path that refused).
+   - Credit GamePasses to `DonatedLeaderboard`. **Done 2026-12-03.**
    - Close the `PolicyService` gap: separate `PaidGems`, or hide Gems where paid random items are restricted, and offer deterministic bundles there.
 2. **A 4-tier ladder.**
    - **First purchase (`49–99 R$`):** one-time Rift Starter Pack (10 limited pulls, `120` income minutes, `60` XP-potion minutes), shown after the Floor 5 boss clear, plus a one-time `2x` first-buy bonus on each Gem tier.

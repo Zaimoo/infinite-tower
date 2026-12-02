@@ -999,7 +999,8 @@ function DataManager.RollMirrorSummons(player: Player, count: number): ({ HeroIn
 end
 
 -- The Gilded Anvil (Robux only, granted by ShopService): no luck and no pity; custom Focus (40% / 12%),
--- 10-pull Focus guarantee, and 60-pull Spark come from AnvilBanner. Enforces artifact inventory cap.
+-- 10-pull Focus guarantee, and 60-pull Spark come from AnvilBanner. A paid pack may overflow the artifact cap, so a
+-- Robux receipt is never held back by a full backpack (unified plan §6.3); Gold and Gem sources still refuse past it.
 function DataManager.RollAnvilSummons(player: Player, count: number): ({ ArtifactInstance }, boolean, string?)
 	local profile = ActiveProfiles[player] :: PlayerProfile
 	if not profile then
@@ -1011,8 +1012,7 @@ function DataManager.RollAnvilSummons(player: Player, count: number): ({ Artifac
 	local safeCount = if count == 10 then 10 else 1
 	local cap = InventoryCapacity.ArtifactCap(profile.FortressTree)
 	if InventoryCapacity.ArtifactCount(profile) + safeCount > cap then
-		DataManager.SendToast(player, string.format("Artifacts full|%d max · Promote or free space", cap), "WARN")
-		return {}, false, "Artifact inventory full"
+		DataManager.SendToast(player, string.format("Artifacts over capacity|%d max · sell or promote to make room", cap), "WARN")
 	end
 
 	local spark = AnvilBanner.EnsureSpark(profile)
