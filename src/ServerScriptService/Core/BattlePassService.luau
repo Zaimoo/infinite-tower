@@ -21,6 +21,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config.BattlePassConfig)
 local BattlePassRules = require(ReplicatedStorage.Shared.Util.BattlePassRules)
 local RewardRules = require(ReplicatedStorage.Shared.Util.RewardRules)
+local EconomyTuning = require(ReplicatedStorage.Shared.Config.EconomyTuning)
 
 export type Dependencies = {
 	GetProfile: (Player) -> any,
@@ -173,6 +174,7 @@ local function handle(player: Player, action: any, track: any, level: any): any
 		-- The quest id travels in the `track` argument. The claim is recorded and the XP added
 		-- in the same step, so a repeated request can never pay twice.
 		local xp: number
+		local dailyDoneBefore = BattlePassRules.AllDailyClaimed(state)
 		if action == "QUEST_CLAIM" then
 			local claimed, problem = BattlePassRules.QuestClaim(state, track)
 			if not claimed then return { Ok = false, Message = problem or "Not available." } end
@@ -185,6 +187,14 @@ local function handle(player: Player, action: any, track: any, level: any): any
 		local gained = BattlePassRules.AddXp(state, xp)
 		local text = string.format("+%d Battle Pass XP", xp)
 		if gained > 0 then text ..= string.format(" · Level %d reached", BattlePassRules.LevelOf(state.Xp)) end
+		-- Economy Step 9 (GemReanchor): the claim that finishes the day's dailies pays Gems, once a day (a quest can
+		-- only be claimed once, and the day's claims clear at the UTC reset).
+		if not dailyDoneBefore and BattlePassRules.AllDailyClaimed(state) and EconomyTuning.Read("GemReanchor") == true then
+			if type(profile.Currencies) == "table" then
+				profile.Currencies.Gems = (profile.Currencies.Gems or 0) + Config.DailyQuestCompletionGems
+				text ..= string.format(" · +%d Gems for today's quests", Config.DailyQuestCompletionGems)
+			end
+		end
 		d.SendToast(player, "Quest|" .. text, "SUCCESS")
 		d.SyncProfile(player)
 		return { Ok = true, Message = text }

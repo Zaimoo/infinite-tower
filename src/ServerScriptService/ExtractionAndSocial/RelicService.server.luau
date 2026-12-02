@@ -169,8 +169,9 @@ function RelicService.SpawnRelic(tierId: RelicTierId, worldPos: Vector3, initial
 	BillboardThemes.PaintTitle(title, theme)
 
 	-- Base value at this floor, before Market and climb-streak bonuses.
-	local stoneBonus = spec.Payout.PromotionStones or 0
-	local valueText = string.format("%d Gems · %d Gold%s", math.round(spec.Payout.Gems * gemMult), math.round(spec.Payout.Gold * goldMult),
+	local payout = RelicConfig.PayoutOf(spec) -- economy Step 9: the re-anchored table while GemReanchor is on
+	local stoneBonus = payout.PromotionStones or 0
+	local valueText = string.format("%d Gems · %d Gold%s", math.round(payout.Gems * gemMult), math.round(payout.Gold * goldMult),
 		if stoneBonus > 0 then string.format(" · +%d Stone%s", stoneBonus, if stoneBonus == 1 then "" else "s") else "")
 	local valueLbl = BillboardThemes.Text(bb, GildedGrimoire.Fonts.Number, valueText, 13, Color3.fromRGB(255, 226, 140))
 	valueLbl.Name = "ValueLabel"
@@ -414,9 +415,10 @@ local function awardRelicPayout(player: Player, spec: any, scalar: number, rewar
 	-- Gold and Gems both scale with the floor the relic dropped on (separate slopes, TowerFloorConfig).
 	-- Phase 6 M5: a relic banked during a climb streak pays more, Gold and gems alike.
 	local streakMult = TowerRuns.RelicMultiplier(player)
-	local gems, streakGems = TowerRun.RelicCredit(spec.Payout.Gems * scalar * (gemMultiplier or 1) * gemPotion, streakMult)
-	local gold, streakGold = TowerRun.RelicCredit(spec.Payout.Gold * scalar * marketMult * (rewardMultiplier or 1), streakMult)
-	local stones = spec.Payout.PromotionStones or 0
+	local payout = RelicConfig.PayoutOf(spec) -- economy Step 9: the re-anchored table while GemReanchor is on
+	local gems, streakGems = TowerRun.RelicCredit(payout.Gems * scalar * (gemMultiplier or 1) * gemPotion, streakMult)
+	local gold, streakGold = TowerRun.RelicCredit(payout.Gold * scalar * marketMult * (rewardMultiplier or 1), streakMult)
+	local stones = payout.PromotionStones or 0
 
 	profile.Currencies.Gems += gems
 	profile.Currencies.Gold += gold

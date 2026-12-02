@@ -47,6 +47,9 @@ BattlePassConfig.Xp = table.freeze({
 -- "Heroes" and "Artifacts" from the two summon handlers.
 export type Quest = { Id: string, Metric: string, Goal: number, Xp: number, Text: string, Icon: string }
 
+-- Economy Step 9 (EconomyTuning GemReanchor): Gems paid once a UTC day, when the last daily quest is claimed.
+BattlePassConfig.DailyQuestCompletionGems = 120
+
 BattlePassConfig.DailyQuests = table.freeze({
 	{ Id = "d_floor", Metric = "Floors", Goal = 3, Xp = 150, Text = "Clear 3 tower floors", Icon = "Tower" },
 	{ Id = "d_hero", Metric = "Heroes", Goal = 1, Xp = 100, Text = "Summon a hero", Icon = "Summon" },

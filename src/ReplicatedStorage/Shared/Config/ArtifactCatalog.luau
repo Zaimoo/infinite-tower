@@ -85,6 +85,9 @@ end
 
 local RarityStandardPedestalCost: { [number]: number } = {}
 local RarityEnhancedPedestalCost: { [number]: number } = {}
+-- Economy Step 9 (EconomyTuning GemReanchor): the same prices from the re-anchored Urn Gold.
+local ReanchoredStandardPedestalCost: { [number]: number } = {}
+local ReanchoredEnhancedPedestalCost: { [number]: number } = {}
 for tier = 1, #RarityTargetFloor do
 	local floorId = RarityTargetFloor[tier]
 	local biome = assert(RelicConfig.GetBiomeForFloor(floorId), `Missing relic biome for floor {floorId}`)
@@ -93,9 +96,22 @@ for tier = 1, #RarityTargetFloor do
 	local stdCost = roundSignificant(urnSpec.Payout.Gold * goldMult)
 	RarityStandardPedestalCost[tier] = stdCost
 	RarityEnhancedPedestalCost[tier] = roundSignificant(stdCost * ArtifactCatalog.EnhancedCostMultiplier)
+	local reanchoredStd = roundSignificant((urnSpec :: any).ReanchoredPayout.Gold * goldMult)
+	ReanchoredStandardPedestalCost[tier] = reanchoredStd
+	ReanchoredEnhancedPedestalCost[tier] = roundSignificant(reanchoredStd * ArtifactCatalog.EnhancedCostMultiplier)
 end
 ArtifactCatalog.RarityStandardPedestalCost = table.freeze(RarityStandardPedestalCost)
 ArtifactCatalog.RarityEnhancedPedestalCost = table.freeze(RarityEnhancedPedestalCost)
+ArtifactCatalog.ReanchoredStandardPedestalCost = table.freeze(ReanchoredStandardPedestalCost)
+ArtifactCatalog.ReanchoredEnhancedPedestalCost = table.freeze(ReanchoredEnhancedPedestalCost)
+
+-- The pedestal price tables in force: (Standard, Enhanced) by rarity tier.
+function ArtifactCatalog.PedestalCostTables(): ({ [number]: number }, { [number]: number })
+	if TowerFloorConfig.GemReanchorOn() then
+		return ArtifactCatalog.ReanchoredStandardPedestalCost, ArtifactCatalog.ReanchoredEnhancedPedestalCost
+	end
+	return ArtifactCatalog.RarityStandardPedestalCost, ArtifactCatalog.RarityEnhancedPedestalCost
+end
 
 -- Gold cost to purchase a rolled artifact off an Open Forge pedestal.
 function ArtifactCatalog.GetPedestalCost(seedOrId: any): number
@@ -104,11 +120,12 @@ function ArtifactCatalog.GetPedestalCost(seedOrId: any): number
 		then (seeds and seeds[seedOrId])
 		elseif type(seedOrId) == "table" then (seedOrId :: ArtifactSeed)
 		else nil
+	local standard, enhanced = ArtifactCatalog.PedestalCostTables()
 	if not seed then
-		return RarityStandardPedestalCost[1]
+		return standard[1]
 	end
 	local tier = math.clamp(math.floor(seed.RarityTier or 1), 1, #RarityTargetFloor)
-	return if seed.IsHighStat then RarityEnhancedPedestalCost[tier] else RarityStandardPedestalCost[tier]
+	return if seed.IsHighStat then enhanced[tier] else standard[tier]
 end
 
 --============================================================================

@@ -305,6 +305,16 @@ function BattlePassRules.QuestClaim(state: State, id: any): (number?, string?)
 	return quest.Xp, nil
 end
 
+-- True when every daily quest of the current day has been claimed.
+function BattlePassRules.AllDailyClaimed(state: State): boolean
+	local quests = questsOf(state)
+	if not quests then return false end
+	for _, quest in Config.DailyQuests do
+		if not quests.Claimed[quest.Id] then return false end
+	end
+	return true
+end
+
 -- Claims every finished quest. Returns the XP (0 when nothing was ready).
 function BattlePassRules.QuestClaimAll(state: State): number
 	local xp = 0
