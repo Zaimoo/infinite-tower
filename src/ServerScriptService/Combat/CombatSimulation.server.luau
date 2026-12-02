@@ -2196,7 +2196,6 @@ local function heroSkillContext(simHero: SimHero, now: number): HeroSkillEffects
 	return {
 		Mobs = ActiveMobsByNetId,
 		Squad = masterState and masterState.DeployedHeroes,
-		Rally = CombatTuning:Get("NoHealerRally", simHero.Owner), -- Step 11: squads with no Healer heal on each Skill
 		Now = now,
 		Same = Tower.Same,
 		IsCombatSafe = function(entity: any): boolean
