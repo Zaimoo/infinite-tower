@@ -1,6 +1,6 @@
 # Economy Implementation Plan: From the Model to the Game
 
-**Status:** in progress, 2026-12-02. Steps 0–8 merged in PRs #399–#407. Every step's key defaults to live behaviour.
+**Status:** in progress, 2026-12-02. Steps 0–9 merged in PRs #399–#408. Every step's key defaults to live behaviour.
 
 **Source:**
 
@@ -35,8 +35,8 @@
 | 6 | Weapon donor rule Option A and Batch Auto-Promote (ships on: signed). Merged in PR #405 | E2 | M | – |
 | 7 | Combat XP curve, the Alpha XP fix, Boss first-clear XP (`CombatXpCurve`). Merged in PR #406 | E4 | S | 1 |
 | 8 | Rested XP pool, shown on the defeat screen (`RestedXpBonus`). Merged in PR #407 | E4 | M | 1, 7 |
-| 9 | Gem re-anchoring: kill Gems, relic payouts, first-clear and quest Gems (`GemReanchor`). Built on `feat/economy-gem-reanchor` | E3 | M | 1 |
-| 10 | Banner fairness: soft pity, 50/50 on every Exalted+, 300-pull Wishlist Spark (`BannerSoftPity`, `WishlistSpark`) | E3 | M | 1 |
+| 9 | Gem re-anchoring: kill Gems, relic payouts, first-clear and quest Gems (`GemReanchor`). Merged in PR #408 | E3 | M | 1 |
+| 10 | Banner fairness: soft pity, 50/50 on every Exalted+, 300-pull Wishlist Spark (`BannerSoftPity`, `WishlistSpark`). Built on `feat/economy-banner-fairness` | E3 | M | 1 |
 | 11 | Free auto-synthesis of Common/Uncommon fodder (`AutoSynthFodder`) | E3 | S | 1 |
 | 12 | Welcome-back loop: Guard Post frontier share, non-resetting calendar, New Master track, income-scaled Gold | E5 | M | 1 |
 | 13 | Quest-weighted Battle Pass (`PassV3`) | E6 | S | 1 |
@@ -119,6 +119,7 @@ Steps 4, 6 and 7 do not depend on each other and touch different files.
 - **Keys:** `BannerSoftPity` (global, default `false`) and `WishlistSpark` (global, default `0`; v3 `300`).
 - **Change:** soft pity from pull `90` (Call of the Rift) and `75` (A Star's Arrival), the model's new rates, and the 50/50 on every Exalted+ hit on A Star's Arrival. The Wishlist Spark: every `300` Call of the Rift pulls the Master picks any Legendary or Mythical from that banner.
 - **Save:** a spark counter and the wishlist choice (migration). **UI:** the counter and a picker on the Summoning Altar.
+- **Built:** `Shared/Util/BannerFairness` holds the rules (rates, ramp, 50/50, Wishlist state). Banners carry `FairRates`, `SoftPityStart` and `FairFeatured5050` in `HeroCatalog`. `DataManager.RollSummons` rolls with them, and every Call of the Rift pull counts towards the Spark. The `ProgressionRemotes.WishlistSpark` remote handles `SET` and `CLAIM`. Schema 14 adds `profile.WishlistSpark`. The altar's Call of the Rift card has the Wishlist row (counter, CHANGE, CLAIM), and the banner teasers, odds window, Hero Index and Blessing panel read the rates in force. Spec: `tests/banner-fairness.spec.luau`. The ramp matches `tools/econ-model/progression.py` `_roll_tier_with_soft_pity`. The model's `live` preset is unchanged, since both keys default off.
 
 ## 14. Step 11: Auto-synthesis (E3)
 

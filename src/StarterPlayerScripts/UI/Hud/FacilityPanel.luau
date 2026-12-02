@@ -28,6 +28,7 @@ local StatFormulas = require(Shared:WaitForChild("Util"):WaitForChild("StatFormu
 local InventoryCapacity = require(Shared:WaitForChild("Util"):WaitForChild("InventoryCapacity"))
 local SquadLockModal = require(script.Parent.Parent:WaitForChild("SquadLockModal"))
 local SummonLuck = require(Shared:WaitForChild("Util"):WaitForChild("SummonLuck"))
+local BannerFairness = require(Shared:WaitForChild("Util"):WaitForChild("BannerFairness"))
 local Grimoire = require(Shared:WaitForChild("Util"):WaitForChild("GildedGrimoire"))
 local Kit = require(script.Parent.Parent:WaitForChild("Kit"))
 
@@ -141,7 +142,7 @@ local function bonusFor(facility: string, profile: any, level: number, labor: nu
 	else
 		local luck = SummonLuck.Luck(level, labor, perks.BlessingLuck)
 		local cfg = FacilityConfig.UpgradeTable.GodsBlessing[level]
-		local rates = HeroCatalog.LimitedBanner.Rates :: { number }
+		local rates = BannerFairness.Rates(HeroCatalog.LimitedBanner)
 		local top = #rates
 		return luck, string.format("+%.1f%% summon luck", luck * 100), {
 			{ "Base luck", string.format("+%.0f%%", (cfg and cfg.BaseLuck or 0) * 100) },

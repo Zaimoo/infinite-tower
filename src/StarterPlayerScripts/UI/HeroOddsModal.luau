@@ -15,6 +15,7 @@ local ArtifactCatalog = require(Shared:WaitForChild("Config"):WaitForChild("Arti
 local StatBalance = require(Shared:WaitForChild("Config"):WaitForChild("StatBalance"))
 local SummonLuck = require(Shared:WaitForChild("Util"):WaitForChild("SummonLuck"))
 local HeroBannerOdds = require(Shared:WaitForChild("Util"):WaitForChild("HeroBannerOdds"))
+local BannerFairness = require(Shared:WaitForChild("Util"):WaitForChild("BannerFairness"))
 local GothicBoxStyle = require(Shared:WaitForChild("Util"):WaitForChild("GothicBoxStyle"))
 local GrimoireIcons = require(Shared:WaitForChild("Util"):WaitForChild("GrimoireIcons"))
 local GildedGrimoire = require(Shared:WaitForChild("Util"):WaitForChild("GildedGrimoire"))
@@ -259,8 +260,11 @@ function HeroOddsModal:Render()
 		plainText(t1)
 	end
 
-	self.Rules.Text = string.format("%s+ guaranteed by pull %d  ·  %s+ in every 10x  ·  every hero drops at 1★  ·  %d / %s Gems",
-		HeroCatalog.RarityName(banner.PityMinTier or 5), banner.MaxPity, HeroCatalog.RarityName(banner.TenPullMinTier),
+	-- Soft pity (economy Step 10, BannerFairness): Exalted+ odds climb from SoftPityStart to hard pity.
+	local softStart = BannerFairness.SoftPityStart(banner)
+	self.Rules.Text = string.format("%s+ guaranteed by pull %d%s  ·  %s+ in every 10x  ·  every hero drops at 1★  ·  %d / %s Gems",
+		HeroCatalog.RarityName(banner.PityMinTier or 5), banner.MaxPity,
+		if softStart then string.format(" (odds rise from pull %d)", softStart) else "", HeroCatalog.RarityName(banner.TenPullMinTier),
 		banner.Cost1X, StatBalance.Format(banner.Cost10X))
 
 	local stateParts = {}
@@ -271,9 +275,12 @@ function HeroOddsModal:Render()
 	end
 	if banner.FeaturedHeroId then
 		if profile and profile.HeroLimitedFeaturedGuarantee == true then
-			table.insert(stateParts, string.format("<font color=\"#FFD678\"><b>Your next pity is guaranteed %s.</b></font>", featuredName))
+			table.insert(stateParts, string.format("<font color=\"#FFD678\"><b>Your next %s is guaranteed %s.</b></font>",
+				if BannerFairness.Featured5050(banner) then HeroCatalog.RarityName(banner.PityMinTier or 5) .. "+ hero" else "pity", featuredName))
 		else
-			table.insert(stateParts, string.format("50/50: an %s+ hero that isn't %s makes your next pity %s.", HeroCatalog.RarityName(banner.PityMinTier or 5), featuredName, featuredName))
+			table.insert(stateParts, if BannerFairness.Featured5050(banner)
+				then string.format("50/50: every %s+ hero is %s half the time; lose it and the next %s+ hero is %s.", HeroCatalog.RarityName(banner.PityMinTier or 5), featuredName, HeroCatalog.RarityName(banner.PityMinTier or 5), featuredName)
+				else string.format("50/50: an %s+ hero that isn't %s makes your next pity %s.", HeroCatalog.RarityName(banner.PityMinTier or 5), featuredName, featuredName))
 		end
 	end
 	table.insert(stateParts, if luck > 0

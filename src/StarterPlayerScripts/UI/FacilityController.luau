@@ -19,6 +19,8 @@ local StatFormulas = require(Shared:WaitForChild("Util"):WaitForChild("StatFormu
 local FortressTree = require(Shared:WaitForChild("Util"):WaitForChild("FortressTree"))
 local InventoryCapacity = require(Shared:WaitForChild("Util"):WaitForChild("InventoryCapacity"))
 local SummonLuck = require(Shared:WaitForChild("Util"):WaitForChild("SummonLuck"))
+local BannerFairness = require(Shared:WaitForChild("Util"):WaitForChild("BannerFairness"))
+local HeroBannerOdds = require(Shared:WaitForChild("Util"):WaitForChild("HeroBannerOdds"))
 local GothicBoxStyle = require(Shared:WaitForChild("Util"):WaitForChild("GothicBoxStyle"))
 local GrimoireIcons = require(Shared:WaitForChild("Util"):WaitForChild("GrimoireIcons"))
 local GrimoireSummonButton = require(Shared:WaitForChild("Util"):WaitForChild("GrimoireSummonButton"))
@@ -445,9 +447,7 @@ function Controller:BuildBannerView(root: Frame, key: string)
 
 	-- Top-tier odds teaser and the "View Heroes & Odds" button (the full roster and odds live in
 	-- HeroOddsModal, like the Forge's "View all weapons & odds").
-	local teaser = label(card, string.format("%s <b>%s %s</b>  ·  %s+ guaranteed by pull %d",
-		if banner.FeaturedHeroId then "Featured" else "Top tier", HeroCatalog.RarityName(topTier), rateText(banner.Rates[topTier] or 0),
-		HeroCatalog.RarityName(banner.PityMinTier or 5), banner.MaxPity), 13, C.TextMuted, Enum.Font.GothamMedium)
+	local teaser = label(card, "", 13, C.TextMuted, Enum.Font.GothamMedium)
 	teaser.Position = UDim2.fromOffset(22, 112)
 	teaser.Size = UDim2.new(1, -270, 0, 18)
 	teaser.TextXAlignment = Enum.TextXAlignment.Left
@@ -472,6 +472,33 @@ function Controller:BuildBannerView(root: Frame, key: string)
 	viewHeroesBtn.Activated:Connect(function()
 		if self.HeroOdds then self.HeroOdds:Open(key) end
 	end)
+
+	-- Wishlist Spark (Call of the Rift, economy Step 10): the counter, the wishlist hero (CHANGE cycles the
+	-- Legendary and Mythical heroes) and CLAIM once a pick is banked. Hidden while the Spark is off and nothing is banked.
+	local wishlist = nil
+	if key == "CALL_OF_THE_RIFT" then
+		local row = new("Frame", {
+			Name = "WishlistRow", BackgroundTransparency = 1, Position = UDim2.fromOffset(22, 194),
+			Size = UDim2.new(1, -290, 0, 32), Visible = false, ZIndex = 58,
+		}, card)
+		local text = label(row, "", 13, C.TextLavender, Enum.Font.GothamMedium)
+		text.Size = UDim2.new(1, -196, 1, 0)
+		text.TextXAlignment = Enum.TextXAlignment.Left
+		text.ZIndex = 58
+		local function rowButton(name: string, caption: string, x: number): TextButton
+			local b = new("TextButton", {
+				Name = name, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, x, 0.5, 0), Size = UDim2.fromOffset(92, 28),
+				Text = caption, Font = Enum.Font.GothamBlack, TextSize = 12, TextColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 59,
+			}, row)
+			GothicBoxStyle.Apply(b, { Style = "ButtonSecondary" })
+			return b
+		end
+		local change = rowButton("WishlistChangeBtn", "CHANGE", -100)
+		local claim = rowButton("WishlistClaimBtn", "CLAIM", 0)
+		change.Activated:Connect(function() self:CycleWishlist() end)
+		claim.Activated:Connect(function() self:ClaimWishlist() end)
+		wishlist = { Row = row, Text = text, Change = change, Claim = claim }
+	end
 
 	-- 2. Pity row: text and a progress bar on the left, the Blessing badge and 10x rule on the right.
 	local pityLabel = label(view, "", 14, C.TextLavender, Enum.Font.GothamMedium)
@@ -547,7 +574,7 @@ function Controller:BuildBannerView(root: Frame, key: string)
 	self.BannerViews[key] = {
 		View = view, Pity = pityLabel, PityFill = pityFill, Info = infoLabel, Status = status, Buttons = buttons,
 		FeaturedHost = featuredHost, FeaturedId = featuredId, TopTier = topTier, PortraitBuilt = false, ViewHeroes = viewHeroesBtn,
-		Fx = fx,
+		Fx = fx, Teaser = teaser, Wishlist = wishlist,
 	}
 	return view
 end
@@ -937,6 +964,55 @@ function Controller:Request(callback: () -> (boolean, string))
 	end)
 end
 
+-- The Wishlist Spark row on Call of the Rift: shown while the Spark is on or a pick is banked.
+function Controller:RefreshWishlist(w: any, profile: any)
+	local state = profile and profile.WishlistSpark
+	local sparkPulls = BannerFairness.SparkPulls()
+	local banked = if type(state) == "table" then math.max(0, math.floor(tonumber(state.Selections) or 0)) else 0
+	w.Row.Visible = sparkPulls > 0 or banked > 0
+	if not w.Row.Visible then return end
+	local choice = if type(state) == "table" and BannerFairness.IsWishlistChoice(state.Choice) then state.Choice else HeroCatalog.PermanentBanner.HeroesByStar[7]
+	local seed = HeroCatalog.Seeds[choice]
+	local name = if seed then seed.DisplayName else choice
+	local pulls = if type(state) == "table" then math.floor(tonumber(state.Pulls) or 0) else 0
+	w.Text.Text = if banked > 0
+		then string.format("Wishlist <b>%s</b>  ·  <font color=\"#FFE296\">Spark ready%s</font>", name, if banked > 1 then string.format(" ×%d", banked) else "")
+		else string.format("Wishlist <b>%s</b>  ·  %d/%d pulls", name, pulls, sparkPulls)
+	w.Claim.Visible = banked > 0
+	w.Change.Position = if banked > 0 then UDim2.new(1, -100, 0.5, 0) else UDim2.new(1, 0, 0.5, 0)
+	w.Choice = choice
+end
+
+-- Sends one Wishlist request and shows the answer on Call of the Rift's status line.
+function Controller:WishlistRequest(action: string, heroId: string?)
+	local progression = RemotesFolder:FindFirstChild("ProgressionRemotes")
+	local remote = progression and progression:FindFirstChild("WishlistSpark")
+	if not remote or not remote:IsA("RemoteFunction") or self.Busy then return end
+	self.Busy = true
+	task.spawn(function()
+		local ok, result = pcall(function() return (remote :: RemoteFunction):InvokeServer(action, heroId) end)
+		self.Busy = false
+		local success = ok and type(result) == "table" and result.Success == true
+		local message = if ok and type(result) == "table" and type(result.Message) == "string" then result.Message
+			elseif ok then "Unable to complete this action." else "Connection failed. Please try again."
+		self:SetSummonStatus("CALL_OF_THE_RIFT", message, not success)
+		self:Refresh()
+	end)
+end
+
+-- CHANGE: the next Legendary or Mythical in the Wishlist list.
+function Controller:CycleWishlist()
+	local w = self.BannerViews and self.BannerViews.CALL_OF_THE_RIFT and self.BannerViews.CALL_OF_THE_RIFT.Wishlist
+	if not w then return end
+	local choices = BannerFairness.WishlistChoices()
+	self:WishlistRequest("SET", choices[((table.find(choices, w.Choice) or 0) % #choices) + 1])
+end
+
+-- CLAIM: spends one banked pick on the wishlist hero.
+function Controller:ClaimWishlist()
+	self:WishlistRequest("CLAIM")
+end
+
 function Controller:Refresh()
 	if not self.Root.Visible then return end
 	local profile = self.GetProfile()
@@ -960,6 +1036,16 @@ function Controller:Refresh()
 			TweenService:Create(bv.PityFill, TweenInfo.new(0.3, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(done / banner.MaxPity, 1) }):Play()
 			if bv.Fx then
 				bv.Fx:SetPityRatio(done / banner.MaxPity, guaranteedFeatured)
+			end
+			-- Top-tier odds and pity rules as the server applies them now (BannerSoftPity can change both).
+			local topRate = HeroBannerOdds.Tiers(banner)[1].Rate
+			local softStart = BannerFairness.SoftPityStart(banner)
+			bv.Teaser.Text = string.format("%s <b>%s %s</b>  ·  %s+ guaranteed by pull %d%s",
+				if banner.FeaturedHeroId then "Featured" else "Top tier", HeroCatalog.RarityName(bv.TopTier), rateText(topRate),
+				HeroCatalog.RarityName(banner.PityMinTier or 5), banner.MaxPity,
+				if softStart then string.format(" (odds rise from pull %d)", softStart) else "")
+			if bv.Wishlist then
+				self:RefreshWishlist(bv.Wishlist, profile)
 			end
 			for count, b in bv.Buttons do
 				local cost = summonCost(key, count)

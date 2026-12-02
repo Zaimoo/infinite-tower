@@ -14,10 +14,11 @@ local PotionRules = require(ReplicatedStorage.Shared.Util.PotionRules)
 local BattlePassRules = require(ReplicatedStorage.Shared.Util.BattlePassRules)
 local ForgeRollRules = require(ReplicatedStorage.Shared.Util.ForgeRollRules)
 local RestedXpRules = require(ReplicatedStorage.Shared.Util.RestedXpRules)
+local BannerFairness = require(ReplicatedStorage.Shared.Util.BannerFairness)
 
 local ProfileMigrations = {}
 
-ProfileMigrations.CurrentSchema = 13
+ProfileMigrations.CurrentSchema = 14
 
 -- Rarity a template had when these old saves were written, where it differs from today's catalog.
 -- Han was the Common starter before he became Mythical; Valeria was Superior before moving to Exalted.
@@ -187,6 +188,13 @@ function ProfileMigrations.ToV13(profile: any)
 	profile.SchemaVersion = 13
 end
 
+-- v14 (economy Step 10): Call of the Rift's Wishlist Spark, no pulls banked and Han as the wishlist hero.
+function ProfileMigrations.ToV14(profile: any)
+	if (profile.SchemaVersion or 1) >= 14 then return end
+	BannerFairness.EnsureWishlist(profile)
+	profile.SchemaVersion = 14
+end
+
 -- Hero template ids that were renamed: old id -> new id. Saved heroes keep their template id, so
 -- every load moves them to the new one (cheap and idempotent, so it isn't tied to a schema
 -- version). Rourke became Rook.
@@ -220,8 +228,10 @@ function ProfileMigrations.Run(profile: any)
 	ProfileMigrations.ToV11(profile)
 	ProfileMigrations.ToV12(profile)
 	ProfileMigrations.ToV13(profile)
+	ProfileMigrations.ToV14(profile)
 	ForgeRollRules.EnsureState(profile)
-	RestedXpRules.EnsureState(profile, os.time()) -- repairs a damaged pool; new profiles start at schema 13
+	RestedXpRules.EnsureState(profile, os.time()) -- repairs a damaged pool; new profiles start at the current schema
+	BannerFairness.EnsureWishlist(profile) -- likewise for the Wishlist Spark
 	profile.Settings = SettingsConfig.Sanitize(profile.Settings)
 	-- Robux receipts already granted (ShopService) and cumulative Robux donated/spent. Idempotent.
 	if type(profile.PurchaseIds) ~= "table" then profile.PurchaseIds = {} end
