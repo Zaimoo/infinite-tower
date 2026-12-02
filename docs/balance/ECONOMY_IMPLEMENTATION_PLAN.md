@@ -1,6 +1,6 @@
 # Economy Implementation Plan: From the Model to the Game
 
-**Status:** in progress, 2026-12-02. Steps 0–5 merged in PRs #399–#404. Every step's key defaults to live behaviour.
+**Status:** in progress, 2026-12-02. Steps 0–6 merged in PRs #399–#405. Every step's key defaults to live behaviour.
 
 **Source:**
 
@@ -32,8 +32,8 @@
 | 3 | Per-hero Attunement reference, extrapolated past F50 (`AttunementPerHero`). Merged in PR #402 | E1 | S | 1 |
 | 4 | Banner seed parity (Aaron, Catio, Ignis, Diran) and no test weapons in new profiles. Merged in PR #403 | E1 | S | – |
 | 5 | **Combat Step 12:** Attunement cap `<= 2.5x`, shown in the squad UI (`AttunementHeadroom`). Merged in PR #404 | C9 | S | 2, 3 |
-| 6 | Weapon donor rule Option A and Batch Auto-Promote (ships on: signed). Built on `feat/economy-weapon-donors` | E2 | M | – |
-| 7 | Combat XP curve, the Alpha XP fix, Boss first-clear XP (`CombatXpCurve`) | E4 | S | 1 |
+| 6 | Weapon donor rule Option A and Batch Auto-Promote (ships on: signed). Merged in PR #405 | E2 | M | – |
+| 7 | Combat XP curve, the Alpha XP fix, Boss first-clear XP (`CombatXpCurve`). Built on `feat/economy-combat-xp` | E4 | S | 1 |
 | 8 | Rested XP pool, shown on the defeat screen (`RestedXpBonus`) | E4 | M | 1, 7 |
 | 9 | Gem re-anchoring: kill Gems, relic payouts, first-clear and quest Gems (`GemReanchor`) | E3 | M | 1 |
 | 10 | Banner fairness: soft pity, 50/50 on every Exalted+, 300-pull Wishlist Spark (`BannerSoftPity`, `WishlistSpark`) | E3 | M | 1 |
@@ -98,6 +98,7 @@ Steps 4, 6 and 7 do not depend on each other and touch different files.
 
 - **Ships on (bug):** Alphas grant the Elite amount, not the Regular one (`awardParticipationXP` treats every non-Boss, non-Elite as Regular).
 - **Key:** `CombatXpCurve` (player, default `false`): XP `7/20/35/65` (Regular/Elite/Alpha/Boss) `x CombatXpFloorGrowth^(floor - 1)` (`1.033`), and `5x` XP the first time a Biome Boss is cleared.
+- **As built:** `ServerScriptService/Combat/CombatXpRules.Amount` (pure) gives the amount and the per-grant cap; `awardParticipationXP` reads both keys per Master and the first clear (`floor > HighestClearedFloor`) before the boss reward records it. The `5x` goes to **every floor's boss** on its first clear, as the econ model's `boss_xp_burst` counts it, not only Biome Bosses. With the curve on, the per-grant cap is the amount itself (the live `150` would flatten everything past about F25 and the first-clear burst); `DataManager.GrantCombatXP` and `PitService:GrantCombatXP` take that cap, and the Hero XP Potion scales it too. The model's `live` preset now pays Alphas `65`. `tests/combat-xp-curve.spec.luau`.
 
 ## 11. Step 8: Rested XP (E4)
 

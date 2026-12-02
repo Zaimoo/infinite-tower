@@ -16,6 +16,8 @@ local ArtifactCatalog = require(Shared:WaitForChild("Config"):WaitForChild("Arti
 local ArchetypeCombatSkills = require(Shared:WaitForChild("Config"):WaitForChild("ArchetypeCombatSkills"))
 local HeroCatalog = require(Shared:WaitForChild("Config"):WaitForChild("HeroCatalog"))
 local PitBalance = require(Shared:WaitForChild("Config"):WaitForChild("PitBalanceConfig"))
+local CombatXpRules = require(script.Parent:WaitForChild("CombatXpRules"))
+local EconomyTuning = require(game:GetService("ServerScriptService"):WaitForChild("Core"):WaitForChild("EconomyTuningService")).Shared()
 local GildedGrimoire = require(Shared:WaitForChild("Util"):WaitForChild("GildedGrimoire"))
 local HeroNavigation = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("HeroNavigation"))
 
@@ -1177,8 +1179,27 @@ local function awardParticipationXP(mob: SimMob)
 	if not hits then return end
 	local now = os.clock()
 	local cfg = PitBalance.CombatXP
-	local amount = ((mob :: any).Role == "BOSS") and cfg.Boss
-		or (((mob :: any).Role == "ELITE") and cfg.Ring2 or cfg.Ring1)
+	local role = (mob :: any).Role
+	-- Economy Step 7: amounts per Master (the curve is a per-player key, and a boss's first clear is per Master). Read
+	-- now, before the boss reward below records the clear.
+	local amounts: { [Player]: { number } } = {}
+	local function amountFor(owner: Player): { number }
+		local known = amounts[owner]
+		if known then return known end
+		local settings = { Curve = EconomyTuning:Get("CombatXpCurve", owner) == true, Growth = EconomyTuning:Get("CombatXpFloorGrowth", owner) }
+		local firstClear = false
+		if role == "BOSS" and settings.Curve then
+			local profile = getDataManager().GetProfile and getDataManager().GetProfile(owner)
+			firstClear = profile ~= nil and type(mob.FloorId) == "number" and mob.FloorId > (profile.HighestClearedFloor or 0)
+		end
+		local amount, cap = CombatXpRules.Amount(cfg, role, mob.FloorId, settings, firstClear)
+		known = { amount, cap }
+		amounts[owner] = known
+		return known
+	end
+	for _, contribution in pairs(hits) do
+		if typeof(contribution.Owner) == "Instance" and contribution.Owner:IsA("Player") then amountFor(contribution.Owner) end
+	end
 	-- Defer profile changes until the current death/tick finishes iterating entities.
 	task.defer(function()
 		local dm = getDataManager()
@@ -1195,7 +1216,8 @@ local function awardParticipationXP(mob: SimMob)
 				and contribution.Damage >= mob.MaxHP * cfg.MinimumDamageFraction
 				and now - (ProgressionAwards[netId] or -math.huge) >= cfg.AwardCooldown then
 				ProgressionAwards[netId] = now
-				dm.GrantCombatXP(owner, hero.HeroUUID, amount)
+				local grant = amountFor(owner)
+				dm.GrantCombatXP(owner, hero.HeroUUID, grant[1], grant[2])
 			end
 		end
 	end)

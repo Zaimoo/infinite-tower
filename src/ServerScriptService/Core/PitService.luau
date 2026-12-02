@@ -440,7 +440,7 @@ function PitService:Request(player: any, command: any, payload: any): any
 	return response
 end
 
-function PitService:GrantCombatXP(player: any, uuid: string, amount: number): (boolean, any)
+function PitService:GrantCombatXP(player: any, uuid: string, amount: number, maxGrant: number?): (boolean, any)
 	if self.Locks[player] or not finite(amount) or amount <= 0 then return false, "Invalid combat EXP grant." end
 	local profile = self.Dependencies.GetProfile(player)
 	if not profile then return false, "Profile not loaded." end
@@ -451,7 +451,9 @@ function PitService:GrantCombatXP(player: any, uuid: string, amount: number): (b
 	local key = tostring(player) .. ":" .. uuid
 	local now = self:Now()
 	if self.CombatGrants[key] and now - self.CombatGrants[key] < Config.CombatXP.Cooldown then return false, "Combat EXP cooldown." end
-	local awarded = math.min(Config.CombatXP.MaxGrant, math.floor(amount))
+	-- maxGrant comes from trusted server code only (CombatXpRules, economy Step 7); the config cap otherwise.
+	local cap = if finite(maxGrant) and (maxGrant :: number) > 0 then maxGrant :: number else Config.CombatXP.MaxGrant
+	local awarded = math.min(cap, math.floor(amount))
 	if awarded <= 0 then return false, "Invalid combat EXP grant." end
 	local after, overflow = Math.AdvanceXP(hero, awarded)
 	-- Cap combat awards to the available reserve. No donor investment is lost.
