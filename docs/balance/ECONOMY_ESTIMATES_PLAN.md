@@ -461,7 +461,7 @@ Full detail: "What changed in v3" in `ECONOMY_ESTIMATES.md`.
    - Grinders (skilled, often above the curve) take about 1.1.
    - The fight model agrees for the v4 candidate set (report §2.3, with mercy): Casual `1.5` (worst F35: `2.6`), Core `1.2`, Light Payer `1.1`, Grinder `1.0`.
 
-   Each failed attempt costs roughly a floor's clear time and `25%` of unbanked loot. The fight model's attempts output (Section 4.9) feeds `progression.simulate_persona_calendar`. Expect Core F50 to move about 2–4 days later. If it leaves the D42–55 window, give XP back (`CombatXpFloorGrowth` or the Rested bonus) rather than easing difficulty.
+   Each failed attempt costs roughly a floor's clear time and `25%` of unbanked loot. The fight model's attempts output (Section 4.9) feeds `progression.simulate_persona_calendar` (report §4.4). **Result (v4.2):** the calendar barely moves. Core F50 stays on D48, and only Casual F15 (D4→D7, across a weekend) and Core F45 (D34→D35) shift, because Hero XP is still the binding gate and a failed attempt costs minutes, not days. No XP has to be given back. If telemetry shows more attempts than the model, give XP back (`CombatXpFloorGrowth` or the Rested bonus) rather than easing difficulty.
 2. **A lower Attunement cap (C9) narrows the paths that skip a fight with power.** Grinders and Light Payers gain less from being above the curve, which supports the `Grinder F50 >= D18` target. Light Payers should still arrive 2–7 days before Core. A gap under 2 days means the store sells nothing that matters for progress, and a gap over 7 days reads as a skip.
 3. **Being stuck becomes the main retention risk.** The fixes are the mercy buff (C10), Rested XP that is visible on the defeat screen, and a "next cheapest upgrade" hint after a failed attempt. Telemetry tracks the share of players stuck for more than 3 days (Section 8).
 4. **The Gold surplus is a lever.** Spend it on sinks that are fun and social without gating progress (E7). Do not spend it on consumables that undo the challenge, such as Signature shields.
@@ -560,7 +560,7 @@ Python 3, standard library only. `inputs.py` maps every constant to its live `fi
 | `retention.py` | Return-hook minutes, Tower Flow Ratio, first-session timeline | v3 |
 | `difficulty.py` | HP/ATK steps, boss TTK, hits survived, Attunement for all 50 floors | v3 |
 | `economy.py` | Every faucet and sink by floor and persona | v3 |
-| `progression.py` | Monte Carlo P10/P50/P90 and the day-by-day persona calendar with binding gates | v3. Next: feed it `combat.py`'s attempts per boss (report §2.3) |
+| `progression.py` | Monte Carlo P10/P50/P90 and the day-by-day persona calendar with binding gates, plus boss attempts from `combat.py` (report §4.4) | v4.2 |
 | `shop_funnel.py` | Offer value on one anchor, Pass curves, funnel and 30-day LTV | v3 |
 | `combat.py` | Fight simulation, dodge and kite policies, challenge band, damage budget, attempts (Section 4.9) | v4.1, not yet calibrated |
 
@@ -651,7 +651,7 @@ Already logged:
   - Done: v4's skill invariants hold (Skilled `>= 95%`, Average above AFK, kiting no better than Average, skill worth `20–35%`).
   - Still to add: the full challenge band on every boss floor (Section 1.3), after calibration.
   - Still to add: Attunement `<= 2.5x`.
-  - Still to add: pacing still holds after the attempts factor.
+  - Done (v4.2): pacing still holds after the attempts factor (report §4.4).
 - **`--check-doc` passes:** `ECONOMY_ESTIMATES.md` matches the model's output.
 - **The Studio bench has run** on Floors 5/10/20/30/45 for the baseline and for C1 + C3 + C5 + C12 + C14 + C15, with a 5-hero on-curve test profile. The results are recorded in `ECONOMY_ESTIMATES.md` and fitted into `combat.py`. (v4.1: the bench and both exploit probes work; calibration runs are still to do.)
 - **The team has signed off** on each candidate in Sections 4.7, 5.4 and 6.3 that ships in a phase.

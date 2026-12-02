@@ -288,8 +288,18 @@ def _light_payer_purchases(cfg: I.ModelConfig) -> Dict[str, float]:
     return {"Gems": chest["Amount"], "IncomeMinutes": 0}
 
 
-def simulate_persona_calendar(cfg: I.ModelConfig, persona_name: str, step_rows: List[Dict]) -> Dict:
+# Economy implementation plan Step 0 (unified plan §5.3): a failed boss attempt costs about one floor's clear time,
+# spent fighting rather than farming, and 25% of the unbanked loot (one floor's worth of income).
+FAILED_ATTEMPT_MINUTES = 3.5
+FAILED_ATTEMPT_LOOT_SHARE = 0.25
+
+
+def simulate_persona_calendar(cfg: I.ModelConfig, persona_name: str, step_rows: List[Dict],
+                              attempts: Dict[int, float] | None = None) -> Dict:
     """Day-by-day resource simulation of one persona climbing the anchor floors.
+
+    `attempts` maps a boss floor to the expected attempts to a first clear (combat.py). Once a step's resources are
+    met, each extra attempt is dead session time (FAILED_ATTEMPT_MINUTES, no income) plus lost loot. None = first try.
 
     Every faucet pays only the resource it grants:
       - active tower minutes (session x efficiency) pay Gold, Gems, Stones and per-hero combat XP at the farm floor;
@@ -323,6 +333,9 @@ def simulate_persona_calendar(cfg: I.ModelConfig, persona_name: str, step_rows: 
     sat_at: Dict[str, float] = {}
     rested_pool = 0.0
     potion_pool = 0.0
+    dead_left = 0.0  # failed-attempt minutes still to play before the current step's boss falls
+    attempts_due = False  # the current step's failed attempts have been charged
+    extra_attempts: Dict[int, float] = {}
 
     def needs_now() -> Dict[str, float]:
         n = step_rows[step_idx]["Needs"]
@@ -331,7 +344,7 @@ def simulate_persona_calendar(cfg: I.ModelConfig, persona_name: str, step_rows: 
                 "Traversal": n["TraversalHours"], "Forge": n["ForgeHours"]}
 
     def try_complete(day: int, clock: float) -> None:
-        nonlocal step_idx, sat_at
+        nonlocal step_idx, sat_at, dead_left, attempts_due
         while step_idx < len(step_rows):
             need = needs_now()
             for k, v in need.items():
@@ -340,6 +353,17 @@ def simulate_persona_calendar(cfg: I.ModelConfig, persona_name: str, step_rows: 
             if len(sat_at) < len(need):
                 return
             fl = step_rows[step_idx]["Floor"]
+            extra = max(0.0, (attempts or {}).get(fl, 1.0) - 1.0)
+            if extra > 0 and not attempts_due:
+                attempts_due = True
+                dead_left = extra * FAILED_ATTEMPT_MINUTES
+                extra_attempts[fl] = extra
+                fp_loss = frontier_per_minute(step_rows[step_idx]["FarmFloor"], cfg, include_alpha_stones=True)
+                for k, rate in (("Gold", "GoldPerMin"), ("Gems", "GemsPerMin"), ("Stones", "StonesPerMin")):
+                    bank[k] = max(0.0, bank[k] - extra * FAILED_ATTEMPT_LOOT_SHARE * FAILED_ATTEMPT_MINUTES * fp_loss[rate])
+            if dead_left > 1e-9:
+                return
+            attempts_due = False
             days[fl] = day
             gates[fl] = max(sat_at.items(), key=lambda kv: kv[1])[0]
             for k, v in need.items():
@@ -405,6 +429,13 @@ def simulate_persona_calendar(cfg: I.ModelConfig, persona_name: str, step_rows: 
             chunk = 5.0
             t = 0.0
             while t < session_min - 1e-9 and step_idx < len(step_rows):
+                if dead_left > 1e-9:
+                    # Failed boss attempts: session time with no income.
+                    spent = min(chunk, dead_left)
+                    dead_left -= spent
+                    t += spent
+                    try_complete(day, day_start_min + t)
+                    continue
                 farm = step_rows[step_idx]["FarmFloor"]
                 fp = frontier_per_minute(farm, cfg, include_alpha_stones=True)
                 a = chunk * eta
@@ -435,10 +466,11 @@ def simulate_persona_calendar(cfg: I.ModelConfig, persona_name: str, step_rows: 
             try_complete(day, day_start_min + 1439)
         played_yesterday = played
 
-    return {"Days": days, "Gates": gates, "SurplusAtEnd": dict(bank)}
+    return {"Days": days, "Gates": gates, "SurplusAtEnd": dict(bank), "ExtraAttempts": extra_attempts}
 
 
-def simulate_progression(cfg: I.ModelConfig) -> Dict:
+def simulate_progression(cfg: I.ModelConfig, attempts: Dict[str, Dict[int, float]] | None = None) -> Dict:
+    """`attempts` maps a persona to its boss attempts per floor (combat.py); None keeps every boss a first-try clear."""
     mc_rng = random.Random(11)
     han_mc = simulate_single_target_pulls(cfg.permanent_banner, 7, trials=4000, rng=mc_rng)
     astrea_mc = simulate_single_target_pulls(cfg.limited_banner, 7, trials=4000, rng=mc_rng)
@@ -598,7 +630,8 @@ def simulate_progression(cfg: I.ModelConfig) -> Dict:
     # Calendar days per persona come from a day-by-day resource simulation (see simulate_persona_calendar):
     # each faucet only pays the resource it actually grants, so overnight Guard Post Gold no longer counts toward
     # Hero XP or Gem gates.
-    persona_calendar = {p_name: simulate_persona_calendar(cfg, p_name, step_rows) for p_name in I.PERSONAS}
+    persona_calendar = {p_name: simulate_persona_calendar(cfg, p_name, step_rows, (attempts or {}).get(p_name))
+                        for p_name in I.PERSONAS}
 
     cum_p10 = cum_p50 = cum_p90 = 0.0
     timeline = []
