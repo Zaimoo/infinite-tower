@@ -10,6 +10,7 @@ local PitBalanceConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitFo
 local B = require(ReplicatedStorage.Shared.Config.StatBalance)
 local ReforgeRules = require(ReplicatedStorage.Shared.Util.ReforgeRules)
 local TowerFloorConfig = require(ReplicatedStorage.Shared.Config.TowerFloorConfig)
+local EconomyTuning = require(ReplicatedStorage.Shared.Config.EconomyTuning)
 local FacilityConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("FacilityConfig"))
 local StatFormulas = {}
 
@@ -191,22 +192,33 @@ end
 -- Rift Attunement (Phase 6): in the tower, one hero's power is capped by how far its Master has climbed, so a lucky or premium
 -- pull is felt without skipping a biome. The pull itself (hero, star, rarity) is never changed, and labor is not capped.
 -- The cap is about 1.25x an on-curve hero two floors ahead of the highest floor reached, and rises with every new floor.
+-- Economy Step 3 (EconomyTuning AttunementPerHero): the reference is already one on-curve hero, two floors ahead even
+-- past Floor 50 (TowerFloorConfig extrapolates), so it is not divided by the squad size. Live clamps at Floor 50.
 StatFormulas.AttunementHeadroom = 1.25
 StatFormulas.AttunementFloorsAhead = 2
-local attunementCaps: { number }? = nil
+local attunementCaps: { [string]: { number } } = {} -- one table per setting combination (curve x reference)
 function StatFormulas.GetAttunementCap(maxFloorReached: number?): number
  local floor=math.clamp(math.floor(maxFloorReached or 1),1,TowerFloorConfig.FloorCount)
- if not attunementCaps then
+ local perHero=EconomyTuning.Read("AttunementPerHero")==true
+ local key=(if perHero then "h" else "m")..(if B.UnifiedCurveOn() then "u" else "l")
+ local caps=attunementCaps[key]
+ if not caps then
   -- Climbing never lowers the cap, even where the sawtooth or a bigger expected squad would: take the running maximum.
-  local caps,best={},0
+  local built,best={},0
   for f=1,TowerFloorConfig.FloorCount do
-   local ahead=math.min(TowerFloorConfig.FloorCount,f+StatFormulas.AttunementFloorsAhead)
-   best=math.max(best,StatFormulas.AttunementHeadroom*TowerFloorConfig.AttunementReferencePower(ahead)/B.ExpectedSquadSize(f))
-   caps[f]=best
+   local reference
+   if perHero then
+    reference=TowerFloorConfig.AttunementReferencePower(f+StatFormulas.AttunementFloorsAhead)
+   else
+    reference=TowerFloorConfig.AttunementReferencePower(math.min(TowerFloorConfig.FloorCount,f+StatFormulas.AttunementFloorsAhead))/B.ExpectedSquadSize(f)
+   end
+   best=math.max(best,StatFormulas.AttunementHeadroom*reference)
+   built[f]=best
   end
-  attunementCaps=caps
+  caps=built
+  attunementCaps[key]=built
  end
- return (attunementCaps :: { number })[floor]
+ return caps[floor]
 end
 -- HP's share of a hero's power from its own archetype shape (seed HP, ATK and interval, before weapon and training).
 function StatFormulas.GetAttunementHPShare(templateId: string?): number

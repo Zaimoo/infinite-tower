@@ -28,8 +28,8 @@
 | ---: | --- | --- | :---: | --- |
 | 0 | Model: boss attempts feed the persona calendar; pacing re-checked | §5.3 | S | – |
 | 1 | `EconomyTuning` switchboard (ConfigService, global keys mirrored for the client). Merged in PR #400 (`EconomyTuningService`) | – | S | – |
-| 2 | Unified F1–F50 stat curve and an accurate `RecommendedPower` (`UnifiedCurve`). Built on `feat/economy-unified-curve` | E1 | M | 1 |
-| 3 | Per-hero Attunement reference, extrapolated past F50 (`AttunementPerHero`) | E1 | S | 1 |
+| 2 | Unified F1–F50 stat curve and an accurate `RecommendedPower` (`UnifiedCurve`). Merged in PR #401 | E1 | M | 1 |
+| 3 | Per-hero Attunement reference, extrapolated past F50 (`AttunementPerHero`). Built on `feat/economy-attunement-per-hero` | E1 | S | 1 |
 | 4 | Banner seed parity (Aaron, Catio, Ignis, Diran) and no test weapons in new profiles | E1 | S | – |
 | 5 | **Combat Step 12:** Attunement cap `<= 2.5x`, shown in the squad UI (`AttunementHeadroom`) | C9 | S | 2, 3 |
 | 6 | Weapon donor rule Option A and Batch Auto-Promote (ships on: signed) | E2 | M | – |
