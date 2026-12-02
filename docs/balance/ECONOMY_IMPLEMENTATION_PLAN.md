@@ -29,8 +29,8 @@
 | 0 | Model: boss attempts feed the persona calendar; pacing re-checked | §5.3 | S | – |
 | 1 | `EconomyTuning` switchboard (ConfigService, global keys mirrored for the client). Merged in PR #400 (`EconomyTuningService`) | – | S | – |
 | 2 | Unified F1–F50 stat curve and an accurate `RecommendedPower` (`UnifiedCurve`). Merged in PR #401 | E1 | M | 1 |
-| 3 | Per-hero Attunement reference, extrapolated past F50 (`AttunementPerHero`). Built on `feat/economy-attunement-per-hero` | E1 | S | 1 |
-| 4 | Banner seed parity (Aaron, Catio, Ignis, Diran) and no test weapons in new profiles | E1 | S | – |
+| 3 | Per-hero Attunement reference, extrapolated past F50 (`AttunementPerHero`). Merged in PR #402 | E1 | S | 1 |
+| 4 | Banner seed parity (Aaron, Catio, Ignis, Diran) and no test weapons in new profiles. Built on `feat/economy-seed-parity` | E1 | S | – |
 | 5 | **Combat Step 12:** Attunement cap `<= 2.5x`, shown in the squad UI (`AttunementHeadroom`) | C9 | S | 2, 3 |
 | 6 | Weapon donor rule Option A and Batch Auto-Promote (ships on: signed) | E2 | M | – |
 | 7 | Combat XP curve, the Alpha XP fix, Boss first-clear XP (`CombatXpCurve`) | E4 | S | 1 |
@@ -77,7 +77,8 @@ Steps 4, 6 and 7 do not depend on each other and touch different files.
 ## 7. Step 4: Seed parity and clean new profiles (E1)
 
 - **Ships on.** `HeroCatalog` seeds: Aaron `36/450/1.00`, Catio `38/300/0.95`, Ignis `40/450/1.00`, Diran `44/300/0.90` (ATK/HP/interval), so permanent-banner heroes are no longer `0.41x–0.57x` Han.
-- **Ships on.** `createDefaultPlayerProfile` stops granting the 9 forge test weapons. Existing saves keep theirs.
+- **Ships on.** `createDefaultPlayerProfile` keeps only the two starter greataxes its heroes equip; the seven spare forge test weapons are gone. Existing saves keep theirs.
+- **As built:** the model's `live` preset now carries the new seeds, so the v2 audit's F10 Attunement overshoot reads `9.21x` (was `14.86x`) and the live permanent-banner squad sits at `1.17x` / `1.06x` of `RecommendedPower` on F10 / F30 (was `1.89x` / `1.77x`).
 
 ## 8. Step 5: Attunement cap `<= 2.5x` (combat Step 12, C9)
 

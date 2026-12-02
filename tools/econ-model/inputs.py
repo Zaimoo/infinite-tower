@@ -232,10 +232,10 @@ MIRROR_BANNER = {
 BANNER_HERO_SEEDS_LIVE = {
     "CALL_OF_THE_RIFT": {
         1: [(36, 340, 1.05, 15.0), (46, 220, 1.00, 18.0)],  # Gide, Shurn
-        2: [(28, 450, 1.10, 16.0)],                          # Aaron (0.57x Han DPS)
-        3: [(24, 280, 1.05, 20.0)],                          # Catio (0.49x Han DPS)
+        2: [(36, 450, 1.00, 16.0)],                          # Aaron (economy Step 4 parity; was 28/450/1.10, 0.57x Han DPS)
+        3: [(38, 300, 0.95, 20.0)],                          # Catio (economy Step 4 parity; was 24/280/1.05, 0.49x)
         4: [(42, 220, 0.80, 16.0)],                          # Aeli (1.18x Han DPS)
-        5: [(26, 450, 1.15, 18.0), (22, 300, 1.20, 22.0)],   # Ignis (0.49x), Diran (0.41x)
+        5: [(40, 450, 1.00, 18.0), (44, 300, 0.90, 22.0)],   # Ignis, Diran (economy Step 4 parity; were 0.49x / 0.41x)
         6: [(62, 320, 0.75, 20.0), (60, 220, 1.00, 22.0)],   # Edis, Vane
         7: [(40, 300, 0.85, 14.0)],                          # Han (1.00x calibration seed)
     },
