@@ -1304,9 +1304,11 @@ local pit = PitService.new({
 	end,
 })
 DataManager.PitService = pit
-function DataManager.GrantCombatXP(player: Player, uuid: string, amount: number): (boolean, any)
-	-- Hero XP Potion (GDD §4.9). PitService still applies its own per-grant cap.
-	return pit:GrantCombatXP(player, uuid, amount * PotionService.Multiplier(player, "HeroXP"))
+function DataManager.GrantCombatXP(player: Player, uuid: string, amount: number, maxGrant: number?): (boolean, any)
+	-- Hero XP Potion (GDD §4.9). PitService still applies its per-grant cap: PitBalanceConfig's MaxGrant, or with the
+	-- combat XP curve on (economy Step 7) the amount CombatXpRules gives, scaled by the potion here too.
+	local mult = PotionService.Multiplier(player, "HeroXP")
+	return pit:GrantCombatXP(player, uuid, amount * mult, if maxGrant then maxGrant * mult else nil)
 end
 (PitRequestFunc :: RemoteFunction).OnServerInvoke = function(player: Player, command: any, payload: any, targetPlot: any?)
 	if not validateCallerPlotOwnership(player, targetPlot) then

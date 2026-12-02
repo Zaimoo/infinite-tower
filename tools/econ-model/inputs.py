@@ -186,10 +186,11 @@ HERO_PROMOTION_COSTS = {
     6: (1250000, 85),
 }
 COMBAT_XP_LIVE = {
-    # CombatSimulation.server.luau:1144-1160 (ALPHA bug: falls into Ring1 = 25)
+    # PitBalanceConfig.CombatXP via CombatXpRules.Amount. The v2 audit's ALPHA bug (Alphas fell into Ring1 = 25) was
+    # fixed in economy Step 7: Alphas grant the Elite amount.
     "REGULAR": 25.0,
     "ELITE": 65.0,
-    "ALPHA": 25.0,
+    "ALPHA": 65.0,
     "BOSS": 150.0,
     "Cooldown": 8.0,
 }
