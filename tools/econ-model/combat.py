@@ -736,7 +736,8 @@ def analyze_combat(cfgs: Dict[str, I.ModelConfig]) -> Dict:
                 clear_at = lambda x, curve=curve: sum(w * _interp(grid, curve[pol], x) for pol, w in prof["Skill"].items())
                 per_floor.append(expected_attempts(clear_at, prof["R"], settings.mercy))
             attempts[persona] = {"Mean": sum(per_floor) / len(per_floor), "Worst": max(per_floor),
-                                 "WorstFloor": BOSS_FLOORS[per_floor.index(max(per_floor))]}
+                                 "WorstFloor": BOSS_FLOORS[per_floor.index(max(per_floor))],
+                                 "PerFloor": dict(zip(BOSS_FLOORS, per_floor))}
         sc["Attempts"] = attempts
         result["Scenarios"][label] = sc
 

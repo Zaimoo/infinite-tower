@@ -49,6 +49,26 @@ def run_combat(live: Dict, prop: Dict) -> Dict:
     return _load_combat().analyze_combat({"live": live["cfg"], "proposed": prop["cfg"]})
 
 
+def add_attempts_pacing(prop: Dict, combat: Dict) -> None:
+    """Economy implementation plan Step 0: re-run the persona calendar with v4 boss attempts (unified plan §5.3)."""
+    _, _, _, _, P, _ = _load_pkg()
+    attempts = {p: a["PerFloor"] for p, a in combat["Scenarios"]["v4"]["Attempts"].items()}
+    prop["attempts"] = attempts
+    prop["progression_v4"] = P.simulate_progression(prop["cfg"], attempts)
+
+
+def verify_attempts_pacing(prop: Dict) -> None:
+    """The v3 pacing windows still hold once v4 bosses take more than one attempt."""
+    prog = prop["progression_v4"]
+    core = _days(prog, "Core")
+    for fl, (a, b) in VERIFY_CORE_WINDOWS.items():
+        assert core[fl] is not None and a <= core[fl] <= b, f"v4 attempts: Core reaches F{fl} on D{core[fl]}, outside D{a}-D{b}"
+    for a, b, gap in _biome_gaps(_days(prog, "Casual"), 35):
+        assert gap <= VERIFY_CASUAL_MAX_BIOME_DAYS_TO_F35, f"v4 attempts: Casual takes {gap} days from F{a} to F{b}"
+    grinder_f50 = _days(prog, "Grinder")[50]
+    assert grinder_f50 is not None and grinder_f50 >= VERIFY_GRINDER_MIN_F50_DAY, f"v4 attempts: Grinder exhausts F50 on D{grinder_f50}"
+
+
 def _fmt(n: float) -> str:
     mag = abs(n)
     if mag >= 1e12:
@@ -376,7 +396,7 @@ def combat_section(combat: Dict) -> list:
         lines.append(f"| {label} | " + " | ".join(_pct(sc[label]["Alpha"][(12, p)]["Clear"]) for p in pols) + " |")
     lines += [
         "",
-        "#### Attempts per boss (feeds pacing, Plan §5.3)",
+        "#### Attempts per boss (feeds pacing, Plan §5.3; §4.4 below)",
         "",
         "Expected attempts to a first clear, from each persona's Power Ratio and skill mix (`inputs.COMBAT_PERSONAS`). v4 includes the mercy buff (C10).",
         "",
@@ -397,6 +417,41 @@ def combat_section(combat: Dict) -> list:
         f"4. **v4 makes skill matter**: Skilled {_pct(v4['BandAvg'][(1.0, 'Skilled')])}, Average {_pct(v4['BandAvg'][(1.0, 'Average')])}, No input {_pct(v4['BandAvg'][(1.0, 'No input')])} on-curve. Kiting falls to {_pct(v4['DiagAvg']['Kite only'])}: telegraphs track until 0.8 s before impact (C12), bosses leap onto a squad that holds out of reach (C14), and an enrage at 120 s ends the endless kite (C15). Sprint stays allowed (see the anti-kite table). Recall reflex falls to {_pct(v4['DiagAvg']['Recall reflex'])}.",
         f"5. **v4 makes the Healer close to mandatory.** Without one, the squad clears {_pct(sum(v4['Mix'][(fl, 'No Healer', 'Average')]['Clear'] for fl in C.BOSS_FLOORS) / len(C.BOSS_FLOORS))} with average play, against {_pct(v4['BandAvg'][(1.0, 'Average')])} for the Balanced squad. That is a gacha-roster lock for anyone who has not pulled a Healer, so Signatures need some answer in every archetype (for example a small personal barrier on each hero's Skill) before C3 ships.",
         "6. **v4 still misses part of the band.** Average play sits just under `75%`, and floors still differ: F35–F40 are harsh and F5–F10 soft, because windups shorten with depth while the squad's power spread changes from floor to floor. Next levers: clearer telegraphs and a Perfect Recall payoff average players actually reach, then per-biome boss ATK and HP trims from the Studio bench.",
+        "",
+    ]
+    return lines
+
+
+def attempts_pacing_section(prop: Dict, pdays: Dict) -> list:
+    """§4.4: the v3 calendar re-run with v4 boss attempts (economy implementation plan Step 0)."""
+    if "progression_v4" not in prop:
+        return []
+    I = _load_pkg()[0]
+    vdays = {p: _days(prop["progression_v4"], p) for p in pdays}
+    att = prop["attempts"]
+    floors = [f for f in sorted(vdays["Core"]) if f % 10 == 0 or f == 5]
+    lines = [
+        "### 4.4 Pacing with Boss Attempts (v4 Combat)",
+        "",
+        f"The calendar above assumes every boss falls first try. Here each boss floor takes the v4 fight model's expected attempts (§2.3, with mercy). Once a step's resources are met, each failed attempt costs `{_load_pkg()[4].FAILED_ATTEMPT_MINUTES}` minutes of session time with no income and `{_load_pkg()[4].FAILED_ATTEMPT_LOOT_SHARE:.0%}` of a floor's loot.",
+        "",
+        "| Persona | " + " | ".join(f"F{f}" for f in floors) + " | Attempts (mean / worst) |",
+        "| --- |" + " ---: |" * (len(floors) + 1),
+    ]
+    for p in I.PERSONAS:
+        cells = []
+        for f in floors:
+            a, b = pdays[p][f], vdays[p][f]
+            cells.append("> D400" if b is None else (f"D{b}" if a == b else f"**D{b}** (D{a})"))
+        per = [v for f, v in att[p].items()]
+        lines.append(f"| {p} | " + " | ".join(cells) + f" | {sum(per) / len(per):.2f} / {max(per):.2f} |")
+    shifted = [(p, f, pdays[p][f], vdays[p][f]) for p in I.PERSONAS for f in sorted(vdays[p])
+               if pdays[p][f] is not None and vdays[p][f] is not None and vdays[p][f] != pdays[p][f]]
+    note = ", ".join(f"{p} F{f} D{a}→D{b}" for p, f, a, b in shifted) or "none"
+    lines += [
+        "",
+        f"- **Anchors that move:** {note}. Hero XP is still the binding gate, and a failed attempt costs minutes, not days, so harder bosses barely move the calendar. The unified plan's guess of Core F50 `2–4` days later does not hold in the model; no XP has to be given back.",
+        "- **What this leaves out:** the attempts assume players try a boss when on-curve (`R` from `inputs.COMBAT_PERSONAS`). Players who are under-curve, or who quit for the day after a loss, lose more. `tower_boss_fight` telemetry (attempt and days-stuck fields) replaces this estimate after soft launch.",
         "",
     ]
     return lines
@@ -643,6 +698,9 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         f"- **Casual** matches the plan to F20, then falls behind. The worst biome is **F{worst_casual_gap[0]}→F{worst_casual_gap[1]}: {worst_casual_gap[2]} days**. A 30-min, 5-day player gets about a quarter of Core's playtime; even with a fully rested session every day, the plan's D45–55 for F40 would need roughly 2x more catch-up. Recommendation: accept Casual F40 ≈ D{pdays['Casual'][40]} and hold Casuals with cadence instead: at most 14 days per biome through F35 (enforced by `--verify`), plus the 7-day track, raids and the Pass.",
         f"- **Grinder** finishes F50 on **D{pdays['Grinder'][50]}**, inside one season. Raising XP pacing further would punish Core, so Grinders need a post-F50 loop (the `7★` Mythical chase, Endless Rift / leaderboards, raid tiers) before launch.",
         "",
+    ]
+    lines += attempts_pacing_section(prop, pdays)
+    lines += [
         "---",
         "",
         "## 5. Priority #2: Retention-Aligned Monetization & DevEx Funnel",
@@ -783,12 +841,15 @@ def main() -> int:
     live = run_all("live")
     prop = run_all("proposed")
     combat = run_combat(live, prop)
+    add_attempts_pacing(prop, combat)
 
     if args.verify:
         verify_live_baseline(live, prop)
         print("[OK] Live baseline reproduced; proposed preset meets difficulty, pacing, cadence and store targets.")
         verify_combat(combat)
         print("[OK] Fight model reproduces the dodge/kite audit; v4 candidates meet the damage budget and skill invariants.")
+        verify_attempts_pacing(prop)
+        print("[OK] Pacing windows still hold with v4 boss attempts.")
 
     report_md = generate_markdown_report(live, prop, combat)
     repo_root = Path(__file__).resolve().parents[2]

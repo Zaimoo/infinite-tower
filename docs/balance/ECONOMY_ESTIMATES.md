@@ -222,7 +222,7 @@ Hits and dodges count heroes: one Signature that catches three heroes is three h
 | v3 | 100% | 100% | 100% | 100% | 100% |
 | v4 | 100% | 100% | 100% | 100% | 100% |
 
-#### Attempts per boss (feeds pacing, Plan §5.3)
+#### Attempts per boss (feeds pacing, Plan §5.3; §4.4 below)
 
 Expected attempts to a first clear, from each persona's Power Ratio and skill mix (`inputs.COMBAT_PERSONAS`). v4 includes the mercy buff (C10).
 
@@ -321,6 +321,20 @@ Days are 0-based like retention metrics: D0 is install day, D7 is a week later. 
 - **Core** hits every window from F40 on and is a day early at F20 and F30. F10 lands in the first session, which is fine for D1 retention.
 - **Casual** matches the plan to F20, then falls behind. The worst biome is **F45→F50: 36 days**. A 30-min, 5-day player gets about a quarter of Core's playtime; even with a fully rested session every day, the plan's D45–55 for F40 would need roughly 2x more catch-up. Recommendation: accept Casual F40 ≈ D71 and hold Casuals with cadence instead: at most 14 days per biome through F35 (enforced by `--verify`), plus the 7-day track, raids and the Pass.
 - **Grinder** finishes F50 on **D20**, inside one season. Raising XP pacing further would punish Core, so Grinders need a post-F50 loop (the `7★` Mythical chase, Endless Rift / leaderboards, raid tiers) before launch.
+
+### 4.4 Pacing with Boss Attempts (v4 Combat)
+
+The calendar above assumes every boss falls first try. Here each boss floor takes the v4 fight model's expected attempts (§2.3, with mercy). Once a step's resources are met, each failed attempt costs `3.5` minutes of session time with no income and `25%` of a floor's loot.
+
+| Persona | F5 | F10 | F20 | F30 | F40 | F50 | Attempts (mean / worst) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Casual | D0 | D1 | D11 | D36 | D71 | D129 | 1.54 / 2.56 |
+| Core | D0 | D0 | D4 | D13 | D26 | D48 | 1.19 / 1.47 |
+| Grinder | D0 | D0 | D2 | D5 | D11 | D20 | 1.00 / 1.00 |
+| LightPayer | D0 | D0 | D4 | D12 | D24 | D45 | 1.09 / 1.23 |
+
+- **Anchors that move:** Casual F15 D4→D7, Core F45 D34→D35. Hero XP is still the binding gate, and a failed attempt costs minutes, not days, so harder bosses barely move the calendar. The unified plan's guess of Core F50 `2–4` days later does not hold in the model; no XP has to be given back.
+- **What this leaves out:** the attempts assume players try a boss when on-curve (`R` from `inputs.COMBAT_PERSONAS`). Players who are under-curve, or who quit for the day after a loss, lose more. `tower_boss_fight` telemetry (attempt and days-stuck fields) replaces this estimate after soft launch.
 
 ---
 
