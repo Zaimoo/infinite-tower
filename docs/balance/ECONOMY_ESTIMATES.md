@@ -20,7 +20,7 @@ v3 is a review of v2's model and proposed tuning. Five problems were found and f
 | **Worst single-floor HP step** | #1 Difficulty | **F10: `15.10x`** | **F5: `1.73x`** | Floor 10 brick wall removed |
 | **Squad DPS growth per biome** | #1 Difficulty | `3.13x–31.39x` | **`5.79x–6.33x`** | No `F40→F45` 31x cliff; every biome feels the same size |
 | **Weakest hero vs Boss basic hits** | #1 Difficulty | **F10: `1.36`** | **F50: `4.86`** | Recall `[E]` and healing become tactical |
-| **Rift Attunement cap vs on-curve hero** | #1 Balance | `5.1x–25.3x` | **`1.7x–3.0x`** | Code now does what its comment says (`1.25x` the on-curve hero 2 floors ahead) |
+| **Rift Attunement cap vs on-curve hero** | #1 Balance | `5.1x–25.3x` | **`1.5x–2.7x`** | The reference is one on-curve hero 2 floors ahead and the headroom is `1.13` (combat Step 12), so the cap stays `<= 2.5x` an on-curve hero (`2.48x` at most); the range here is against the permanent-banner squad's average hero |
 | **Core reaches F20 / F30 / F50** | #1 Pacing | D4 / D11 / D103 | **D4 / D13 / D48** | Plan: D5–7 / D14–18 / D42–55 |
 | **Grinder content runway (F50)** | #1 Retention | D32 | **D20** | Under one 28-day season: needs post-F50 endgame |
 | **Casual reaches F20 / F40** | #1 Retention | D17 / D119 | **D11 / D71** | Plan: D10–14 / D45–55 (F40 still late) |
@@ -83,19 +83,19 @@ Boss/Apex TTK is the same on every boss floor by construction: enemy HP is defin
 
 | Floor | Live Reg HP (`Step`) | Proposed Reg HP (`Step`) | Live Boss/Apex TTK (75%) | Prop Boss/Apex TTK (75%) | Live Weakest Survival | Prop Weakest Survival | Live Attunement Cap | Prop Attunement Cap |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **F1** | `380` (`1.00x`) | `3,685` (`1.00x`) | 5.2s | 18.2s | `55.10` hits | **`7.38` hits** | `5.51x` | **`2.96x`** |
-| **F5** | `3,412` (`1.72x`) | `31,264` (`1.73x`) | 18.7s | 43.9s | `8.10` hits | **`5.57` hits** | `8.46x` | **`2.58x`** |
-| **F9** | `10,628` (`1.50x`) | `112,753` (`1.56x`) | 4.8s | 24.7s | `14.67` hits | **`7.23` hits** | `12.03x` | **`1.81x`** |
-| **F10** | `160,495` (`15.10x`) | `181,116` (`1.61x`) | 58.5s | 43.9s | `1.36` hits | **`5.66` hits** | `9.21x` | **`2.74x`** |
-| **F11** | `154,040` (`0.96x`) | `168,677` (`0.93x`) | 23.0s | 18.2s | `2.77` hits | **`9.99` hits** | `6.46x` | **`2.53x`** |
-| **F15** | `1.09M` (`1.66x`) | `1.06M` (`1.61x`) | 58.5s | 43.9s | `2.28` hits | **`6.20` hits** | `8.43x` | **`2.65x`** |
-| **F20** | `3.76M` (`1.45x`) | `6.35M` (`1.62x`) | 58.5s | 43.9s | `3.32` hits | **`7.00` hits** | `6.49x` | **`2.66x`** |
-| **F25** | `11.78M` (`1.42x`) | `40.17M` (`1.63x`) | 58.5s | 43.9s | `3.32` hits | **`7.06` hits** | `5.73x` | **`2.46x`** |
-| **F30** | `84.86M` (`1.68x`) | `237.14M` (`1.61x`) | 58.5s | 43.9s | `2.44` hits | **`6.66` hits** | `5.91x` | **`2.37x`** |
-| **F35** | `485.22M` (`1.60x`) | `1.40B` (`1.61x`) | 58.5s | 43.9s | `2.67` hits | **`7.17` hits** | `5.25x` | **`2.22x`** |
-| **F40** | `2.63B` (`1.58x`) | `8.21B` (`1.61x`) | 58.5s | 43.9s | `2.56` hits | **`6.98` hits** | `7.68x` | **`1.82x`** |
-| **F45** | `82.50B` (`2.25x`) | `49.62B` (`1.62x`) | 58.5s | 43.9s | `3.63` hits | **`6.52` hits** | `6.49x` | **`1.93x`** |
-| **F50** | `1.39T` (`1.99x`) | `289.97B` (`1.61x`) | 58.5s | 43.9s | `3.66` hits | **`4.86` hits** | `5.47x` | **`2.19x`** |
+| **F1** | `380` (`1.00x`) | `3,685` (`1.00x`) | 5.2s | 18.2s | `55.10` hits | **`7.38` hits** | `5.51x` | **`2.68x`** |
+| **F5** | `3,412` (`1.72x`) | `31,264` (`1.73x`) | 18.7s | 43.9s | `8.10` hits | **`5.57` hits** | `8.46x` | **`2.33x`** |
+| **F9** | `10,628` (`1.50x`) | `112,753` (`1.56x`) | 4.8s | 24.7s | `14.67` hits | **`7.23` hits** | `12.03x` | **`1.64x`** |
+| **F10** | `160,495` (`15.10x`) | `181,116` (`1.61x`) | 58.5s | 43.9s | `1.36` hits | **`5.66` hits** | `9.21x` | **`2.47x`** |
+| **F11** | `154,040` (`0.96x`) | `168,677` (`0.93x`) | 23.0s | 18.2s | `2.77` hits | **`9.99` hits** | `6.46x` | **`2.28x`** |
+| **F15** | `1.09M` (`1.66x`) | `1.06M` (`1.61x`) | 58.5s | 43.9s | `2.28` hits | **`6.20` hits** | `8.43x` | **`2.40x`** |
+| **F20** | `3.76M` (`1.45x`) | `6.35M` (`1.62x`) | 58.5s | 43.9s | `3.32` hits | **`7.00` hits** | `6.49x` | **`2.40x`** |
+| **F25** | `11.78M` (`1.42x`) | `40.17M` (`1.63x`) | 58.5s | 43.9s | `3.32` hits | **`7.06` hits** | `5.73x` | **`2.22x`** |
+| **F30** | `84.86M` (`1.68x`) | `237.14M` (`1.61x`) | 58.5s | 43.9s | `2.44` hits | **`6.66` hits** | `5.91x` | **`2.14x`** |
+| **F35** | `485.22M` (`1.60x`) | `1.40B` (`1.61x`) | 58.5s | 43.9s | `2.67` hits | **`7.17` hits** | `5.25x` | **`2.00x`** |
+| **F40** | `2.63B` (`1.58x`) | `8.21B` (`1.61x`) | 58.5s | 43.9s | `2.56` hits | **`6.98` hits** | `7.68x` | **`1.65x`** |
+| **F45** | `82.50B` (`2.25x`) | `49.62B` (`1.62x`) | 58.5s | 43.9s | `3.63` hits | **`6.52` hits** | `6.49x` | **`1.75x`** |
+| **F50** | `1.39T` (`1.99x`) | `289.97B` (`1.61x`) | 58.5s | 43.9s | `3.66` hits | **`4.86` hits** | `5.47x` | **`1.98x`** |
 
 Attunement Cap is the cap divided by an on-curve permanent-banner hero **on the same floor**: how much stronger than the curve a lucky or bought hero can be. In `proposed` the reference is the on-curve **per-hero** power two floors ahead (live sums a whole floor's mobs), and Floors 49–50 extrapolate past Floor 50 instead of clamping.
 
@@ -424,7 +424,7 @@ Every input below is an **assumption** (`inputs.FUNNEL_STORE_ASSUMPTIONS` / `RET
 | `TowerFloorConfig.luau:37` | `UnlockAllFloorsForTesting` | `true` | **`false`** *(Launch Blocker)* | Blocker |
 | `WeaponPromotion.luau:8` | `IsDonorFor` star check | `donor.Star == target.Star` (`5,040` copies to `7★`) | **`(donor.Star or 1) == 1`** *(Option A: `22` copies to `7★`)* | #1 & #2 |
 | `StatBalance.luau:100-190` | `ExpectedSquads` & `CurveStartFloor` | Split `legacyAnchors` → `F10` `15.1x` cliff, `F40→F45` `31.4x` DPS jump | **Unified `F1..F50` anchors (`inputs.py` proposed squads): `5.8x–6.3x` per biome, `<= 1.73x` per floor, `>= 4.86` Boss hits** | #1 |
-| `TowerFloorConfig.luau:179` & `StatFormulas.luau:198` | `AttunementReferencePower` | Sums a floor's mob power ÷ squad size; clamps at F50 (`5.1x–25.3x` hero) | **On-curve per-hero power at `f+2`, extrapolated past F50; headroom stays `1.25`** (`1.7x–3.0x` hero) | #1 |
+| `TowerFloorConfig.luau:179` & `StatFormulas.luau:198` | `AttunementReferencePower` | Sums a floor's mob power ÷ squad size; clamps at F50 (`5.1x–25.3x` hero) | **On-curve per-hero power at `f+2`, extrapolated past F50; headroom `1.25` -> `1.13`** (`1.5x–2.7x` hero) | #1 |
 | `HeroCatalog.luau:64-115` & `DataManager:1040` | Banner seeds, 50/50, Soft Pity & Spark | `Catio/Ignis/Diran <0.5x` DPS; 50/50 only at pull 100; `P90 = 3,428` | **Seed DPS parity + 50/50 on all Exalted+ + Soft Pity (`90`/`75`) + `300`-pull Spark** | #1 |
 | `RelicConfig.luau:171` & `TowerFloorConfig:251` | Relic Gold/Gems & Kill Gems | `474x` Gold inflation; `96–305` pulls/hr | **`149x` Gold curve; `12–52` pulls/hr + boosted First-Clear/Quest/Login Gems** | #1 |
 | `CombatSimulation.server.luau:1144` | `awardParticipationXP` | Flat `25/65/150` (`ALPHA` = `25` bug) | **`7/20/35/65 x 1.033^(f-1)`** (Regular `7` at F1 → `35` at F50) + `5x` Boss first-clear XP | #1 |

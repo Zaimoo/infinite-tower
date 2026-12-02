@@ -61,7 +61,7 @@ This document turns the simulator's v4 candidate set into game work. It covers w
 | 9 | Anti-kite: gap-closer leap and enrage. Built on `feat/combat-anti-kite` (`AntiKiteRules`) | C14, C15 | M | 4, 5 |
 | 10 | Mercy buff after 3 failed attempts. Version 1 built on `feat/combat-mercy-buff` (`MercyRules`) | C10 | S | 0 (attempt counter) |
 | 11 | Signature answer for every archetype (no-Healer lock) | new | M | design first, then 7 |
-| 12 | Attunement cap `2.5x`. Scheduled as Step 5 of `ECONOMY_IMPLEMENTATION_PLAN.md` | C9 | S | the economy v3 Attunement reference change (economy Steps 2 and 3) |
+| 12 | Attunement cap `2.5x`. Built as Step 5 of `ECONOMY_IMPLEMENTATION_PLAN.md` (`AttunementHeadroom` `1.13`) | C9 | S | the economy v3 Attunement reference change (economy Steps 2 and 3) |
 | later | Biome mechanic ladder; Master pressure experiment; no-sprint fallback | C8, C11, C13 | L | 5–9 |
 
 Steps 2, 3, 4, 8 and 10 do not touch the same code and can be worked in parallel, each as its own PR off `main`.
@@ -412,6 +412,7 @@ Add the chosen one to `combat.py` and to `ArchetypeCombatSkills.luau` (or `HeroS
   - At `1.3x`, fights take `42 s` instead of `56 s` and clear `97%`.
   - At `2x`, they take `27 s` with nobody downed.
 - **Outside the tower:** power above the cap still shows in raids and the Power Leaderboard.
+- **As built (economy Step 5):** `EconomyTuning` `AttunementHeadroom` (global, live `1.25`). With the unified curve and the per-hero reference on, `1.13` holds the cap at `<= 2.5x` an on-curve hero on every floor (peak `2.48x` on F1), and the econ model's `--verify` asserts it. The Squad Deploy badge shows the cap (`ATTUNED TO N`) and Tower Power.
 
 ---
 

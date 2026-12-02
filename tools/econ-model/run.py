@@ -109,7 +109,8 @@ VERIFY_CORE_WINDOWS = {20: (4, 7), 30: (12, 18), 40: (24, 32), 50: (42, 55)}
 VERIFY_CASUAL_MAX_BIOME_DAYS_TO_F35 = 14
 VERIFY_GRINDER_MIN_F50_DAY = 18
 VERIFY_BIOME_DPS_BAND = (5.0, 6.5)
-VERIFY_MAX_ATTUNEMENT_VS_HERO = 3.0
+VERIFY_MAX_ATTUNEMENT_VS_HERO = 3.0  # against the permanent-banner squad's average hero
+VERIFY_MAX_ATTUNEMENT_VS_CURVE_HERO = 2.5  # combat Step 12 (C9): against the on-curve hero (SquadPower / Size)
 
 
 def _days(prog: Dict, persona: str) -> Dict[int, int | None]:
@@ -198,7 +199,9 @@ def verify_live_baseline(live: Dict, prop: Dict) -> None:
     for a, b, r in p_diff["BiomeDpsJumps"]:
         assert lo <= r <= hi, f"Proposed F{a}->F{b} squad DPS jump {r:.2f}x outside {lo}-{hi}x"
     worst_att = max(f["AttCapVsAvgHero"] for f in p_diff["Floors"])
-    assert worst_att <= VERIFY_MAX_ATTUNEMENT_VS_HERO, f"Proposed Attunement cap reaches {worst_att:.2f}x an on-curve hero"
+    assert worst_att <= VERIFY_MAX_ATTUNEMENT_VS_HERO, f"Proposed Attunement cap reaches {worst_att:.2f}x an average hero"
+    worst_curve = max(f["AttCapVsCurveHero"] for f in p_diff["Floors"])
+    assert worst_curve <= VERIFY_MAX_ATTUNEMENT_VS_CURVE_HERO, f"Proposed Attunement cap reaches {worst_curve:.2f}x an on-curve hero"
 
     # 6. Proposed retention guardrails: session flow, pacing windows, Casual cadence, Grinder runway, Battle Pass
     for fl_row in prop["retention"]["FlowStages"]:
@@ -480,6 +483,8 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
     p_jumps = [r for _, _, r in pd["BiomeDpsJumps"]]
     l_att = [f["AttCapVsAvgHero"] for f in ld["Floors"]]
     p_att = [f["AttCapVsAvgHero"] for f in pd["Floors"]]
+    p_curve = [f["AttCapVsCurveHero"] for f in pd["Floors"]]
+    prop_cfg_headroom = f"{I.PROPOSED_ATTUNEMENT_HEADROOM:.2f}"
     f50_gold_min = pe["FloorTable"][-1]["GoldPerMin"]
     l_f50_gold_min = le["FloorTable"][-1]["GoldPerMin"]
     han_cut = lp["HanMonteCarlo"]["P90Pulls"] / max(1, pp["HanMonteCarlo"]["P90Pulls"])
@@ -518,7 +523,7 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         f"| **Worst single-floor HP step** | #1 Difficulty | **F{ld['MaxFloorStep'][0]}: `{ld['MaxFloorStep'][1]:.2f}x`** | **F{pd['MaxFloorStep'][0]}: `{pd['MaxFloorStep'][1]:.2f}x`** | Floor 10 brick wall removed |",
         f"| **Squad DPS growth per biome** | #1 Difficulty | `{min(l_jumps):.2f}x–{max(l_jumps):.2f}x` | **`{min(p_jumps):.2f}x–{max(p_jumps):.2f}x`** | No `F40→F45` 31x cliff; every biome feels the same size |",
         f"| **Weakest hero vs Boss basic hits** | #1 Difficulty | **F{ld['MinBossWeakestHits'][0]}: `{ld['MinBossWeakestHits'][1]:.2f}`** | **F{pd['MinBossWeakestHits'][0]}: `{pd['MinBossWeakestHits'][1]:.2f}`** | Recall `[E]` and healing become tactical |",
-        f"| **Rift Attunement cap vs on-curve hero** | #1 Balance | `{min(l_att):.1f}x–{max(l_att):.1f}x` | **`{min(p_att):.1f}x–{max(p_att):.1f}x`** | Code now does what its comment says (`1.25x` the on-curve hero 2 floors ahead) |",
+        f"| **Rift Attunement cap vs on-curve hero** | #1 Balance | `{min(l_att):.1f}x–{max(l_att):.1f}x` | **`{min(p_att):.1f}x–{max(p_att):.1f}x`** | The reference is one on-curve hero 2 floors ahead and the headroom is `{prop_cfg_headroom}` (combat Step 12), so the cap stays `<= 2.5x` an on-curve hero (`{max(p_curve):.2f}x` at most); the range here is against the permanent-banner squad's average hero |",
         f"| **Core reaches F20 / F30 / F50** | #1 Pacing | D{ldays['Core'][20]} / D{ldays['Core'][30]} / D{ldays['Core'][50]} | **D{pdays['Core'][20]} / D{pdays['Core'][30]} / D{pdays['Core'][50]}** | Plan: D5–7 / D14–18 / D42–55 |",
         f"| **Grinder content runway (F50)** | #1 Retention | D{ldays['Grinder'][50]} | **D{pdays['Grinder'][50]}** | Under one 28-day season: needs post-F50 endgame |",
         f"| **Casual reaches F20 / F40** | #1 Retention | D{ldays['Casual'][20]} / D{ldays['Casual'][40]} | **D{pdays['Casual'][20]} / D{pdays['Casual'][40]}** | Plan: D10–14 / D45–55 (F40 still late) |",
@@ -794,7 +799,7 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         "| `TowerFloorConfig.luau:37` | `UnlockAllFloorsForTesting` | `true` | **`false`** *(Launch Blocker)* | Blocker |",
         "| `WeaponPromotion.luau:8` | `IsDonorFor` star check | `donor.Star == target.Star` (`5,040` copies to `7★`) | **`(donor.Star or 1) == 1`** *(Option A: `22` copies to `7★`)* | #1 & #2 |",
         f"| `StatBalance.luau:100-190` | `ExpectedSquads` & `CurveStartFloor` | Split `legacyAnchors` → `F10` `15.1x` cliff, `F40→F45` `31.4x` DPS jump | **Unified `F1..F50` anchors (`inputs.py` proposed squads): `{min(p_jumps):.1f}x–{max(p_jumps):.1f}x` per biome, `<= {pd['MaxFloorStep'][1]:.2f}x` per floor, `>= {pd['MinBossWeakestHits'][1]:.2f}` Boss hits** | #1 |",
-        f"| `TowerFloorConfig.luau:179` & `StatFormulas.luau:198` | `AttunementReferencePower` | Sums a floor's mob power ÷ squad size; clamps at F50 (`{min(l_att):.1f}x–{max(l_att):.1f}x` hero) | **On-curve per-hero power at `f+2`, extrapolated past F50; headroom stays `1.25`** (`{min(p_att):.1f}x–{max(p_att):.1f}x` hero) | #1 |",
+        f"| `TowerFloorConfig.luau:179` & `StatFormulas.luau:198` | `AttunementReferencePower` | Sums a floor's mob power ÷ squad size; clamps at F50 (`{min(l_att):.1f}x–{max(l_att):.1f}x` hero) | **On-curve per-hero power at `f+2`, extrapolated past F50; headroom `1.25` -> `{prop_cfg_headroom}`** (`{min(p_att):.1f}x–{max(p_att):.1f}x` hero) | #1 |",
         "| `HeroCatalog.luau:64-115` & `DataManager:1040` | Banner seeds, 50/50, Soft Pity & Spark | `Catio/Ignis/Diran <0.5x` DPS; 50/50 only at pull 100; `P90 = 3,428` | **Seed DPS parity + 50/50 on all Exalted+ + Soft Pity (`90`/`75`) + `300`-pull Spark** | #1 |",
         "| `RelicConfig.luau:171` & `TowerFloorConfig:251` | Relic Gold/Gems & Kill Gems | `474x` Gold inflation; `96–305` pulls/hr | **`149x` Gold curve; `12–52` pulls/hr + boosted First-Clear/Quest/Login Gems** | #1 |",
         "| `CombatSimulation.server.luau:1144` | `awardParticipationXP` | Flat `25/65/150` (`ALPHA` = `25` bug) | **`7/20/35/65 x 1.033^(f-1)`** (Regular `7` at F1 → `35` at F50) + `5x` Boss first-clear XP | #1 |",

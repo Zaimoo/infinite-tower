@@ -191,16 +191,21 @@ end
 
 -- Rift Attunement (Phase 6): in the tower, one hero's power is capped by how far its Master has climbed, so a lucky or premium
 -- pull is felt without skipping a biome. The pull itself (hero, star, rarity) is never changed, and labor is not capped.
--- The cap is about 1.25x an on-curve hero two floors ahead of the highest floor reached, and rises with every new floor.
+-- The cap is AttunementHeadroom x an on-curve hero two floors ahead of the highest floor reached, and rises with every new floor.
 -- Economy Step 3 (EconomyTuning AttunementPerHero): the reference is already one on-curve hero, two floors ahead even
 -- past Floor 50 (TowerFloorConfig extrapolates), so it is not divided by the squad size. Live clamps at Floor 50.
-StatFormulas.AttunementHeadroom = 1.25
+-- Combat Step 12 (economy Step 5): the headroom is EconomyTuning AttunementHeadroom (global, live 1.25). With UnifiedCurve and
+-- AttunementPerHero on, 1.13 keeps the cap <= 2.5x an on-curve hero on every floor (tools/econ-model --verify).
+function StatFormulas.GetAttunementHeadroom(): number
+ return EconomyTuning.Read("AttunementHeadroom") :: number
+end
 StatFormulas.AttunementFloorsAhead = 2
-local attunementCaps: { [string]: { number } } = {} -- one table per setting combination (curve x reference)
+local attunementCaps: { [string]: { number } } = {} -- one table per setting combination (curve x reference x headroom)
 function StatFormulas.GetAttunementCap(maxFloorReached: number?): number
  local floor=math.clamp(math.floor(maxFloorReached or 1),1,TowerFloorConfig.FloorCount)
  local perHero=EconomyTuning.Read("AttunementPerHero")==true
- local key=(if perHero then "h" else "m")..(if B.UnifiedCurveOn() then "u" else "l")
+ local headroom=StatFormulas.GetAttunementHeadroom()
+ local key=(if perHero then "h" else "m")..(if B.UnifiedCurveOn() then "u" else "l")..tostring(headroom)
  local caps=attunementCaps[key]
  if not caps then
   -- Climbing never lowers the cap, even where the sawtooth or a bigger expected squad would: take the running maximum.
@@ -212,7 +217,7 @@ function StatFormulas.GetAttunementCap(maxFloorReached: number?): number
    else
     reference=TowerFloorConfig.AttunementReferencePower(math.min(TowerFloorConfig.FloorCount,f+StatFormulas.AttunementFloorsAhead))/B.ExpectedSquadSize(f)
    end
-   best=math.max(best,StatFormulas.AttunementHeadroom*reference)
+   best=math.max(best,headroom*reference)
    built[f]=best
   end
   caps=built

@@ -1,6 +1,6 @@
 # Economy Implementation Plan: From the Model to the Game
 
-**Status:** in progress, 2026-12-02. Step 0 merged in PR #399. Every step's key defaults to live behaviour.
+**Status:** in progress, 2026-12-02. Steps 0–4 merged in PRs #399–#403. Every step's key defaults to live behaviour.
 
 **Source:**
 
@@ -30,8 +30,8 @@
 | 1 | `EconomyTuning` switchboard (ConfigService, global keys mirrored for the client). Merged in PR #400 (`EconomyTuningService`) | – | S | – |
 | 2 | Unified F1–F50 stat curve and an accurate `RecommendedPower` (`UnifiedCurve`). Merged in PR #401 | E1 | M | 1 |
 | 3 | Per-hero Attunement reference, extrapolated past F50 (`AttunementPerHero`). Merged in PR #402 | E1 | S | 1 |
-| 4 | Banner seed parity (Aaron, Catio, Ignis, Diran) and no test weapons in new profiles. Built on `feat/economy-seed-parity` | E1 | S | – |
-| 5 | **Combat Step 12:** Attunement cap `<= 2.5x`, shown in the squad UI (`AttunementHeadroom`) | C9 | S | 2, 3 |
+| 4 | Banner seed parity (Aaron, Catio, Ignis, Diran) and no test weapons in new profiles. Merged in PR #403 | E1 | S | – |
+| 5 | **Combat Step 12:** Attunement cap `<= 2.5x`, shown in the squad UI (`AttunementHeadroom`). Built on `feat/economy-attunement-cap` | C9 | S | 2, 3 |
 | 6 | Weapon donor rule Option A and Batch Auto-Promote (ships on: signed) | E2 | M | – |
 | 7 | Combat XP curve, the Alpha XP fix, Boss first-clear XP (`CombatXpCurve`) | E4 | S | 1 |
 | 8 | Rested XP pool, shown on the defeat screen (`RestedXpBonus`) | E4 | M | 1, 7 |
@@ -85,6 +85,7 @@ Steps 4, 6 and 7 do not depend on each other and touch different files.
 - **Key:** `AttunementHeadroom` moves from `CombatTuning` (never read) to `EconomyTuning`, global, default `1.25`.
 - **Change:** choose the headroom in the model so the cap stays `<= 2.5x` an on-curve hero on every floor with Steps 2 and 3 on, and assert it in `--verify` (the unified plan's "Still to add: Attunement `<= 2.5x`"). The squad UI shows the cap next to squad power ("Attuned to N").
 - **Outside the tower:** Raids and the Power Leaderboard stay uncapped.
+- **As built:** `StatFormulas.GetAttunementHeadroom()` reads the key, and the cap cache is keyed by curve, reference and headroom. With Steps 2 and 3 on, the live `1.25` peaks at `2.74x` an on-curve hero on F1; **`1.13`** peaks at `2.48x` (F1) and sits at `1.5x–2.4x` elsewhere. The model's `proposed` preset uses `1.13`, and `--verify` asserts the cap stays `<= 2.5x` an on-curve hero (`SquadPower / Size`) on every floor. Launch config: `AttunementHeadroom = 1.13` with `UnifiedCurve` and `AttunementPerHero` on. The Squad Deploy badge shows `ATTUNED TO N` (the per-hero cap) and the squad's Tower Power under Squad Power, in gold when the cap trims it.
 
 ## 9. Step 6: Weapon donor Option A (E2, signed)
 
