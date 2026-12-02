@@ -18,7 +18,7 @@ local BannerFairness = require(ReplicatedStorage.Shared.Util.BannerFairness)
 
 local ProfileMigrations = {}
 
-ProfileMigrations.CurrentSchema = 14
+ProfileMigrations.CurrentSchema = 15
 
 -- Rarity a template had when these old saves were written, where it differs from today's catalog.
 -- Han was the Common starter before he became Mythical; Valeria was Superior before moving to Exalted.
@@ -195,6 +195,13 @@ function ProfileMigrations.ToV14(profile: any)
 	profile.SchemaVersion = 14
 end
 
+-- v15 (economy Step 12): the New Master track's progress, profile.Rewards.NewMaster (no days claimed).
+function ProfileMigrations.ToV15(profile: any)
+	if (profile.SchemaVersion or 1) >= 15 then return end
+	RewardRules.EnsureState(profile)
+	profile.SchemaVersion = 15
+end
+
 -- Hero template ids that were renamed: old id -> new id. Saved heroes keep their template id, so
 -- every load moves them to the new one (cheap and idempotent, so it isn't tied to a schema
 -- version). Rourke became Rook.
@@ -229,6 +236,7 @@ function ProfileMigrations.Run(profile: any)
 	ProfileMigrations.ToV12(profile)
 	ProfileMigrations.ToV13(profile)
 	ProfileMigrations.ToV14(profile)
+	ProfileMigrations.ToV15(profile)
 	ForgeRollRules.EnsureState(profile)
 	RestedXpRules.EnsureState(profile, os.time()) -- repairs a damaged pool; new profiles start at the current schema
 	BannerFairness.EnsureWishlist(profile) -- likewise for the Wishlist Spark

@@ -2,6 +2,7 @@
 -- StarterPlayerScripts/UI/Hud/RewardsPanel.luau
 -- The Rewards window (GDD §4.8), drawn in Gilded Grimoire like the Store:
 --   * Friend boost strip: friends in this server and the Gold bonus they give.
+--   * New Master (economy Step 12, while the server offers it): a one-time 7-day track, one claim a day.
 --   * Daily login: the 7-day calendar; today's entry has the CLAIM button.
 --   * Weekly chest: one claim per UTC week.
 --   * Group chest: one-time reward for joining the Roblox Group.
@@ -194,12 +195,30 @@ local function RewardsPanel(props: { Width: number, OnClose: () -> () })
 				Text = string.format("+%d%%", percent), ZIndex = 4 }),
 		})
 
+		-- New Master track (economy Step 12) ------------------------------------------------------
+		local newMaster = state.NewMaster
+		if type(newMaster) == "table" and newMaster.Active then
+			rows.NewMasterHeader = sectionHeader(-2, "Spark", "NEW MASTER",
+				string.format("One-time welcome track · day %d of %d · %s", math.min(newMaster.Claimed + 1, #newMaster.Rewards), #newMaster.Rewards,
+					if newMaster.CanClaim then "today's gift is ready" else "next gift in " .. RewardRules.FormatDuration(dayLeft)))
+			local track: { [string]: any } = {}
+			for i, reward in newMaster.Rewards do
+				local cardStatus = if i <= newMaster.Claimed then "Claimed"
+					elseif i == newMaster.Claimed + 1 and newMaster.CanClaim then "Claim"
+					else "Locked"
+				track["N" .. i] = rewardCard(i, "DAY " .. i, reward, cardStatus, if cardStatus == "Claimed" then "Claimed" else "Day " .. i, busy,
+					function() send("CLAIM_NEW_MASTER") end)
+			end
+			rows.NewMaster = cardRow(-1, track)
+		end
+
 		-- Daily login ----------------------------------------------------------------------------
 		rows.DailyHeader = sectionHeader(2, "Goal", "DAILY LOGIN",
-			string.format("Streak: %d day%s · %s", state.Daily.Streak, if state.Daily.Streak == 1 then "" else "s",
+			string.format("%s: %d day%s · %s", if state.NoReset then "Days claimed" else "Streak", state.Daily.Streak, if state.Daily.Streak == 1 then "" else "s",
 				if state.Daily.CanClaim then "today's reward is ready" else "next reward in " .. RewardRules.FormatDuration(dayLeft)))
 		local daily: { [string]: any } = {}
-		for i, reward in RewardsConfig.Daily do
+		-- The server sends the calendar in force (economy Step 12 may swap it), with income minutes shown as Gold.
+		for i, reward in (state.DailyRewards or RewardsConfig.Daily) do
 			-- Entries before the current one are done; the current one is claimable or just claimed.
 			local cardStatus = if i < state.Daily.Index then "Claimed"
 				elseif i == state.Daily.Index then (if state.Daily.CanClaim then "Claim" else "Claimed")
@@ -215,7 +234,7 @@ local function RewardsPanel(props: { Width: number, OnClose: () -> () })
 			Order = 4,
 			Icon = "Shop",
 			Title = "WEEKLY CHEST",
-			RewardText = RewardRules.Describe(RewardsConfig.Weekly, false),
+			RewardText = RewardRules.Describe(state.WeeklyReward or RewardsConfig.Weekly, false),
 			Subtitle = "New chest every Monday · resets in " .. RewardRules.FormatDuration(weekLeft),
 			Ready = weeklyReady,
 			ReadyTone = Tones.Teal,

@@ -79,6 +79,8 @@ task.spawn(function()
 						local gpLabor = computeFacilitySumLabor(profile, guardPost, "FACILITY_GUARD_POST")
 						local bossTier = profile.HighestClearedBiomeBoss or 0
 						local goldRatePerMin = StatFormulas.GetPassiveGoldRate(guardPost.Level, gpLabor, bossTier, FortressTree.PerkBonuses(profile.FortressTree))
+						-- Economy Step 12: the player's share of frontier income, when it pays more.
+						if dm.GuardPostRate then goldRatePerMin = dm.GuardPostRate(player, profile, goldRatePerMin) end
 						local goldSubIncrement = math.round((goldRatePerMin / 60) * FacilityConfig.Constants.PassiveGoldTickIntervalSeconds * 100) / 100
 
 						if goldSubIncrement > 0 then

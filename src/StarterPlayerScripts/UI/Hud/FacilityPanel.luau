@@ -29,6 +29,7 @@ local InventoryCapacity = require(Shared:WaitForChild("Util"):WaitForChild("Inve
 local SquadLockModal = require(script.Parent.Parent:WaitForChild("SquadLockModal"))
 local SummonLuck = require(Shared:WaitForChild("Util"):WaitForChild("SummonLuck"))
 local BannerFairness = require(Shared:WaitForChild("Util"):WaitForChild("BannerFairness"))
+local GuardPostIncome = require(Shared:WaitForChild("Util"):WaitForChild("GuardPostIncome"))
 local Grimoire = require(Shared:WaitForChild("Util"):WaitForChild("GildedGrimoire"))
 local Kit = require(script.Parent.Parent:WaitForChild("Kit"))
 
@@ -113,15 +114,22 @@ local function bonusFor(facility: string, profile: any, level: number, labor: nu
 	local perks = FortressTree.PerkBonuses(profile.FortressTree)
 	if facility == "GuardPost" then
 		local tier = profile.HighestClearedBiomeBoss or 0
-		local rate = StatFormulas.GetPassiveGoldRate(level, labor, tier, perks)
+		local formula = StatFormulas.GetPassiveGoldRate(level, labor, tier, perks)
+		local rate = GuardPostIncome.LocalRate(formula, level, profile)
+		local share = GuardPostIncome.LocalShare(level)
 		local cfg = FacilityConfig.UpgradeTable.GuardPost[level]
 		local cap = if cfg then (cfg.MaxOfflineMinutes + perks.OfflineMinutes) / 60 else 0
-		return rate, string.format("%s Gold/min", Components.Abbreviate(rate)), {
+		local rows = {
 			{ "Base rate" .. (if perks.GuardPostRate > 0 then " (Long Patrols)" else ""), string.format("%d Gold/min", math.round((cfg and cfg.BaseGoldPerMin or 0) * (1 + perks.GuardPostRate))) },
 			{ "Adventurer labor", string.format("%.1f × 0.85", labor) },
 			{ "Biome Boss bonus", string.format("+%d%% (tier %d)", tier * 15, tier) },
 			{ "Offline earnings", string.format("%dh cap · %d%%", cap, math.round((cfg and cfg.OfflineEfficiency or 0) * 100)) },
 		}
+		-- Economy Step 12: the frontier share pays when it beats the formula above.
+		if share > 0 then
+			table.insert(rows, 4, { "Frontier share", string.format("%d%% of your tower income%s", math.round(share * 100), if rate > formula then " (in use)" else "") })
+		end
+		return rate, string.format("%s Gold/min", Components.Abbreviate(rate)), rows
 	elseif facility == "Market" then
 		local mult = StatFormulas.GetMarketLootMultiplier(level, labor, perks)
 		local cfg = FacilityConfig.UpgradeTable.Market[level]

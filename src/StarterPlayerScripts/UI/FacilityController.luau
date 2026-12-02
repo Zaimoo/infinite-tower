@@ -20,6 +20,7 @@ local FortressTree = require(Shared:WaitForChild("Util"):WaitForChild("FortressT
 local InventoryCapacity = require(Shared:WaitForChild("Util"):WaitForChild("InventoryCapacity"))
 local SummonLuck = require(Shared:WaitForChild("Util"):WaitForChild("SummonLuck"))
 local BannerFairness = require(Shared:WaitForChild("Util"):WaitForChild("BannerFairness"))
+local GuardPostIncome = require(Shared:WaitForChild("Util"):WaitForChild("GuardPostIncome"))
 local HeroBannerOdds = require(Shared:WaitForChild("Util"):WaitForChild("HeroBannerOdds"))
 local GothicBoxStyle = require(Shared:WaitForChild("Util"):WaitForChild("GothicBoxStyle"))
 local GrimoireIcons = require(Shared:WaitForChild("Util"):WaitForChild("GrimoireIcons"))
@@ -1124,7 +1125,7 @@ function Controller:Refresh()
 		end
 		local bossTier = profile.HighestClearedBiomeBoss or 0
 		local perks = FortressTree.PerkBonuses(profile.FortressTree)
-		local rate = StatFormulas.GetPassiveGoldRate(fac.Level, sumLabor, bossTier, perks)
+		local rate = GuardPostIncome.LocalRate(StatFormulas.GetPassiveGoldRate(fac.Level, sumLabor, bossTier, perks), fac.Level, profile)
 		local cfg = FacilityConfig.UpgradeTable.GuardPost[fac.Level]
 		local hours = cfg and math.round((cfg.MaxOfflineMinutes + perks.OfflineMinutes) / 60) or 4
 		local eff = cfg and math.round(cfg.OfflineEfficiency * 100) or 75

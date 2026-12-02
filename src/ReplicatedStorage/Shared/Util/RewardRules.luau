@@ -11,6 +11,13 @@
 --   Playtime   = { Day, Seconds, Claimed = { bool x tiers } }
 --   Codes      = { [CODE] = true }
 --   GroupChest = { Claimed = bool }
+--   NewMaster  = { Claimed, LastClaimDay }       -- economy Step 12: days of the one-time track claimed (0-7)
+--
+-- Economy Step 12 options (player EconomyTuning keys, read by the server and passed in as `Options`):
+--   NoReset (CalendarNoReset): a missed day keeps the calendar where it was instead of restarting at Day 1.
+--   IncomeRewards (IncomeMinuteRewards): the v3 calendar and weekly chest, with Gold as minutes of frontier income.
+--   NewMaster (NewMasterTrack): the one-time 7-day New Master track is offered until its 7 days are claimed.
+--   GoldPerMinute: the Master's frontier Gold per minute (FrontierIncome), used to show and pay IncomeMinutes.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config.RewardsConfig)
@@ -24,7 +31,9 @@ export type State = {
 	Playtime: { Day: number, Seconds: number, Claimed: { boolean } },
 	Codes: { [string]: boolean },
 	GroupChest: { Claimed: boolean },
+	NewMaster: { Claimed: number, LastClaimDay: number },
 }
+export type Options = { NoReset: boolean?, IncomeRewards: boolean?, NewMaster: boolean?, GoldPerMinute: number? }
 export type View = {
 	Now: number,
 	DayResetsIn: number,
@@ -33,6 +42,10 @@ export type View = {
 	Weekly: { CanClaim: boolean },
 	Playtime: { Seconds: number, Claimed: { boolean } },
 	GroupChest: { Claimed: boolean },
+	NewMaster: { Active: boolean, Claimed: number, CanClaim: boolean, Rewards: { Reward } },
+	DailyRewards: { Reward }, -- the calendar in force, IncomeMinutes resolved to Gold
+	WeeklyReward: Reward,
+	NoReset: boolean,
 }
 
 local DAY = 86400
@@ -62,6 +75,7 @@ function RewardRules.NewState(): State
 		Playtime = { Day = 0, Seconds = 0, Claimed = {} },
 		Codes = {},
 		GroupChest = { Claimed = false },
+		NewMaster = { Claimed = 0, LastClaimDay = 0 },
 	}
 end
 
@@ -103,6 +117,11 @@ function RewardRules.EnsureState(profile: any): State
 	raw.GroupChest = groupChest
 	groupChest.Claimed = groupChest.Claimed == true
 
+	local newMaster = if type(raw.NewMaster) == "table" then raw.NewMaster else {}
+	raw.NewMaster = newMaster
+	newMaster.Claimed = int(newMaster.Claimed, 0, #Config.NewMasterTrack)
+	newMaster.LastClaimDay = int(newMaster.LastClaimDay, 0, 1e7)
+
 	return raw
 end
 
@@ -129,32 +148,79 @@ function RewardRules.AddPlaytime(state: State, now: number, seconds: number)
 	state.Playtime.Seconds = math.min(cap, state.Playtime.Seconds + seconds)
 end
 
--- Which calendar entry a claim made at `now` pays, and the streak it would set.
-local function nextDaily(state: State, now: number): (boolean, number, number)
+-- The calendar and weekly chest in force (economy Step 12: IncomeRewards picks the v3 tables).
+function RewardRules.DailyTable(opts: Options?): { Reward }
+	return if opts and opts.IncomeRewards then Config.DailyV3 else Config.Daily
+end
+
+function RewardRules.WeeklyReward(opts: Options?): Reward
+	return if opts and opts.IncomeRewards then Config.WeeklyV3 else Config.Weekly
+end
+
+-- Rounds Gold to three significant figures, like FrontierIncome.Round.
+local function round3(value: number): number
+	if value < 1000 then return math.round(value) end
+	local step = 10 ^ (math.floor(math.log10(value)) - 2)
+	return math.round(value / step) * step
+end
+
+-- A copy of `reward` with IncomeMinutes paid as Gold at `goldPerMinute` (economy Step 12). A reward without
+-- IncomeMinutes comes back unchanged (the same table).
+function RewardRules.Resolve(reward: Reward, goldPerMinute: number?): Reward
+	local minutes = reward.IncomeMinutes
+	if not minutes or minutes <= 0 then return reward end
+	local copy = table.clone(reward) :: Reward
+	copy.IncomeMinutes = nil
+	local rate = if type(goldPerMinute) == "number" and goldPerMinute == goldPerMinute and goldPerMinute > 0 then goldPerMinute else 0
+	local gold = round3(minutes * rate)
+	if gold > 0 then copy.Gold = (copy.Gold or 0) + gold end
+	return copy
+end
+
+-- Which calendar entry a claim made at `now` pays, and the streak it would set. With NoReset (economy Step 12) a
+-- missed day keeps the progress: the next claim is the next entry.
+local function nextDaily(state: State, now: number, opts: Options?): (boolean, number, number)
+	local length = #RewardRules.DailyTable(opts)
 	local day = RewardRules.DayOf(now)
 	local last = state.Daily.LastClaimDay
 	if day <= last then
 		-- Already claimed today: show the entry that was just paid.
 		local streak = math.max(1, state.Daily.Streak)
-		return false, (streak - 1) % #Config.Daily + 1, streak
+		return false, (streak - 1) % length + 1, streak
 	end
-	local streak = if day == last + 1 then state.Daily.Streak + 1 else 1
-	return true, (streak - 1) % #Config.Daily + 1, streak
+	local keep = day == last + 1 or (opts ~= nil and opts.NoReset == true)
+	local streak = if keep then state.Daily.Streak + 1 else 1
+	return true, (streak - 1) % length + 1, streak
 end
 
-function RewardRules.ClaimDaily(state: State, now: number): (Reward?, string?)
-	local canClaim, index, streak = nextDaily(state, now)
+-- The reward is returned as configured: the caller resolves IncomeMinutes (RewardRules.Resolve) before granting it.
+function RewardRules.ClaimDaily(state: State, now: number, opts: Options?): (Reward?, string?)
+	local canClaim, index, streak = nextDaily(state, now, opts)
 	if not canClaim then return nil, "Already claimed today." end
 	state.Daily.Streak = streak
 	state.Daily.LastClaimDay = RewardRules.DayOf(now)
-	return Config.Daily[index], nil
+	return RewardRules.DailyTable(opts)[index], nil
 end
 
-function RewardRules.ClaimWeekly(state: State, now: number): (Reward?, string?)
+function RewardRules.ClaimWeekly(state: State, now: number, opts: Options?): (Reward?, string?)
 	local week = RewardRules.WeekOf(now)
 	if week <= state.Weekly.LastClaimWeek then return nil, "Already claimed this week." end
 	state.Weekly.LastClaimWeek = week
-	return Config.Weekly, nil
+	return RewardRules.WeeklyReward(opts), nil
+end
+
+-- The New Master track (economy Step 12): one claim per UTC day, never resets, ends after the last day.
+local function newMasterReady(state: State, now: number): boolean
+	return state.NewMaster.Claimed < #Config.NewMasterTrack and RewardRules.DayOf(now) > state.NewMaster.LastClaimDay
+end
+
+function RewardRules.ClaimNewMaster(state: State, now: number, opts: Options?): (Reward?, string?)
+	if not (opts and opts.NewMaster) then return nil, "The New Master track is not available." end
+	if state.NewMaster.Claimed >= #Config.NewMasterTrack then return nil, "You finished the New Master track." end
+	if not newMasterReady(state, now) then return nil, "Come back tomorrow for the next day." end
+	state.NewMaster.Claimed += 1
+	state.NewMaster.LastClaimDay = RewardRules.DayOf(now)
+	return Config.NewMasterTrack[state.NewMaster.Claimed], nil
 end
 
 function RewardRules.ClaimPlaytime(state: State, now: number, index: any): (Reward?, string?, number?)
@@ -223,6 +289,7 @@ function RewardRules.Merge(rewards: { Reward }): Reward
 		if reward.Gold then total.Gold = (total.Gold or 0) + reward.Gold end
 		if reward.Gems then total.Gems = (total.Gems or 0) + reward.Gems end
 		if reward.PromotionStones then total.PromotionStones = (total.PromotionStones or 0) + reward.PromotionStones end
+		if reward.IncomeMinutes then total.IncomeMinutes = (total.IncomeMinutes or 0) + reward.IncomeMinutes end
 		if reward.Potions then
 			local potions = total.Potions or {}
 			total.Potions = potions
@@ -248,6 +315,8 @@ function RewardRules.Describe(reward: Reward, plus: boolean?): string
 	local parts = {}
 	if reward.Gems then table.insert(parts, string.format("%s%s Gems", sign, grouped(reward.Gems))) end
 	if reward.Gold then table.insert(parts, string.format("%s%s Gold", sign, grouped(reward.Gold))) end
+	-- Unresolved income minutes (no frontier rate known yet).
+	if reward.IncomeMinutes then table.insert(parts, string.format("%s%d min of Gold income", sign, reward.IncomeMinutes)) end
 	if reward.PromotionStones then
 		table.insert(parts, string.format("%s%d Promotion Stone%s", sign, reward.PromotionStones, if reward.PromotionStones == 1 then "" else "s"))
 	end
@@ -271,8 +340,12 @@ function RewardRules.FriendBoost(friends: number): number
 end
 
 -- What the client needs to draw the window. Does not mutate `state`.
-function RewardRules.View(state: State, now: number): View
-	local canDaily, index, streak = nextDaily(state, now)
+function RewardRules.View(state: State, now: number, opts: Options?): View
+	local canDaily, index, streak = nextDaily(state, now, opts)
+	local rate = opts and opts.GoldPerMinute
+	local dailyRewards = {}
+	for i, reward in RewardRules.DailyTable(opts) do dailyRewards[i] = RewardRules.Resolve(reward, rate) end
+	local newMasterActive = opts ~= nil and opts.NewMaster == true and state.NewMaster.Claimed < #Config.NewMasterTrack
 	local today = state.Playtime.Day == RewardRules.DayOf(now)
 	local claimed = {}
 	for i = 1, #Config.Playtime do claimed[i] = today and state.Playtime.Claimed[i] == true end
@@ -284,6 +357,11 @@ function RewardRules.View(state: State, now: number): View
 		Weekly = { CanClaim = RewardRules.WeekOf(now) > state.Weekly.LastClaimWeek },
 		Playtime = { Seconds = if today then state.Playtime.Seconds else 0, Claimed = claimed },
 		GroupChest = { Claimed = state.GroupChest.Claimed },
+		NewMaster = { Active = newMasterActive, Claimed = state.NewMaster.Claimed,
+			CanClaim = newMasterActive and newMasterReady(state, now), Rewards = Config.NewMasterTrack },
+		DailyRewards = dailyRewards,
+		WeeklyReward = RewardRules.Resolve(RewardRules.WeeklyReward(opts), rate),
+		NoReset = opts ~= nil and opts.NoReset == true,
 	}
 end
 
@@ -292,6 +370,7 @@ function RewardRules.ClaimableCount(view: View, extraSeconds: number?): number
 	local count = 0
 	if view.Daily.CanClaim then count += 1 end
 	if view.Weekly.CanClaim then count += 1 end
+	if view.NewMaster and view.NewMaster.CanClaim then count += 1 end
 	local seconds = view.Playtime.Seconds + (extraSeconds or 0)
 	for i, tier in Config.Playtime do
 		if not view.Playtime.Claimed[i] and seconds >= tier.Minutes * 60 then count += 1 end

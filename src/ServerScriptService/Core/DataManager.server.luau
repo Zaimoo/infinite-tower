@@ -28,6 +28,7 @@ local MirrorBanner = require(Shared:WaitForChild("Util"):WaitForChild("MirrorBan
 local AnvilBanner = require(Shared:WaitForChild("Util"):WaitForChild("AnvilBanner"))
 local BannerFairness = require(Shared:WaitForChild("Util"):WaitForChild("BannerFairness"))
 local AutoSynthRules = require(Shared:WaitForChild("Util"):WaitForChild("AutoSynthRules"))
+local GuardPostIncome = require(Shared:WaitForChild("Util"):WaitForChild("GuardPostIncome"))
 local Onboarding = require(Shared:WaitForChild("Util"):WaitForChild("Onboarding"))
 local NotorietyRules = require(Shared:WaitForChild("Util"):WaitForChild("NotorietyRules"))
 local OnboardingService = require(script.Parent:WaitForChild("OnboardingService"))
@@ -2338,7 +2339,16 @@ function DataManager.GetPassiveGoldRate(player: Player): number
 		end
 	end
 	local bossTier = profile.HighestClearedBiomeBoss or 0
-	return StatFormulas.GetPassiveGoldRate(guardPost.Level, sumLabor, bossTier, FortressTree.PerkBonuses(profile.FortressTree))
+	local rate = StatFormulas.GetPassiveGoldRate(guardPost.Level, sumLabor, bossTier, FortressTree.PerkBonuses(profile.FortressTree))
+	return DataManager.GuardPostRate(player, profile, rate)
+end
+
+-- Economy Step 12 (GuardPostFrontierShare, player key): the Guard Post's Gold per minute given its labor-formula
+-- rate, raised to the player's share of frontier income when that pays more. Online ticks and the offline claim use it.
+function DataManager.GuardPostRate(player: Player, profile: any, formulaRate: number): number
+	local guardPost = profile.Facilities and profile.Facilities.GuardPost
+	local level = guardPost and guardPost.Level or 0
+	return GuardPostIncome.Rate(formulaRate, level, EconomyTuning:Get("GuardPostFrontierShare", player), profile.HighestClearedFloor)
 end
 
 -- Onboarding events reported by systems outside DataManager (tower floor clears).
@@ -2408,6 +2418,7 @@ FortressTreeService.Init({
 
 RewardsService.Init({
 	GetProfile = function(player: Player) return ActiveProfiles[player] end,
+	Tuning = function(key: string, player: Player) return EconomyTuning:Get(key, player) end,
 	SendToast = DataManager.SendToast,
 	SyncProfile = function(player: Player) DataManager.SyncProfile(player, true) end,
 	-- Claiming free rewards earns Battle Pass XP (codes do not).
@@ -2556,7 +2567,21 @@ local function onPlayerAdded(player: Player)
 	-- Claim the new player's record right away so the first visit survives a crash.
 	if loaded.Persistent and not loaded.Data then task.spawn(DataManager.SaveProfile, player) end
 
-	OfflineRewardService.ProcessLoginRewards(player, profile, DataManager)
+	-- The welcome-back Guard Post claim reads the player's tuning (GuardPostFrontierShare, economy Step 12): give the
+	-- snapshot a few seconds to arrive if it hasn't yet. LastLogoutTimestamp is only written by the claim or a logout.
+	if EconomyTuning:HasSnapshot(player) then
+		OfflineRewardService.ProcessLoginRewards(player, profile, DataManager)
+	else
+		task.spawn(function()
+			local started = os.clock()
+			while not EconomyTuning:HasSnapshot(player) and os.clock() - started < 8 and ActiveProfiles[player] == profile do
+				task.wait(0.25)
+			end
+			if ActiveProfiles[player] == profile then
+				OfflineRewardService.ProcessLoginRewards(player, profile, DataManager)
+			end
+		end)
+	end
 
 	player.CharacterAdded:Connect(function(char)
 		task.wait(0.2)
