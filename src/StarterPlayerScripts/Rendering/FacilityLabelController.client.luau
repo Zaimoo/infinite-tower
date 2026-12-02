@@ -15,6 +15,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GrimoireIcons = require(Shared:WaitForChild("Util"):WaitForChild("GrimoireIcons"))
 local InventoryCapacity = require(Shared:WaitForChild("Util"):WaitForChild("InventoryCapacity"))
 local StatFormulas = require(Shared:WaitForChild("Util"):WaitForChild("StatFormulas"))
+local GuardPostIncome = require(Shared:WaitForChild("Util"):WaitForChild("GuardPostIncome"))
 local FortressTree = require(Shared:WaitForChild("Util"):WaitForChild("FortressTree"))
 local SummonLuck = require(Shared:WaitForChild("Util"):WaitForChild("SummonLuck"))
 local RollLuck = require(Shared:WaitForChild("Util"):WaitForChild("RollLuck"))
@@ -117,7 +118,7 @@ local function statusText(facility: string): (string, string)
 		end
 		local bonus: string
 		if facility == "GuardPost" then
-			local rate = StatFormulas.GetPassiveGoldRate(level, labor, profile.HighestClearedBiomeBoss or 0, perks)
+			local rate = GuardPostIncome.LocalRate(StatFormulas.GetPassiveGoldRate(level, labor, profile.HighestClearedBiomeBoss or 0, perks), level, profile)
 			bonus = string.format("+%s Gold/min", StatBalance.Format(math.round(rate)))
 		elseif facility == "Market" then
 			bonus = percent(StatFormulas.GetMarketLootMultiplier(level, labor, perks) - 1) .. " tower loot"

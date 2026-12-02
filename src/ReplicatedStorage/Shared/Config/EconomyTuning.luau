@@ -53,6 +53,7 @@ EconomyTuning.Keys = table.freeze({
 	GuardPostFrontierShare = table.freeze({ Default = 0, Min = 0, Max = 1, Step = 12, Scope = "Player", Note = "Guard Post Lv.1 share of frontier income (+0.02 a level); 0 = live" }),
 	CalendarNoReset = table.freeze({ Default = false, Step = 12, Scope = "Player", Note = "A missed day keeps the 7-day calendar" }),
 	NewMasterTrack = table.freeze({ Default = false, Step = 12, Scope = "Player", Note = "One-time 7-day New Master track" }),
+	IncomeMinuteRewards = table.freeze({ Default = false, Step = 12, Scope = "Player", Note = "v3 calendar and weekly chest: Gold as minutes of frontier income" }),
 	-- Step 13 (E6): quest-weighted Battle Pass.
 	PassV3 = table.freeze({ Default = false, Step = 13, Scope = "Global", Note = "2,500 XP levels, capped kill XP, bigger quests" }),
 } :: { [string]: Spec })
@@ -60,6 +61,7 @@ EconomyTuning.Keys = table.freeze({
 -- Player keys the client needs; each step adds its own.
 EconomyTuning.ClientKeys = table.freeze({
 	"AutoSynthFodder", -- Step 11: the Pit shows the auto-feed mark
+	"GuardPostFrontierShare", -- Step 12: the Guard Post panels show the rate the server pays
 } :: { string })
 
 function EconomyTuning.Default(key: string): any

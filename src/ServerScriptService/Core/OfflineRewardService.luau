@@ -71,6 +71,8 @@ function OfflineRewardService.ProcessLoginRewards(player: Player, profile: any, 
 	local bossTier = profile.HighestClearedBiomeBoss or 0
 	local perks = FortressTree.PerkBonuses(profile.FortressTree)
 	local rate = StatFormulas.GetPassiveGoldRate(level, sumLabor, bossTier, perks)
+	-- Economy Step 12: the player's share of frontier income, when it pays more (DataManager.GuardPostRate).
+	if dm and dm.GuardPostRate then rate = dm.GuardPostRate(player, profile, rate) end
 	local gold, cappedMinutes = StatFormulas.CalculateOfflineGold(level, rate, elapsedMinutes, perks)
 
 	profile.LastActiveTimestamp = now

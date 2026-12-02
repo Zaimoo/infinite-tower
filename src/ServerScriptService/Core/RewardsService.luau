@@ -6,7 +6,8 @@
 --
 -- Remotes (ReplicatedStorage.Remotes.RewardsRemotes):
 --   RewardsRequest (RemoteFunction): action "GET" | "CLAIM_DAILY" | "CLAIM_WEEKLY" |
---       "CLAIM_PLAYTIME" (tier index) | "REDEEM_CODE" (text) | "CLAIM_GROUP_CHEST". Returns { Ok, Message, State }.
+--       "CLAIM_PLAYTIME" (tier index) | "REDEEM_CODE" (text) | "CLAIM_GROUP_CHEST" | "CLAIM_NEW_MASTER" (economy Step 12).
+--       Returns { Ok, Message, State }.
 --   RewardsSync (RemoteEvent): the same State, pushed on join, at the UTC day rollover and when the
 --       friend boost changes.
 -- The client only sends requests; every claim is checked here against the server clock (os.time,
@@ -24,12 +25,14 @@ local HubLayout = require(ReplicatedStorage.Shared.Config.HubLayout)
 local GroupChestMeshHydrator = require(ReplicatedStorage.Assets.GroupChestMeshHydrator)
 local RewardRules = require(ReplicatedStorage.Shared.Util.RewardRules)
 local RewardCodes = require(script.Parent.RewardCodes)
+local FrontierIncome = require(ReplicatedStorage.Shared.Util.FrontierIncome)
 
 export type Dependencies = {
 	GetProfile: (Player) -> any,
 	SendToast: (Player, string, string?) -> (),
 	SyncProfile: (Player) -> (), -- progression-only sync: balances changed, the squad did not
 	OnClaim: ((Player, string, number?) -> ())?, -- after a paid claim, with its action and tier count (Battle Pass XP)
+	Tuning: ((string, Player) -> any)?, -- the player's EconomyTuning value (economy Step 12 keys)
 }
 
 local RewardsService = {}
@@ -94,9 +97,24 @@ function RewardsService.GetFriendBoostMultiplier(player: Player): number
 	return RewardRules.FriendBoost(RewardsService.GetFriendCount(player))
 end
 
+-- Economy Step 12: the player's calendar options and frontier Gold rate (income-minute rewards).
+local function options(player: Player, profile: any): RewardRules.Options
+	local d = deps
+	local get = d and d.Tuning
+	local function key(name: string): boolean
+		return get ~= nil and get(name, player) == true
+	end
+	return {
+		NoReset = key("CalendarNoReset"),
+		IncomeRewards = key("IncomeMinuteRewards"),
+		NewMaster = key("NewMasterTrack"),
+		GoldPerMinute = FrontierIncome.GoldPerMinute(profile.HighestClearedFloor),
+	}
+end
+
 local function buildState(player: Player, profile: any): any
 	local state = RewardRules.EnsureState(profile)
-	local view: any = RewardRules.View(state, os.time())
+	local view: any = RewardRules.View(state, os.time(), options(player, profile))
 	view.FriendCount = RewardsService.GetFriendCount(player)
 	view.FriendBoost = RewardsService.GetFriendBoostMultiplier(player)
 	return view
@@ -225,13 +243,17 @@ local function handle(player: Player, action: any, arg: any): any
 	RewardRules.Touch(state, now)
 	if action == "GET" then return reply(player, profile, true, nil) end
 
+	local opts = options(player, profile)
 	local reward: RewardRules.Reward?, problem: string?, title: string, count: number?
 	if action == "CLAIM_DAILY" then
-		reward, problem = RewardRules.ClaimDaily(state, now)
+		reward, problem = RewardRules.ClaimDaily(state, now, opts)
 		title = "Daily reward"
 	elseif action == "CLAIM_WEEKLY" then
-		reward, problem = RewardRules.ClaimWeekly(state, now)
+		reward, problem = RewardRules.ClaimWeekly(state, now, opts)
 		title = "Weekly chest"
+	elseif action == "CLAIM_NEW_MASTER" then
+		reward, problem = RewardRules.ClaimNewMaster(state, now, opts)
+		title = "New Master""
 	elseif action == "CLAIM_PLAYTIME" then
 		reward, problem, count = RewardRules.ClaimPlaytime(state, now, arg)
 		title = "Playtime reward"
@@ -265,7 +287,8 @@ local function handle(player: Player, action: any, arg: any): any
 	if not reward then return reply(player, profile, false, problem or "Not available.") end
 
 	-- The claim was recorded and the reward is granted in the same step (nothing yields between
-	-- them), so a repeated request can never pay twice.
+	-- them), so a repeated request can never pay twice. Income minutes become Gold at today's frontier rate.
+	reward = RewardRules.Resolve(reward, opts.GoldPerMinute)
 	RewardRules.Grant(profile, reward)
 	local text = RewardRules.Describe(reward)
 	d.SendToast(player, title .. "|" .. text, "SUCCESS")

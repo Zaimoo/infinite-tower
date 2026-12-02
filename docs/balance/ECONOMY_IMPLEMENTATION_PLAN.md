@@ -1,6 +1,6 @@
 # Economy Implementation Plan: From the Model to the Game
 
-**Status:** in progress, 2026-12-02. Steps 0–10 merged in PRs #399–#409. Every step's key defaults to live behaviour.
+**Status:** in progress, 2026-12-02. Steps 0–12 merged in PRs #399–#411. Every step's key defaults to live behaviour.
 
 **Source:**
 
@@ -37,8 +37,8 @@
 | 8 | Rested XP pool, shown on the defeat screen (`RestedXpBonus`). Merged in PR #407 | E4 | M | 1, 7 |
 | 9 | Gem re-anchoring: kill Gems, relic payouts, first-clear and quest Gems (`GemReanchor`). Merged in PR #408 | E3 | M | 1 |
 | 10 | Banner fairness: soft pity, 50/50 on every Exalted+, 300-pull Wishlist Spark (`BannerSoftPity`, `WishlistSpark`). Merged in PR #409 | E3 | M | 1 |
-| 11 | Free auto-synthesis of Common/Uncommon fodder (`AutoSynthFodder`). Built on `feat/economy-auto-synth` | E3 | S | 1 |
-| 12 | Welcome-back loop: Guard Post frontier share, non-resetting calendar, New Master track, income-scaled Gold | E5 | M | 1 |
+| 11 | Free auto-synthesis of Common/Uncommon fodder (`AutoSynthFodder`). Merged in PR #410 | E3 | S | 1 |
+| 12 | Welcome-back loop: Guard Post frontier share, non-resetting calendar, New Master track, income-scaled Gold (new key `IncomeMinuteRewards`; Pass Gold as income minutes moves to Step 13 `PassV3`). Merged in PR #411 | E5 | M | 1 |
 | 13 | Quest-weighted Battle Pass (`PassV3`) | E6 | S | 1 |
 | 14 | Launch preset: the values to publish, re-verified with every key on | – | S | 2–13 |
 
