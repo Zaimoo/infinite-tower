@@ -26,6 +26,7 @@ local SummonLuck = require(Shared:WaitForChild("Util"):WaitForChild("SummonLuck"
 local SummonCutsceneRules = require(Shared:WaitForChild("Util"):WaitForChild("SummonCutsceneRules"))
 local MirrorBanner = require(Shared:WaitForChild("Util"):WaitForChild("MirrorBanner"))
 local AnvilBanner = require(Shared:WaitForChild("Util"):WaitForChild("AnvilBanner"))
+local BannerFairness = require(Shared:WaitForChild("Util"):WaitForChild("BannerFairness"))
 local Onboarding = require(Shared:WaitForChild("Util"):WaitForChild("Onboarding"))
 local NotorietyRules = require(Shared:WaitForChild("Util"):WaitForChild("NotorietyRules"))
 local OnboardingService = require(script.Parent:WaitForChild("OnboardingService"))
@@ -195,6 +196,8 @@ local UnlockTreeNodeFunc = progressionRemote("UnlockTreeNode", "RemoteFunction")
 local OnboardingSyncEvent = progressionRemote("OnboardingSync", "RemoteEvent") :: RemoteEvent
 -- The Gilded Mirror's Spark: spend one banked pick on any of the five mirror heroes.
 local ClaimMirrorSparkFunc = progressionRemote("ClaimMirrorSpark", "RemoteFunction") :: RemoteFunction
+-- Call of the Rift's Wishlist Spark (economy Step 10): ("SET", heroId) picks the wishlist hero, ("CLAIM") spends a pick.
+local WishlistSparkFunc = progressionRemote("WishlistSpark", "RemoteFunction") :: RemoteFunction
 -- The Gilded Anvil (Tier-8 Gildforged relics): Focus pick, Spark claim, and pack reveal notification.
 local SetAnvilFocusFunc = progressionRemote("SetAnvilFocus", "RemoteFunction") :: RemoteFunction
 local ClaimAnvilSparkFunc = progressionRemote("ClaimAnvilSpark", "RemoteFunction") :: RemoteFunction
@@ -707,6 +710,7 @@ function DataManager.SyncProfile(player: Player, progressionOnly: boolean?)
 	-- The Gilded Mirror and Gilded Anvil Spark counters: lazy, so old profiles gain them.
 	MirrorBanner.EnsureSpark(profile)
 	AnvilBanner.EnsureSpark(profile)
+	BannerFairness.EnsureWishlist(profile)
 	-- Crafting was removed with the Gold banner: drop its old materials from the Backpack.
 	if profile.PitMaterials then
 		for _, id in { "IronGear", "RiftOrb", "AegisGem", "StarDust", "VoidPowder" } do
@@ -943,20 +947,25 @@ function DataManager.GetSummonLuck(player: Player): number
 	return SummonLuck.Luck(blessing.Level, sumLabor, perks.BlessingLuck) + PotionRules.Bonus(profile, "Luck")
 end
 
--- Rolls one rarity tier on a hero banner. Each tier holds one hero, summoned at its template star.
--- `minTier` forces the 10-pull guarantee. Returns the new hero and the tier rolled.
-local function rollBannerHero(bannerId: string?, luck: number, minTier: number?): (string, HeroInstance, number)
-	local banner = if isLimitedBanner(bannerId) then HeroCatalog.LimitedBanner else HeroCatalog.PermanentBanner
-	local rates = SummonLuck.ApplyLuck(banner.Rates :: { number }, luck)
+-- Rolls one rarity tier on a hero banner with the luck-boosted rates (FairRates and the soft-pity ramp while
+-- BannerSoftPity is on). `minTier` forces the 10-pull or hard-pity floor; `pull` is the pity count including this
+-- pull. Returns the tier and the rates it was rolled from.
+local function rollBannerTier(banner: any, luck: number, minTier: number?, pull: number): (number, { number })
+	local rates = SummonLuck.ApplyLuck(BannerFairness.Rates(banner), luck)
+	rates = BannerFairness.SoftPityRates(rates, banner, pull)
 	local tier = if minTier then SummonLuck.RollAtLeast(rates, minTier, math.random()) else SummonLuck.Roll(rates, math.random())
-	local bannerPool = (banner :: any).HeroesPoolByStar and (banner :: any).HeroesPoolByStar[tier]
+	return tier, rates
+end
+
+-- A new hero of `tier` from the banner: an even pick from the tier's pool, else its single hero.
+local function bannerHeroForTier(banner: any, tier: number): (string, HeroInstance)
+	local bannerPool = banner.HeroesPoolByStar and banner.HeroesPoolByStar[tier]
 	local chosenId = if bannerPool and #bannerPool > 0 then bannerPool[math.random(1, #bannerPool)] else banner.HeroesByStar[tier]
 	if not chosenId then
 		local pool = HeroCatalog.PoolByStar[tier] or HeroCatalog.PoolByStar[1]
 		chosenId = pool[math.random(1, #pool)]
 	end
-	local uuid, hero = DataManager.CreateHeroFromSeed(chosenId)
-	return uuid, hero, tier
+	return DataManager.CreateHeroFromSeed(chosenId)
 end
 
 local function validateCallerPlotOwnership(player: Player, targetPlot: any?): boolean
@@ -1029,6 +1038,8 @@ function DataManager.RollSummons(player: Player, bannerId: string, count: number
 	local bannerKey = isLimited and "HeroLimitedPity" or "HeroPermanentPity"
 	local pityTier = banner.PityMinTier or 5
 	local featuredId = banner.FeaturedHeroId or banner.HeroesByStar[banner.MaxStar]
+	-- Economy Step 10: with BannerSoftPity on, every Exalted+ hit on A Star's Arrival is a 50/50 for the featured hero.
+	local fair5050 = isLimited and BannerFairness.Featured5050(banner)
 
 	if profile.HeroPermanentPity == nil then profile.HeroPermanentPity = profile.HeroBannerPity or 0 end
 	if profile.HeroLimitedPity == nil then profile.HeroLimitedPity = 0 end
@@ -1054,13 +1065,18 @@ function DataManager.RollSummons(player: Player, bannerId: string, count: number
 			-- 50/50 lost last time: this pity pull is the featured hero.
 			uuid, hero = DataManager.CreateHeroFromSeed(featuredId)
 			tier = banner.MaxStar
-		elseif currentPity >= banner.MaxPity then
-			-- Hard pity: an Exalted or better hero, split by the luck-boosted rates of those tiers.
-			uuid, hero, tier = rollBannerHero(isLimited and "A_STARS_ARRIVAL" or "CALL_OF_THE_RIFT", luck, pityTier)
 		else
-			-- The 10th pull of a 10x is forced to Rare or better if the first nine were not.
-			local guarantee = if count == 10 and pull == count and bestTier < tenPullFloor then tenPullFloor else nil
-			uuid, hero, tier = rollBannerHero(isLimited and "A_STARS_ARRIVAL" or "CALL_OF_THE_RIFT", luck, guarantee)
+			-- Hard pity: an Exalted or better hero, split by the luck-boosted rates of those tiers. Otherwise the 10th
+			-- pull of a 10x is forced to Rare or better if the first nine were not.
+			local floorTier = if currentPity >= banner.MaxPity then pityTier
+				elseif count == 10 and pull == count and bestTier < tenPullFloor then tenPullFloor
+				else nil
+			local rates: { number }
+			tier, rates = rollBannerTier(banner, luck, floorTier, currentPity)
+			if fair5050 and tier >= pityTier then
+				tier = BannerFairness.ResolveExalted(banner, rates, profile.HeroLimitedFeaturedGuarantee == true, math.random(), math.random())
+			end
+			uuid, hero = bannerHeroForTier(banner, tier)
 		end
 		if tier >= pityTier then
 			profile[bannerKey] = 0 -- any Exalted+ hero, natural or pity, resets the counter
@@ -1077,6 +1093,13 @@ function DataManager.RollSummons(player: Player, bannerId: string, count: number
 
 	-- Mirror permanent pity to legacy HeroBannerPity for backwards compatibility
 	profile.HeroBannerPity = profile.HeroPermanentPity
+	-- Wishlist Spark (economy Step 10): every Call of the Rift pull, Gems or Robux, counts towards a free pick.
+	if not isLimited then
+		local earned = BannerFairness.AddWishlistPulls(BannerFairness.EnsureWishlist(profile), count, BannerFairness.SparkPulls())
+		if earned > 0 then
+			DataManager.SendToast(player, "Wishlist Spark ready|Claim your wishlist hero at the Summoning Altar", "SUCCESS")
+		end
+	end
 	return summonedList, bestTier, luck, banner, bannerKey, isLimited
 end
 
@@ -1201,6 +1224,50 @@ ClaimMirrorSparkFunc.OnServerInvoke = function(player: Player, heroId: any)
 		NewUUIDs = newUUIDs,
 	})
 	return { Success = true, Hero = hero }
+end
+
+-- Call of the Rift's Wishlist Spark (economy Step 10, GDD §4.1). ("SET", heroId) saves the wishlist hero; ("CLAIM")
+-- spends one banked pick on it. Banked picks stay claimable if the WishlistSpark key is later turned off.
+local lastWishlistRequest: { [Player]: number } = {}
+Players.PlayerRemoving:Connect(function(player) lastWishlistRequest[player] = nil end)
+WishlistSparkFunc.OnServerInvoke = function(player: Player, action: any, heroId: any)
+	local now = os.clock()
+	if now - (lastWishlistRequest[player] or -99) < 0.5 then
+		return { Success = false, Message = "Slow down." }
+	end
+	lastWishlistRequest[player] = now
+	local profile = ActiveProfiles[player]
+	if not profile then return { Success = false, Message = "Profile not loaded" } end
+	local state = BannerFairness.EnsureWishlist(profile)
+	if action == "SET" then
+		if not BannerFairness.IsWishlistChoice(heroId) then
+			return { Success = false, Message = "Choose a Call of the Rift Legendary or Mythical hero." }
+		end
+		state.Choice = heroId :: string
+		DataManager.SyncProfile(player)
+		local seed = HeroCatalog.Seeds[state.Choice]
+		return { Success = true, Message = "Wishlist: " .. (if seed then seed.DisplayName else state.Choice) }
+	elseif action == "CLAIM" then
+		if state.Selections <= 0 then
+			local sparkPulls = BannerFairness.SparkPulls()
+			return { Success = false, Message = if sparkPulls > 0
+				then string.format("Wishlist Spark needs %d more pulls.", sparkPulls - state.Pulls)
+				else "The Wishlist Spark is not active." }
+		end
+		local heroCap = InventoryCapacity.HeroCap(profile.FortressTree)
+		if InventoryCapacity.HeroCount(profile) + 1 > heroCap then
+			DataManager.SendToast(player, string.format("Heroes full|%d max · Synthesize some", heroCap), "WARN")
+			return { Success = false, Message = "Hero inventory full" }
+		end
+		state.Selections -= 1
+		local uuid, hero = DataManager.CreateHeroFromSeed(state.Choice)
+		profile.Heroes[uuid] = hero
+		DataManager.PostBigPullNews(player, { hero })
+		DataManager.SendToast(player, string.format("Wishlist Spark|%s joins your roster", hero.DisplayName), "SUCCESS")
+		DataManager.SyncProfile(player)
+		return { Success = true, Hero = hero, Message = hero.DisplayName .. " joins your roster" }
+	end
+	return { Success = false, Message = "Unknown request." }
 end
 
 local lastAnvilSparkClaim: { [Player]: number } = {}

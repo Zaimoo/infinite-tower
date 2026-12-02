@@ -61,6 +61,10 @@ HeroCatalog.PermanentBanner = {
 		-- 0.03% Mythical Han: the same Gems per copy as Astrea on A Star's Arrival (0.06% at twice the price).
 		[7] = 0.0003,
 	},
+	-- Economy Step 10 (BannerSoftPity, BannerFairness): the rates in force while the key is on, and the soft-pity
+	-- ramp that starts at this pull. Exalted+ 0.60% (live 0.51%), Mythical Han 0.05%.
+	FairRates = { 0.7420, 0.1840, 0.0500, 0.0180, 0.0040, 0.0015, 0.0005 },
+	SoftPityStart = 90,
 	HeroesByStar = {
 		[1] = "hero_gide",
 		[2] = "hero_aaron",
@@ -98,6 +102,11 @@ HeroCatalog.LimitedBanner = {
 		[6] = 0.0030, -- 0.30% Legendary (Solaris or Rhyman): the tier's heroes split its rate evenly
 		[7] = 0.0006, -- 0.06% Mythical Astrea (Featured)
 	},
+	-- Economy Step 10 (BannerSoftPity, BannerFairness): the rates in force while the key is on, the soft-pity ramp
+	-- start, and a 50/50 for Astrea on every Exalted+ hit (live: only at hard pity).
+	FairRates = { 0.6000, 0.2450, 0.0980, 0.0400, 0.0130, 0.0032, 0.0008 },
+	SoftPityStart = 75,
+	FairFeatured5050 = true,
 	HeroesByStar = {
 		[1] = "hero_jenna",
 		[2] = "hero_velkist",

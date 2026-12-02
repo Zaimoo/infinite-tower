@@ -27,6 +27,7 @@ local StatFormulas = require(Shared:WaitForChild("Util"):WaitForChild("StatFormu
 local SummonLuck = require(Shared:WaitForChild("Util"):WaitForChild("SummonLuck"))
 local RollLuck = require(Shared:WaitForChild("Util"):WaitForChild("RollLuck"))
 local HeroBannerOdds = require(Shared:WaitForChild("Util"):WaitForChild("HeroBannerOdds"))
+local BannerFairness = require(Shared:WaitForChild("Util"):WaitForChild("BannerFairness"))
 local Grimoire = require(Shared:WaitForChild("Util"):WaitForChild("GildedGrimoire"))
 local Portrait = require(script.Parent:WaitForChild("Portrait"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
@@ -483,7 +484,7 @@ local function HeroIndex(props: { Profile: any, Width: number, OnClose: () -> ()
 		local probe = { TemplateId = heroSeed.HeroId, Stars = heroSeed.BaseStar, Level = 1, QualityScalar = 1, Archetype = heroSeed.Archetype }
 		local labor = StatFormulas.GetEffectiveLabor(probe, heroSeed.PreferredFacility)
 		local kit = Skills.GetSkillProfile(heroSeed.HeroId, heroSeed.Archetype)
-		local rates = heroEntry.Banner.Rates :: { number }
+		local rates = BannerFairness.Rates(heroEntry.Banner)
 		local base = rates[tier] or 0
 		local lucky = if luck > 0 then SummonLuck.ApplyLuck(rates, luck)[tier] else base
 		local mine = ownedHeroes[heroSeed.HeroId]
