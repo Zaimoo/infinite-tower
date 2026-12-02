@@ -39,6 +39,8 @@ local BattlePassService = require(script.Parent:WaitForChild("BattlePassService"
 local PotionRules = require(Shared:WaitForChild("Util"):WaitForChild("PotionRules"))
 local BattlePassRules = require(Shared:WaitForChild("Util"):WaitForChild("BattlePassRules"))
 local NewsService = require(script.Parent:WaitForChild("NewsService"))
+-- Economy switchboard (docs/balance/ECONOMY_IMPLEMENTATION_PLAN.md §4): every key defaults to today's live value.
+local EconomyTuning = require(script.Parent:WaitForChild("EconomyTuningService")).Start()
 local NotorietyService = require(script.Parent:WaitForChild("NotorietyService"))
 local RewardRules = require(Shared:WaitForChild("Util"):WaitForChild("RewardRules"))
 local ProfileMigrations = require(script.Parent:WaitForChild("ProfileMigrations"))

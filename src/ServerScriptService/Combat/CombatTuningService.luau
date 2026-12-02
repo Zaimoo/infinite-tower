@@ -11,6 +11,11 @@
 --   today's live behaviour. A rejected value is warned about once per key.
 -- * In Studio, set values with ConfigService:SetTestingValue(key, value); it fires UpdateAvailable on snapshots.
 -- * Keys in CombatTuning.ClientKeys are copied to player attributes for the client.
+--
+-- The same class reads the economy switchboard (Core/EconomyTuningService): pass `Registry` (a module shaped like
+-- CombatTuning), `EnrollAtJoin` (players are enrolled when they join, not at their first boss) and `GlobalTarget`
+-- (keys with Scope "Global" never read a player's snapshot and are mirrored to that instance's attributes; `AtStart`
+-- ones keep their first loaded value).
 local CombatTuning = require(game:GetService("ReplicatedStorage").Shared.Config.CombatTuning)
 
 local Service = {}
@@ -18,6 +23,9 @@ Service.__index = Service
 
 export type Deps = {
 	ConfigService: any?, -- injected by tests; the real service otherwise
+	Registry: any?, -- the key registry; CombatTuning by default
+	EnrollAtJoin: boolean?, -- true: a player's own snapshot answers from join (no Reached call needed)
+	GlobalTarget: any?, -- Instance that receives the Scope "Global" keys as attributes
 	CanRefresh: ((player: Player?) -> boolean)?, -- false while a fight that the refresh would touch is running
 	Warn: ((message: string) -> ())?,
 }
@@ -44,11 +52,31 @@ local function configService(self: any): any
 	return self.Deps.ConfigService or game:GetService("ConfigService")
 end
 
+local function registry(self: any): any
+	return self.Deps.Registry or CombatTuning
+end
+
+local function specOf(self: any, key: string): any
+	local spec = registry(self).Keys[key]
+	assert(spec, "Unknown " .. (registry(self).NAME or "CombatTuning") .. " key " .. tostring(key))
+	return spec
+end
+
+-- Clears cached global values, except AtStart keys that already have one.
+local function clearGlobalCache(self: any)
+	for key in self.GlobalCache do
+		local spec = registry(self).Keys[key]
+		if not (spec and spec.AtStart) then
+			self.GlobalCache[key] = nil
+		end
+	end
+end
+
 local function warnOnce(self: any, key: string, message: string)
 	if self.Warned[key] then return end
 	self.Warned[key] = true
 	local sink = self.Deps.Warn or warn
-	sink("[CombatTuning] " .. message)
+	sink("[" .. (registry(self).NAME or "CombatTuning") .. "] " .. message)
 end
 
 local function canRefresh(self: any, player: Player?): boolean
@@ -77,15 +105,17 @@ function Service:LoadGlobal(): boolean
 		return configService(self):GetConfigAsync()
 	end)
 	if not ok or snapshot == nil then
-		warnOnce(self, "<global>", "ConfigService unavailable; using CombatTuning defaults (" .. tostring(snapshot) .. ")")
+		warnOnce(self, "<global>", "ConfigService unavailable; using defaults (" .. tostring(snapshot) .. ")")
+		self:PublishGlobal()
 		return false
 	end
 	self.Global = snapshot
-	table.clear(self.GlobalCache)
+	clearGlobalCache(self)
 	onUpdate(snapshot, function()
 		self.GlobalPending = true
 		self:Step()
 	end)
+	self:PublishGlobal()
 	for player in self.Players do
 		self:Publish(player)
 	end
@@ -94,7 +124,7 @@ end
 
 -- Yields. Fetching the player's snapshot does not enroll them in any experiment.
 function Service:AddPlayer(player: Player)
-	local state: PlayerState = { Snapshot = nil, Pending = false, Reached = false, Cache = {} }
+	local state: PlayerState = { Snapshot = nil, Pending = false, Reached = self.Deps.EnrollAtJoin == true, Cache = {} }
 	self.Players[player] = state
 	local ok, snapshot = pcall(function()
 		return configService(self):GetConfigForPlayerAsync(player)
@@ -127,9 +157,9 @@ function Service:Reached(player: Player)
 end
 
 function Service:Get(key: string, player: Player?): any
-	assert(CombatTuning.Keys[key], "Unknown CombatTuning key " .. tostring(key))
+	local spec = specOf(self, key)
 	local raw: any = nil
-	local state = if player then self.Players[player] else nil
+	local state = if player and spec.Scope ~= "Global" then self.Players[player] else nil
 	if state and state.Reached and state.Snapshot then
 		local cached = state.Cache[key]
 		if not cached then
@@ -145,7 +175,7 @@ function Service:Get(key: string, player: Player?): any
 		end
 		raw = cached.Value
 	end
-	local value, accepted = CombatTuning.Sanitize(key, raw)
+	local value, accepted = registry(self).Sanitize(key, raw)
 	if not accepted then
 		warnOnce(self, key, string.format("%s = %s rejected; using default %s", key, tostring(raw), tostring(value)))
 	end
@@ -154,10 +184,25 @@ end
 
 -- Copies the client keys to the player's attributes.
 function Service:Publish(player: Player)
-	for _, key in CombatTuning.ClientKeys do
+	local reg = registry(self)
+	for _, key in reg.ClientKeys do
 		pcall(function()
-			player:SetAttribute(CombatTuning.AttributeName(key), self:Get(key, player))
+			player:SetAttribute(reg.AttributeName(key), self:Get(key, player))
 		end)
+	end
+end
+
+-- Mirrors every Scope "Global" key to GlobalTarget's attributes (no-op without a target).
+function Service:PublishGlobal()
+	local target = self.Deps.GlobalTarget
+	if not target then return end
+	local reg = registry(self)
+	for key, spec in reg.Keys do
+		if spec.Scope == "Global" then
+			pcall(function()
+				target:SetAttribute(reg.AttributeName(key), self:Get(key))
+			end)
+		end
 	end
 end
 
@@ -168,7 +213,8 @@ function Service:Step()
 		pcall(function()
 			self.Global:Refresh()
 		end)
-		table.clear(self.GlobalCache)
+		clearGlobalCache(self)
+		self:PublishGlobal()
 		for player in self.Players do
 			self:Publish(player)
 		end
@@ -195,7 +241,11 @@ function Service.Shared(): any
 end
 
 function Service.Start(deps: Deps?): any
-	local self = Service.Shared()
+	return Service.StartInstance(Service.Shared(), deps)
+end
+
+-- Starts any instance: tracks players and loads the global config. Idempotent.
+function Service.StartInstance(self: any, deps: Deps?): any
 	if self.Started then return self end
 	self.Started = true
 	if deps then
