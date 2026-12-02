@@ -262,7 +262,7 @@ test("ShopConfig exposes ForgeAutoRoll GamePass and ProfileMigrations upgrades t
 	assert(pass ~= nil, "ShopConfig.Passes.ForgeAutoRoll missing")
 	assert(pass.Attribute == "OwnsForgeAutoRoll" and pass.RobuxPrice > 0, "ForgeAutoRoll GamePass metadata valid")
 
-	assert(Migrations.CurrentSchema == 12, "CurrentSchema must be 12")
+	assert(Migrations.CurrentSchema >= 12, "CurrentSchema must be 12 or later")
 	local legacyProfile: any = {
 		SchemaVersion = 11,
 		Currencies = { Gold = 1000, Gems = 0 },
@@ -271,7 +271,7 @@ test("ShopConfig exposes ForgeAutoRoll GamePass and ProfileMigrations upgrades t
 		FortressTree = { Nodes = { root = true, gp_1 = true } },
 	}
 	Migrations.Run(legacyProfile)
-	assert(legacyProfile.SchemaVersion == 12, "migrated to schema 12")
+	assert(legacyProfile.SchemaVersion == Migrations.CurrentSchema, "migrated to the current schema (12 or later)")
 	assert(type(legacyProfile.ForgeRoll) == "table" and type(legacyProfile.ForgeRoll.Slots) == "table", "ForgeRoll initialized by ToV12")
 	assert(legacyProfile.FortressTree.RollLuckRank == 0, "FortressTree.RollLuckRank initialized by ToV12")
 end)

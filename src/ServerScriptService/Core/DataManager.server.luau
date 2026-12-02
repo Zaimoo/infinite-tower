@@ -32,6 +32,7 @@ local OnboardingService = require(script.Parent:WaitForChild("OnboardingService"
 local FortressTreeService = require(script.Parent:WaitForChild("FortressTreeService"))
 local RewardsService = require(script.Parent:WaitForChild("RewardsService"))
 local PotionService = require(script.Parent:WaitForChild("PotionService"))
+local RestedXpService = require(script.Parent:WaitForChild("RestedXpService"))
 local ReforgeService = require(script.Parent:WaitForChild("ReforgeService"))
 local ForgeRollService = require(script.Parent:WaitForChild("ForgeRollService"))
 local ForgeRollRules = require(Shared:WaitForChild("Util"):WaitForChild("ForgeRollRules"))
@@ -1307,7 +1308,8 @@ DataManager.PitService = pit
 function DataManager.GrantCombatXP(player: Player, uuid: string, amount: number, maxGrant: number?): (boolean, any)
 	-- Hero XP Potion (GDD §4.9). PitService still applies its per-grant cap: PitBalanceConfig's MaxGrant, or with the
 	-- combat XP curve on (economy Step 7) the amount CombatXpRules gives, scaled by the potion here too.
-	local mult = PotionService.Multiplier(player, "HeroXP")
+	-- Rested XP (economy Step 8) replaces the potion while it is bigger; they never stack.
+	local mult = math.max(PotionService.Multiplier(player, "HeroXP"), RestedXpService.Multiplier(player))
 	return pit:GrantCombatXP(player, uuid, amount * mult, if maxGrant then maxGrant * mult else nil)
 end
 (PitRequestFunc :: RemoteFunction).OnServerInvoke = function(player: Player, command: any, payload: any, targetPlot: any?)
@@ -2313,6 +2315,17 @@ PotionService.Init({
 	GetProfile = function(player: Player) return ActiveProfiles[player] end,
 	SendToast = DataManager.SendToast,
 	SyncProfile = function(player: Player) DataManager.SyncProfile(player, true) end,
+})
+
+-- Rested XP (economy Step 8): accrues per UTC day away, drains on tower floors, multiplies combat XP.
+RestedXpService.Init({
+	GetProfile = function(player: Player) return ActiveProfiles[player] end,
+	Get = function(key: string, player: Player) return EconomyTuning:Get(key, player) end,
+	OnTowerFloor = function(player: Player): boolean
+		local floorId = TowerFloorService.GetState(player).FloorId
+		return type(floorId) == "number" and floorId >= 1 and floorId <= TowerFloorConfig.FloorCount
+	end,
+	Ready = function(player: Player): boolean return EconomyTuning:HasSnapshot(player) end,
 })
 
 -- Weapon Reforge (GDD §7.6): the Runesmith's Anvil on the Commons. An enchantment changes hero stats, and the

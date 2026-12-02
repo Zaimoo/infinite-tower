@@ -565,6 +565,13 @@ do
 				table.insert(lines, string.format("Lost %d Gold · %d Gems", summary.LossGold, summary.LossGems))
 			end
 			table.insert(lines, "Carried loot dropped")
+			-- Economy Step 8: free help, never an offer (unified plan §6.1). Required here: this script is near the local limit.
+			local RestedXpRules = require(Shared:WaitForChild("Util"):WaitForChild("RestedXpRules"))
+			local restedMinutes = LocalPlayer:GetAttribute(RestedXpRules.ATTRIBUTE_MINUTES)
+			local restedPct = LocalPlayer:GetAttribute(RestedXpRules.ATTRIBUTE_BONUS)
+			if type(restedMinutes) == "number" and restedMinutes > 0 and type(restedPct) == "number" and restedPct > 0 then
+				table.insert(lines, string.format("Rested XP waiting · %d min at +%d%% hero XP", restedMinutes, restedPct))
+			end
 		elseif summary.Reason == "RETURN" then
 			title = "Run ended"
 			if summary.BestStreak > 0 then

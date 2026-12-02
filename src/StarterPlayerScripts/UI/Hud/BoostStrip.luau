@@ -5,7 +5,8 @@
 -- (PotionConfig.Attribute, on the server clock), so the chips count down with no messages.
 -- Tapping the strip opens the Backpack, where potions are drunk.
 -- The strip also carries the boss mercy chip ("+10%", MercyRules.ATTRIBUTE) while the server grants it
--- (docs/balance/COMBAT_IMPLEMENTATION_PLAN.md Step 10).
+-- (docs/balance/COMBAT_IMPLEMENTATION_PLAN.md Step 10), and the Rested XP chip ("Rested 45m") while the pool has
+-- minutes (RestedXpRules attributes, economy Step 8).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,6 +15,7 @@ local React = require(ReplicatedStorage:WaitForChild("Packages"):WaitForChild("R
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local PotionConfig = require(Shared:WaitForChild("Config"):WaitForChild("PotionConfig"))
 local MercyRules = require(Shared:WaitForChild("Util"):WaitForChild("MercyRules"))
+local RestedXpRules = require(Shared:WaitForChild("Util"):WaitForChild("RestedXpRules"))
 local Grimoire = require(Shared:WaitForChild("Util"):WaitForChild("GildedGrimoire"))
 local Components = require(script.Parent:WaitForChild("Components"))
 
@@ -25,6 +27,16 @@ local BoostStrip = {}
 BoostStrip.ChipWidth = 78
 BoostStrip.Height = 30
 local MERCY_TINT = Color3.fromRGB(255, 196, 120)
+local RESTED_TINT = Color3.fromRGB(150, 205, 255)
+
+-- Rested XP minutes left for the local player (0 when the pool is empty or the bonus is off), and the bonus in %.
+function BoostStrip.Rested(): (number, number)
+	local player = Players.LocalPlayer
+	local minutes = player and player:GetAttribute(RestedXpRules.ATTRIBUTE_MINUTES)
+	local pct = player and player:GetAttribute(RestedXpRules.ATTRIBUTE_BONUS)
+	if type(minutes) ~= "number" or minutes <= 0 or type(pct) ~= "number" or pct <= 0 then return 0, 0 end
+	return minutes, pct
+end
 
 -- The mercy bonus in whole percent for the local player (0 when none).
 function BoostStrip.Mercy(): number
@@ -60,9 +72,11 @@ function BoostStrip.useClock()
 				setTick(os.clock())
 			end))
 		end
-		table.insert(conns, player:GetAttributeChangedSignal(MercyRules.ATTRIBUTE):Connect(function()
-			setTick(os.clock())
-		end))
+		for _, attribute in { MercyRules.ATTRIBUTE, RestedXpRules.ATTRIBUTE_MINUTES, RestedXpRules.ATTRIBUTE_BONUS } do
+			table.insert(conns, player:GetAttributeChangedSignal(attribute):Connect(function()
+				setTick(os.clock())
+			end))
+		end
 		task.spawn(function()
 			while alive do
 				task.wait(1)
@@ -112,6 +126,21 @@ function BoostStrip.Strip(props: { Left: number, Bottom: number, OnActivated: ()
 			Value = e("TextLabel", {
 				Position = UDim2.fromOffset(30, 0), Size = UDim2.new(1, -34, 1, 0), BackgroundTransparency = 1, FontFace = Components.NumberFont,
 				TextSize = 14, TextColor3 = MERCY_TINT, TextXAlignment = Enum.TextXAlignment.Left, Text = string.format("+%d%%", mercy), ZIndex = 4,
+			}),
+		})
+	end
+	local restedMinutes = BoostStrip.Rested()
+	if restedMinutes > 0 then
+		count += 1
+		chips.Rested = Components.Panel({
+			Name = "Boost_Rested", LayoutOrder = -1, Size = UDim2.fromOffset(BoostStrip.ChipWidth + 26, BoostStrip.Height), Radius = 9,
+			Top = Tones.Slate.Top, Bottom = Tones.Deep.Bottom, Rail = RESTED_TINT,
+		}, {
+			Icon = Components.IconAt("PotionXp", 22, { Position = UDim2.fromOffset(5, 4), ZIndex = 4 }),
+			Value = e("TextLabel", {
+				Position = UDim2.fromOffset(30, 0), Size = UDim2.new(1, -34, 1, 0), BackgroundTransparency = 1, FontFace = Components.NumberFont,
+				TextSize = 13, TextColor3 = RESTED_TINT, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4,
+				Text = string.format("Rested %dm", restedMinutes),
 			}),
 		})
 	end

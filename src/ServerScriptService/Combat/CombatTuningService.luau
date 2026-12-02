@@ -142,6 +142,12 @@ function Service:AddPlayer(player: Player)
 	self:Publish(player)
 end
 
+-- True once the player's experiment snapshot has loaded (it may never load: callers time out).
+function Service:HasSnapshot(player: Player): boolean
+	local state = self.Players[player]
+	return state ~= nil and state.Snapshot ~= nil
+end
+
 function Service:RemovePlayer(player: Player)
 	self.Players[player] = nil
 end
