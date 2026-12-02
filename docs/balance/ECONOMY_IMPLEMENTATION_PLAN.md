@@ -1,0 +1,142 @@
+# Economy Implementation Plan: From the Model to the Game
+
+**Status:** draft, 2026-12-02. Nothing here is in the game yet.
+
+**Source:**
+
+- `ECONOMY_ESTIMATES_PLAN.md` §5 (Economy & Progression, candidates E1–E8) and §6 (store) say what to change and why.
+- `ECONOMY_ESTIMATES.md` §6 lists the before and after values the model (`tools/econ-model/`, `proposed` preset) chose.
+- `COMBAT_IMPLEMENTATION_PLAN.md` Step 12 (Attunement cap `2.5x`, C9) waits on this plan's Attunement reference change, so it is scheduled here as Step 5.
+
+**Scope:** Phase 2 of the unified plan (E1–E6, plus combat Step 12). Store and compliance (Phase 3), the Gold sinks (E7) and the post-F50 endgame (E8) get their own plans.
+
+---
+
+## 1. Ground rules for every PR
+
+1. **One PR per step, each branched from `main` after the previous one merged.** No stacked PRs. Conventional commits (`feat(economy): ...`).
+2. **Every behaviour change ships behind an `EconomyTuning` key (Step 1)** whose default is today's live value, so merging changes nothing until the key is set in ConfigService. Exceptions ship on: signed-off changes (the weapon donor rule) and bug fixes (Alpha XP, the test weapons in new profiles).
+3. **Save changes go through `ProfileMigrations`**, with a new schema version and a spec on an old-shape profile. Fields are added even while their key is off, so turning a key on never needs a migration.
+4. **The server stays authoritative.** Global keys that shared code reads on both sides (the stat curve, the Attunement cap) are mirrored to `ReplicatedStorage` attributes by the server; the client never sends them.
+5. **Each PR includes:** a `tests/*.spec.luau` case registered in `tests/run.ps1`; a model setting that matches it, so `python3 -m tools.econ_model --verify --check-doc` keeps describing the game; the GDD section it changes (§4.2 curve, §4.1 banners, §4.7 Pit, §4.8 rewards, §4.9 Pass, §7 weapons); and a Studio check noted in the PR.
+
+---
+
+## 2. Order and dependencies
+
+| Step | What | Plan ID | Size | Depends on |
+| ---: | --- | --- | :---: | --- |
+| 0 | Model: boss attempts feed the persona calendar; pacing re-checked | §5.3 | S | – |
+| 1 | `EconomyTuning` switchboard (ConfigService, global keys mirrored for the client) | – | S | – |
+| 2 | Unified F1–F50 stat curve and an accurate `RecommendedPower` (`UnifiedCurve`) | E1 | M | 1 |
+| 3 | Per-hero Attunement reference, extrapolated past F50 (`AttunementPerHero`) | E1 | S | 1 |
+| 4 | Banner seed parity (Aaron, Catio, Ignis, Diran) and no test weapons in new profiles | E1 | S | – |
+| 5 | **Combat Step 12:** Attunement cap `<= 2.5x`, shown in the squad UI (`AttunementHeadroom`) | C9 | S | 2, 3 |
+| 6 | Weapon donor rule Option A and Batch Auto-Promote (ships on: signed) | E2 | M | – |
+| 7 | Combat XP curve, the Alpha XP fix, Boss first-clear XP (`CombatXpCurve`) | E4 | S | 1 |
+| 8 | Rested XP pool, shown on the defeat screen (`RestedXpBonus`) | E4 | M | 1, 7 |
+| 9 | Gem re-anchoring: kill Gems, relic payouts, first-clear and quest Gems (`GemReanchor`) | E3 | M | 1 |
+| 10 | Banner fairness: soft pity, 50/50 on every Exalted+, 300-pull Wishlist Spark (`BannerSoftPity`, `WishlistSpark`) | E3 | M | 1 |
+| 11 | Free auto-synthesis of Common/Uncommon fodder (`AutoSynthFodder`) | E3 | S | 1 |
+| 12 | Welcome-back loop: Guard Post frontier share, non-resetting calendar, New Master track, income-scaled Gold | E5 | M | 1 |
+| 13 | Quest-weighted Battle Pass (`PassV3`) | E6 | S | 1 |
+| 14 | Launch preset: the values to publish, re-verified with every key on | – | S | 2–13 |
+
+Steps 4, 6 and 7 do not depend on each other and touch different files.
+
+---
+
+## 3. Step 0: Attempts factor in the model
+
+- **Why:** pacing assumes every boss falls first try. Under the combat v4 set, Casuals take about `1.5` attempts per boss, Core `1.2` (`ECONOMY_ESTIMATES.md` §2.3). §5.3 of the unified plan says to re-run pacing with this before tuning XP.
+- **Change:** `progression.simulate_persona_calendar` charges each boss floor `(attempts - 1)` extra clear times and `25%` of a floor's unbanked loot per failure, using `combat.py`'s per-persona attempts for the `proposed` preset. `live` keeps `1.0` so `--verify` still reproduces Appendix A.
+- **Judge:** Core F50 stays in D42–55, Casual stays within 14 days per biome through F35. If not, give XP back (`CombatXpFloorGrowth` or Rested) rather than easing combat, and record the new values.
+
+## 4. Step 1: `EconomyTuning` switchboard
+
+- **New** `Shared/Config/EconomyTuning.luau` (same shape as `CombatTuning`: `Default`, `Min`, `Max`, `Step`, `Note`, plus `Scope = "Global" | "Player"`).
+- **Server:** `CombatTuningService` becomes generic over a key registry; `EconomyTuningService` is a second instance. Player-scoped keys enrol a player at join (economy affects every session, unlike combat's first boss). Global keys read the universe config only and are mirrored to `ReplicatedStorage` attributes (`EconomyTuning_<key>`), so shared modules read them the same way on both sides through `EconomyTuning.Read(key)`.
+- **Refresh:** global keys that change mob stats (Steps 2, 3, 5) apply at server start only; a published change reaches new servers. Player keys refresh like combat keys.
+- **Tests:** sanitising, global mirroring, player enrolment at join, defaults when ConfigService fails.
+
+## 5. Step 2: Unified F1–F50 curve (E1)
+
+- **Key:** `UnifiedCurve` (global, default `false`).
+- **Change** (`StatBalance.luau`): with the key on, one anchor list from Floor 1 (the model's `proposed_squads`), role multipliers `2/0.032, 7.5/0.062, 14/0.075, 22/0.085`, `TowerDifficulty` `1.15 / 1.10`, taper from Floor 35, and no Floors 1–9 legacy scale. Off, today's tables. `AnchorAt`, `ExpectedSquadSize`, `GetFloorStats` and `GetTowerFloorStats` pick the active set, so the combat Step 7 boss curve follows automatically.
+- **`RecommendedPower`** (`TowerFloorConfig`): with the key on, the on-curve squad power at that floor (what the curve was built from) instead of the apex-mob estimate.
+- **Expect:** worst floor step `1.73x` (live F10 `15.10x`), `5.8x–6.3x` squad DPS per biome.
+- **Tests:** both curves reproduce the model's per-floor HP and ATK; the step and band checks.
+
+## 6. Step 3: Per-hero Attunement reference (E1)
+
+- **Key:** `AttunementPerHero` (global, default `false`).
+- **Change:** `TowerFloorConfig.AttunementReferencePower` with the key on returns the on-curve **per-hero** power (`SquadPower / Size`) at `f + 2`; past Floor 50 it extrapolates the F45→F50 growth instead of clamping. `StatFormulas.GetAttunementCap` no longer divides by squad size in that mode, and its cache is keyed by the active settings.
+- **Expect** (with Step 2 on): the cap is `1.7x–3.0x` an on-curve hero, against `5.1x–25.3x` live.
+
+## 7. Step 4: Seed parity and clean new profiles (E1)
+
+- **Ships on.** `HeroCatalog` seeds: Aaron `36/450/1.00`, Catio `38/300/0.95`, Ignis `40/450/1.00`, Diran `44/300/0.90` (ATK/HP/interval), so permanent-banner heroes are no longer `0.41x–0.57x` Han.
+- **Ships on.** `createDefaultPlayerProfile` stops granting the 9 forge test weapons. Existing saves keep theirs.
+
+## 8. Step 5: Attunement cap `<= 2.5x` (combat Step 12, C9)
+
+- **Key:** `AttunementHeadroom` moves from `CombatTuning` (never read) to `EconomyTuning`, global, default `1.25`.
+- **Change:** choose the headroom in the model so the cap stays `<= 2.5x` an on-curve hero on every floor with Steps 2 and 3 on, and assert it in `--verify` (the unified plan's "Still to add: Attunement `<= 2.5x`"). The squad UI shows the cap next to squad power ("Attuned to N").
+- **Outside the tower:** Raids and the Power Leaderboard stay uncapped.
+
+## 9. Step 6: Weapon donor Option A (E2, signed)
+
+- **Ships on.** `WeaponPromotion.IsDonorFor`: donors are `1★` weapons of the same rarity (any type), still `1..6` of them per star, so `22` copies make a `7★` instead of `5,040`. Existing `2★+` weapons keep their stars.
+- **Batch Auto-Promote** at the Forge Smelter: promote a chosen weapon as far as its `1★` same-rarity spares and Gold allow, never touching locked or equipped weapons.
+- **Dropped:** the "Gold cost on bulk 10x rerolls" part of E2. The Open Forge reroll is free now (`ForgeRollService`), so there is nothing to price.
+
+## 10. Step 7: Combat XP curve (E4)
+
+- **Ships on (bug):** Alphas grant the Elite amount, not the Regular one (`awardParticipationXP` treats every non-Boss, non-Elite as Regular).
+- **Key:** `CombatXpCurve` (player, default `false`): XP `7/20/35/65` (Regular/Elite/Alpha/Boss) `x CombatXpFloorGrowth^(floor - 1)` (`1.033`), and `5x` XP the first time a Biome Boss is cleared.
+
+## 11. Step 8: Rested XP (E4)
+
+- **Save:** `profile.RestedXp = { Minutes, LastAccrualDay }` (migration).
+- **Key:** `RestedXpBonus` (player, default `0`; v3 value `2.0`), with `RestedXpMinutesPerDay` (`30`) and `RestedXpCapMinutes` (`90`). Each UTC day away adds minutes up to the cap; while minutes remain, combat XP gets the bonus and tower time drains the pool.
+- **UI:** a Rested chip on the HUD, and the defeat screen says how much Rested XP is waiting (unified plan §6.1: the defeat screen shows free help, never an offer).
+
+## 12. Step 9: Gem re-anchoring (E3)
+
+- **Key:** `GemReanchor` (global, default `false`).
+- **Change:** kill Gems `0.15/1/5/30` with `2%` floor scaling; relic payouts from the model's `proposed_relics` (Gold `149x` total inflation instead of `474x`); first-clear Gems `25 + 5 x floor`, `500` per biome tier at a Biome Boss; `120` Gems for finishing the daily quests.
+- **Expect:** `12–52` pulls an hour of active play instead of `96–305`.
+
+## 13. Step 10: Banner fairness (E3)
+
+- **Keys:** `BannerSoftPity` (global, default `false`) and `WishlistSpark` (global, default `0`; v3 `300`).
+- **Change:** soft pity from pull `90` (Call of the Rift) and `75` (A Star's Arrival), the model's new rates, and the 50/50 on every Exalted+ hit on A Star's Arrival. The Wishlist Spark: every `300` Call of the Rift pulls the Master picks any Legendary or Mythical from that banner.
+- **Save:** a spark counter and the wishlist choice (migration). **UI:** the counter and a picker on the Summoning Altar.
+
+## 14. Step 11: Auto-synthesis (E3)
+
+- **Key:** `AutoSynthFodder` (player, default `false`). New Common and Uncommon heroes past the inventory cap feed The Pit automatically (free), into the hero the Master marks, instead of being refused.
+
+## 15. Step 12: Welcome-back loop (E5)
+
+- **Keys:** `GuardPostFrontierShare` (player, default `0` = live flat rate; v3 `10%–18%` of `FrontierIncome` by Guard Post level), `CalendarNoReset` (default `false`), `NewMasterTrack` (default `false`).
+- **Change:** Guard Post offline Gold as a share of the frontier income per minute; a missed day no longer resets the 7-day calendar; a one-time 7-day New Master track (`1,800` Gems in all); Calendar, Weekly Chest and Pass Gold paid as income minutes.
+- **Save:** the New Master track's progress (migration).
+
+## 16. Step 13: Quest-weighted Battle Pass (E6)
+
+- **Key:** `PassV3` (global, default `false`): `2,500` XP a level; kill XP `1/4/15` and relics `8`, soft-capped at `750` combat XP a day (`20%` after the cap); daily quests `1,200` XP, weekly `6,000`; a repeatable chest every `2,000` XP past Lv.30; reward rows from the model.
+- **Expect:** Core Lv.30 on D18–22, Casual Lv.22+.
+
+## 17. Step 14: Launch preset
+
+Re-run the model with every key at its v3 value, record the result in `ECONOMY_ESTIMATES.md`, and list the ConfigService values to publish in one table (combat and economy). A Studio pass on Floors 1, 5, 10 and 20 with a fresh profile checks the early game. Turning the keys on in live is the team's call, as A/B tests per unified plan §8.
+
+---
+
+## 18. Not covered here
+
+- Store and compliance (unified plan §6.3, Phase 3), including `GemsPerVault`, `PolicyService` and the paid-overflow fix.
+- E7 Gold sinks and E8 the post-F50 endgame (Phase 4).
+- Combat Step 11 (a Signature answer for squads without a Healer) is still open in `COMBAT_IMPLEMENTATION_PLAN.md`.
+- Launch blockers in unified plan §9 (`UnlockAllFloorsForTesting`, the `ProfilePersistence` Studio fallback).

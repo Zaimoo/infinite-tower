@@ -8,6 +8,7 @@ Status: **v4.1 (2026-12-01): Phase 0 built.** No gameplay value has changed. Pha
 - **Generated report:** `docs/balance/ECONOMY_ESTIMATES.md`, with the v3 numbers for economy, pacing and store.
 - **This plan:** decides what to change and why, across all four systems.
 - **Combat build plan:** `docs/balance/COMBAT_IMPLEMENTATION_PLAN.md` turns the Section 4 candidates into game steps: files, `CombatTuning` keys, tests, Studio checks and rollout.
+- **Economy build plan:** `docs/balance/ECONOMY_IMPLEMENTATION_PLAN.md` does the same for Section 5 (E1–E6) and combat Step 12.
 
 **What changed in v4.1 (Phase 0)**
 
@@ -624,7 +625,7 @@ Already logged:
 | --- | --- | --- | --- |
 | **0. Measure** | **Done:** `tower_boss_fight` telemetry; Studio boss bench (Section 4.10); `combat.py` fight model with dodge and kite policies; sanctuary exploit confirmed. **Left:** calibrate `combat.py` on the bench with a 5-hero on-curve test profile | Tests, tools and telemetry only; no gameplay change | – |
 | **1. Combat feel** | Step by step in `COMBAT_IMPLEMENTATION_PLAN.md`. C6 exploit fix first. Then the anti-kite set: C12 telegraph lock, C14 gap-closer and C15 enrage (C13 no-sprint only as a fallback), C1/C1b/C1c Recall, C2 Perfect Recall, C3/C3b/C3c boss damage and HP, C5 Phase 2, C10 mercy, all behind `ConfigService`. Then C4 windups, C14 anti-kite and C9 Attunement | One PR per candidate, with GDD §2.3 updates | Phase 0 numbers |
-| **2. Economy and progression** | E1–E6. Re-run the model with the attempts factor first | Config PRs plus `ProfileMigrations` where saves change | Phase 1 tuning, so attempts are known |
+| **2. Economy and progression** | E1–E6, step by step in `ECONOMY_IMPLEMENTATION_PLAN.md`. Re-run the model with the attempts factor first | Config PRs plus `ProfileMigrations` where saves change | Phase 1 tuning, so attempts are known |
 | **3. Store and compliance** | Live store bugs, `PolicyService`, the 4-tier ladder, cosmetics | Shop PRs | Can run alongside Phases 1–2 |
 | **4. Content** | C8 biome mechanic ladder, one biome per PR with its floor redesign; E7 Gold sinks; E8 post-F50 endgame | Content PRs | Phase 1 boss AI hooks |
 | **5. Soft launch** | A/B tests on the Section 8 keys; recalibrate the model on telemetry (clear times, attempts, retention) | Config only | Phases 0–3 |
