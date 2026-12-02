@@ -88,7 +88,7 @@ Steps 2, 3, 4, 8 and 10 do not touch the same code and can be worked in parallel
 | `BossEnrageSeconds` | `0` (off) | `120` | Step 9 |
 | `BossMercy` | `false` | `true` | Step 10 |
 | `BossResetHeal` | `true` (ships on) | `true` | Step 2 |
-| `AttunementHeadroom` | live | tuned so the cap is `<= 2.5x` | Step 12 |
+| `AttunementHeadroom` | live | tuned so the cap is `<= 2.5x` | Step 12 (moved to `EconomyTuning`, global: the client reads the cap too) |
 
 **Server reader** `src/ServerScriptService/Combat/CombatTuningService.luau`:
 

@@ -1,6 +1,6 @@
 # Economy Implementation Plan: From the Model to the Game
 
-**Status:** draft, 2026-12-02. Nothing here is in the game yet.
+**Status:** in progress, 2026-12-02. Step 0 merged in PR #399. Every step's key defaults to live behaviour.
 
 **Source:**
 
@@ -27,7 +27,7 @@
 | Step | What | Plan ID | Size | Depends on |
 | ---: | --- | --- | :---: | --- |
 | 0 | Model: boss attempts feed the persona calendar; pacing re-checked | §5.3 | S | – |
-| 1 | `EconomyTuning` switchboard (ConfigService, global keys mirrored for the client) | – | S | – |
+| 1 | `EconomyTuning` switchboard (ConfigService, global keys mirrored for the client). Built on `feat/economy-tuning` (`EconomyTuningService`) | – | S | – |
 | 2 | Unified F1–F50 stat curve and an accurate `RecommendedPower` (`UnifiedCurve`) | E1 | M | 1 |
 | 3 | Per-hero Attunement reference, extrapolated past F50 (`AttunementPerHero`) | E1 | S | 1 |
 | 4 | Banner seed parity (Aaron, Catio, Ignis, Diran) and no test weapons in new profiles | E1 | S | – |
