@@ -27,9 +27,6 @@ export type Context = {
 	-- (HeroNavigation.Displace). Without it, pull effects deal their damage but move nobody
 	-- (duels: heroes are never displaced).
 	Pull: ((mob: any, destination: Vector3) -> ())?,
-	-- Step 11 (COMBAT_IMPLEMENTATION_PLAN.md) Rally: CombatTuning NoHealerRally for the attacker's Master. When the
-	-- squad fields no Healer, every hero Skill also heals each standing squad hero by this share of max HP. nil/0: off.
-	Rally: number?,
 }
 
 -- What the caller knows about the attack. Impact (from HeroImpactQueue) carries FloorId and
@@ -421,41 +418,8 @@ function HeroSkillEffects.TickWeight(skill: any, tick: number, ticks: number): n
 	return if tick <= 1 then share * ticks else (1 - share) * ticks / (ticks - 1)
 end
 
--- True when the deployed squad has no Healer (fielded, standing or not).
-function HeroSkillEffects.SquadHasHealer(squad: { [any]: any }?): boolean
-	if not squad then
-		return false
-	end
-	for _, hero in squad do
-		if hero.Archetype == "Healer" then
-			return true
-		end
-	end
-	return false
-end
-
--- Step 11 Rally: a squad with no Healer heals itself on each hero Skill (once per cast, on its first tick).
--- Returns the share healed (0 when Rally is off, the squad has a Healer, or this is not a Skill's first tick).
-function HeroSkillEffects.Rally(ctx: Context, hit: Hit): number
-	local share = ctx.Rally
-	if hit.Tier ~= "SKILL" or hit.Tick ~= 1 or type(share) ~= "number" or share ~= share or share <= 0 then
-		return 0
-	end
-	if not ctx.Squad or HeroSkillEffects.SquadHasHealer(ctx.Squad) then
-		return 0
-	end
-	share = math.min(share, 0.3)
-	for _, ally in ctx.Squad do
-		if ally.State ~= "COMA" and ally.CurrentHP > 0 and ally.MaxHP > 0 then
-			healAlly(ctx, ally, math.round(ally.MaxHP * share), "HEAL_SPARK")
-		end
-	end
-	return share
-end
-
 function HeroSkillEffects.Resolve(ctx: Context, hit: Hit): number
 	if hit.Tier == "SKILL" then
-		HeroSkillEffects.Rally(ctx, hit)
 		resolveSkill(ctx, hit, 1 / math.max(1, hit.Impact.Ticks or 1))
 		-- The primary hit scales with the tick's weight too (CombatSimulation multiplies by it).
 		return HeroSkillEffects.TickWeight(hit.Profile.Skill, hit.Tick, math.max(1, hit.Impact.Ticks or 1))
