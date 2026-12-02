@@ -57,8 +57,10 @@ EconomyTuning.Keys = table.freeze({
 	PassV3 = table.freeze({ Default = false, Step = 13, Scope = "Global", Note = "2,500 XP levels, capped kill XP, bigger quests" }),
 } :: { [string]: Spec })
 
--- Player keys the client needs (none yet; each step adds its own).
-EconomyTuning.ClientKeys = table.freeze({} :: { string })
+-- Player keys the client needs; each step adds its own.
+EconomyTuning.ClientKeys = table.freeze({
+	"AutoSynthFodder", -- Step 11: the Pit shows the auto-feed mark
+} :: { string })
 
 function EconomyTuning.Default(key: string): any
 	local spec = EconomyTuning.Keys[key]

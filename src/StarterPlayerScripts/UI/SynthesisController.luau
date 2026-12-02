@@ -27,6 +27,8 @@ local GrimoireIcons = require(Shared:WaitForChild("Util"):WaitForChild("Grimoire
 local StatFormulas = require(Shared:WaitForChild("Util"):WaitForChild("StatFormulas"))
 local PitBalanceConfig = require(Shared:WaitForChild("Config"):WaitForChild("PitBalanceConfig"))
 local PitMath = require(Shared:WaitForChild("Util"):WaitForChild("PitMath"))
+local EconomyTuning = require(Shared:WaitForChild("Config"):WaitForChild("EconomyTuning"))
+local AutoSynthRules = require(Shared:WaitForChild("Util"):WaitForChild("AutoSynthRules"))
 local Kit = require(script.Parent:WaitForChild("Kit"))
 local PitTabs = require(script.Parent:WaitForChild("PitTabs"))
 local UIFeel = require(script.Parent:WaitForChild("UIFeel"))
@@ -388,6 +390,15 @@ function Synth.new(gui: ScreenGui, remote: RemoteFunction)
 		TextXAlignment = Enum.TextXAlignment.Left, Text = "HERO TO LEVEL UP", ZIndex = Z + 2,
 	})
 	gold(recipHeading)
+
+	-- Auto-feed mark (economy Step 11, AutoSynthFodder): spare Commons and Uncommons past the hero cap feed this hero.
+	local autoBtn, autoLabel = button(recipientPanel, "Slate", "AUTO-FEED", {
+		Name = "AutoFeedButton", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 6),
+		Size = UDim2.fromOffset(112, 24), Visible = false, ZIndex = Z + 3,
+	})
+	autoLabel.TextSize = 12
+	autoBtn.Activated:Connect(function() self:ToggleAutoFeed() end)
+	self.AutoFeedButton, self.AutoFeedLabel = autoBtn, autoLabel
 
 	-- Big portrait card; clicking it opens the hero picker too.
 	local recipCard = new("TextButton", {
@@ -1231,9 +1242,36 @@ end
 -- RENDERING
 --============================================================================
 
+-- The auto-feed button: shown while AutoSynthFodder is on and a recipient is chosen; ON when it is the marked hero.
+function Synth.RenderAutoFeed(self: any)
+	local on = EconomyTuning.Read("AutoSynthFodder", game:GetService("Players").LocalPlayer) == true
+	self.AutoFeedButton.Visible = on and self.Recipient ~= nil
+	if not self.AutoFeedButton.Visible then return end
+	local marked = self.State.AutoSynthTarget ~= nil and self.State.AutoSynthTarget == self.Recipient
+	self.AutoFeedLabel.Text = if marked then "AUTO-FEED ✓" else "SET AUTO-FEED"
+	self.AutoFeedLabel.TextColor3 = if marked then Color3.fromRGB(255, 226, 150) else Color3.new(1, 1, 1)
+end
+
+-- Marks the chosen recipient as the auto-feed hero, or clears the mark when it already is.
+function Synth.ToggleAutoFeed(self: any)
+	if self.Busy or not self.Recipient then return end
+	local clear = self.State.AutoSynthTarget == self.Recipient
+	self.Busy = true
+	task.spawn(function()
+		local response = self:Request("AUTO_TARGET", { Hero = if clear then nil else self.Recipient })
+		self.Busy = false
+		if response.Success then
+			self.State.AutoSynthTarget = response.AutoSynthTarget
+		end
+		self.Message = tostring(response.Message or "")
+		self:Render()
+	end)
+end
+
 function Synth.Render(self: any)
 	local profile: any = _G.CurrentProfile
 	local heroes = self.State.Heroes or {}
+	self:RenderAutoFeed()
 
 	-- Prune any donors that have become ineligible
 	for i = #self.Donors, 1, -1 do

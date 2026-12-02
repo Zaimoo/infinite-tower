@@ -1,6 +1,6 @@
 # Economy Implementation Plan: From the Model to the Game
 
-**Status:** in progress, 2026-12-02. Steps 0–9 merged in PRs #399–#408. Every step's key defaults to live behaviour.
+**Status:** in progress, 2026-12-02. Steps 0–10 merged in PRs #399–#409. Every step's key defaults to live behaviour.
 
 **Source:**
 
@@ -36,8 +36,8 @@
 | 7 | Combat XP curve, the Alpha XP fix, Boss first-clear XP (`CombatXpCurve`). Merged in PR #406 | E4 | S | 1 |
 | 8 | Rested XP pool, shown on the defeat screen (`RestedXpBonus`). Merged in PR #407 | E4 | M | 1, 7 |
 | 9 | Gem re-anchoring: kill Gems, relic payouts, first-clear and quest Gems (`GemReanchor`). Merged in PR #408 | E3 | M | 1 |
-| 10 | Banner fairness: soft pity, 50/50 on every Exalted+, 300-pull Wishlist Spark (`BannerSoftPity`, `WishlistSpark`). Built on `feat/economy-banner-fairness` | E3 | M | 1 |
-| 11 | Free auto-synthesis of Common/Uncommon fodder (`AutoSynthFodder`) | E3 | S | 1 |
+| 10 | Banner fairness: soft pity, 50/50 on every Exalted+, 300-pull Wishlist Spark (`BannerSoftPity`, `WishlistSpark`). Merged in PR #409 | E3 | M | 1 |
+| 11 | Free auto-synthesis of Common/Uncommon fodder (`AutoSynthFodder`). Built on `feat/economy-auto-synth` | E3 | S | 1 |
 | 12 | Welcome-back loop: Guard Post frontier share, non-resetting calendar, New Master track, income-scaled Gold | E5 | M | 1 |
 | 13 | Quest-weighted Battle Pass (`PassV3`) | E6 | S | 1 |
 | 14 | Launch preset: the values to publish, re-verified with every key on | – | S | 2–13 |
@@ -124,6 +124,7 @@ Steps 4, 6 and 7 do not depend on each other and touch different files.
 ## 14. Step 11: Auto-synthesis (E3)
 
 - **Key:** `AutoSynthFodder` (player, default `false`). New Common and Uncommon heroes past the inventory cap feed The Pit automatically (free), into the hero the Master marks, instead of being refused.
+- **Built:** the rules are in `Shared/Util/AutoSynthRules`: which heroes are fodder, which targets are valid, weakest-first picking, and the over-cap allowance. The Pit command `AUTO_TARGET` saves `profile.AutoSynthTarget`, an optional field that `SyncProfile` clears when it is stale. `PitService:AutoFeed` applies synthesis EXP for free. `DataManager.RequestSummon` lets a summon past the cap go ahead while the roster is not already over it, and `RollSummons` calls `AutoFeedOverflow`, so Robux packs feed too. The key is a `ClientKey`, and the Pit shows SET AUTO-FEED / AUTO-FEED ✓ on the recipient panel. Spec: `tests/auto-synth.spec.luau`.
 
 ## 15. Step 12: Welcome-back loop (E5)
 
