@@ -1,6 +1,6 @@
 # Economy Implementation Plan: From the Model to the Game
 
-**Status:** in progress, 2026-12-02. Steps 0–6 merged in PRs #399–#405. Every step's key defaults to live behaviour.
+**Status:** in progress, 2026-12-02. Steps 0–7 merged in PRs #399–#406. Every step's key defaults to live behaviour.
 
 **Source:**
 
@@ -33,8 +33,8 @@
 | 4 | Banner seed parity (Aaron, Catio, Ignis, Diran) and no test weapons in new profiles. Merged in PR #403 | E1 | S | – |
 | 5 | **Combat Step 12:** Attunement cap `<= 2.5x`, shown in the squad UI (`AttunementHeadroom`). Merged in PR #404 | C9 | S | 2, 3 |
 | 6 | Weapon donor rule Option A and Batch Auto-Promote (ships on: signed). Merged in PR #405 | E2 | M | – |
-| 7 | Combat XP curve, the Alpha XP fix, Boss first-clear XP (`CombatXpCurve`). Built on `feat/economy-combat-xp` | E4 | S | 1 |
-| 8 | Rested XP pool, shown on the defeat screen (`RestedXpBonus`) | E4 | M | 1, 7 |
+| 7 | Combat XP curve, the Alpha XP fix, Boss first-clear XP (`CombatXpCurve`). Merged in PR #406 | E4 | S | 1 |
+| 8 | Rested XP pool, shown on the defeat screen (`RestedXpBonus`). Built on `feat/economy-rested-xp` | E4 | M | 1, 7 |
 | 9 | Gem re-anchoring: kill Gems, relic payouts, first-clear and quest Gems (`GemReanchor`) | E3 | M | 1 |
 | 10 | Banner fairness: soft pity, 50/50 on every Exalted+, 300-pull Wishlist Spark (`BannerSoftPity`, `WishlistSpark`) | E3 | M | 1 |
 | 11 | Free auto-synthesis of Common/Uncommon fodder (`AutoSynthFodder`) | E3 | S | 1 |
@@ -105,6 +105,7 @@ Steps 4, 6 and 7 do not depend on each other and touch different files.
 - **Save:** `profile.RestedXp = { Minutes, LastAccrualDay }` (migration).
 - **Key:** `RestedXpBonus` (player, default `0`; v3 value `2.0`), with `RestedXpMinutesPerDay` (`30`) and `RestedXpCapMinutes` (`90`). Each UTC day away adds minutes up to the cap; while minutes remain, combat XP gets the bonus and tower time drains the pool.
 - **UI:** a Rested chip on the HUD, and the defeat screen says how much Rested XP is waiting (unified plan §6.1: the defeat screen shows free help, never an offer).
+- **As built:** `Shared/Util/RestedXpRules` (pure) and `Core/RestedXpService` (1 s tick). The first tick after a profile loads accrues the UTC days since `LastAccrualDay` (it waits up to 15 s for the player's tuning snapshot, so an experiment arm is read, not the universe value); after that, each second on a tower floor (Floors 1–50) drains the pool. With the bonus off nothing accrues or drains and only the date moves on, so switching it on later never pays out a backlog. Combat XP uses `max(Hero XP Potion, 1 + RestedXpBonus)`: they never stack, as in the model. Schema **13** (`ProfileMigrations.ToV13`) adds `RestedXp = { Minutes = 0, LastAccrualDay = today }`, and every load repairs a damaged pool. Attributes `RestedXpMinutes` / `RestedXpBonusPct` drive the `Rested 45m` chip in `BoostStrip` and the defeat line "Rested XP waiting · N min at +P% hero XP". `tests/rested-xp.spec.luau`.
 
 ## 12. Step 9: Gem re-anchoring (E3)
 
