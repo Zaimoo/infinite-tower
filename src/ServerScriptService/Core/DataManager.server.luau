@@ -27,6 +27,7 @@ local SummonCutsceneRules = require(Shared:WaitForChild("Util"):WaitForChild("Su
 local MirrorBanner = require(Shared:WaitForChild("Util"):WaitForChild("MirrorBanner"))
 local AnvilBanner = require(Shared:WaitForChild("Util"):WaitForChild("AnvilBanner"))
 local BannerFairness = require(Shared:WaitForChild("Util"):WaitForChild("BannerFairness"))
+local AutoSynthRules = require(Shared:WaitForChild("Util"):WaitForChild("AutoSynthRules"))
 local Onboarding = require(Shared:WaitForChild("Util"):WaitForChild("Onboarding"))
 local NotorietyRules = require(Shared:WaitForChild("Util"):WaitForChild("NotorietyRules"))
 local OnboardingService = require(script.Parent:WaitForChild("OnboardingService"))
@@ -711,6 +712,7 @@ function DataManager.SyncProfile(player: Player, progressionOnly: boolean?)
 	MirrorBanner.EnsureSpark(profile)
 	AnvilBanner.EnsureSpark(profile)
 	BannerFairness.EnsureWishlist(profile)
+	AutoSynthRules.Sanitize(profile) -- economy Step 11: a marked auto-feed hero that is gone is cleared
 	-- Crafting was removed with the Gold banner: drop its old materials from the Backpack.
 	if profile.PitMaterials then
 		for _, id in { "IronGear", "RiftOrb", "AegisGem", "StarDust", "VoidPowder" } do
@@ -1026,6 +1028,39 @@ function DataManager.RollAnvilSummons(player: Player, count: number): ({ Artifac
 	return summonedList, true, nil
 end
 
+-- Economy Step 11 (AutoSynthFodder, player key): whether new Common/Uncommon heroes past the hero cap feed the hero the
+-- Master marked in The Pit instead of the summon being refused.
+function DataManager.AutoSynthActive(player: Player, profile: any): boolean
+	return EconomyTuning:Get("AutoSynthFodder", player) == true and AutoSynthRules.TargetProblem(profile, profile.AutoSynthTarget) == nil
+end
+
+-- After a summon: while the roster is over the hero cap, this summon's Common and Uncommon heroes (weakest first) leave
+-- the roster and feed the marked hero for free. They stay in `summoned` so the reveal still shows them.
+function DataManager.AutoFeedOverflow(player: Player, profile: any, summoned: { HeroInstance })
+	if not DataManager.AutoSynthActive(player, profile) then return end
+	local over = InventoryCapacity.HeroCount(profile) - InventoryCapacity.HeroCap(profile.FortressTree)
+	if over <= 0 then return end
+	local donors = AutoSynthRules.PickFodder(summoned, over)
+	if #donors == 0 then return end
+	for _, hero in donors do
+		local fed: any = hero
+		profile.Heroes[fed.UUID] = nil
+		fed.AutoFed = true -- the reveal can mark it
+	end
+	local applied, after = DataManager.PitService:AutoFeed(player, profile.AutoSynthTarget, donors)
+	if not after then
+		-- The Pit was busy or the mark went stale between the check and here: keep the heroes.
+		for _, hero in donors do
+			local kept: any = hero
+			profile.Heroes[kept.UUID] = kept
+			kept.AutoFed = nil
+		end
+		return
+	end
+	DataManager.SendToast(player, string.format("Auto-feed|%d spare hero%s fed to %s · +%s EXP", #donors, if #donors == 1 then "" else "es",
+		after.DisplayName or "your hero", StatBalance.Format(applied)), "SUCCESS")
+end
+
 -- Rolls `count` heroes on a banner (no cost): pity, the 10-pull floor and God's Blessing luck all
 -- apply. Used by Gem summons and by Robux summon packs (ShopService).
 function DataManager.RollSummons(player: Player, bannerId: string, count: number): ({ HeroInstance }, number, number, any, string, boolean)
@@ -1100,6 +1135,7 @@ function DataManager.RollSummons(player: Player, bannerId: string, count: number
 			DataManager.SendToast(player, "Wishlist Spark ready|Claim your wishlist hero at the Summoning Altar", "SUCCESS")
 		end
 	end
+	DataManager.AutoFeedOverflow(player, profile, summonedList)
 	return summonedList, bestTier, luck, banner, bannerKey, isLimited
 end
 
@@ -1137,8 +1173,12 @@ RequestSummonFunc.OnServerInvoke = function(player: Player, arg1: any, arg2: any
 	local count = (pullCount == 10) and 10 or 1
 	-- Heroes working in a facility are out of the backpack and don't count (InventoryCapacity).
 	local heroCap = InventoryCapacity.HeroCap(profile.FortressTree)
-	if InventoryCapacity.HeroCount(profile) + count > heroCap then
-		DataManager.SendToast(player, string.format("Heroes full|%d max · Synthesize some", heroCap), "WARN")
+	local heroCount = InventoryCapacity.HeroCount(profile)
+	-- With auto-feed (economy Step 11) the summon goes ahead: spare Commons and Uncommons feed the marked hero.
+	if heroCount + count > heroCap
+		and not (DataManager.AutoSynthActive(player, profile) and AutoSynthRules.AllowsOverCap(heroCount, heroCap)) then
+		local hint = if EconomyTuning:Get("AutoSynthFodder", player) == true then " · Mark an auto-feed hero in The Pit" else ""
+		DataManager.SendToast(player, string.format("Heroes full|%d max · Synthesize some%s", heroCap, hint), "WARN")
 		return { Success = false, Message = "Hero inventory full" }
 	end
 

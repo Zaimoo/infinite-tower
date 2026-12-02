@@ -7,6 +7,7 @@ local Math = require(Shared.Util.PitMath)
 local Stats = require(Shared.Util.StatFormulas)
 local HeroCatalog = require(Shared.Config.HeroCatalog)
 local FacilityConfig = require(Shared.Config.FacilityConfig)
+local AutoSynthRules = require(Shared.Util.AutoSynthRules)
 
 local PitService = {}
 PitService.__index = PitService
@@ -136,7 +137,7 @@ function PitService:State(profile: any): any
 	return { Heroes = heroes, Currencies = Math.Copy(profile.Currencies), Materials = Math.Copy(profile.PitMaterials), Resources = resources,
 		UnlockedResearch = Math.Copy(profile.UnlockedResearch), Revision = profile.PitRevision, MaxDonors = Config.MaxDonors,
 		Research = Math.Copy(FacilityConfig.TechNodes), Facilities = Math.Copy(profile.Facilities),
-		SessionOnly = true }
+		AutoSynthTarget = profile.AutoSynthTarget, SessionOnly = true }
 end
 
 function PitService:Delta(profile: any, changed: any, removed: any): any
@@ -376,6 +377,24 @@ function PitService:Request(player: any, command: any, payload: any): any
 			local deltaOK, delta = pcall(function() return self:Delta(profile, { [hero.UUID] = hero }, {}) end)
 			return { Success = true, Message = payload.Locked and "Hero protected." or "Hero unlocked.", Delta = deltaOK and delta or nil }
 		end
+		if command == "AUTO_TARGET" then
+			-- Economy Step 11 (AutoSynthFodder): mark the hero that new Common/Uncommon heroes past the cap feed into.
+			-- { Hero = uuid } marks it, { Hero = nil } clears the mark. Allowed with the key off too (it does nothing then).
+			local now = self:Now()
+			if self.LastLock[player] and now - self.LastLock[player] < Config.LockCooldown then return fail("Please wait a moment.") end
+			self.LastLock[player] = now
+			if type(payload) ~= "table" or (payload.Hero ~= nil and type(payload.Hero) ~= "string") then return fail("Choose an owned hero.") end
+			if payload.Hero == nil then
+				profile.AutoSynthTarget = nil
+				return { Success = true, Message = "Auto-feed cleared.", AutoSynthTarget = nil }
+			end
+			local problem = AutoSynthRules.TargetProblem(profile, payload.Hero)
+			if problem then return fail(problem) end
+			profile.AutoSynthTarget = payload.Hero
+			local hero = profile.Heroes[payload.Hero]
+			return { Success = true, Message = string.format("Spare Commons and Uncommons now feed %s.", hero.DisplayName or "this hero"),
+				AutoSynthTarget = payload.Hero }
+		end
 		if command == "PREVIEW" then
 			local now = self:Now()
 			if self.LastPreview[player] and now - self.LastPreview[player] < Config.PreviewCooldown then return fail("Please wait a moment.") end
@@ -466,6 +485,31 @@ function PitService:GrantCombatXP(player: any, uuid: string, amount: number, max
 	if self.Dependencies.SyncCombatXP then pcall(self.Dependencies.SyncCombatXP, player, uuid, after) end
 	self.Locks[player] = nil
 	return true, result
+end
+
+-- Economy Step 11 (AutoSynthFodder): feeds `donors` (heroes the caller has already taken out of the roster) into the
+-- marked recipient for free, like a synthesis with no Gold cost and no confirmation. EXP past the level cap and the
+-- overflow reserve is lost, as in a synthesis. Never yields. Returns the EXP applied and the recipient after.
+function PitService:AutoFeed(player: any, recipientUUID: string, donors: { any }): (number, any?)
+	if self.Locks[player] or #donors == 0 then return 0, nil end
+	local profile = self.Dependencies.GetProfile(player)
+	if not profile then return 0, nil end
+	self:Prepare(player, profile)
+	local recipient = profile.Heroes[recipientUUID]
+	if not recipient or AutoSynthRules.TargetProblem(profile, recipientUUID) then return 0, nil end
+	local total = 0
+	for _, donor in donors do
+		total += Math.GetSynthesisXP(donor, recipient, profile.UnlockedResearch).Final
+	end
+	local after, overflow = Math.AdvanceXP(recipient, total)
+	local applied = total - math.min(total, overflow.Rejected)
+	after.SynthesisHistory = after.SynthesisHistory or { DonorsConsumed = 0, XPGained = 0, Promotions = 0 }
+	after.SynthesisHistory.DonorsConsumed = (after.SynthesisHistory.DonorsConsumed or 0) + #donors
+	after.SynthesisHistory.XPGained = (after.SynthesisHistory.XPGained or 0) + applied
+	profile.Heroes[recipientUUID] = after
+	profile.PitRevision += 1
+	self.Previews[player] = nil -- an open preview no longer matches the recipient
+	return applied, after
 end
 
 function PitService:Forget(player: any)

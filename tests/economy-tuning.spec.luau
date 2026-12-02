@@ -75,7 +75,7 @@ test("Global keys ignore experiment arms and are mirrored for the client",functi
 	local s=economy(fakeConfig(snapshot({UnifiedCurve=true,PassV3=true}),{[p]=mine}),target)
 	s:LoadGlobal();s:AddPlayer(p)
 	assert(s:Get("UnifiedCurve",p)==true and s:Get("PassV3",p)==true,"the universe value for everyone")
-	assert(next(mine.Reads)==nil,"a global key never enrolls anyone")
+	for key in mine.Reads do assert(not Tuning.IsGlobal(key),"a global key never enrolls anyone: "..key) end
 	assert(Tuning.Read("UnifiedCurve",nil,target)==true,"mirrored")
 	assert(Tuning.Read("AttunementHeadroom",nil,target)==1.25,"unset keys mirror their default")
 	assert(Tuning.Read("UnifiedCurve",nil,holder("empty"))==false,"default before the server publishes")
