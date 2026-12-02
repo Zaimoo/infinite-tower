@@ -13,11 +13,16 @@
 --   Paid    = bitmask of claimed premium rewards
 --   Quests  = { Day, Week, Progress = { [questId] = count }, Claimed = { [questId] = true } }:
 --             the UTC day and week the quest progress belongs to (a new day or week clears it)
+--   ChestXp = XP earned past the last level, not yet opened as Bonus Chests (PassV3 only)
+--   CombatDay, CombatXp = the UTC day and the combat XP counted towards that day's soft cap (PassV3 only)
+-- Economy Step 13: the global EconomyTuning key PassV3 switches the level size, XP sources, quest XP and reward rows
+-- to BattlePassConfig.V3; read them through XpPerLevel, XpFor, QuestXp and Rows, never from the config directly.
 -- The claims are bitmasks, not arrays, because XP changes on every kill and profile sync resends a
 -- changed top-level key whole: the state stays five small values.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config.BattlePassConfig)
+local EconomyTuning = require(ReplicatedStorage.Shared.Config.EconomyTuning)
 
 export type Reward = Config.Reward
 export type Track = "Free" | "Premium"
@@ -35,17 +40,53 @@ export type State = {
 	Free: number,
 	Paid: number,
 	Quests: QuestState,
+	ChestXp: number,
+	CombatDay: number,
+	CombatXp: number,
 }
 
 local DAY = 86400
 local WEEK = 7 * DAY
 local SEASON = Config.SeasonDays * DAY
-local MAX_XP = Config.MaxLevel * Config.XpPerLevel
 assert(Config.MaxLevel <= 32, "BattlePassRules: claims are 32-bit masks")
 -- Every level's bit set.
 local ALL_LEVELS = if Config.MaxLevel == 32 then 0xFFFFFFFF else bit32.lshift(1, Config.MaxLevel) - 1
 
 local BattlePassRules = {}
+
+-- Economy Step 13 --------------------------------------------------------------------------------
+
+function BattlePassRules.V3(): boolean
+	return EconomyTuning.Read("PassV3") == true
+end
+
+function BattlePassRules.XpPerLevel(): number
+	return if BattlePassRules.V3() then Config.V3.XpPerLevel else Config.XpPerLevel
+end
+
+-- The XP the last level needs (the cap on state.Xp).
+function BattlePassRules.MaxXp(): number
+	return Config.MaxLevel * BattlePassRules.XpPerLevel()
+end
+
+-- Base XP (before the Pass XP Potion) for a gameplay source, or nil for an unknown one.
+function BattlePassRules.XpFor(source: string): number?
+	return (if BattlePassRules.V3() then Config.V3.Xp else Config.Xp)[source]
+end
+
+function BattlePassRules.IsCombatSource(source: string): boolean
+	return BattlePassRules.V3() and Config.V3.CombatSources[source] == true
+end
+
+function BattlePassRules.QuestXp(quest: Config.Quest): number
+	return if BattlePassRules.V3() then quest.XpV3 else quest.Xp
+end
+
+-- A track's reward row.
+function BattlePassRules.Rows(track: Track): { Reward }
+	local rows = if BattlePassRules.V3() then Config.V3 else Config
+	return if track == "Premium" then rows.Premium else rows.Free
+end
 
 local function int(value: any, min: number, max: number): number
 	if type(value) ~= "number" or value ~= value then return min end
@@ -94,7 +135,10 @@ local function newQuests(now: number): QuestState
 end
 
 function BattlePassRules.NewState(now: number): State
-	return { Season = BattlePassRules.SeasonOf(now), Xp = 0, Premium = false, Free = 0, Paid = 0, Quests = newQuests(now) }
+	return {
+		Season = BattlePassRules.SeasonOf(now), Xp = 0, Premium = false, Free = 0, Paid = 0, Quests = newQuests(now),
+		ChestXp = 0, CombatDay = BattlePassRules.DayOf(now), CombatXp = 0,
+	}
 end
 
 -- Creates or repairs state.Quests. Progress is kept only for known quests and never above the
@@ -142,7 +186,10 @@ function BattlePassRules.EnsureState(profile: any, now: number): State
 		profile.BattlePass = raw
 	end
 	raw.Season = int(raw.Season, 1, 1e6)
-	raw.Xp = int(raw.Xp, 0, MAX_XP)
+	raw.Xp = int(raw.Xp, 0, BattlePassRules.MaxXp())
+	raw.ChestXp = int(raw.ChestXp, 0, 1e9)
+	raw.CombatDay = int(raw.CombatDay, 0, 1e9)
+	raw.CombatXp = int(raw.CombatXp, 0, 1e9)
 	raw.Premium = raw.Premium == true
 	raw.Free = mask(raw.Free)
 	raw.Paid = mask(raw.Paid)
@@ -152,21 +199,71 @@ end
 
 -- Level reached with `xp` (0 to MaxLevel). Level N needs N * XpPerLevel.
 function BattlePassRules.LevelOf(xp: number): number
-	return math.clamp(math.floor(xp / Config.XpPerLevel), 0, Config.MaxLevel)
+	return math.clamp(math.floor(xp / BattlePassRules.XpPerLevel()), 0, Config.MaxLevel)
 end
 
 -- XP inside the current level and the XP that level needs (both equal XpPerLevel at the max level).
 function BattlePassRules.Progress(xp: number): (number, number)
-	if BattlePassRules.LevelOf(xp) >= Config.MaxLevel then return Config.XpPerLevel, Config.XpPerLevel end
-	return xp % Config.XpPerLevel, Config.XpPerLevel
+	local per = BattlePassRules.XpPerLevel()
+	if BattlePassRules.LevelOf(xp) >= Config.MaxLevel then return per, per end
+	return xp % per, per
 end
 
--- Adds XP. Returns the levels gained (0 at the cap or for a bad amount).
+-- Adds XP. Returns the levels gained (0 at the cap or for a bad amount). With PassV3, XP past the last level goes to
+-- ChestXp (Bonus Chests); live drops it.
 function BattlePassRules.AddXp(state: State, amount: number): number
 	if type(amount) ~= "number" or amount ~= amount or amount <= 0 then return 0 end
 	local before = BattlePassRules.LevelOf(state.Xp)
-	state.Xp = math.min(MAX_XP, state.Xp + math.floor(amount))
+	local maxXp = BattlePassRules.MaxXp()
+	local total = state.Xp + math.floor(amount)
+	if total > maxXp and BattlePassRules.V3() then
+		state.ChestXp = math.min(1e9, (state.ChestXp or 0) + total - maxXp)
+	end
+	state.Xp = math.min(maxXp, total)
 	return BattlePassRules.LevelOf(state.Xp) - before
+end
+
+-- PassV3 daily soft cap: combat XP (kills and relics) past DailyCombatSoftCap in a UTC day pays PostCapRate.
+-- `amount` is this action's combat XP; returns the XP it actually pays. The day's raw total is kept, so fractions
+-- after the cap add up across kills instead of rounding to nothing.
+function BattlePassRules.CapCombatXp(state: State, amount: number, now: number): number
+	if type(amount) ~= "number" or amount ~= amount or amount <= 0 then return 0 end
+	local day = BattlePassRules.DayOf(now)
+	if state.CombatDay ~= day then
+		state.CombatDay = day
+		state.CombatXp = 0
+	end
+	local cap, rate = Config.V3.DailyCombatSoftCap, Config.V3.PostCapRate
+	local function paid(raw: number): number
+		return math.floor(math.min(raw, cap) + math.max(0, raw - cap) * rate)
+	end
+	local before = state.CombatXp or 0
+	local after = math.min(1e9, before + math.floor(amount))
+	state.CombatXp = after
+	return paid(after) - paid(before)
+end
+
+-- Bonus Chests ready to open (PassV3: one per ChestXp past the last level).
+function BattlePassRules.ChestsReady(state: State): number
+	local xp = (state :: any).ChestXp
+	if type(xp) ~= "number" or xp ~= xp then return 0 end
+	return math.max(0, math.floor(xp / Config.V3.ChestXp))
+end
+
+-- XP towards the next Bonus Chest and the XP a chest needs.
+function BattlePassRules.ChestProgress(state: State): (number, number)
+	local xp = (state :: any).ChestXp
+	return (if type(xp) == "number" and xp == xp then math.max(0, xp) else 0) % Config.V3.ChestXp, Config.V3.ChestXp
+end
+
+-- Opens every ready Bonus Chest. Returns one reward per chest (empty when none is ready).
+function BattlePassRules.ClaimChests(state: State): { Reward }
+	local count = BattlePassRules.ChestsReady(state)
+	local rewards = {}
+	if count <= 0 then return rewards end
+	state.ChestXp -= count * Config.V3.ChestXp
+	for _ = 1, math.min(count, 1000) do table.insert(rewards, Config.V3.Chest) end
+	return rewards
 end
 
 local function isClaimed(state: State, track: Track, level: number): boolean
@@ -182,7 +279,7 @@ local function markClaimed(state: State, track: Track, level: number)
 end
 
 local function rewardsOf(track: Track): { Reward }
-	return if track == "Premium" then Config.Premium else Config.Free
+	return BattlePassRules.Rows(track)
 end
 
 -- "Claimed", "Claim" (ready), "Locked" (level not reached) or "Premium" (reached, but the premium
@@ -207,9 +304,9 @@ function BattlePassRules.Claim(state: State, track: any, level: any): (Reward?, 
 	return rewardsOf(track)[level], nil
 end
 
--- Claims everything that is ready. Returns the rewards (empty when there is nothing to claim).
+-- Claims everything that is ready, Bonus Chests included. Returns the rewards (empty when there is nothing to claim).
 function BattlePassRules.ClaimAll(state: State): { Reward }
-	local rewards = {}
+	local rewards = BattlePassRules.ClaimChests(state)
 	for _, track: Track in { "Free", "Premium" } :: { Track } do
 		for level = 1, Config.MaxLevel do
 			if BattlePassRules.Status(state, track, level) == "Claim" then
@@ -221,9 +318,9 @@ function BattlePassRules.ClaimAll(state: State): { Reward }
 	return rewards
 end
 
--- Rewards ready to claim (the rail badge).
+-- Rewards ready to claim (the rail badge), Bonus Chests included.
 function BattlePassRules.ClaimableCount(state: State): number
-	local count = 0
+	local count = BattlePassRules.ChestsReady(state)
 	for _, track: Track in { "Free", "Premium" } :: { Track } do
 		for level = 1, Config.MaxLevel do
 			if BattlePassRules.Status(state, track, level) == "Claim" then count += 1 end
@@ -251,6 +348,7 @@ function BattlePassRules.Rollover(state: State, now: number): { Reward }?
 	state.Premium = false
 	state.Free = 0
 	state.Paid = 0
+	state.ChestXp = 0
 	return owed
 end
 
@@ -302,7 +400,7 @@ function BattlePassRules.QuestClaim(state: State, id: any): (number?, string?)
 	if status == "Claimed" then return nil, "Already claimed." end
 	if status ~= "Claim" then return nil, "Finish the quest first." end
 	quests.Claimed[quest.Id] = true
-	return quest.Xp, nil
+	return BattlePassRules.QuestXp(quest), nil
 end
 
 -- True when every daily quest of the current day has been claimed.
@@ -344,7 +442,7 @@ function BattlePassRules.QuestReset(state: State, now: number): (boolean, number
 	local function expire(list: { Quest })
 		for _, quest in list do
 			local _, status = BattlePassRules.QuestStatus(state, quest)
-			if status == "Claim" then owed += quest.Xp end
+			if status == "Claim" then owed += BattlePassRules.QuestXp(quest) end
 			quests.Progress[quest.Id] = nil
 			quests.Claimed[quest.Id] = nil
 		end

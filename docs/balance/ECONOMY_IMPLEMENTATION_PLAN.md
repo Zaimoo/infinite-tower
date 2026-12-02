@@ -1,6 +1,6 @@
 # Economy Implementation Plan: From the Model to the Game
 
-**Status:** in progress, 2026-12-02. Steps 0–12 merged in PRs #399–#411. Every step's key defaults to live behaviour.
+**Status:** in progress, 2026-12-02. Steps 0–13 merged in PRs #399–#412. Every step's key defaults to live behaviour.
 
 **Source:**
 
@@ -39,7 +39,7 @@
 | 10 | Banner fairness: soft pity, 50/50 on every Exalted+, 300-pull Wishlist Spark (`BannerSoftPity`, `WishlistSpark`). Merged in PR #409 | E3 | M | 1 |
 | 11 | Free auto-synthesis of Common/Uncommon fodder (`AutoSynthFodder`). Merged in PR #410 | E3 | S | 1 |
 | 12 | Welcome-back loop: Guard Post frontier share, non-resetting calendar, New Master track, income-scaled Gold (new key `IncomeMinuteRewards`; Pass Gold as income minutes moves to Step 13 `PassV3`). Merged in PR #411 | E5 | M | 1 |
-| 13 | Quest-weighted Battle Pass (`PassV3`) | E6 | S | 1 |
+| 13 | Quest-weighted Battle Pass (`PassV3`: 2,500 XP levels, capped combat XP, bigger quests, post-30 Bonus Chests, v3 rows). Merged in PR #412 | E6 | S | 1 |
 | 14 | Launch preset: the values to publish, re-verified with every key on | – | S | 2–13 |
 
 Steps 4, 6 and 7 do not depend on each other and touch different files.
@@ -136,6 +136,7 @@ Steps 4, 6 and 7 do not depend on each other and touch different files.
 
 - **Key:** `PassV3` (global, default `false`): `2,500` XP a level; kill XP `1/4/15` and relics `8`, soft-capped at `750` combat XP a day (`20%` after the cap); daily quests `1,200` XP, weekly `6,000`; a repeatable chest every `2,000` XP past Lv.30; reward rows from the model.
 - **Expect:** Core Lv.30 on D18–22, Casual Lv.22+.
+- **Built:** `BattlePassConfig.V3` (rows hit the model totals exactly; quests carry `XpV3`), `BattlePassRules` reads every pass value through `XpPerLevel`/`XpFor`/`QuestXp`/`Rows`. The Bonus Chest (`10` income minutes + `50` Gems) is not in the model yet; calibrate it with the launch preset. Schema v16 adds `ChestXp`, `CombatDay`, `CombatXp`.
 
 ## 17. Step 14: Launch preset
 

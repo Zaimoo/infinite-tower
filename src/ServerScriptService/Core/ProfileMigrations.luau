@@ -18,7 +18,7 @@ local BannerFairness = require(ReplicatedStorage.Shared.Util.BannerFairness)
 
 local ProfileMigrations = {}
 
-ProfileMigrations.CurrentSchema = 15
+ProfileMigrations.CurrentSchema = 16
 
 -- Rarity a template had when these old saves were written, where it differs from today's catalog.
 -- Han was the Common starter before he became Mythical; Valeria was Superior before moving to Exalted.
@@ -202,6 +202,14 @@ function ProfileMigrations.ToV15(profile: any)
 	profile.SchemaVersion = 15
 end
 
+-- v16 (economy Step 13): the Battle Pass gains ChestXp (PassV3 Bonus Chests) and the day's combat XP for the soft cap,
+-- all at 0.
+function ProfileMigrations.ToV16(profile: any)
+	if (profile.SchemaVersion or 1) >= 16 then return end
+	BattlePassRules.EnsureState(profile, os.time())
+	profile.SchemaVersion = 16
+end
+
 -- Hero template ids that were renamed: old id -> new id. Saved heroes keep their template id, so
 -- every load moves them to the new one (cheap and idempotent, so it isn't tied to a schema
 -- version). Rourke became Rook.
@@ -237,6 +245,7 @@ function ProfileMigrations.Run(profile: any)
 	ProfileMigrations.ToV13(profile)
 	ProfileMigrations.ToV14(profile)
 	ProfileMigrations.ToV15(profile)
+	ProfileMigrations.ToV16(profile)
 	ForgeRollRules.EnsureState(profile)
 	RestedXpRules.EnsureState(profile, os.time()) -- repairs a damaged pool; new profiles start at the current schema
 	BannerFairness.EnsureWishlist(profile) -- likewise for the Wishlist Spark
