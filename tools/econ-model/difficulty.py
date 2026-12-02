@@ -130,7 +130,10 @@ def get_tower_floor_stats(floor_id: int, role: str, cfg: I.ModelConfig, legacy: 
 
 
 def recommended_power(floor_id: int, cfg: I.ModelConfig, legacy: List[Dict], anchors: List[Dict]) -> int:
-    """Matches TowerFloorConfig.luau:168-176 `RecommendedPower`."""
+    """Matches TowerFloorConfig `RecommendedPower`. With the unified curve (economy Step 2) it is the on-curve squad
+    power on that floor, so squad power / RecommendedPower is the Power Ratio R."""
+    if cfg.unified_curve:
+        return round_power(_interp_anchor(floor_id, cfg, legacy, anchors)["SquadPower"])
     is_boss = (floor_id % 5 == 0)
     role = "BOSS" if is_boss else "ALPHA"
     max_hp, atk = get_tower_floor_stats(floor_id, role, cfg, legacy, anchors)

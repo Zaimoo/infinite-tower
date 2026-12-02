@@ -106,9 +106,19 @@ local function globalHolder(): any
 	return holder
 end
 
+-- Specs only: force a key's value for EconomyTuning.Read (nil clears it). The game never calls this.
+local overrides: { [string]: any } = {}
+function EconomyTuning.Override(key: string, value: any)
+	assert(EconomyTuning.Keys[key], "Unknown EconomyTuning key " .. tostring(key))
+	overrides[key] = value
+end
+
 -- Shared read, client or server: a global key from the ReplicatedStorage mirror, a player key from the player's
 -- attributes (only ClientKeys are published there). The default until the server has published.
 function EconomyTuning.Read(key: string, player: any?, source: any?): any
+	if overrides[key] ~= nil and source == nil then
+		return overrides[key]
+	end
 	local from = source or (if EconomyTuning.IsGlobal(key) then globalHolder() else player)
 	if from == nil then
 		return EconomyTuning.Default(key)

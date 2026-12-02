@@ -104,7 +104,7 @@ Attunement Cap is the cap divided by an on-curve permanent-banner hero **on the 
 - **Live:** `F10->F15: 6.82x`, `F15->F20: 3.44x`, `F20->F25: 3.13x`, `F25->F30: 7.21x`, `F30->F35: 5.72x`, `F35->F40: 5.42x`, `F40->F45: 31.39x`, `F45->F50: 16.90x`
 - **Proposed v3:** `F5->F10: 5.79x`, `F10->F15: 5.86x`, `F15->F20: 5.98x`, `F20->F25: 6.33x`, `F25->F30: 5.90x`, `F30->F35: 5.89x`, `F35->F40: 5.88x`, `F40->F45: 6.05x`, `F45->F50: 5.84x`
 - **Why not 3.5x–5.0x:** the Floor 50 anchor squad deals `9.27M` times the Floor 5 squad's DPS. Spread evenly over 9 biomes, that is about 5.9x per biome and about 1.6x per floor once the sawtooth is added. A smaller band needs a weaker Floor 50 squad, which means fewer `6★`/`7★` heroes as the pinnacle requirement.
-- **Permanent Banner UI power deficit (`RecPower / PermSquadPower`):** live **`1.89x` at F10** and **`1.77x` at F30**; proposed **`0.85x`** and **`0.77x`**.
+- **Permanent Banner UI power deficit (`RecPower / PermSquadPower`):** live **`1.89x` at F10** and **`1.77x` at F30**; proposed **`1.09x`** and **`0.95x`**.
 
 ### 2.3 Boss Fights: Dodging, Kiting & the Challenge Band (`combat.py`)
 

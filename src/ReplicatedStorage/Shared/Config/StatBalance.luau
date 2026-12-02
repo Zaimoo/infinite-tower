@@ -1,5 +1,6 @@
 --!strict
 -- Stat/progression data only. No banner, drop, reward or navigation settings.
+local EconomyTuning = require(script.Parent.EconomyTuning)
 local B = {}
 B.Version = 2
 B.TickSeconds = 0.10 -- Phase 6 M6: 10 Hz simulation (was 5 Hz). Attack intervals round up to this tick.
@@ -88,7 +89,8 @@ for _,v in legacyBuilds do
 	local power=B.RarityPower[v[6]]*B.WeaponStarMultipliers[v[7]]
 	local damage=math.round(40*g*(1+power/B.WeaponPowerDivisor))
 	local interval=B.ScheduledInterval(.85/(1+B.RaritySpeed[v[6]]))
-	table.insert(legacyAnchors,{Floor=v[1],DPS=v[2]*damage/interval,HP=math.round(300*g),MinHP=math.round(300*g),Size=v[2]})
+	table.insert(legacyAnchors,{Floor=v[1],DPS=v[2]*damage/interval,HP=math.round(300*g),MinHP=math.round(300*g),Size=v[2],
+		SquadPower=v[2]*math.round(10*damage/interval+math.round(300*g))})
 end
 -- From Floor 10 the curve follows the squad a Master is expected to field under today's rules: every hero is
 -- summoned at 1★, promotes x1.5 per star, levels 1-10 per star, and its rarity factor is HeroRarityCombat.
@@ -109,25 +111,61 @@ B.ExpectedSquads=table.freeze({
 	{Floor=50,Heroes={{7,7,10},{7,7,10},{6,7,10},{6,7,10},{6,7,10}},Weapon={6,5}},
 })
 B.CurveStartFloor=10 -- the first floor set by ExpectedSquads
-local anchors={}
-for _,row in B.ExpectedSquads do
-	local w=row.Weapon
-	local power=B.RarityPower[w[1]]*B.WeaponStarMultipliers[w[2]]
-	local interval=B.ScheduledInterval(.85/(1+B.RaritySpeed[w[1]]))
-	local dps,logHP,minHP=0,0,math.huge
-	for _,h in row.Heroes do
-		local g=B.HeroRarityCombat(h[1])*B.HeroPromotionMultiplier^(h[2]-1)*B.LevelMultiplier^((h[2]-1)*10+h[3]-1)
-		dps+=math.round(40*g*(1+power/B.WeaponPowerDivisor))/interval
-		logHP+=math.log(300*g)
-		minHP=math.min(minHP,300*g)
+-- Economy Step 2 (E1, docs/balance/ECONOMY_IMPLEMENTATION_PLAN.md), behind EconomyTuning UnifiedCurve: one anchor list
+-- from Floor 1 (the econ model's `proposed` squads, tools/econ-model/inputs.py), so every biome grows the on-curve
+-- squad by about 5.8x-6.3x and no floor steps up more than 1.73x (live: Floor 10 is 15.1x Floor 9). It comes with its
+-- own role multipliers and tower difficulty, and drops the Floors 1-9 legacy scale.
+B.UnifiedSquads=table.freeze({
+	{Floor=1,Heroes={{3,1,5},{2,1,6}},Weapon={1,1}},
+	{Floor=5,Heroes={{4,1,4},{3,1,6},{3,1,2}},Weapon={2,1}},
+	{Floor=10,Heroes={{4,1,9},{3,2,1},{3,1,9},{3,1,8}},Weapon={2,4}},
+	{Floor=15,Heroes={{4,2,7},{4,2,4},{3,2,9},{3,2,8},{3,2,7}},Weapon={3,3}},
+	{Floor=20,Heroes={{4,3,3},{4,2,10},{4,2,9},{3,3,3},{3,3,3}},Weapon={4,3}},
+	{Floor=25,Heroes={{5,2,9},{4,3,9},{4,3,7},{4,3,6},{4,3,6}},Weapon={4,5}},
+	{Floor=30,Heroes={{5,3,10},{5,3,9},{5,3,7},{4,4,7},{4,4,7}},Weapon={5,4}},
+	{Floor=35,Heroes={{6,3,4},{5,4,3},{5,4,2},{5,4,1},{5,4,1}},Weapon={5,6}},
+	{Floor=40,Heroes={{6,4,10},{6,4,10},{6,4,8},{5,5,8},{5,5,8}},Weapon={6,4}},
+	{Floor=45,Heroes={{7,5,2},{6,5,6},{6,5,5},{6,5,4},{6,5,4}},Weapon={6,5}},
+	{Floor=50,Heroes={{7,6,8},{7,6,6},{6,6,8},{6,6,6},{6,6,6}},Weapon={6,5}},
+})
+-- Squad DPS is the sum of the heroes, HP the geometric mean, MinHP the weakest, SquadPower the sum of hero power
+-- (10 x DPS + HP, the units StatFormulas.GetHeroPower uses).
+local function buildAnchors(rows: { any }): { any }
+	local list={}
+	for _,row in rows do
+		local w=row.Weapon
+		local power=B.RarityPower[w[1]]*B.WeaponStarMultipliers[w[2]]
+		local interval=B.ScheduledInterval(.85/(1+B.RaritySpeed[w[1]]))
+		local dps,logHP,minHP,squadPower=0,0,math.huge,0
+		for _,h in row.Heroes do
+			local g=B.HeroRarityCombat(h[1])*B.HeroPromotionMultiplier^(h[2]-1)*B.LevelMultiplier^((h[2]-1)*10+h[3]-1)
+			local heroDPS=math.round(40*g*(1+power/B.WeaponPowerDivisor))/interval
+			dps+=heroDPS
+			logHP+=math.log(300*g)
+			minHP=math.min(minHP,300*g)
+			squadPower+=math.round(10*heroDPS+math.round(300*g))
+		end
+		table.insert(list,{Floor=row.Floor,DPS=dps,HP=math.exp(logHP/#row.Heroes),MinHP=minHP,Size=#row.Heroes,SquadPower=squadPower})
 	end
-	table.insert(anchors,{Floor=row.Floor,DPS=dps,HP=math.exp(logHP/#row.Heroes),MinHP=minHP,Size=#row.Heroes})
+	return list
+end
+local anchors=buildAnchors(B.ExpectedSquads)
+local unifiedAnchors=buildAnchors(B.UnifiedSquads)
+-- True while the unified curve is on (EconomyTuning UnifiedCurve, a global key the server mirrors for the client).
+function B.UnifiedCurveOn(): boolean
+	return EconomyTuning.Read("UnifiedCurve") == true
 end
 -- Sawtooth inside each 5-floor biome: floor 1 is a breather after the previous boss, floor 4 and the boss floor are walls.
 B.BiomeStep=table.freeze({.85,.95,1.05,1.15,1.3})
 -- Enemy HP = squad DPS x first number (seconds one enemy survives a full squad); ATK = one hero's HP x second number.
 B.RoleMultipliers=table.freeze({REGULAR=table.freeze({2,.04}),ELITE=table.freeze({8,.08}),ALPHA=table.freeze({15,.10}),BOSS=table.freeze({25,.12})})
-local function anchorsFor(floor: number): { any }
+B.UnifiedRoleMultipliers=table.freeze({REGULAR=table.freeze({2,.032}),ELITE=table.freeze({7.5,.062}),ALPHA=table.freeze({14,.075}),BOSS=table.freeze({22,.085})})
+function B.ActiveRoleMultipliers(): any
+	return if B.UnifiedCurveOn() then B.UnifiedRoleMultipliers else B.RoleMultipliers
+end
+-- `live` forces today's curve whatever the key says (Raids read it: their bosses follow player power, not the curve).
+local function anchorsFor(floor: number, live: boolean?): { any }
+	if not live and B.UnifiedCurveOn() then return unifiedAnchors end
 	return if floor<B.CurveStartFloor then legacyAnchors else anchors
 end
 function B.ExpectedSquadSize(floor: number): number
@@ -136,19 +174,25 @@ function B.ExpectedSquadSize(floor: number): number
 	for _,v in list do if v.Floor<=floor then a=v end end
 	return a.Size
 end
--- The on-curve squad at `floor`, interpolated between anchor rows: DPS (sum), HP (geometric mean), MinHP (weakest hero).
-function B.AnchorAt(floor: number): {DPS: number, HP: number, MinHP: number}
-	local list=anchorsFor(floor)
+-- The on-curve squad at `floor`, interpolated between anchor rows: DPS (sum), HP (geometric mean), MinHP (weakest hero),
+-- SquadPower (sum of hero power) and Size (heroes in the squad).
+function B.AnchorAt(floor: number, live: boolean?): {DPS: number, HP: number, MinHP: number, SquadPower: number, Size: number}
+	local list=anchorsFor(floor,live)
 	local a,b=list[1],list[#list]
 	for _,v in list do if v.Floor<=floor then a=v end;if v.Floor>=floor then b=v;break end end
 	local t=a.Floor==b.Floor and 0 or (floor-a.Floor)/(b.Floor-a.Floor)
-	return {DPS=a.DPS*(b.DPS/a.DPS)^t,HP=a.HP*(b.HP/a.HP)^t,MinHP=a.MinHP*(b.MinHP/a.MinHP)^t}
+	return {DPS=a.DPS*(b.DPS/a.DPS)^t,HP=a.HP*(b.HP/a.HP)^t,MinHP=a.MinHP*(b.MinHP/a.MinHP)^t,
+		SquadPower=a.SquadPower*(b.SquadPower/a.SquadPower)^t,Size=a.Size}
 end
-function B.GetFloorStats(floor: number, role: string): any?
+-- The anchor rows of the active curve (read-only), for checks and the Attunement reference.
+function B.ActiveAnchors(): { any }
+	return if B.UnifiedCurveOn() then unifiedAnchors else anchors
+end
+function B.GetFloorStats(floor: number, role: string, live: boolean?): any?
 	if not B.Integer(floor,1,50) then return nil end
-	local multipliers=B.RoleMultipliers[role]
+	local multipliers=(if live then B.RoleMultipliers else B.ActiveRoleMultipliers())[role]
 	if not multipliers then return nil end
-	local anchor=B.AnchorAt(floor)
+	local anchor=B.AnchorAt(floor,live)
 	local step=B.BiomeStep[(floor-1)%5+1]
 	return {MaxHP=math.round(anchor.DPS*multipliers[1]*step),ATK=math.round(anchor.HP*multipliers[2]*step)}
 end
@@ -191,8 +235,9 @@ local towerCombatScale = {
 -- The ATK bump tapers off from AtkTaperFrom to nothing at Floor 50, whose boss is already tuned to the
 -- full 7-star squad's survival (4 hits). Raids read GetFloorStats directly and are not affected.
 B.TowerDifficulty = table.freeze({ HP = 1.35, ATK = 1.2, AtkTaperFrom = 40 })
+B.UnifiedTowerDifficulty = table.freeze({ HP = 1.15, ATK = 1.10, AtkTaperFrom = 35 })
 function B.TowerDifficultyAt(floor: number): (number, number)
-	local d = B.TowerDifficulty
+	local d = if B.UnifiedCurveOn() then B.UnifiedTowerDifficulty else B.TowerDifficulty
 	local share = math.clamp((50 - floor) / (50 - d.AtkTaperFrom), 0, 1)
 	return d.HP, 1 + (d.ATK - 1) * share
 end
@@ -201,7 +246,7 @@ function B.GetTowerFloorStats(floor: number, role: string): any?
 	local stats = B.GetFloorStats(floor, role)
 	if not stats then return nil end
 	local hpScale, atkScale = B.TowerDifficultyAt(floor)
-	if floor < B.CurveStartFloor then
+	if floor < B.CurveStartFloor and not B.UnifiedCurveOn() then
 		for i = 2, #towerCombatScale do
 			local upper = towerCombatScale[i]
 			if floor <= upper.Floor then
