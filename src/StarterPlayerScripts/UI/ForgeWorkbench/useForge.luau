@@ -65,7 +65,7 @@ local function useForge(props: Types.Props)
 		setMessage(result.Message)
 		setSuccess(result.Ok)
 		setSequence(function(n) return n + 1 end)
-		if result.Ok and command.Kind == "UPGRADE" then setMaterials({}) end
+		if result.Ok and (command.Kind == "UPGRADE" or command.Kind == "AUTO_PROMOTE") then setMaterials({}) end
 		if result.Ok and result.UndoToken and result.UndoExpiresAt then
 			setUndo({ Token = result.UndoToken, ExpiresAt = result.UndoExpiresAt })
 		end
@@ -121,6 +121,16 @@ local function useForge(props: Types.Props)
 		if reason then setMessage(reason); setSuccess(false); return false end
 		local request = command("UPGRADE")
 		request.ArtifactId, request.MaterialIds = targetId, table.clone(materials)
+		return execute(request)
+	end
+	-- Batch Auto-Promote: the server plans and promotes as far as spare 1★ weapons, Gold and Gems allow.
+	local function autoPromote(expectedRevision: number): boolean
+		local current = snapshotRef.current
+		if current.Revision ~= expectedRevision then setMessage("Inventory changed. Review the new preview before promoting."); return false end
+		local plan = Model.autoPromotePlan(current, targetId)
+		if #plan.Steps == 0 then setMessage(plan.Reason or "Nothing to promote"); setSuccess(false); return false end
+		local request = command("AUTO_PROMOTE")
+		request.ArtifactId = targetId
 		return execute(request)
 	end
 	local function toggleMaterial(id: string)
@@ -183,7 +193,7 @@ local function useForge(props: Types.Props)
 		Message = message, Success = success, Sequence = sequence, Undo = undo,
 		SetHero = setHeroId, SetMode = setMode, SelectTarget = selectTarget,
 		ToggleMaterial = toggleMaterial, AutoFill = autoFill, ToggleLock = toggleLock,
-		Equip = equip, Unequip = unequip, Upgrade = upgrade, EquipBest = equipBest, UndoLast = undoLast, Reconcile = reconcile,
+		Equip = equip, Unequip = unequip, Upgrade = upgrade, AutoPromote = autoPromote, EquipBest = equipBest, UndoLast = undoLast, Reconcile = reconcile,
 		Explain = function(text: string) setMessage(text); setSuccess(false) end,
 	}
 end

@@ -164,7 +164,7 @@ function ForgeTransactions.new(options: { Clock: () -> number, GenerateToken: ()
 			return finish(false, "Inventory changed. Review the refreshed selection.", nil)
 		end
 		local kind = command.Kind
-		if kind ~= "EQUIP" and kind ~= "UNEQUIP" and kind ~= "LOCK" and kind ~= "UPGRADE" and kind ~= "UNDO" and kind ~= "EQUIP_BEST" then
+		if kind ~= "EQUIP" and kind ~= "UNEQUIP" and kind ~= "LOCK" and kind ~= "UPGRADE" and kind ~= "AUTO_PROMOTE" and kind ~= "UNDO" and kind ~= "EQUIP_BEST" then
 			return finish(false, "Unsupported Forge action", nil)
 		end
 		local hero = validId(command.HeroId) and profile.Heroes[command.HeroId] or nil
@@ -177,6 +177,12 @@ function ForgeTransactions.new(options: { Clock: () -> number, GenerateToken: ()
 			if not upgradeAllowed then return finish(false, "Unlock the Blacksmith Forge to promote artifacts.", nil) end
 			if not artifact then return finish(false, "Artifact no longer owned", nil) end
 			local ok, message = Promotion.Promote(profile, command.ArtifactId, command.MaterialIds)
+			return finish(ok, message, nil)
+		elseif kind == "AUTO_PROMOTE" then
+			-- Batch Auto-Promote (economy Step 6): as far as spare 1★ same-rarity weapons, Gold and Gems allow.
+			if not upgradeAllowed then return finish(false, "Unlock the Blacksmith Forge to promote artifacts.", nil) end
+			if not artifact then return finish(false, "Artifact no longer owned", nil) end
+			local ok, message = Promotion.AutoPromote(profile, command.ArtifactId)
 			return finish(ok, message, nil)
 		elseif kind == "UNDO" then
 			local undo = state.Undo

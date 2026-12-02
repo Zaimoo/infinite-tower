@@ -640,7 +640,7 @@ def get_preset(name: str) -> ModelConfig:
             rested_xp_minutes_per_day=0.0,
             guard_post_frontier_share_by_level={},
             auto_synth_fodder=False,
-            weapon_donor_mode="live_factorial",
+            weapon_donor_mode="option_a_1star",  # economy Step 6 shipped Option A (was "live_factorial")
             forge_batch10_income_minutes=0.0,
             permanent_banner=copy.deepcopy(PERMANENT_BANNER_LIVE),
             limited_banner=copy.deepcopy(LIMITED_BANNER_LIVE),

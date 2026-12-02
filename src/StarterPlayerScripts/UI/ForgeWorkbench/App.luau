@@ -152,6 +152,8 @@ local function App(props: Types.Props)
 	-- Upgrade lesson waits for this before it points at Upgrade (GDD §4.7).
 	local pickedId, setPickedId = React.useState(nil :: string?)
 	local review, setReview = React.useState(nil :: any)
+	-- Batch Auto-Promote asks twice: the first tap names what it consumes, the second (same target and inventory) runs it.
+	local autoArmed, setAutoArmed = React.useState(nil :: string?)
 	local filter, setFilter = React.useState({ Query = "", Ownership = "ALL", Rarity = 0, WeaponType = "ALL", Sort = "BEST" } :: Types.Filter)
 	local handlers = React.useRef({ Back = function() end })
 	local inputName = React.useRef("ForgeMenu_" .. HttpService:GenerateGUID(false))
@@ -629,8 +631,30 @@ local function App(props: Types.Props)
 		})
 		-- A visible way back to the inventory (before, only the X, the tab or Backspace / B left this screen).
 		view.Back = e(C.Button, { Name = "UpgradeBackButton", Icon = "Back", Text = "Back", Position = UDim2.new(0, 0, 1, -48), Size = UDim2.new(0.18, -8, 0, 48), Disabled = busy, OnActivate = inventory })
-		view.AutoFill = e(C.Button, { Name = "AutoFillMaterialsButton", Text = "Auto-fill safe weapons", Position = UDim2.new(0.18, 0, 1, -48), Size = UDim2.new(0.32, -8, 0, 48), Disabled = busy or maxRank, OnActivate = forge.AutoFill })
-		view.Review = e(C.Button, { Name = "ReviewUpgradeButton", Icon = "Forge", Text = string.format("REVIEW UPGRADE · %d★ → %d★", target.Star, after.Star), Primary = true, Position = UDim2.new(0.5, 0, 1, -48), Size = UDim2.new(0.5, 0, 0, 48), Disabled = busy or upgradeReason ~= nil, Tooltip = upgradeReason, OnActivate = reviewUpgrade })
+		view.AutoFill = e(C.Button, { Name = "AutoFillMaterialsButton", Text = "Auto-fill safe weapons", Position = UDim2.new(0.18, 0, 1, -48), Size = UDim2.new(0.26, -8, 0, 48), Disabled = busy or maxRank, OnActivate = forge.AutoFill })
+		-- Batch Auto-Promote (economy Step 6): as far as spare 1★ same-rarity weapons, Gold and Gems allow.
+		local autoPlan = Model.autoPromotePlan(snapshot, target.UUID)
+		local autoKey = target.UUID .. ":" .. tostring(snapshot.Revision)
+		local consumed = 0
+		for _, step in autoPlan.Steps do consumed += #step.Donors end
+		view.AutoPromote = e(C.Button, {
+			Name = "AutoPromoteButton",
+			Text = if #autoPlan.Steps == 0 then "Auto-promote" elseif autoArmed == autoKey then string.format("CONFIRM → %d★", autoPlan.Star) else string.format("AUTO-PROMOTE → %d★", autoPlan.Star),
+			Position = UDim2.new(0.44, 0, 1, -48), Size = UDim2.new(0.22, -8, 0, 48),
+			Disabled = busy or #autoPlan.Steps == 0, Tooltip = autoPlan.Reason,
+			OnActivate = function()
+				if autoArmed == autoKey then
+					setAutoArmed(nil)
+					forge.AutoPromote(snapshot.Revision)
+				else
+					setAutoArmed(autoKey)
+					local gems = if autoPlan.Gems > 0 then string.format(" and %s Gems", Balance.Format(autoPlan.Gems)) else ""
+					forge.Explain(string.format("Auto-promote to %d★: consumes %d spare 1★ %s and %s Gold%s. Tap again to confirm.",
+						autoPlan.Star, consumed, if consumed == 1 then "weapon" else "weapons", Balance.Format(autoPlan.Gold), gems))
+				end
+			end,
+		})
+		view.Review = e(C.Button, { Name = "ReviewUpgradeButton", Icon = "Forge", Text = string.format("REVIEW · %d★ → %d★", target.Star, after.Star), Primary = true, Position = UDim2.new(0.66, 0, 1, -48), Size = UDim2.new(0.34, 0, 0, 48), Disabled = busy or upgradeReason ~= nil, Tooltip = upgradeReason, OnActivate = reviewUpgrade })
 
 	elseif route == "REVIEW" and target and review then
 		local changed = snapshot.Revision ~= review.Revision

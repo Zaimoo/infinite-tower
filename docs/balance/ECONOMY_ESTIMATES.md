@@ -24,13 +24,13 @@ v3 is a review of v2's model and proposed tuning. Five problems were found and f
 | **Core reaches F20 / F30 / F50** | #1 Pacing | D4 / D11 / D103 | **D4 / D13 / D48** | Plan: D5–7 / D14–18 / D42–55 |
 | **Grinder content runway (F50)** | #1 Retention | D32 | **D20** | Under one 28-day season: needs post-F50 endgame |
 | **Casual reaches F20 / F40** | #1 Retention | D17 / D119 | **D11 / D71** | Plan: D10–14 / D45–55 (F40 still late) |
-| **Mid/endgame Tower Flow Ratio** | #1 Retention | **`22%`** | **`99%`** | Auto-synth + Option A + 10x Forge |
+| **Mid/endgame Tower Flow Ratio** | #1 Retention | **`80%`** | **`99%`** | Auto-synth (Step 11); Option A shipped in Step 6 |
 | **Overnight return weight (F30 / F50)** | #1 Retention | `13m` / `16m` | **`196m` / `223m`** | Logging back in is worth playing for at every floor |
 | **Casual Day-7 calendar hits / season** | #1 Retention | `0` | **`2`** | Non-resetting calendar |
 | **Battle Pass Lv.30 (Grinder / Core / Casual)** | #1 / #2 | Day 1 / Day 2 / Lv.30 | **Day 14 / Day 19 / Lv.26** | 28-day habit |
 | **Call of the Rift Mythical `P90`** | #1 Variance | `3,428` pulls | **`300` pulls** | Tail cut `11.4x` by the 300-pull Wishlist Spark |
 | **Light Payer F50 vs Core** | #2 Fairness | 8 days sooner | **3 days sooner** | Paying is comfort, not a skip (but see §7, limitation 1) |
-| **Gilded Anvil `7★` cost** | #2 Whale | `474,747 R$` | **`2,072 R$`** | An impossible wall becomes a reachable chase |
+| **Gilded Anvil `7★` cost** | #2 Whale | `2,072 R$` | **`2,072 R$`** | Option A shipped in economy Step 6 (was `474,747 R$` in the v2 audit); the difference left is the Relic Gold curve |
 | **R$ per Han spark / per Astrea (mean)** | #2 Whale depth | n/a | **`1,075` / `468` R$** | Cheap for a top Mythical: A/B-test the Gem price (§5.4) |
 | **30-day net USD / 10k installs (Base)** | #2 LTV | `$233` | **`$593`** | `$353` of it from the retention assumption alone (§5.3) |
 
@@ -63,7 +63,7 @@ Target: **`TowerFlowRatio >= 75%`**, meaning at least 45 minutes of each hour ar
 | Floor 20 | 92.3 | 5.1m | 0.2m (0.0h biome) | **91%** | 13.5 | **100%** |
 | Floor 30 | 132.4 | 5.6m | 0.3m (0.1h biome) | **90%** | 19.1 | **100%** |
 | Floor 40 | 163.3 | 6.9m | 1.1m (0.1h biome) | **87%** | 25.2 | **99%** |
-| Floor 50 | 198.0 | 6.8m | 40.0m (7.8h biome) | **22%** | 33.9 | **99%** |
+| Floor 50 | 198.0 | 6.8m | 5.4m (0.7h biome) | **80%** | 33.9 | **99%** |
 
 ### 1.3 28-Day Battle Pass Pacing Across Personas
 
@@ -269,10 +269,10 @@ Proposed combat XP starts below live (`7` vs `25` per Regular award) and passes 
 | --- | ---: | ---: | --- |
 | **Gold inflation (`F50 / F1`)** | **`473.6x`** | **`148.9x`** | Compressed Relic Gold table keeps Hub costs meaningful |
 | **Fortress Tree fixed nodes (8 branches)** | `2.07M` Gold | `2.07M` Gold | `4.1 min` of F50 income in proposed (`77 s` in live) |
-| **Core Gold left unspent at F50** | `7.58B` | `2.61B` | `86.1h` of F50 income: Gold needs a late sink (endless `rl_endless`, Reforge, cosmetics) or a smaller late Relic curve |
+| **Core Gold left unspent at F50** | `7.87B` | `2.61B` | `86.1h` of F50 income: Gold needs a late sink (endless `rl_endless`, Reforge, cosmetics) or a smaller late Relic curve |
 | **Floor-50 squad hero promotions (5 heroes)** | `369.33M` G + `775` Stones | `125.58M` G + `350` Stones | Squad at its Floor 50 anchor |
-| **Floor-50 squad weapons (5 weapons)** | **`600` copies** (`319.88M` G) | **`55` copies** (`14.96M` G) | Option A: `11` copies per weapon to `5★` |
-| **Single `7★` Mythical weapon** | **`5,040` copies** (`10.28B` G) | **`22` copies** (`35.41M` G) | Fixes the `229x` factorial explosion |
+| **Floor-50 squad weapons (5 weapons)** | **`55` copies** (`32.21M` G) | **`55` copies** (`14.96M` G) | Option A (shipped, economy Step 6): `11` copies per weapon to `5★` (was `600` copies); the Gold gap is the pedestal price curve |
+| **Single `7★` Mythical weapon** | **`22` copies** (`64.79M` G) | **`22` copies** (`35.41M` G) | Option A shipped in economy Step 6 (was `5,040` copies, a `229x` factorial explosion) |
 
 ---
 
