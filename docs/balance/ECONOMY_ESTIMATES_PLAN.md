@@ -609,9 +609,9 @@ Already logged:
 ## 9. Constraints & Launch Blockers
 
 - **No unapproved config edits.** This phase is limited to `tools/econ-model/` and `docs/balance/` until the team signs off on specific candidates.
-- **`UnlockAllFloorsForTesting`** is `true` in live Studio (`TowerFloorConfig.luau:37`). It must be `false` before any progression playtest or launch.
+- **`UnlockAllFloorsForTesting`** was `true` (`TowerFloorConfig.luau:38`). **Fixed 2026-12-03:** it is `false`; Studio testers set the Workspace attribute `UnlockAllFloors` instead (ignored outside Studio).
 - **`ShopConfig` IDs and `PolicyService`.** All `ProductId`s and `GamePassId`s are `0`. Keep them at `0` until `RestrictedGemsPerPull` parity and the paid-random-items gap are fixed.
-- **`ProfilePersistence` Studio fallback.** `ProfilePersistence.Load` sets `available = true` even when Studio API access fails on `UpdateAsync`, so join stalls for 14+ s and the tester is kicked. There are also 6 boot errors on `rbxassetid://203785492`.
+- **`ProfilePersistence` Studio fallback.** `ProfilePersistence.Load` set `available = true` even when Studio API access fails on `UpdateAsync`, so join stalled for 14+ s and the tester was kicked. **Fixed 2026-12-03:** Studio tries once and then plays unsaved. The 6 boot errors on `rbxassetid://203785492` are not in the code or the saved place and did not come back in two Studio boots on 2026-12-03; recheck after the next publish.
 - **Combat exploit fix:** the sanctuary reset is confirmed (Section 4.3, item 6). C6 is built (`CombatResets`, combat implementation plan Step 2) and must ship before any difficulty playtest or tuning.
 - **DevEx eligibility:** Avatar Settings must be `R15 Only`.
 - **GDD sync.** Every shipped candidate updates `docs/GAME_DESIGN.MD` in the same PR: §2.3 for Phase 2 and Signatures, and §4.2 for the curve.
