@@ -23,8 +23,8 @@ function FrontierIncome.GoldPerMinute(floor: any): number
 	local regular = TowerFloorConfig.GetKillRewards(f, "REGULAR")
 	local biome = RelicConfig.GetBiomeForFloor(f)
 	if biome then
-		local geode = RelicConfig.Items[biome.DropTable[1]].Payout.Gold
-		local urn = RelicConfig.Items[biome.DropTable[2]].Payout.Gold
+		local geode = RelicConfig.PayoutOf(RelicConfig.Items[biome.DropTable[1]]).Gold
+		local urn = RelicConfig.PayoutOf(RelicConfig.Items[biome.DropTable[2]]).Gold
 		gold += (geode * (1 - regular.UrnChance) + urn * regular.UrnChance) * regular.RelicMultiplier * FrontierIncome.RelicsPerMinute
 	end
 	return gold

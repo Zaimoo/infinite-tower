@@ -3491,7 +3491,8 @@ Encounters=EncounterRuntime.new({Tower=Tower,Heroes=ActiveHeroesByNetId,Mobs=Act
       local reward = TowerRewards.GetKillRewards(mob.FloorId, mob.Role)
       local eventMods = (mob :: any).EventMods -- stamped at spawn by a timed tower event (Phase G)
       local killGold = math.round(reward.Gold * marketMult * AffixRules.GoldMultiplierFor(mob) * (eventMods and eventMods.GoldMult or 1))
-      local killGems = math.round(reward.Gems * (dm.GetPotionMultiplier and dm.GetPotionMultiplier(killer, "Gems") or 1.0)) -- Gem Potion
+      local rawGems = reward.Gems * (dm.GetPotionMultiplier and dm.GetPotionMultiplier(killer, "Gems") or 1.0) -- Gem Potion
+      local killGems = if reward.GemsFractional then TowerRewards.RoundGems(rawGems, math.random()) else math.round(rawGems)
       profile.Currencies.Gold += killGold
       profile.Currencies.Gems += killGems
       TowerRuns.AddEarnings(killer, killGold, killGems, if masterHere then 1 else 0)
@@ -3557,11 +3558,13 @@ Encounters=EncounterRuntime.new({Tower=Tower,Heroes=ActiveHeroesByNetId,Mobs=Act
        local bossEventMods = (mob :: any).EventMods
        local bossGold = math.round(reward.Gold * marketMult * (if firstClear then 3 else 1) * (bossEventMods and bossEventMods.GoldMult or 1))
        -- Kill gems: Biome Bosses pay the BOSS rate, other floor bosses the ALPHA rate, plus first-clear bonuses.
-       local bossGems = TowerRewards.GetKillRewards(mob.FloorId, if bossTier > 0 then "BOSS" else "ALPHA").Gems
+       local bossKill = TowerRewards.GetKillRewards(mob.FloorId, if bossTier > 0 then "BOSS" else "ALPHA")
        -- Gem Potion: the kill rate only; the first-clear bonuses below are fixed.
-       bossGems = math.round(bossGems * (dm.GetPotionMultiplier and dm.GetPotionMultiplier(p, "Gems") or 1.0))
-       if firstClear then bossGems += 10 + 2 * mob.FloorId end
-       if firstBiomeClear then bossGems += 300 * bossTier end
+       local rawBossGems = bossKill.Gems * (dm.GetPotionMultiplier and dm.GetPotionMultiplier(p, "Gems") or 1.0)
+       local bossGems = if bossKill.GemsFractional then TowerRewards.RoundGems(rawBossGems, math.random()) else math.round(rawBossGems)
+       -- Economy Step 9 (GemReanchor): first clears carry the Gems (25 + 5 x floor, 500 per Biome Boss tier).
+       if firstClear then bossGems += TowerRewards.FirstClearGems(mob.FloorId) end
+       if firstBiomeClear then bossGems += TowerRewards.BiomeBossFirstClearGems(bossTier) end
        local stoneRole = if bossTier > 0 then "BOSS" else "ALPHA"
        local bossStones = if firstClear
         then TowerRewards.GetFirstClearPromotionStones(mob.FloorId, stoneRole)

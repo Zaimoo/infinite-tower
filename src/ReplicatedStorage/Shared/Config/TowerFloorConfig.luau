@@ -269,6 +269,28 @@ end
 -- Gems paid straight to the killer per kill, before the floor multiplier 1 + KillGemFloorScaling * (floor - 1).
 Config.KillGemsByRole = table.freeze({ REGULAR = 1, ELITE = 5, ALPHA = 10, BOSS = 50 })
 Config.KillGemFloorScaling = 0.02
+-- Economy Step 9 (E3, EconomyTuning GemReanchor): kill Gems become a trickle (expected values; RoundGems rolls the
+-- fraction), and Gems move to first clears (FirstClearGems) and the daily quests (BattlePassConfig).
+Config.ReanchoredKillGemsByRole = table.freeze({ REGULAR = 0.15, ELITE = 1, ALPHA = 5, BOSS = 30 })
+
+function Config.GemReanchorOn(): boolean
+	return EconomyTuning.Read("GemReanchor") == true
+end
+
+-- A fractional Gem amount paid as whole Gems: the integer part, plus one more with the fraction's chance.
+function Config.RoundGems(value: number, roll: number): number
+	if value ~= value or value <= 0 then return 0 end
+	local whole = math.floor(value)
+	return whole + (if roll < value - whole then 1 else 0)
+end
+
+-- Gems for a floor boss's first clear, and the extra for a Biome Boss's first clear (tier = floor / 5).
+function Config.FirstClearGems(floorId: number): number
+	return if Config.GemReanchorOn() then 25 + 5 * floorId else 10 + 2 * floorId
+end
+function Config.BiomeBossFirstClearGems(tier: number): number
+	return (if Config.GemReanchorOn() then 500 else 300) * tier
+end
 
 -- Kill Gold grows with RewardPerFloor ^ (floor - 1), kill Gems linearly by KillGemFloorScaling; relic odds and value grow too.
 -- `role` is REGULAR, ELITE, ALPHA or BOSS (Biome Boss).
@@ -283,9 +305,14 @@ function Config.GetKillRewards(floorId: number, role: string): any
 		then math.lerp(drop[1], drop[2], (floorId - 1) / (RELIC_DROP_STEP - 1))
 		else math.lerp(drop[2], drop[3], (floorId - RELIC_DROP_STEP) / (Config.FloorCount - RELIC_DROP_STEP))
 	local goldMult, gemMult = Config.RelicFloorMultipliers(floorId)
+	local reanchor = Config.GemReanchorOn()
+	local gems = assert((if reanchor then Config.ReanchoredKillGemsByRole else Config.KillGemsByRole)[role], "Invalid enemy role")
+		* (1 + Config.KillGemFloorScaling * (floorId - 1))
 	return {
 		Gold = math.round(base.GoldReward * Config.Scaling.RewardPerFloor ^ (floorId - 1)),
-		Gems = math.round(assert(Config.KillGemsByRole[role], "Invalid enemy role") * (1 + Config.KillGemFloorScaling * (floorId - 1))),
+		-- Live: whole Gems. Re-anchored: the expected value; pay it with RoundGems (GemsFractional).
+		Gems = if reanchor then gems else math.round(gems),
+		GemsFractional = reanchor,
 		RelicChance = relicChance,
 		RelicMultiplier = goldMult,
 		GemMultiplier = gemMult,

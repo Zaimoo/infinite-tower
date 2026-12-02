@@ -26,6 +26,7 @@ export type RelicSpec = {
 	GoldValue: number,
 	GemValue: number,
 	Payout: Payout,
+	ReanchoredPayout: Payout?, -- economy Step 9 (GemReanchor), biome relics only
 }
 
 export type BiomeConfig = {
@@ -34,6 +35,7 @@ export type BiomeConfig = {
 	DropTable: { string }, -- relic ids by tier, 1..4
 }
 
+local EconomyTuning = require(script.Parent.EconomyTuning)
 local RelicConfig: any = {}
 
 local function baseTier(spec: any): RelicSpec
@@ -181,6 +183,21 @@ local BIOME_PAYOUTS = {
 	{ { 435500, 215, 4 }, { 507000, 340, 5 }, { 585000, 705, 5 }, { 715000, 7000, 6 } }, -- Abyssal Throne
 }
 
+-- Economy Step 9 (E3, EconomyTuning GemReanchor): the econ model's `proposed_relics`. Relic Gems drop to about a
+-- tenth (Gems move into first clears and quests) and the Gold curve compresses from 474x to 149x over the tower.
+local REANCHORED_PAYOUTS = {
+	{ { 325, 10, 0 }, { 625, 18, 0 }, { 950, 60, 0 }, { 1300, 180, 0 } },
+	{ { 850, 12, 0 }, { 1350, 22, 0 }, { 1900, 75, 1 }, { 2600, 220, 1 } },
+	{ { 1800, 14, 0 }, { 2700, 26, 1 }, { 3800, 90, 1 }, { 5200, 260, 1 } },
+	{ { 3800, 16, 0 }, { 5400, 30, 1 }, { 7600, 110, 1 }, { 10500, 310, 2 } },
+	{ { 7500, 18, 0 }, { 10500, 35, 1 }, { 14500, 130, 2 }, { 20000, 370, 2 } },
+	{ { 14000, 20, 1 }, { 19000, 40, 1 }, { 26000, 155, 2 }, { 36000, 440, 3 } },
+	{ { 25000, 23, 1 }, { 34000, 46, 2 }, { 46000, 185, 2 }, { 64000, 520, 3 } },
+	{ { 44000, 26, 1 }, { 58000, 52, 2 }, { 78000, 220, 3 }, { 108000, 620, 3 } },
+	{ { 75000, 30, 1 }, { 98000, 60, 2 }, { 132000, 260, 3 }, { 182000, 740, 4 } },
+	{ { 125000, 34, 2 }, { 162000, 68, 3 }, { 218000, 310, 4 }, { 300000, 880, 4 } },
+}
+
 local TIER_SUFFIX = { "GEODE", "URN", "CORE", "HEART" }
 
 RelicConfig.Biomes = {} :: { BiomeConfig }
@@ -199,6 +216,8 @@ for biomeIndex, biome in ipairs(BIOMES) do
 		item.VisualDescription = skin[3] :: string
 		local payout = BIOME_PAYOUTS[biomeIndex][tier]
 		item.Payout = table.freeze({ Gold = payout[1], Gems = payout[2], PromotionStones = payout[3] })
+		local reanchored = REANCHORED_PAYOUTS[biomeIndex][tier]
+		item.ReanchoredPayout = table.freeze({ Gold = reanchored[1], Gems = reanchored[2], PromotionStones = reanchored[3] })
 		item.GoldValue = item.Payout.Gold
 		item.GemValue = item.Payout.Gems
 		RelicConfig.Items[id] = table.freeze(item)
@@ -222,6 +241,15 @@ function RelicConfig.GetBiomeForFloor(floorId: number): BiomeConfig?
 		end
 	end
 	return nil
+end
+
+-- What a relic pays when banked, before floor scaling: the re-anchored table while EconomyTuning GemReanchor is on
+-- (biome relics only), else its Payout.
+function RelicConfig.PayoutOf(spec: any): any
+	if spec and spec.ReanchoredPayout and EconomyTuning.Read("GemReanchor") == true then
+		return spec.ReanchoredPayout
+	end
+	return spec.Payout
 end
 
 function RelicConfig.GetItem(itemId: string): RelicSpec?

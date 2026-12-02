@@ -1,6 +1,6 @@
 # Economy Implementation Plan: From the Model to the Game
 
-**Status:** in progress, 2026-12-02. Steps 0–7 merged in PRs #399–#406. Every step's key defaults to live behaviour.
+**Status:** in progress, 2026-12-02. Steps 0–8 merged in PRs #399–#407. Every step's key defaults to live behaviour.
 
 **Source:**
 
@@ -34,8 +34,8 @@
 | 5 | **Combat Step 12:** Attunement cap `<= 2.5x`, shown in the squad UI (`AttunementHeadroom`). Merged in PR #404 | C9 | S | 2, 3 |
 | 6 | Weapon donor rule Option A and Batch Auto-Promote (ships on: signed). Merged in PR #405 | E2 | M | – |
 | 7 | Combat XP curve, the Alpha XP fix, Boss first-clear XP (`CombatXpCurve`). Merged in PR #406 | E4 | S | 1 |
-| 8 | Rested XP pool, shown on the defeat screen (`RestedXpBonus`). Built on `feat/economy-rested-xp` | E4 | M | 1, 7 |
-| 9 | Gem re-anchoring: kill Gems, relic payouts, first-clear and quest Gems (`GemReanchor`) | E3 | M | 1 |
+| 8 | Rested XP pool, shown on the defeat screen (`RestedXpBonus`). Merged in PR #407 | E4 | M | 1, 7 |
+| 9 | Gem re-anchoring: kill Gems, relic payouts, first-clear and quest Gems (`GemReanchor`). Built on `feat/economy-gem-reanchor` | E3 | M | 1 |
 | 10 | Banner fairness: soft pity, 50/50 on every Exalted+, 300-pull Wishlist Spark (`BannerSoftPity`, `WishlistSpark`) | E3 | M | 1 |
 | 11 | Free auto-synthesis of Common/Uncommon fodder (`AutoSynthFodder`) | E3 | S | 1 |
 | 12 | Welcome-back loop: Guard Post frontier share, non-resetting calendar, New Master track, income-scaled Gold | E5 | M | 1 |
@@ -112,6 +112,7 @@ Steps 4, 6 and 7 do not depend on each other and touch different files.
 - **Key:** `GemReanchor` (global, default `false`).
 - **Change:** kill Gems `0.15/1/5/30` with `2%` floor scaling; relic payouts from the model's `proposed_relics` (Gold `149x` total inflation instead of `474x`); first-clear Gems `25 + 5 x floor`, `500` per biome tier at a Biome Boss; `120` Gems for finishing the daily quests.
 - **Expect:** `12–52` pulls an hour of active play instead of `96–305`.
+- **As built:** `TowerFloorConfig.GetKillRewards` returns the expected (fractional) Gems with `GemsFractional`, and `CombatSimulation` pays them with `RoundGems` (the fraction is a roll, so no save field); `FirstClearGems` / `BiomeBossFirstClearGems` replace the inline `10 + 2 x floor` / `300 x tier`. `RelicConfig` carries `ReanchoredPayout` on every biome relic and `PayoutOf(spec)` picks the table (`RelicService`, `FrontierIncome`). The pedestal prices follow the re-anchored Urn Gold too, as the model's `compute_open_forge_pedestal_costs` does (`ArtifactCatalog.PedestalCostTables`; the Forge odds modal reads it). The 120 daily-quest Gems are paid by the claim that finishes the day's dailies (`BattlePassRules.AllDailyClaimed`), so each day pays once without a save field; XP paid automatically at the reset for unclaimed quests does not pay them. The key is global and not `AtStart`, so a change reaches running servers. `tests/gem-reanchor.spec.luau`.
 
 ## 13. Step 10: Banner fairness (E3)
 
