@@ -985,6 +985,98 @@ local function playLookingGlass(ctx: Context)
 	shake(ctx, at)
 end
 
+-- Halcyon's kit (the Lighthouse Warden) ------------------------------------------------------
+
+-- Where the Beacon's lamp burns, over his head (cosmetic; the costume's lamp is on his back).
+local function beaconPoint(feet: Vector3): Vector3
+	return chest(feet) + Vector3.new(0, 3, 0)
+end
+
+-- BEACON_BASH (Beacon Bash): he drives his shield in and it flares like a lighthouse lens: a
+-- white-gold flash and lens rings at the shield, a cone of light over the target, and a glint on
+-- every enemy the flash hit (the target plus up to 2 more within the radius).
+local function playBeaconBash(ctx: Context)
+	local pool, recipe, palette, args = ctx.Pool, ctx.Recipe, ctx.Palette, ctx.Args
+	local at = ctx.ArriveAt
+	local target = args.Target()
+	local feet = if args.Self then args.Self() else args.Origin - Vector3.new(0, 2, 0)
+	local shield = (args.OriginOf and args.OriginOf("LEFT_HAND")) or chest(feet)
+	local radius = recipe.Radius or 10
+	local impact = recipe.Impact or 2.8
+	local facing = VfxPrimitives.Yaw(heading(ctx))
+	-- The lens: a hard white flash, then gilt rings flying off the shield's face.
+	VfxPrimitives.Flare(pool, fixed(shield), 6.5, palette.Core, at - 0.04, 0.3)
+	VfxPrimitives.Flare(pool, fixed(shield), 4, palette.Primary, at, 0.45)
+	VfxPrimitives.FlightRing(pool, shield, target - shield, 2.6, palette.Secondary, at)
+	VfxPrimitives.FlightRing(pool, shield, target - shield, 1.6, palette.Core, at + 0.06)
+	-- The cone of light over the flash's reach.
+	VfxPrimitives.Ring(pool, { Center = feet, From = 1, To = radius, Color = palette.Primary, StartAt = at, EndAt = at + 0.4, Arc = 70, Facing = facing, Width = 1.6 })
+	VfxPrimitives.Ring(pool, { Center = feet, From = 1, To = radius * 0.7, Color = palette.Core, StartAt = at + 0.04, EndAt = at + 0.4, Arc = 50, Facing = facing, Width = 0.8 })
+	VfxPrimitives.Burst(pool, target, palette.Primary, impact * 1.2, at, 0.32)
+	VfxPrimitives.Burst(pool, target, palette.Core, impact * 0.6, at, 0.22)
+	afterHits(ctx, "HIT", function(): Vector3 return target end, radius + 1, function(points: { Vector3 })
+		local now = ctx.ArriveAt + HIT_LOOKUP_DELAY
+		for _, point in points do
+			VfxPrimitives.Flare(pool, fixed(point + Vector3.new(0, 1.5, 0)), 2.6, palette.Core, now, 0.3)
+			VfxPrimitives.Motes(pool, point + Vector3.new(0, 1.5, 0), palette.Secondary, now, 5, 0.45)
+		end
+	end)
+	shake(ctx, at)
+end
+
+-- LIGHTHOUSE (The Last Lighthouse): he plants his sword and lifts his shield; the Beacon blazes
+-- over his head and a beam of white-gold light sweeps one full circle over the skill's radius
+-- (every enemy it passes is taunted, so each gets a gilt mark), then a white-gold barrier shell
+-- stays around him for the barrier's duration. What is left of it when it ends heals the squad:
+-- the server's HARBOR_LIGHT messages, drawn by SkillVfx.PlayHarborLight.
+local SWEEP_STEPS = 16
+local SWEEP_SECONDS = 0.9
+local function playLighthouse(ctx: Context)
+	local pool, recipe, palette, args = ctx.Pool, ctx.Recipe, ctx.Palette, ctx.Args
+	local at = ctx.ArriveAt
+	local self = args.Self or function(): Vector3
+		return args.Origin - Vector3.new(0, 2, 0)
+	end
+	local feet = self()
+	local radius = recipe.Radius or 25
+	local impact = recipe.Impact or 3.4
+	local start = VfxPrimitives.Yaw(heading(ctx))
+	local lamp = beaconPoint(feet)
+	-- The plant and the beacon blazing.
+	VfxPrimitives.Ring(pool, { Center = feet, From = 0.5, To = 6, Color = palette.Secondary, StartAt = at, EndAt = at + 0.4, Width = 1.2 })
+	VfxPrimitives.Flare(pool, fixed(lamp), 8, palette.Core, at, 0.4)
+	VfxPrimitives.Flare(pool, fixed(lamp), 5, palette.Primary, at + 0.1, SWEEP_SECONDS + 0.3)
+	-- The beam: narrow fans of light thrown out in turn, one full circle.
+	for i = 0, SWEEP_STEPS - 1 do
+		local t = at + 0.1 + i * (SWEEP_SECONDS / SWEEP_STEPS)
+		local yaw = start + (i / SWEEP_STEPS) * 2 * math.pi
+		VfxPrimitives.Ring(pool, { Center = feet, From = 2, To = radius, Color = palette.Primary, StartAt = t, EndAt = t + 0.18, Arc = 18, Facing = yaw, Width = 2.2 })
+		VfxPrimitives.Ring(pool, { Center = feet, From = 2, To = radius * 0.8, Color = palette.Core, StartAt = t, EndAt = t + 0.14, Arc = 8, Facing = yaw, Width = 0.8 })
+	end
+	-- A gilt mark on every enemy in range, as the beam reaches it.
+	if args.Enemies then
+		local marked = 0
+		for _, enemy in args.Enemies(feet, radius) do
+			if marked >= 12 then
+				break
+			end
+			marked += 1
+			local delta = enemy - feet
+			local turn = (VfxPrimitives.Yaw(delta) - start) % (2 * math.pi)
+			local when = at + 0.1 + SWEEP_SECONDS * turn / (2 * math.pi)
+			local head = enemy + Vector3.new(0, 2.5, 0)
+			VfxPrimitives.Flare(pool, fixed(head), 3, palette.Secondary, when, 0.5)
+			VfxPrimitives.Burst(pool, head, palette.Primary, 1.8, when, 0.3)
+		end
+	end
+	-- The barrier: a white-gold shell that follows him for its duration.
+	VfxPrimitives.Shell(pool, function(): Vector3
+		return chest(self())
+	end, 3.6, palette.Primary, at + 0.2, at + (recipe.Linger or 6))
+	VfxPrimitives.Burst(pool, chest(feet), palette.Core, impact, at, 0.35)
+	shake(ctx, at)
+end
+
 -- Nyx's kit (the Gilded Mirror) ---------------------------------------------------------------
 
 -- Ticks and gap of one of the attacking hero's tiers ("Basic" | "Special" | "Skill").
@@ -1927,6 +2019,8 @@ local PLAYERS: { [string]: (Context) -> () } = {
 	POLISHED_BASH = playPolishedBash,
 	DIAGONAL_SLASH = playDiagonalSlash,
 	LOOKING_GLASS = playLookingGlass,
+	BEACON_BASH = playBeaconBash,
+	LIGHTHOUSE = playLighthouse,
 	MIRROR_STEP = playMirrorStep,
 	SHATTERDANCE = playShatterdance,
 	REFRACTION = playRefraction,
@@ -2349,7 +2443,25 @@ local function chargeGather(ctx: ChargeContext): boolean
 	return true
 end
 
+-- LIGHTHOUSE: the Beacon over his head gathers light before it blazes.
+local function chargeBeacon(ctx: ChargeContext): boolean
+	local args, palette, pool = ctx.Args, ctx.Palette, ctx.Pool
+	local from, to = ctx.StartAt, ctx.ReleaseAt
+	local function lamp(): Vector3
+		local feet = if args.Self then args.Self() else args.Origin - Vector3.new(0, 2, 0)
+		return beaconPoint(feet)
+	end
+	VfxPrimitives.Converge(pool, lamp, palette.Primary, 3, 8, from, to, args.Cue.NetId % 13)
+	VfxPrimitives.Orb(pool, { Center = lamp, Diameter = function(now: number): number
+		return 1.4 * VfxMath.Progress(from, to, now)
+	end, Color = palette.Core, Neon = true, Transparency = 0.3, StartAt = from, EndAt = to })
+	VfxPrimitives.Flare(pool, lamp, 3.2, palette.Secondary, math.max(from, to - 0.1), 0.18)
+	return true
+end
+
 local CHARGERS: { [string]: (ChargeContext) -> boolean } = {
+	LIGHTHOUSE = chargeBeacon,
+	BEACON_BASH = chargeGather, -- the shield gathers light before the flash
 	MIRROR_STEP = chargeMirrorStep,
 	SHATTERDANCE = chargeShatterdance,
 	REFRACTION = chargePrism,
@@ -2406,6 +2518,7 @@ local STYLE_CHARGE_SFX: { [string]: string } = {
 	CONSTELLATION = "ChronoEchoChime",
 	SINGULARITY = "VaneChronoTick",
 	LOOKING_GLASS = "ManaFlowLoop",
+	LIGHTHOUSE = "ManaFlowLoop",
 	MIRROR_STEP = "ManaFlowLoop",
 	SHATTERDANCE = "ManaFlowLoop",
 	REFRACTION = "ManaFlowLoop",
@@ -2500,6 +2613,8 @@ local STYLE_SFX: { [string]: StyleSfxSpec } = {
 	POLISHED_BASH = { Cast = "HitHeavy", CastVolume = 0.88, Impact = "FortressAegis", ImpactVolume = 0.78 },
 	DIAGONAL_SLASH = { Cast = "WhipCrack", CastVolume = 0.9 },
 	LOOKING_GLASS = { Cast = "EyeFocusTrigger", CastVolume = 0.9, Impact = "DimensionalShiftGlitch", ImpactVolume = 0.85 },
+	BEACON_BASH = { Cast = "HitHeavy", CastVolume = 0.88, Impact = "FortressAegis", ImpactVolume = 0.78 },
+	LIGHTHOUSE = { Cast = "LightChimeSparkle", CastVolume = 0.92, Impact = "FortressAegis", ImpactVolume = 0.85 },
 	MIRROR_STEP = { Cast = "ShadowStepTechnique", CastVolume = 0.9, Impact = "SlashDagger", ImpactVolume = 0.82 },
 	SHATTERDANCE = {
 		Cast = "MirrorShatterEmp",
@@ -2810,6 +2925,33 @@ function SkillVfx.PlayWindupRelease(pool: VfxPool.VfxPool, args: WindupReleaseAr
 		end)
 	end
 	return true
+end
+
+-- One share of The Last Lighthouse's leftover barrier (the server's HARBOR_LIGHT message): a mote
+-- of white-gold light flies from Halcyon to the ally it heals and blooms there.
+function SkillVfx.PlayHarborLight(
+	pool: VfxPool.VfxPool,
+	heroId: string?,
+	from: Vector3,
+	to: Vector3,
+	now: number,
+	sfx: ((soundKey: string, pos: Vector3, delaySeconds: number?, pitch: number?, volumeScale: number?) -> ())?
+)
+	if not pool:Visible(from, to) then
+		return
+	end
+	local recipe = heroId and SkillVfxCatalog.Heroes[heroId]
+	local palette = (recipe and recipe.Palette) or SkillVfxCatalog.Weapons.SWORD_SHIELD.Palette
+	local travel = math.clamp(VfxMath.Distance(from, to) / 50, 0.12, 0.45)
+	VfxPrimitives.Flare(pool, fixed(from), 3, palette.Core, now, 0.25)
+	if sfx then
+		sfx("LightChimeSparkle", to, travel, 1.1, 0.7)
+	end
+	local body = projectile({ Style = "SHOT", Projectile = "BOLT", Scale = 0.7, Trail = 0.3 } :: any, palette)
+	fly(pool, body, from, fixed(to), now, now + travel, 1.2, function(at: Vector3)
+		VfxPrimitives.Flare(pool, fixed(at), 3.2, palette.Primary, now + travel, 0.4)
+		VfxPrimitives.Motes(pool, at, palette.Secondary, now + travel, 6, 0.6)
+	end)
 end
 
 -- A reflected hit (Caspian's Looking-Glass Bulwark, the server's REFLECT message): a mirror glint

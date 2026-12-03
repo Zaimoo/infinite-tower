@@ -10,7 +10,7 @@
 export type HeroSeed = {
 	HeroId: string,
 	DisplayName: string,
-	BannerOrigin: "STANDARD" | "WORLD_BOSS" | "LIMITED" | "PREMIUM",
+	BannerOrigin: "STANDARD" | "WORLD_BOSS" | "LIMITED" | "PREMIUM" | "BATTLE_PASS", -- BATTLE_PASS: a pass reward, on no banner
 	Mirror: boolean?, -- The Gilded Mirror: no stats of its own, copies the best normal hero (StatFormulas)
 	DropWeight: number, -- Relative weight within tier
 	BaseStar: number, -- summon star; 1 for every hero
@@ -638,6 +638,27 @@ HeroCatalog.Seeds = {
 		NativeLabor = 14.0,
 		PreferredFacility = "FACILITY_MARKET",
 		Color = Color3.fromRGB(255, 121, 121),
+	},
+	-- The Premium row's Lv.30 reward (BattlePassConfig.Premium, GDD §4.9), on no banner. A Mythical tank: the
+	-- Vanguard's low attack and the archetype's kit numbers keep his damage about half of Han's or Astrea's.
+	hero_halcyon = {
+		HeroId = "hero_halcyon",
+		DisplayName = "Halcyon",
+		BannerOrigin = "BATTLE_PASS",
+		DropWeight = 0,
+		BaseStar = 1,
+		Rarity = 7,
+		Archetype = "Vanguard",
+		BaseHP_1Star = 450,
+		BaseATK_1Star = 34,
+		NativeHP = 992916,
+		NativeATK = 75020,
+		AttackInterval = 1.10,
+		AttackRange = 7,
+		BaseLabor_1Star = 16.0,
+		NativeLabor = 95.5,
+		PreferredFacility = "FACILITY_GUARD_POST",
+		Color = Color3.fromRGB(255, 226, 150),
 	},
 }
 

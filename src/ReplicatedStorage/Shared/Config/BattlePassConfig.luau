@@ -145,7 +145,8 @@ BattlePassConfig.Premium = table.freeze({
 	{ Gold = 60000 },
 	{ Potions = { GoldPotion = 3, GemPotion = 3 } },
 	{ Gems = 300 },
-	{ Gems = 1000, PromotionStones = 12, Potions = { LuckPotion = 3 } },
+	-- Lv.30: Halcyon, the Lighthouse Warden (a Mythical Vanguard on no banner, GDD §4.9), on top of the old bundle.
+	{ Heroes = { "hero_halcyon" }, Gems = 1000, PromotionStones = 12, Potions = { LuckPotion = 3 } },
 } :: { Reward })
 
 -- Economy Step 13 (E6, docs/balance/ECONOMY_IMPLEMENTATION_PLAN.md §16): the quest-weighted pass, used while the

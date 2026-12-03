@@ -1542,6 +1542,15 @@ CombatVFXRemote.OnClientEvent:Connect(function(context: any, vfxType: string, po
 				pos + Vector3.new(0, 2, 0), Workspace:GetServerTimeNow(), playCombatSfx)
 		end
 		return
+	elseif vfxType=="HARBOR_LIGHT" then
+		-- One share of Halcyon's leftover barrier healing an ally: amount = his NetId, pos = the ally.
+		local node = type(amount) == "number" and VisualNodesByNetId[amount]
+		local meta = type(amount) == "number" and MetadataByNetId[amount]
+		if node and meta and typeof(pos) == "Vector3" then
+			pcall(SkillVfx.PlayHarborLight, CombatVfxPool, meta.TemplateId, node.RootPart.Position + Vector3.new(0, 1.5, 0),
+				pos + Vector3.new(0, 2, 0), Workspace:GetServerTimeNow(), playCombatSfx)
+		end
+		return
 	elseif vfxType=="TWIN_MARK" then
 		-- amount = the attacker's NetId, isOverdrive = the second target's NetId (cosmetic).
 		if type(amount) == "number" and type(isOverdrive) == "number" and typeof(pos) == "Vector3" then

@@ -1058,6 +1058,7 @@ local OVERRIDE_WEAPON: { [string]: string } = {
 	hero_caspian = "SWORD_SHIELD",
 	hero_seraphine = "STAFF",
 	hero_rook = "AXE",
+	hero_halcyon = "SWORD_SHIELD",
 }
 
 -- `draw` (bow clips): when the draw hand takes the string and reaches full draw (Clip.Draw).
@@ -2494,6 +2495,64 @@ do
 			{ 0.20, merge(planted, { RootOffset = { 0, -0.34, 0 } }) },
 			{ 0.46, merge(raised, { Waist = { 8, -12, 0 }, Neck = { -6, 12, 0 }, RightShoulder = { 172, 0, 8 }, RightElbow = { 12, 0, 0 }, LeftHip = { 42, 0, -8 }, LeftKnee = { -62, 0, 0 }, RightKnee = { -52, 0, 0 }, RootOffset = { 0, -0.52, 0 } }) },
 			{ 0.88, merge(raised, { Waist = { 6, -10, 0 }, RightShoulder = { 166, 0, 10 }, RightElbow = { 16, 0, 0 }, LeftHip = { 40, 0, -8 }, LeftKnee = { -60, 0, 0 }, RightKnee = { -50, 0, 0 }, RootOffset = { 0, -0.48, 0 } }) },
+			{ 1, stand },
+		}, { PoseHit = 0.46 }),
+	}
+end
+
+-- Halcyon (SWORD_SHIELD), the Lighthouse Warden. Idle: a sentinel on the harbour wall, feet
+-- apart, the sword point-down at his right side and the shield's face forward at his left (Caspian's
+-- measured shield arm). Harbor Cut: a level cut from his right across to his left. Beacon Bash: he
+-- turns the shield away to catch the light (Charge), then drives it forward and it flares like a
+-- lens. The Last Lighthouse: he plants the sword, sinks, and lifts the shield high over his head
+-- as the beacon blazes (Charge), holding it up while the beam sweeps the field (Release).
+do
+	local p = WeaponPoses.SWORD_SHIELD
+	local arms: Pose = { Waist = { 0, 4, 0 }, Neck = { 4, -2, 0 },
+		RightShoulder = { 8, 10, 10 }, RightElbow = { 14, 0, 0 }, RightWrist = { -85, 0, 0 },
+		LeftShoulder = { 10, -60, -12 }, LeftElbow = { 25, 0, 0 } }
+	local stand = merge(arms, { LeftHip = { 2, 0, -9 }, LeftKnee = { -5, 0, 0 }, LeftAnkle = { 2, 0, 9 },
+		RightHip = { -2, 0, 9 }, RightKnee = { -5, 0, 0 }, RightAnkle = { 2, 0, -9 } })
+	local wound = merge(stand, { Waist = { 4, 34, 0 }, Neck = { 0, -24, 0 },
+		RightShoulder = { 90, 0, 70 }, RightElbow = { 30, 0, 0 }, RightWrist = { 0, 0, 0 } }) -- sword drawn back level on his right
+	local cutAcross = merge(stand, { Waist = { -10, -32, 0 }, Neck = { 2, 22, 0 },
+		RightShoulder = { 88, 0, -30 }, RightElbow = { 6, 0, 0 }, RightWrist = { 0, 0, 0 },
+		LeftHip = { 18, 0, -8 }, LeftKnee = { -20, 0, 0 }, RootOffset = { 0, -0.1, -0.25 } }) -- the cut, level across his body
+	local planted = merge(stand, { Waist = { -6, 0, 0 }, RightShoulder = { 30, 0, 8 }, RightElbow = { 40, 0, 0 }, RightWrist = { -110, 0, 0 },
+		LeftHip = { 24, 0, -6 }, LeftKnee = { -34, 0, 0 }, RightKnee = { -28, 0, 0 }, RootOffset = { 0, -0.28, 0 } }) -- sword driven into the ground
+	local beacon = merge(planted, { Waist = { 6, 0, 0 }, Neck = { 16, 0, 0 },
+		LeftShoulder = { 172, -10, -8 }, LeftElbow = { 10, 0, 0 } }) -- shield held high over his head
+	Overrides.hero_halcyon = {
+		Idle = breathe(stand, 3.8),
+		Move = walk(arms, nil, { Stride = 24, Lift = 26, Lean = -4, Bob = 0.05 }),
+		AttackBasic = signature(0.8, {
+			{ 0, stand },
+			{ 0.32, wound },
+			{ 0.5, cutAcross },
+			{ 0.68, merge(cutAcross, { Waist = { -12, -40, 0 }, RightShoulder = { 70, 0, -46 } }) }, -- follow-through
+			{ 1, stand },
+		}, { Release = 0.5 }),
+		AttackSpecial = signature(0.9, {
+			{ 0, stand },
+			{ 0.2, stand },
+			{ 0.38, merge(p.Guard, { Waist = { 4, 34, 0 }, LeftShoulder = { 40, -45, -10 }, LeftElbow = { 105, 0, 0 } }) }, -- the shield turned away
+			{ 0.58, merge(p.Bash, { RootOffset = { 0, -0.12, -0.6 } }) }, -- drives it forward
+			{ 0.78, merge(p.Bash, { RootOffset = { 0, -0.1, -0.5 } }) },
+			{ 1, stand },
+		}, { Charge = 0.2, Release = 0.58 }),
+		AttackSkill = signature(1.4, {
+			{ 0, stand },
+			{ 0.14, stand },
+			{ 0.32, planted }, -- plants the sword
+			{ 0.5, beacon }, -- the shield goes up and the beacon blazes
+			{ 0.86, beacon },
+			{ 1, stand },
+		}, { Charge = 0.14, Release = 0.5 }),
+		SummonPose = signature(2.3, {
+			{ 0, stand },
+			{ 0.22, planted },
+			{ 0.46, merge(beacon, { Neck = { 22, 0, 0 }, RootOffset = { 0, -0.34, 0 } }) },
+			{ 0.88, merge(beacon, { Neck = { 18, 0, 0 }, RootOffset = { 0, -0.3, 0 } }) },
 			{ 1, stand },
 		}, { PoseHit = 0.46 }),
 	}

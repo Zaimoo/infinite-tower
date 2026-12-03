@@ -215,6 +215,8 @@ export type SimHero = {
 	ReflectExpires: number?,
 	AttackSpeedBonus: number?, -- Rook's Gilded Frenzy: +attack speed until AttackSpeedUntil
 	AttackSpeedUntil: number?,
+	HarborUntil: number?, -- Halcyon's The Last Lighthouse: when the barrier ends, its rest heals the squad (HeroSkillEffects)
+	HarborRadius: number?,
 	MirrorSourceUUID: string?, -- a mirror hero's source (the hero it copies), for the client's reflection thread
 	Archetype: string?,
 	AttackCount: number?,
@@ -2377,11 +2379,14 @@ performHeroAttack = function(simHero: SimHero, targetPos: Vector3, targetMob: Si
 			simHero.AttackCount = (simHero.AttackCount or 0) + 1
 			local gain = tierDef.StaminaGain
 			-- Nyx's Gilded Edge: Basic attacks charge more while another of her Master's mirror heroes is close.
+			-- Halcyon's Keeper's Watch: the same while a Healer of his squad is.
 			local passive = (skillProfile :: any).Passive
-			if attackType == "BASIC" and passive and passive.Effect == "GILDED_EDGE" then
+			if attackType == "BASIC" and passive and (passive.Effect == "GILDED_EDGE" or passive.Effect == "KEEPERS_WATCH") then
 				local masterState = ActiveMasters[simHero.Owner]
+				local wantsHealer = passive.Effect == "KEEPERS_WATCH"
 				for _, ally in pairs(masterState and masterState.DeployedHeroes or {}) do
-					if ally ~= simHero and ally.State ~= "COMA" and HeroCatalog.IsMirror(ally.TemplateId)
+					if ally ~= simHero and ally.State ~= "COMA"
+						and (if wantsHealer then ally.Archetype == "Healer" else HeroCatalog.IsMirror(ally.TemplateId))
 						and (ally.Position - simHero.Position).Magnitude <= (passive.Radius or 8) then
 						gain *= 1 + (passive.GaugeBonus or 0.15)
 						break
@@ -2724,6 +2729,10 @@ end
 
 local function stepHeroSimulation(simHero: SimHero, dt: number, now: number)
 	local movementHero: any = simHero
+	-- Halcyon's The Last Lighthouse: the barrier's rest heals the squad once it ends (even mid-cast or in a duel).
+	if simHero.HarborUntil and HeroSkillEffects.HarborDue(simHero, now) then
+		HeroSkillEffects.ReleaseHarbor(heroSkillContext(simHero, now), simHero)
+	end
 	-- A hero casting its Skill does nothing else until the cast ends (GDD §4.7): it doesn't move,
 	-- retarget, follow its Master or attack, even if its target dies. Only its attack timer runs on,
 	-- so the attack after the Skill isn't late.

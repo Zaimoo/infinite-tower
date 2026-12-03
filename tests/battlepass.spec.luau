@@ -110,6 +110,37 @@ test("battle pass: claim all pays everything ready and nothing twice", function(
 	assert(Pass.Status(state, "Premium", PassConfig.MaxLevel) == "Claimed" and Pass.Status(state, "Free", PassConfig.MaxLevel) == "Claim", "only that bit is set")
 end)
 
+test("battle pass: the premium Lv.30 hero waits for roster room, and the rollover always delivers it", function()
+	local top = PassConfig.MaxLevel
+	local heroReward = PassConfig.Premium[top]
+	assert(heroReward.Heroes and heroReward.Heroes[1] == "hero_halcyon", "Halcyon is the premium Lv.30 reward")
+	assert(string.find(RewardRules.Describe(heroReward), "Halcyon · Mythical hero", 1, true) == 1, "the hero leads the description")
+	local merged = RewardRules.Merge({ heroReward, { Heroes = { "hero_x" } }, { Gold = 5 } })
+	assert(merged.Heroes and #merged.Heroes == 2 and RewardRules.HeroCount(merged) == 2 and merged.Gold == 5, "merge keeps every hero")
+	-- Rows with a hero (both rows may have one: the free row's Lv.30 can too).
+	local heroRows = 0
+	for _, row in { PassConfig.Free, PassConfig.Premium } do
+		for _, r in row do
+			if RewardRules.HeroCount(r) > 0 then heroRows += 1 end
+		end
+	end
+	local state = Pass.NewState(EPOCH)
+	Pass.AddXp(state, 1e9)
+	Pass.UnlockPremium(state)
+	local reward, problem = Pass.Claim(state, "Premium", top, 0)
+	assert(reward == nil and problem ~= nil and Pass.Status(state, "Premium", top) == "Claim", "a full roster leaves the hero claimable")
+	local rewards, held = Pass.ClaimAll(state, 0)
+	assert(held == heroRows and #rewards == 2 * top - heroRows and Pass.Status(state, "Premium", top) == "Claim", "claim all pays the rest and holds the hero back")
+	assert(Pass.Claim(state, "Premium", top, 1) == heroReward, "room for one: the hero is claimed")
+	-- The season rollover delivers a held-back hero even with no room (it never asks).
+	local late = Pass.NewState(EPOCH)
+	Pass.AddXp(late, 1e9)
+	Pass.UnlockPremium(late)
+	Pass.ClaimAll(late, 0)
+	local owed = Pass.Rollover(late, EPOCH + SEASON)
+	assert(owed ~= nil and #owed == heroRows and table.find(owed, heroReward) ~= nil, "the rollover pays the hero")
+end)
+
 test("battle pass: a new season delivers unclaimed rewards and resets the track", function()
 	local state = Pass.NewState(EPOCH + DAY)
 	Pass.AddXp(state, 2 * LEVEL)
