@@ -2,8 +2,9 @@
 Liora's hair, UGC-accessory style (run inside Blender: exec(open(path, encoding="utf-8").read())).
 
 Liora, the Lantern Pilgrim (the Battle Pass Lv.30 Healer): warm chestnut hair cut in a soft
-chin-length bob, with a side-swept fringe parted on her right that sweeps across to her left
-temple, framing clumps to the jaw that tuck in a little, and one plaited side braid gathered
+chin-length bob with a lifted crown and rounded ends that tuck under, a side-swept fringe parted
+on her right that sweeps across to her left temple, framing clumps that curve in toward the
+cheeks, a fine wisp on each cheek, and one plaited side braid gathered
 below her left ear, falling forward over her left shoulder and down her chest to a brass tie.
 Built UGC style: thick rounded clumps tapering to soft points over a lightly grooved base sheet,
 a layered back whose left half draws into the braid's root in ordered slots, and a braid of
@@ -225,7 +226,7 @@ PART = math.radians(34)
 for k, th_deg in enumerate(range(44, -73, -16)):
     th = math.radians(th_deg + rng.uniform(-1.5, 1.5))
     u = (44 - th_deg) / 112                       # 0 at the part side, 1 at her left temple
-    y_end = 0.3 - 0.2 * u + (0.015 if k % 2 else -0.01)
+    y_end = 0.25 - 0.15 * u + (0.008 if k % 2 else -0.006)
     # Each clump crosses the forehead diagonally: it stays near the part high up and only
     # reaches its own angle near the tip, then leans further left, so the fringe reads as swept.
     f = [0.1, 0.35, 0.65, 0.88]
@@ -233,14 +234,14 @@ for k, th_deg in enumerate(range(44, -73, -16)):
     off = [-0.01, 0.06, 0.1, 0.1]
     pts = [shell(PART + (th - PART) * f[i], hy[i], off[i]) for i in range(4)]
     pts.append(shell(th - math.radians(9), y_end, 0.07))
-    clump(pts, 0.21, 0.062, segs=12, tip=3.4, twist=-0.08)
+    clump(pts, 0.21, 0.062, segs=12, tip=3.8, twist=-0.08)
 for th_deg in range(36, -65, -20):
     th = math.radians(th_deg)
     u = (36 - th_deg) / 100
-    y_end = 0.36 - 0.18 * u
-    pts = [shell(PART + (th - PART) * 0.1, 0.88, -0.02), shell(PART + (th - PART) * 0.4, 0.74, 0.04),
-           shell(PART + (th - PART) * 0.75, 0.54, 0.075), shell(th - math.radians(6), y_end, 0.055)]
-    clump(pts, 0.16, 0.045, segs=10, tip=3.2)
+    y_end = 0.3 - 0.14 * u
+    pts = [shell(PART + (th - PART) * 0.1, 0.88, -0.03), shell(PART + (th - PART) * 0.4, 0.74, 0.015),
+           shell(PART + (th - PART) * 0.75, 0.54, 0.045), shell(th - math.radians(6), y_end, 0.03)]
+    clump(pts, 0.16, 0.035, segs=10, tip=3.2)
 
 # 3. Face-framing clumps from the temples, falling in front of the ears to the jaw and curving
 #    in a little, as a bob does. Her right side has two; on her left the outer one is swept back
@@ -248,9 +249,17 @@ for th_deg in range(36, -65, -20):
 for th_deg, w, y_end, off in [(64, 0.2, -0.46, 0.09), (80, 0.21, -0.52, 0.105), (-64, 0.2, -0.42, 0.09)]:
     th = math.radians(th_deg)
     side = 1 if th_deg > 0 else -1
-    pts = [shell(th * 0.85, 0.55, off - 0.03), shell(th, 0.22, off + 0.01), shell(th, -0.12, off + 0.035),
-           shell(th * 0.96, y_end * 0.75, off + 0.03), shell(th * 0.9, y_end, off - 0.015)]
-    clump(pts, w, 0.065, segs=15, tip=2.4, twist=0.08 * side)
+    pts = [shell(th * 0.85, 0.55, off - 0.03), shell(th, 0.22, off + 0.02), shell(th, -0.12, off + 0.045),
+           shell(th * 0.95, y_end * 0.75, off + 0.035), shell(th * 0.84, y_end, off - 0.03)]
+    clump(pts, w, 0.065, segs=15, tip=3.4, twist=0.08 * side)
+
+# Fine wisps: one thin strand on each side of the face, slipping out from under the fringe and
+# falling along the cheek in a soft S to the jaw, the delicate touch of anime hair.
+for side, y_end in [(1, -0.3), (-1, -0.36)]:
+    th = math.radians(44) * side
+    pts = [shell(th * 0.85, 0.36, 0.07), shell(th * 1.0, 0.16, 0.06), shell(th * 1.05, -0.04, 0.05),
+           shell(th * 1.0, (y_end - 0.02) * 0.6, 0.045), shell(th * 0.94, y_end, 0.04)]
+    ribbon(pts, 0.065, 0.028, segs=14, tip=2.2, root=0.8, twist=0.12 * side)
 
 # Where the braid starts: low on her left side, below the ear, tucked under the bob so it
 # comes out from beneath the hair instead of sticking out beside it.
@@ -265,9 +274,9 @@ INTO_BRAID = GATHER + Vector((0.03, -0.1, -0.03))
 #    the nearer ones), so the braid grows out of the hair. Depth alternates so neighbours overlap.
 for k, th_deg in enumerate(range(96, 263, 14)):
     th = math.radians(th_deg + rng.uniform(-3, 3))
-    off = 0.09 + (0.022 if k % 2 else 0.0) + rng.uniform(-0.005, 0.01)
+    off = 0.09 + (0.042 if k % 2 else 0.0) + rng.uniform(-0.003, 0.003)
     sway = rng.uniform(-0.05, 0.05)
-    head = [shell(th * 0.5 + math.pi * 0.5, 0.93, 0.03), shell(th, 0.8, off), shell(th + sway, 0.52, off + 0.01),
+    head = [shell(th * 0.5 + math.pi * 0.5, 0.93, 0.03), shell(th, 0.8, off + 0.025), shell(th + sway, 0.52, off + 0.02),
             shell(th - sway * 0.5, 0.18, off + 0.015)]
     if th_deg >= 208:
         i = (th_deg - 208) / (262 - 208)
@@ -276,12 +285,12 @@ for k, th_deg in enumerate(range(96, 263, 14)):
         end = INTO_BRAID + Vector((0.0, 0.05 - 0.1 * i, 0.07 - 0.12 * i)) + Vector((-layer, 0, 0))
         bend = shell(th + pull * 0.35, -0.12, off + 0.03 + layer)
         near = shell(th + pull * 0.7, -0.26, off + 0.06 + layer).lerp(end, 0.5)
-        ribbon(head + [bend, near, end], rng.uniform(0.15, 0.19), rng.uniform(0.05, 0.06), segs=15, root=0.75, end_tie=True)
+        ribbon(head + [bend, near, end], rng.uniform(0.15, 0.19), rng.uniform(0.042, 0.05), segs=15, root=0.75, end_tie=True)
     else:
-        y_end = rng.uniform(-0.48, -0.36)
-        pts = head + [shell(th, -0.1, off + 0.03), shell(th + rng.uniform(-0.04, 0.04), (y_end + 0.06) * 0.85, off + 0.045),
-                      shell(th, y_end, off + rng.uniform(0.0, 0.02))]
-        clump(pts, rng.uniform(0.15, 0.2), rng.uniform(0.05, 0.065), segs=12, tip=rng.uniform(2.0, 2.8))
+        y_end = rng.uniform(-0.46, -0.4)
+        pts = head + [shell(th, -0.1, off + 0.035), shell(th + rng.uniform(-0.03, 0.03), (y_end + 0.06) * 0.85, off + 0.05),
+                      shell(th, y_end, off + rng.uniform(-0.03, -0.015))]
+        clump(pts, rng.uniform(0.16, 0.2), rng.uniform(0.042, 0.05), segs=12, tip=rng.uniform(3.6, 4.4))
 
 # 5. Her left temple's outer framing clump swept back over the ear into the braid's root.
 pts = [shell(math.radians(-62), 0.6, 0.06), shell(math.radians(-80), 0.3, 0.1), shell(math.radians(-92), 0.02, 0.12),
@@ -290,12 +299,12 @@ ribbon(pts, 0.2, 0.06, segs=18, root=0.75, end_tie=True)
 
 # 6. A shorter top layer over the back of the crown, between the long clumps, ending at
 #    different heights, for the layered UGC look.
-for th_deg in range(110, 251, 28):
+for th_deg in range(118, 243, 31):
     th = math.radians(th_deg + rng.uniform(-6, 6))
     y_end = rng.uniform(-0.05, 0.28)
-    pts = [shell(th * 0.5 + math.pi * 0.5, 0.92, 0.05), shell(th, 0.76, 0.13), shell(th, 0.45, 0.145),
-           shell(th + rng.uniform(-0.06, 0.06), y_end, 0.15)]
-    clump(pts, rng.uniform(0.13, 0.17), 0.055, segs=12, tip=rng.uniform(2.0, 2.6))
+    pts = [shell(th * 0.5 + math.pi * 0.5, 0.92, 0.07), shell(th, 0.76, 0.19), shell(th, 0.45, 0.2),
+           shell(th + rng.uniform(-0.06, 0.06), y_end, 0.19)]
+    clump(pts, rng.uniform(0.14, 0.18), 0.055, segs=12, tip=rng.uniform(3.0, 3.6))
 
 # --- Side braid ----------------------------------------------------------------------------
 # Centre line: out of the gather below her left ear, forward over her left shoulder and down
@@ -385,7 +394,7 @@ def braid(path, end, width0=0.5, width1=0.16, spacing=0.14, slant=34.0, facing=(
         bm.faces.new(list(reversed(grid[0])))
         bm.faces.new(grid[-1])
 
-braid(BRAID_PATH, BRAID_END, width0=0.5, width1=0.2, spacing=0.13, facing=(-0.35, 0, -1))
+braid(BRAID_PATH, BRAID_END, width0=0.44, width1=0.18, spacing=0.115, facing=(-0.35, 0, -1))
 
 # Tuft below the tie: a few short straight locks.
 down = (BRAID_END - BRAID_PATH[-1]).normalized()
