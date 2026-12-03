@@ -17,6 +17,7 @@ export type SecondaryEffectType =
 	| "WHIRLWIND" -- every mob around the attacker (SecondaryParam = radius; Rhyman)
 	| "RICOCHET" -- the hit carries on to the nearest other mobs (SecondaryParam = how many; Isabelle, Seraphine)
 	| "LAST_STAND" -- the hit grows as the attacker's HP falls, plus the Berserker stagger (Rook)
+	| "TWIN_MEND" -- heals the MendTargets most wounded allies for SecondaryParam of their Max HP each (Liora)
 
 export type Delivery = "MELEE" | "PROJECTILE" | "AREA"
 
@@ -49,6 +50,7 @@ export type SpecialAttackDef = {
 	BeamWidth: number?, -- BEAM_LINE: hit width in studs, bodies included
 	BeamDamage: number?, -- BEAM_LINE: ATK multiplier for every other mob on the line
 	SpinDamage: number?, -- WHIRLWIND: ATK multiplier for every other mob in the radius, split across the ticks
+	MendTargets: number?, -- TWIN_MEND: how many allies it heals
 	VFXKey: string,
 	Delivery: Delivery?,
 	ProjectileSpeed: number?,
@@ -79,8 +81,13 @@ export type SkillAttackDef = {
 	-- FRENZY adds an attack-speed buff to the Berserker slam.
 	-- LIGHTHOUSE (Halcyon) is the Vanguard taunt and barrier; when the barrier ends, what is left of it heals the
 	-- squad within HealRadius, split evenly (HeroSkillEffects.ReleaseHarbor).
-	Effect: ("SINGULARITY" | "EXECUTE" | "TWIN_SHOT" | "MIRROR_WALL" | "FRENZY" | "LIGHTHOUSE")?,
+	-- WAYSTONES (Liora): the Healer squad heal, then Waystones lanterns around the squad that heal
+	-- allies within Radius of one for WaystoneHealPercent of Max HP each second for Duration.
+	Effect: ("SINGULARITY" | "EXECUTE" | "TWIN_SHOT" | "MIRROR_WALL" | "FRENZY" | "LIGHTHOUSE" | "WAYSTONES")?,
 	HealRadius: number?, -- LIGHTHOUSE: squad heroes within this many studs share the barrier left over
+	Waystones: number?, -- WAYSTONES: how many lanterns
+	WaystoneSpread: number?, -- WAYSTONES: studs from the squad's centre to each lantern
+	WaystoneHealPercent: number?, -- WAYSTONES: fraction of Max HP each pulse heals
 	ReflectPercent: number?, -- MIRROR_WALL: share of ranged damage taken sent back to the attacker
 	AttackSpeedBonus: number?, -- FRENZY: +attack speed while the buff lasts (from the last tick)
 	BuffSeconds: number?, -- FRENZY: how long the buff lasts
@@ -105,7 +112,17 @@ export type ArchetypeSkillProfile = {
 	Skill: SkillAttackDef,
 	-- GILDED_EDGE (Nyx): Basic attacks charge GaugeBonus more skill gauge while another mirror hero of the
 	-- same Master is within Radius studs. KEEPERS_WATCH (Halcyon): the same, while a Healer of his squad is.
-	Passive: { Name: string, Effect: "GILDED_EDGE" | "KEEPERS_WATCH", GaugeBonus: number, Radius: number, Description: string }?,
+	-- PILGRIM_LANTERN (Liora): every PulseSeconds, heals the most wounded ally within Radius studs for
+	-- HealPercent of their Max HP.
+	Passive: {
+		Name: string,
+		Effect: "GILDED_EDGE" | "KEEPERS_WATCH" | "PILGRIM_LANTERN",
+		GaugeBonus: number?,
+		Radius: number?,
+		HealPercent: number?,
+		PulseSeconds: number?,
+		Description: string,
+	}?,
 }
 
 local ArchetypeCombatSkills = {}
@@ -714,6 +731,40 @@ local HERO_KITS: { [string]: HeroKitOverride } = {
 			AttackSpeedBonus = 0.25,
 			BuffSeconds = 4,
 			CastSeconds = 2.4,
+		},
+	},
+
+	-- BATTLE PASS (free row, Lv.30). Liora, the Lantern Pilgrim: a road healer who spreads her
+	-- healing (two allies, three lanterns, a steady passive) instead of one big burst.
+	hero_liora = {
+		Archetype = "Healer",
+		Basic = { Name = "Wayfarer's Spark" },
+		Special = {
+			Name = "Twin Wicks",
+			Description = "Two lantern flames strike the target for 1.20x ATK, and two motes mend the two most wounded allies for 5% Max HP each.",
+			SecondaryEffect = "TWIN_MEND",
+			SecondaryParam = 0.05,
+			MendTargets = 2,
+		},
+		Skill = {
+			Name = "The Road Home",
+			Description = "Liora raises her lantern: every deployed hero recovers 30% Max HP, and three Waystone lanterns light up around the squad for 6s, healing allies within 10 studs of one for 2% Max HP each second.",
+			Effect = "WAYSTONES",
+			HealPercent = 0.30,
+			Radius = 10.0,
+			Duration = 6.0,
+			Waystones = 3,
+			WaystoneSpread = 7.0,
+			WaystoneHealPercent = 0.02,
+			CastSeconds = 1.3, -- the gather, the lantern raised high and the release (her Skill clip)
+		},
+		Passive = {
+			Name = "Pilgrim's Lantern",
+			Effect = "PILGRIM_LANTERN",
+			HealPercent = 0.01,
+			PulseSeconds = 1,
+			Radius = 40,
+			Description = "Every second, her lantern mends the most wounded ally within 40 studs for 1% Max HP.",
 		},
 	},
 }

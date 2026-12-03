@@ -1720,6 +1720,76 @@ local function playSanctuary(ctx: Context)
 	end
 end
 
+-- Liora (Battle Pass) ------------------------------------------------------------------------
+
+-- TWIN_WICKS: two lantern flames leave the tome side by side and curl in on the target, one
+-- high and one low, landing together; then a mote flies from Liora to each ally the server
+-- healed and blooms on them.
+local function playTwinWicks(ctx: Context)
+	local args, recipe, palette, pool = ctx.Args, ctx.Recipe, ctx.Palette, ctx.Pool
+	local from = originOf(args, recipe)
+	local impact = recipe.Impact or 2.2
+	local side = heading(ctx):Cross(Vector3.yAxis)
+	local lift = VfxMath.ArcLift(from, args.Cue.Aim, recipe.Arc)
+	local body = projectile(recipe, palette)
+	VfxPrimitives.Burst(pool, from, palette.Core, math.max(0.5, impact * 0.35), ctx.StartAt, 0.12)
+	for i, offset in { -1.1, 1.1 } do
+		local start = from + side * offset
+		fly(pool, body, start, args.Target, ctx.StartAt, ctx.ArriveAt, lift + (if i == 1 then 1.6 else 0.3), function(at: Vector3)
+			if i == 1 then
+				pop(pool, palette, at, impact, ctx.ArriveAt, 2)
+				VfxPrimitives.Flare(pool, fixed(at), impact * 1.6, palette.Core, ctx.ArriveAt, 0.25)
+			end
+		end)
+	end
+	local self = args.Self or function(): Vector3
+		return args.Origin
+	end
+	local mote = projectile({ Style = "BOLT", Projectile = "ORB", Scale = 0.55, Trail = 0.25 } :: any, palette)
+	afterHits(ctx, "HEAL", self, 40, function(points: { Vector3 })
+		local now = ctx.ArriveAt + HIT_LOOKUP_DELAY
+		for i, point in points do
+			local leave = now + 0.06 * (i - 1)
+			local land = leave + math.clamp(VfxMath.Distance(chest(self()), chest(point)) / 45, 0.15, 0.45)
+			fly(pool, mote, chest(self()), fixed(chest(point)), leave, land, 2.2, function(at: Vector3)
+				VfxPrimitives.Ring(pool, { Center = point, From = 0.4, To = 3, Color = palette.Secondary, StartAt = land, EndAt = land + 0.45, Width = 0.4 })
+				VfxPrimitives.Flare(pool, fixed(at), 2.6, palette.Core, land, 0.3)
+				VfxPrimitives.Motes(pool, at, palette.Primary, land, 6, 0.8)
+			end)
+		end
+	end)
+end
+
+-- ROAD_HOME: Liora raises her lantern. A warm column comes down on her, a sigil opens at her
+-- feet and a slow shockwave rolls out, and a shaft of lantern light lands on every squad hero.
+-- The Waystone lanterns themselves arrive as the server's WAYSTONE messages (PlayWaystone).
+local function playRoadHome(ctx: Context)
+	local pool, recipe, palette = ctx.Pool, ctx.Recipe, ctx.Palette
+	local self = ctx.Args.Self or function(): Vector3
+		return ctx.Args.Origin
+	end
+	local center = self()
+	local at = ctx.ArriveAt
+	local linger = recipe.Linger or 1.4
+	local lamp = center + Vector3.new(0, 5.5, 0)
+	VfxPrimitives.Orb(pool, { Center = fixed(lamp), Diameter = function(now: number): number
+		return 1.6 * VfxMath.Progress(ctx.StartAt, at, now) * (1 - VfxMath.Progress(at + linger * 0.6, at + linger, now))
+	end, Color = palette.Primary, Neon = true, Transparency = 0.15, StartAt = ctx.StartAt, EndAt = at + linger })
+	VfxPrimitives.Flare(pool, fixed(lamp), 9, palette.Core, at, 0.5)
+	VfxPrimitives.Pillar(pool, center, 1.6, recipe.PillarHeight or 16, palette.Primary, ctx.StartAt, at, linger)
+	VfxPrimitives.Sigil(pool, center, 7, palette, ctx.StartAt, at + linger)
+	shockwave(pool, palette, center, 16, at, 3)
+	local allies = if ctx.Args.Allies then ctx.Args.Allies() else { center }
+	for i, ally in allies do
+		local landAt = at + 0.05 * i
+		VfxPrimitives.Pillar(pool, ally, 1.1, recipe.PillarHeight or 16, palette.Secondary, at, landAt + 0.15, linger)
+		VfxPrimitives.Ring(pool, { Center = ally, From = 0.5, To = 3.5, Color = palette.Primary, StartAt = landAt + 0.15, EndAt = landAt + 0.6, Width = 0.45 })
+		VfxPrimitives.Flare(pool, fixed(chest(ally)), 3, palette.Core, landAt + 0.15, 0.3)
+		VfxPrimitives.Motes(pool, chest(ally), palette.Primary, landAt + 0.1, 8, 1.0)
+	end
+	shake(ctx, at)
+end
+
 -- Vane (docs/vane-spell-animations-plan.md §3) -----------------------------------------------
 
 local UP = Vector3.new(0, 2, 0)
@@ -2030,6 +2100,8 @@ local PLAYERS: { [string]: (Context) -> () } = {
 	PILLAR = playPillar,
 	SANCTUARY = playSanctuary,
 	SINGULARITY = playSingularity,
+	TWIN_WICKS = playTwinWicks,
+	ROAD_HOME = playRoadHome,
 }
 SkillVfx.Styles = table.freeze(table.clone(PLAYERS))
 
@@ -2415,7 +2487,7 @@ end
 -- just before release. Area attacks also mark the ground they will hit, closing in on it, and
 -- self-centred Skills (BULWARK, SANCTUARY) gather at the hero's feet.
 local AREA_CHARGE: { [string]: boolean } = { STORM = true, TEMPEST = true, CRYSTALS = true, PILLAR = true, TREMOR = true, WAKE = true }
-local SELF_CHARGE: { [string]: boolean } = { BULWARK = true, SANCTUARY = true }
+local SELF_CHARGE: { [string]: boolean } = { BULWARK = true, SANCTUARY = true, ROAD_HOME = true }
 
 local function chargeGather(ctx: ChargeContext): boolean
 	local args, recipe, palette, pool = ctx.Args, ctx.Recipe, ctx.Palette, ctx.Pool
@@ -2490,6 +2562,8 @@ local CHARGERS: { [string]: (ChargeContext) -> boolean } = {
 	CRYSTALS = chargeGather,
 	PILLAR = chargeGather,
 	SANCTUARY = chargeGather,
+	TWIN_WICKS = chargeGather, -- Liora: the flames kindle over the tome
+	ROAD_HOME = chargeGather, -- Liora: light gathers at her feet as she lifts the lantern
 	WAKE = chargeGather, -- Han's crossed blades; the wake's circle closes in
 }
 SkillVfx.Chargers = table.freeze(table.clone(CHARGERS))
@@ -2629,6 +2703,8 @@ local STYLE_SFX: { [string]: StyleSfxSpec } = {
 	CRYSTALS = { Cast = "SeismicCataclysm", CastVolume = 0.92, Impact = "ExplosiveWaveShock", ImpactVolume = 0.88 },
 	PILLAR = { Cast = "BeamChargeBlast", CastVolume = 0.92, Impact = "SupernovaCataclysm", ImpactVolume = 0.98 },
 	SANCTUARY = { Cast = "SanctuaryMiracle", CastVolume = 0.95 },
+	TWIN_WICKS = { Cast = "LightChimeSparkle", CastPitch = 0.92, CastVolume = 0.88 },
+	ROAD_HOME = { Cast = "SanctuaryMiracle", CastPitch = 0.94, CastVolume = 0.95 },
 	SINGULARITY = {
 		Cast = "TeleportWarp",
 		CastVolume = 0.95,
@@ -2979,6 +3055,120 @@ function SkillVfx.PlayReflect(
 	fly(pool, body, from, fixed(to), now, now + travel, 0.4, function(at: Vector3)
 		VfxPrimitives.Burst(pool, at, palette.Primary, 2.6, now + travel, 0.3)
 		VfxPrimitives.Flare(pool, fixed(at), 2.6, palette.Secondary, now + travel, 0.25)
+	end)
+end
+
+-- A Waystone lantern (Liora's The Road Home, the server's WAYSTONE message): a mote of light flies
+-- from her to the spot, then a brass lantern on a post lights up there with a warm glow and a
+-- ring over its healing radius that pulses on each of the server's heal ticks, and goes out when
+-- the lanterns expire. `ground` is the server's lantern position (hero foot height).
+local LANTERN_POST, LANTERN_GLOW = Color3.fromRGB(120, 86, 52), Color3.fromRGB(255, 178, 74)
+
+local function buildWaystone(): Model
+	local model = Instance.new("Model")
+	model.Name = "VfxWaystone"
+	local post = VfxPrimitives.NewPart("Post", Enum.PartType.Cylinder, Enum.Material.Wood)
+	post.Size = Vector3.new(2.6, 0.22, 0.22)
+	post.Color = LANTERN_POST
+	post.Parent = model
+	local cap = VfxPrimitives.NewPart("Cap", Enum.PartType.Block, Enum.Material.Metal)
+	cap.Size = Vector3.new(0.7, 0.16, 0.7)
+	cap.Color = Color3.fromRGB(196, 150, 72)
+	cap.Parent = model
+	local glow = VfxPrimitives.NewPart("Glow", Enum.PartType.Block, Enum.Material.Neon)
+	glow.Size = Vector3.new(0.5, 0.6, 0.5)
+	glow.Color = LANTERN_GLOW
+	glow.Parent = model
+	local base = VfxPrimitives.NewPart("Base", Enum.PartType.Block, Enum.Material.Metal)
+	base.Size = Vector3.new(0.62, 0.1, 0.62)
+	base.Color = Color3.fromRGB(196, 150, 72)
+	base.Parent = model
+	local light = Instance.new("PointLight")
+	light.Color = LANTERN_GLOW
+	light.Range = 12
+	light.Shadows = false
+	light.Parent = glow
+	model.PrimaryPart = post
+	return model
+end
+
+function SkillVfx.PlayWaystone(pool: VfxPool.VfxPool, heroId: string?, from: Vector3, ground: Vector3, now: number)
+	if not pool:Visible(from, ground) then
+		return
+	end
+	local recipe = heroId and SkillVfxCatalog.Heroes[heroId]
+	local palette = (recipe and recipe.Palette) or SkillVfxCatalog.Weapons.TOME.Palette
+	local skill = ArchetypeCombatSkills.GetSkillProfile(heroId, "Healer").Skill
+	local radius = skill.Radius or 10
+	local duration = skill.Duration or 6
+	local travel = math.clamp(VfxMath.Distance(from, ground) / 40, 0.2, 0.5)
+	local lit = now + travel
+	local out = lit + duration + 0.3
+	local mote = projectile({ Style = "BOLT", Projectile = "ORB", Scale = 0.7, Trail = 0.3 } :: any, palette)
+	fly(pool, mote, from, fixed(ground + Vector3.new(0, 2.2, 0)), now, lit, 3, nil)
+	VfxPrimitives.Flare(pool, fixed(ground + Vector3.new(0, 2.2, 0)), 4, palette.Core, lit, 0.35)
+	VfxPrimitives.Ring(pool, { Center = ground, From = 0.5, To = radius, Color = palette.Primary, StartAt = lit, EndAt = lit + 0.5, Width = 0.5 })
+	VfxPrimitives.Disc(pool, { CFrame = CFrame.new(ground + Vector3.new(0, 0.1, 0)) * VfxPrimitives.FLAT, Radius = radius, Color = palette.Secondary, StartAt = lit, EndAt = out, Grow = 0.25, Transparency = 0.8 })
+	for pulse = 1, math.floor(duration) do
+		local at = lit + pulse - travel -- the server heals a second after the cast, then every second
+		if at > lit then
+			VfxPrimitives.Ring(pool, { Center = ground, From = radius * 0.2, To = radius, Color = palette.Primary, StartAt = at, EndAt = at + 0.5, Width = 0.35 })
+			VfxPrimitives.Motes(pool, ground + Vector3.new(0, 2.4, 0), palette.Primary, at, 3, 0.7)
+		end
+	end
+	local model = pool:Acquire("WAYSTONE", buildWaystone)
+	local post = model:FindFirstChild("Post") :: BasePart
+	local cap = model:FindFirstChild("Cap") :: BasePart
+	local glow = model:FindFirstChild("Glow") :: BasePart
+	local base = model:FindFirstChild("Base") :: BasePart
+	local light = glow:FindFirstChildOfClass("PointLight") :: PointLight
+	local seed = (ground.X * 7.3 + ground.Z * 3.1) % (math.pi * 2)
+	local function place(t: number, show: number)
+		local rise = 1 - (1 - math.min(1, t)) ^ 2
+		local origin = ground + Vector3.new(0, -2.6 * (1 - rise), 0)
+		post.CFrame = CFrame.new(origin + Vector3.new(0, 1.3, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+		local sway = CFrame.Angles(0, 0, math.sin(seed + t * 2) * 0.08)
+		local head = CFrame.new(origin + Vector3.new(0, 2.6, 0)) * sway
+		cap.CFrame = head * CFrame.new(0, -0.1, 0)
+		glow.CFrame = head * CFrame.new(0, -0.5, 0)
+		base.CFrame = head * CFrame.new(0, -0.85, 0)
+		for _, part in { post, cap, base } do
+			part.Transparency = 1 - show
+		end
+		glow.Transparency = 1 - show * (0.85 + 0.15 * math.sin(t * 9 + seed))
+		light.Brightness = 1.6 * show
+	end
+	place(0, 0)
+	pool:Show(model)
+	pool:Run({
+		Update = function(t: number): boolean
+			if t < lit then
+				return false
+			end
+			local fadeOut = 1 - VfxMath.Progress(out - 0.4, out, t)
+			place((t - lit) / 0.35, fadeOut)
+			return t >= out
+		end,
+		Cleanup = function()
+			light.Brightness = 0
+			pool:Release(model)
+		end,
+	})
+end
+
+-- Pilgrim's Lantern (Liora's passive, the server's LANTERN_MEND message): a small ember of
+-- lantern light drifts from her to the ally it healed and blooms there.
+function SkillVfx.PlayLanternMend(pool: VfxPool.VfxPool, heroId: string?, from: Vector3, to: Vector3, now: number)
+	if not pool:Visible(from, to) then
+		return
+	end
+	local recipe = heroId and SkillVfxCatalog.Heroes[heroId]
+	local palette = (recipe and recipe.Palette) or SkillVfxCatalog.Weapons.TOME.Palette
+	local travel = math.clamp(VfxMath.Distance(from, to) / 30, 0.25, 0.8)
+	local ember = projectile({ Style = "BOLT", Projectile = "ORB", Scale = 0.4, Trail = 0.35 } :: any, palette)
+	fly(pool, ember, from, fixed(to), now, now + travel, 1.6, function(at: Vector3)
+		VfxPrimitives.Flare(pool, fixed(at), 1.6, palette.Core, now + travel, 0.25)
+		VfxPrimitives.Motes(pool, at, palette.Primary, now + travel, 3, 0.6)
 	end)
 end
 

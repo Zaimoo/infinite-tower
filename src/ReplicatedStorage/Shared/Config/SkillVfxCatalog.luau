@@ -12,7 +12,9 @@
 --            PIERCER (one heavy bolt that punches through and leaves a fading ribbon; Astrea),
 --            WHIRL (crescents sweeping a full circle round the attacker, one per damage tick; Rhyman),
 --            REFRACTION (a prism from the staff tip that breaks on the target and splits into
---            shards flying on to the enemies the hit carried to, up to Bounces; Seraphine)
+--            shards flying on to the enemies the hit carried to, up to Bounces; Seraphine),
+--            TWIN_WICKS (two lantern flames curl in on the target, then a mote flies from the
+--            healer to each ally the server healed; Liora)
 --   Skill    STORM (bow), BULWARK (Vanguard), TEMPEST (Striker), CRYSTALS (Berserker),
 --            PILLAR (Scholar), SANCTUARY (Healer), WAKE (a dash streak and a lingering circle of
 --            slashes, one wave per damage tick; Han), SINGULARITY (a black hole on the aim point
@@ -21,7 +23,10 @@
 --            fall as bolts, one wave per damage tick; Astrea), EXECUTE (one tall vertical cut
 --            through the target, a blade of light from above and a fissure past it; Rhyman),
 --            HALL_OF_MIRRORS (Spikes mirror crystals rise round the target and beam into it and
---            every enemy inside on each damage tick, then shatter; Seraphine)
+--            every enemy inside on each damage tick, then shatter; Seraphine),
+--            ROAD_HOME (a lantern raised over the healer, a column and sigil on her and a shaft
+--            of light on every squad hero; the Waystone lanterns come from the server's
+--            WAYSTONE messages, SkillVfx.PlayWaystone; Liora)
 -- The other fields are that style's knobs; a style ignores the ones it does not use.
 -- A hero's attack clip may carry a Charge marker (HeroClips) before Release; at it SkillVfx
 -- plays the style's wind-up, if it has one (BOLT: a glyph in the casting hand, Origin LEFT_HAND;
@@ -101,8 +106,8 @@ SkillVfxCatalog.WeaponArchetype = table.freeze({
 -- Every Style SkillVfx knows, per tier.
 SkillVfxCatalog.Styles = table.freeze({
 	Basic = table.freeze({ DIAGONAL_SLASH = true, GILT_CLEAVE = true, GILT_CUT = true, SHOT = true, BOLT = true, SLASH = true }),
-	Special = table.freeze({ BEACON_BASH = true, REFRACTION = true, POLISHED_BASH = true, LAST_STAND = true, MIRROR_STEP = true, RICOCHET = true, VOLLEY = true, CLEAVE = true, CROSS = true, TREMOR = true, CHAIN = true, MEND = true, PLUNGE = true, BEAM = true, PIERCER = true, WHIRL = true }),
-	Skill = table.freeze({ LIGHTHOUSE = true, HALL_OF_MIRRORS = true, LOOKING_GLASS = true, GILDED_FRENZY = true, SHATTERDANCE = true, TWIN = true, STORM = true, BULWARK = true, TEMPEST = true, CRYSTALS = true, PILLAR = true, SANCTUARY = true, WAKE = true, SINGULARITY = true, CONSTELLATION = true, EXECUTE = true }),
+	Special = table.freeze({ BEACON_BASH = true, TWIN_WICKS = true, REFRACTION = true, POLISHED_BASH = true, LAST_STAND = true, MIRROR_STEP = true, RICOCHET = true, VOLLEY = true, CLEAVE = true, CROSS = true, TREMOR = true, CHAIN = true, MEND = true, PLUNGE = true, BEAM = true, PIERCER = true, WHIRL = true }),
+	Skill = table.freeze({ LIGHTHOUSE = true, ROAD_HOME = true, HALL_OF_MIRRORS = true, LOOKING_GLASS = true, GILDED_FRENZY = true, SHATTERDANCE = true, TWIN = true, STORM = true, BULWARK = true, TEMPEST = true, CRYSTALS = true, PILLAR = true, SANCTUARY = true, WAKE = true, SINGULARITY = true, CONSTELLATION = true, EXECUTE = true }),
 })
 
 local function rgb(r: number, g: number, b: number): Color3
@@ -305,6 +310,16 @@ SkillVfxCatalog.Heroes = table.freeze({
 		Basic = { Style = "BOLT", Projectile = "ORB", Scale = 1.05, Arc = 0.14, Trail = 0.2, Impact = 1.8 },
 		Special = { Style = "MEND", Projectile = "ORB", Scale = 1.15, Arc = 0.1, Trail = 0.22, Impact = 2.1 },
 		Skill = { Style = "SANCTUARY", Radius = 25, PillarHeight = 18, Linger = 1.5, Impact = 3.2 },
+	},
+	-- Liora (Battle Pass): lantern amber and brass over warm white, with her night indigo.
+	-- Wayfarer's Spark: an ember from the tome. Twin Wicks: two flames curl in on the target and a
+	-- mote mends each healed ally. The Road Home: the lantern raised high, a column on her, light on
+	-- every squad hero, and three Waystone lanterns on posts (Radius = the lanterns' healing radius).
+	hero_liora = {
+		Palette = { Primary = rgb(255, 178, 74), Secondary = rgb(232, 192, 112), Core = rgb(255, 246, 222), Accent = rgb(70, 76, 140) },
+		Basic = { Style = "BOLT", Projectile = "ORB", Origin = "LEFT_HAND", Scale = 0.95, Arc = 0.15, Trail = 0.22, Impact = 1.7 },
+		Special = { Style = "TWIN_WICKS", Projectile = "ORB", Origin = "LEFT_HAND", Scale = 0.9, Arc = 0.12, Trail = 0.26, Impact = 2.3 },
+		Skill = { Style = "ROAD_HOME", Radius = 10, PillarHeight = 16, Linger = 1.4, Impact = 3.2, Shake = 0.15 },
 	},
 
 	-- The Gilded Mirror (docs/gilded-mirror-plan.md §6.2): gilt and glass over each hero's rarity colour.

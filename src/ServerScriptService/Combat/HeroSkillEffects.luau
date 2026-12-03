@@ -240,6 +240,111 @@ function HeroSkillEffects.PickTwinTarget(ctx: Context, hit: Hit, center: Vector3
 	return best
 end
 
+local function living(ally: any): boolean
+	return ally.State ~= "COMA" and (ally.CurrentHP or 0) > 0
+end
+
+-- Liora: the `count` most wounded living squad heroes (lowest HP share, then lowest HP), skipping
+-- anyone at full HP. With `origin`, only those within `range` studs of it.
+function HeroSkillEffects.MostWounded(squad: { [any]: any }?, count: number, origin: Vector3?, range: number?): { any }
+	local list = {}
+	for _, ally in squad or {} do
+		if living(ally) and ally.CurrentHP < ally.MaxHP and (origin == nil or near(ally, origin, range or math.huge)) then
+			table.insert(list, ally)
+		end
+	end
+	table.sort(list, function(a, b)
+		local pa, pb = a.CurrentHP / math.max(1, a.MaxHP), b.CurrentHP / math.max(1, b.MaxHP)
+		if pa ~= pb then
+			return pa < pb
+		end
+		return a.CurrentHP < b.CurrentHP
+	end)
+	for i = #list, count + 1, -1 do
+		list[i] = nil
+	end
+	return list
+end
+
+-- The Road Home: `count` lantern spots `spread` studs around the centre of the caster's living
+-- squad (heroes within 40 studs of her), evenly spaced, the first towards +Z.
+function HeroSkillEffects.WaystonePositions(squad: { [any]: any }?, caster: any, count: number, spread: number): { Vector3 }
+	local sum, n = Vector3.zero, 0
+	for _, ally in squad or {} do
+		if living(ally) and near(ally, caster.Position, 40) then
+			sum += ally.Position
+			n += 1
+		end
+	end
+	local centre = if n > 0 then sum / n else caster.Position
+	local positions = {}
+	for i = 1, count do
+		local angle = math.rad(90 + (i - 1) * 360 / count)
+		table.insert(positions, centre + Vector3.new(math.cos(angle) * spread, 0, math.sin(angle) * spread))
+	end
+	return positions
+end
+
+-- Lights The Road Home's lanterns on the caster; CombatSimulation pulses them (PulseWaystones).
+-- Clients get one cosmetic WAYSTONE per lantern (amount = the caster's NetId).
+local function placeWaystones(ctx: Context, attacker: any, skill: any)
+	local positions = HeroSkillEffects.WaystonePositions(ctx.Squad, attacker, skill.Waystones or 3, skill.WaystoneSpread or 7)
+	attacker.Waystones = {
+		Positions = positions,
+		Radius = skill.Radius or 10,
+		HealPercent = skill.WaystoneHealPercent or 0.02,
+		NextPulse = ctx.Now + 1,
+		PulsesLeft = math.max(1, math.round(skill.Duration or 6)),
+	}
+	for _, position in positions do
+		ctx.Broadcast(attacker, "WAYSTONE", position, attacker.NetId, false, false)
+	end
+end
+
+-- One second of The Road Home's lanterns: every living, wounded ally within Radius of any lantern
+-- heals HealPercent of their Max HP (once a pulse, however many lanterns reach them). Catches up
+-- after a slow frame and clears the lanterns after their last pulse. Returns how many heals landed.
+function HeroSkillEffects.PulseWaystones(ctx: Context, caster: any): number
+	local w = caster.Waystones
+	if not w then
+		return 0
+	end
+	local healed = 0
+	while w.PulsesLeft > 0 and ctx.Now >= w.NextPulse do
+		w.PulsesLeft -= 1
+		w.NextPulse += 1
+		for _, ally in ctx.Squad or {} do
+			if living(ally) and ally.CurrentHP < ally.MaxHP then
+				for _, position in w.Positions do
+					if near(ally, position, w.Radius) then
+						healAlly(ctx, ally, math.round(ally.MaxHP * w.HealPercent), "HEAL_TICK")
+						healed += 1
+						break
+					end
+				end
+			end
+		end
+	end
+	if w.PulsesLeft <= 0 then
+		caster.Waystones = nil
+	end
+	return healed
+end
+
+-- Pilgrim's Lantern (Liora's passive): one pulse on the most wounded ally within Radius of her.
+-- Clients get a cosmetic LANTERN_MEND at the ally (amount = her NetId) instead of a heal number.
+function HeroSkillEffects.PilgrimLantern(ctx: Context, caster: any, passive: any): any?
+	if not living(caster) then
+		return nil
+	end
+	local ally = HeroSkillEffects.MostWounded(ctx.Squad, 1, caster.Position, passive.Radius or 40)[1]
+	if ally then
+		ally.CurrentHP = math.min(ally.MaxHP, ally.CurrentHP + math.round(ally.MaxHP * (passive.HealPercent or 0.01)))
+		ctx.Broadcast(ally, "LANTERN_MEND", ally.Position, caster.NetId, false, false)
+	end
+	return ally
+end
+
 local function resolveSkill(ctx: Context, hit: Hit, scale: number)
 	local attacker = hit.Attacker
 	local skill = hit.Profile.Skill
@@ -263,6 +368,9 @@ local function resolveSkill(ctx: Context, hit: Hit, scale: number)
 		local second = best or (if hit.Primary and eligible(ctx, hit, hit.Primary) then hit.Primary else nil)
 		if second then damageMob(ctx, hit, second, amount) end
 		return
+	elseif skill.Effect == "WAYSTONES" and first and ctx.Squad then
+		-- Liora: the lanterns; the Healer squad heal below still runs.
+		placeWaystones(ctx, attacker, skill)
 	elseif skill.Effect == "MIRROR_WALL" and first then
 		-- Caspian: the Vanguard taunt and barrier below, plus ranged reflection for the barrier's duration.
 		attacker.ReflectPercent = skill.ReflectPercent or 0.20
@@ -393,6 +501,12 @@ local function resolveSpecial(ctx: Context, hit: Hit): number
 		return HeroSkillEffects.LastStandBonus(attacker, special)
 	elseif special.SecondaryEffect == "BEAM_LINE" then
 		beamLine(ctx, hit, special.SecondaryParam or 36, special.BeamWidth or 4, math.round(atk * (special.BeamDamage or 0.8)))
+		return 1
+	elseif special.SecondaryEffect == "TWIN_MEND" then
+		-- Liora's Twin Wicks: the most wounded allies each heal a share of their Max HP.
+		for _, ally in HeroSkillEffects.MostWounded(ctx.Squad, special.MendTargets or 2) do
+			healAlly(ctx, ally, math.round(ally.MaxHP * (special.SecondaryParam or 0.05)), "HEAL_SPARK")
+		end
 		return 1
 	elseif special.SecondaryEffect == "WHIRLWIND" then
 		-- A spin: every other mob around the attacker, on every tick of the turn.

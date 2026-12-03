@@ -10,7 +10,7 @@
 export type HeroSeed = {
 	HeroId: string,
 	DisplayName: string,
-	BannerOrigin: "STANDARD" | "WORLD_BOSS" | "LIMITED" | "PREMIUM" | "BATTLE_PASS", -- BATTLE_PASS: a pass reward, on no banner
+	BannerOrigin: "STANDARD" | "WORLD_BOSS" | "LIMITED" | "PREMIUM" | "BATTLE_PASS", -- BATTLE_PASS: on no banner, granted by the pass
 	Mirror: boolean?, -- The Gilded Mirror: no stats of its own, copies the best normal hero (StatFormulas)
 	DropWeight: number, -- Relative weight within tier
 	BaseStar: number, -- summon star; 1 for every hero
@@ -638,6 +638,27 @@ HeroCatalog.Seeds = {
 		NativeLabor = 14.0,
 		PreferredFacility = "FACILITY_MARKET",
 		Color = Color3.fromRGB(255, 121, 121),
+	},
+	-- Liora, the Lantern Pilgrim: the Battle Pass's Lv.30 hero. On no banner (BannerOrigin BATTLE_PASS),
+	-- so no summon can pull her; the free row's Lv.30 reward (BattlePassConfig).
+	hero_liora = {
+		HeroId = "hero_liora",
+		DisplayName = "Liora",
+		BannerOrigin = "BATTLE_PASS",
+		DropWeight = 0,
+		BaseStar = 1,
+		Rarity = 6,
+		Archetype = "Healer",
+		BaseHP_1Star = 300,
+		BaseATK_1Star = 44,
+		NativeHP = 163440,
+		NativeATK = 23971,
+		AttackInterval = 0.90,
+		AttackRange = 24,
+		BaseLabor_1Star = 20.0,
+		NativeLabor = 79.0,
+		PreferredFacility = "FACILITY_GODS_BLESSING",
+		Color = Color3.fromRGB(255, 178, 74),
 	},
 	-- The Premium row's Lv.30 reward (BattlePassConfig.Premium, GDD §4.9), on no banner. A Mythical tank: the
 	-- Vanguard's low attack and the archetype's kit numbers keep his damage about half of Han's or Astrea's.
