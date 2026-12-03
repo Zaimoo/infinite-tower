@@ -20,6 +20,7 @@ local RunService = game:GetService("RunService")
 local ShopConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("ShopConfig"))
 local AnvilBanner = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("AnvilBanner"))
 local MirrorBanner = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("MirrorBanner"))
+local InventoryCapacity = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("InventoryCapacity"))
 local SummonCutsceneRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("SummonCutsceneRules"))
 
 --============================================================================
@@ -115,23 +116,6 @@ if RunService:IsStudio() then
 	end)
 end
 
--- A GamePass purchase counts towards TotalRobuxDonated and the Donated leaderboard like a developer product, once per
--- pass (the PurchaseIds entry "pass:<id>" guards against a repeated event; a pass can't be bought twice).
-local function creditPass(player: Player, pass: ShopConfig.PassOffer)
-	local dm = _G.DataManager
-	local profile = dm and dm.GetProfile and dm.GetProfile(player)
-	if not profile or pass.RobuxPrice <= 0 then return end
-	if type(profile.PurchaseIds) ~= "table" then profile.PurchaseIds = {} end
-	local key = "pass:" .. tostring(pass.GamePassId)
-	if table.find(profile.PurchaseIds, key) then return end
-	table.insert(profile.PurchaseIds, key)
-	profile.TotalRobuxDonated = (if type(profile.TotalRobuxDonated) == "number" then profile.TotalRobuxDonated else 0) + pass.RobuxPrice
-	if (_G :: any).DonatedLeaderboard and (_G :: any).DonatedLeaderboard.AddDonated then
-		(_G :: any).DonatedLeaderboard.AddDonated(player.UserId, pass.RobuxPrice)
-	end
-	if dm.SaveProfile then task.spawn(dm.SaveProfile, player) end
-end
-
 MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, gamePassId: number, wasPurchased: boolean)
 	if not player or player.Parent ~= Players then
 		return
@@ -142,7 +126,6 @@ MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Playe
 				-- Server-side PromptGamePassPurchaseFinished(wasPurchased = true) is authoritative;
 				-- UserOwnsGamePassAsync caches false for the session after the join check.
 				grantPass(player, pass, true)
-				creditPass(player, pass)
 			elseif player:GetAttribute(pass.Attribute) ~= true then
 				task.spawn(verifyPlayerPasses, player)
 			end
@@ -229,6 +212,8 @@ local function grant(player: Player, offer: ShopConfig.Offer): (string, boolean?
 		return message, false
 	else
 		if AnvilBanner.IsBanner(g.Banner) then
+			local cap = InventoryCapacity.ArtifactCap(profile.FortressTree)
+			assert(InventoryCapacity.ArtifactCount(profile) + g.Amount <= cap, "Artifact inventory full")
 			local ownedBefore = SummonCutsceneRules.CollectOwnedTemplates(profile.Artifacts)
 			local summoned, ok, err = dm.RollAnvilSummons(player, g.Amount)
 			assert(ok, err or "Gilded Anvil roll failed")
