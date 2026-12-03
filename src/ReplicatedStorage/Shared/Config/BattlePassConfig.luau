@@ -152,7 +152,8 @@ BattlePassConfig.Premium = table.freeze({
 -- global EconomyTuning key PassV3 is on (tools/econ-model inputs.py, `proposed` preset). Levels cost 2,500 XP; kills
 -- and relics pay less and soft-cap at DailyCombatSoftCap XP a UTC day (PostCapRate after it); quests pay XpV3. Past
 -- Lv.30, every ChestXp XP earns a repeatable Bonus Chest. Gold on the rows is paid as minutes of the Master's
--- frontier income (IncomeMinutes, resolved by the server). Flip the key at a season rollover: XP already earned is
+-- frontier income (IncomeMinutes, resolved by the server). There is no v3 Premium row: the paid row stays
+-- BattlePassConfig.Premium, whose contents are the store owner's call. Flip the key at a season rollover: XP already earned is
 -- re-read against the new level size, and claimed rewards stay claimed.
 BattlePassConfig.V3 = table.freeze({
 	XpPerLevel = 2500,
@@ -208,45 +209,11 @@ BattlePassConfig.V3 = table.freeze({
 		{ Potions = { GemPotion = 1 } },
 		{ Gems = 920, PromotionStones = 8 },
 	} :: { Reward }),
-	-- 9,000 Gems, 65 Promotion Stones, 420 income minutes, 8 Hero XP Potions.
-	Premium = table.freeze({
-		{ Gems = 510, Potions = { GoldPotion = 2 } },
-		{ IncomeMinutes = 20 },
-		{ Potions = { GemPotion = 1 } },
-		{ Gems = 255 },
-		{ PromotionStones = 5 },
-		{ Potions = { LuckPotion = 2 } },
-		{ IncomeMinutes = 35 },
-		{ Gems = 305 },
-		{ Potions = { XpPotion = 4 } },
-		{ Gems = 765, PromotionStones = 8 },
-		{ IncomeMinutes = 50 },
-		{ Potions = { GoldPotion = 2 } },
-		{ Gems = 385 },
-		{ Potions = { PassXpPotion = 2 } },
-		{ PromotionStones = 8 },
-		{ Gems = 460 },
-		{ IncomeMinutes = 75 },
-		{ Potions = { GemPotion = 2 } },
-		{ Gems = 510 },
-		{ Gems = 1280, PromotionStones = 12 },
-		{ IncomeMinutes = 95 },
-		{ Potions = { LuckPotion = 2 } },
-		{ Gems = 560 },
-		{ Potions = { XpPotion = 4 } },
-		{ PromotionStones = 12 },
-		{ Gems = 640 },
-		{ IncomeMinutes = 145 },
-		{ Potions = { GoldPotion = 3, GemPotion = 3 } },
-		{ Gems = 765 },
-		{ Gems = 2565, PromotionStones = 20, Potions = { LuckPotion = 3 } },
-	} :: { Reward }),
 })
 
 assert(#BattlePassConfig.Free == BattlePassConfig.MaxLevel, "BattlePassConfig: the free row needs one reward per level")
 assert(#BattlePassConfig.Premium == BattlePassConfig.MaxLevel, "BattlePassConfig: the premium row needs one reward per level")
-assert(#BattlePassConfig.V3.Free == BattlePassConfig.MaxLevel and #BattlePassConfig.V3.Premium == BattlePassConfig.MaxLevel,
-	"BattlePassConfig: the v3 rows need one reward per level")
+assert(#BattlePassConfig.V3.Free == BattlePassConfig.MaxLevel, "BattlePassConfig: the v3 free row needs one reward per level")
 do
 	local seen: { [string]: boolean } = {}
 	for _, list in { BattlePassConfig.DailyQuests, BattlePassConfig.WeeklyQuests } do

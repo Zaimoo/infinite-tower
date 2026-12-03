@@ -2,7 +2,8 @@
 -- tests/pass-v3.spec.luau
 -- Economy Step 13 (E6, docs/balance/ECONOMY_IMPLEMENTATION_PLAN.md §16): the quest-weighted Battle Pass behind the
 -- global EconomyTuning key PassV3. 2,500 XP levels, kill XP 1/4/15 and relics 8 soft-capped at 750 combat XP a day,
--- quests 1,200 a day and 6,000 a week, a Bonus Chest every 2,000 XP past Lv.30, and the model's v3 reward rows.
+-- quests 1,200 a day and 6,000 a week, a Bonus Chest every 2,000 XP past Lv.30, and the model's v3 free row (the
+-- Premium row stays the live one).
 -- With the key off every value is today's.
 local Tuning = require(nodes["ReplicatedStorage.Shared.Config.EconomyTuning"])
 local Config = require(nodes["ReplicatedStorage.Shared.Config.BattlePassConfig"])
@@ -47,12 +48,11 @@ test("PassV3 values match the model's proposed preset", function()
 	for _, quest in Config.DailyQuests do daily += Rules.QuestXp(quest) end
 	for _, quest in Config.WeeklyQuests do weekly += Rules.QuestXp(quest) end
 	assert(daily == 1200 and weekly == 6000, string.format("quests %d/%d", daily, weekly))
-	local free, premium = totals(Rules.Rows("Free")), totals(Rules.Rows("Premium"))
-	assert(#Rules.Rows("Free") == 30 and #Rules.Rows("Premium") == 30)
+	local free = totals(Rules.Rows("Free"))
+	assert(#Rules.Rows("Free") == 30)
 	assert(free.Gems == 2700 and free.PromotionStones == 28 and free.IncomeMinutes == 180 and free.Gold == 0 and free.XpPotion == 2,
 		string.format("free %d/%d/%d/%d", free.Gems, free.PromotionStones, free.IncomeMinutes, free.XpPotion))
-	assert(premium.Gems == 9000 and premium.PromotionStones == 65 and premium.IncomeMinutes == 420 and premium.Gold == 0
-		and premium.XpPotion == 8, string.format("premium %d/%d/%d/%d", premium.Gems, premium.PromotionStones, premium.IncomeMinutes, premium.XpPotion))
+	assert(Rules.Rows("Premium") == Config.Premium and (Config.V3 :: any).Premium == nil, "the paid row is not changed by PassV3")
 end)
 
 test("Combat XP soft-caps at 750 a UTC day, 20% after, fractions add up, a new day resets", function()

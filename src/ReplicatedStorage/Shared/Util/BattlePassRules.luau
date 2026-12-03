@@ -82,10 +82,10 @@ function BattlePassRules.QuestXp(quest: Config.Quest): number
 	return if BattlePassRules.V3() then quest.XpV3 else quest.Xp
 end
 
--- A track's reward row.
+-- A track's reward row. PassV3 swaps the free row only; Premium is always Config.Premium.
 function BattlePassRules.Rows(track: Track): { Reward }
-	local rows = if BattlePassRules.V3() then Config.V3 else Config
-	return if track == "Premium" then rows.Premium else rows.Free
+	if track == "Premium" then return Config.Premium end
+	return if BattlePassRules.V3() then Config.V3.Free else Config.Free
 end
 
 local function int(value: any, min: number, max: number): number
