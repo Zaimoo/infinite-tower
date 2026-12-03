@@ -116,6 +116,8 @@ HeroCostumes.MESHES = table.freeze({
 	-- Rook's wild rust-copper mane, our own: tools/make_rook_hair_ugc.py (assets/hair/rook_hair_ugc.blend),
 	-- textured with assets/hair/rook_hair_texture.png.
 	["rbxassetid://75190167677289"] = "rbxassetid://122563567770919",
+	-- Halcyon's hair, our own: tools/make_halcyon_hair_ugc.py (assets/hair/halcyon_hair_ugc.blend).
+	["rbxassetid://108241760573426"] = "",
 } :: { [string]: string })
 
 -- Avatar hair accessory placement: a piece centred so the accessory's HairAttachment meets
@@ -1994,26 +1996,23 @@ end
 -- panel with a gilt wave hem; a long navy cape lined in sea-glass teal; brass keeper's keys at the
 -- belt; and the Beacon, a brass lamp with a glowing lens on a short standard over his left
 -- shoulder. Hair: wind-swept ash-blond, swept back (tools/make_halcyon_hair_ugc.py,
--- assets/hair/halcyon_hair.fbx). Until its import is wired into MESHES, HALCYON_HAIR is nil and a
--- plain cap stands in. Face: our own decal from assets/faces/make_halcyon_face.py. The sword and
--- shield are the SWORD_SHIELD weapon, not costume.
+-- assets/hair/halcyon_hair_ugc.blend). Face: our own decal from assets/faces/make_halcyon_face.py.
+-- The sword and shield are the SWORD_SHIELD weapon, not costume.
 do
-	local HALCYON_HAIR: string? = nil -- "rbxassetid://<id>" once assets/hair/halcyon_hair.fbx is imported
 	local skin, hair, plate, shade = { 226, 186, 150 }, { 199, 181, 140 }, { 240, 238, 232 }, { 200, 198, 206 }
 	local navy, teal, leather, brass = { 20, 34, 70 }, { 96, 178, 168 }, { 92, 62, 40 }, { 196, 150, 70 }
 	local lens, beam = { 220, 236, 255 }, { 255, 240, 200 }
 	local FABRIC = { Material = "Fabric" }
-	local hairPiece = if HALCYON_HAIR
-		then piece("HairMesh", "Head", { 1.548, 1.305, 1.557 }, { 0.0023, 0.4068, 0.0705 }, hair, with(LOOSE, {
-			Rotation = { 0, 180, 0 },
-			Mesh = { MeshId = HALCYON_HAIR, Scale = { 0.01, 0.01, 0.01 } },
-		}))
-		else piece("HairCap", "Head", { 1.34, 0.74, 1.34 }, { 0, 0.42, 0.08 }, hair, with(LOOSE, { Shape = "Ball" }))
 	table.insert(COSTUMES, costume("hero_halcyon", "Heavy", {
 		Skin = skin, UpperTorso = plate, LowerTorso = navy, UpperArm = navy, LowerArm = plate, Hand = shade,
 		UpperLeg = navy, LowerLeg = plate, Foot = plate,
 	}, {
-		hairPiece,
+		-- Hair mesh: centred on the export's bounding box and turned 180 degrees to undo the
+		-- importer's rotation (MeshId checked against assets/hair/halcyon_hair.json).
+		piece("HairMesh", "Head", { 1.548, 1.305, 1.557 }, { 0.0023, 0.4068, 0.0705 }, hair, with(LOOSE, {
+			Rotation = { 0, 180, 0 },
+			Mesh = { MeshId = "rbxassetid://108241760573426", Scale = { 0.01, 0.01, 0.01 } },
+		})),
 		-- High gorget with a gilt rim
 		piece("GorgetBack", "UpperTorso", { 1.3, 0.5, 0.14 }, { 0, 0.98, 0.42 }, plate, with(LOOSE, METAL, { Rotation = { -8, 0, 0 } })),
 		piece("GorgetL", "UpperTorso", { 0.5, 0.46, 0.12 }, { -0.36, 0.96, -0.42 }, plate, with(LOOSE, METAL, { Rotation = { 0, 22, 0 } })),
