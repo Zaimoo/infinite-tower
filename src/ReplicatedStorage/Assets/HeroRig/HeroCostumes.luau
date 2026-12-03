@@ -119,6 +119,8 @@ HeroCostumes.MESHES = table.freeze({
 	-- Liora's chestnut bob with a side braid, our own: tools/make_liora_hair_ugc.py (assets/hair/liora_hair_ugc.blend),
 	-- textured with assets/hair/liora_hair_texture.png.
 	["rbxassetid://121554809676341"] = "rbxassetid://119006890537696",
+	-- Halcyon's hair, our own: tools/make_halcyon_hair_ugc.py (assets/hair/halcyon_hair_ugc.blend).
+	["rbxassetid://108241760573426"] = "",
 } :: { [string]: string })
 
 -- Avatar hair accessory placement: a piece centred so the accessory's HairAttachment meets
@@ -2069,6 +2071,85 @@ do
 		piece("BootSoleL", "LeftFoot", { 1.04, 0.07, 1.22 }, { 0, -0.13, -0.08 }, bootDark),
 		piece("BootSoleR", "RightFoot", { 1.04, 0.07, 1.22 }, { 0, -0.13, -0.08 }, bootDark),
 	}, "rbxassetid://99793582569899"))
+end
+
+-- 26. HALCYON (Mythical Vanguard - Lighthouse Warden, Premium Battle Pass Lv.30) -----------------
+-- His design (GDD §4.1), on a Heavy body: white-enamel plate trimmed in gilt over a harbour-navy
+-- undersuit; a high gorget; a fresnel lens on the breastplate (a glass disc in gilt rings around a
+-- glowing core) with four gilt beams; pauldrons rimmed like a lighthouse gallery; a navy surcoat
+-- panel with a gilt wave hem; a long navy cape lined in sea-glass teal; brass keeper's keys at the
+-- belt; and the Beacon, a brass lamp with a glowing lens on a short standard over his left
+-- shoulder. Hair: wind-swept ash-blond, swept back (tools/make_halcyon_hair_ugc.py,
+-- assets/hair/halcyon_hair_ugc.blend). Face: our own decal from assets/faces/make_halcyon_face.py.
+-- The sword and shield are the SWORD_SHIELD weapon, not costume.
+do
+	local skin, hair, plate, shade = { 226, 186, 150 }, { 199, 181, 140 }, { 240, 238, 232 }, { 200, 198, 206 }
+	local navy, teal, leather, brass = { 20, 34, 70 }, { 96, 178, 168 }, { 92, 62, 40 }, { 196, 150, 70 }
+	local lens, beam = { 220, 236, 255 }, { 255, 240, 200 }
+	local FABRIC = { Material = "Fabric" }
+	table.insert(COSTUMES, costume("hero_halcyon", "Heavy", {
+		Skin = skin, UpperTorso = plate, LowerTorso = navy, UpperArm = navy, LowerArm = plate, Hand = shade,
+		UpperLeg = navy, LowerLeg = plate, Foot = plate,
+	}, {
+		-- Hair mesh: centred on the export's bounding box and turned 180 degrees to undo the
+		-- importer's rotation (MeshId checked against assets/hair/halcyon_hair.json).
+		piece("HairMesh", "Head", { 1.548, 1.305, 1.557 }, { 0.0023, 0.4068, 0.0705 }, hair, with(LOOSE, {
+			Rotation = { 0, 180, 0 },
+			Mesh = { MeshId = "rbxassetid://108241760573426", Scale = { 0.01, 0.01, 0.01 } },
+		})),
+		-- High gorget with a gilt rim
+		piece("GorgetBack", "UpperTorso", { 1.3, 0.5, 0.14 }, { 0, 0.98, 0.42 }, plate, with(LOOSE, METAL, { Rotation = { -8, 0, 0 } })),
+		piece("GorgetL", "UpperTorso", { 0.5, 0.46, 0.12 }, { -0.36, 0.96, -0.42 }, plate, with(LOOSE, METAL, { Rotation = { 0, 22, 0 } })),
+		piece("GorgetR", "UpperTorso", { 0.5, 0.46, 0.12 }, { 0.36, 0.96, -0.42 }, plate, with(LOOSE, METAL, { Rotation = { 0, -22, 0 } })),
+		piece("GorgetTrim", "UpperTorso", { 1.32, 0.06, 0.15 }, { 0, 0.25, 0 }, GILT, with(LOOSE, METAL, { RelativeTo = "GorgetBack" })),
+		-- The fresnel lens: a glass disc in two gilt rings round a glowing core, and four gilt beams
+		piece("LensRim", "UpperTorso", { 0.07, 0.72, 0.72 }, { 0, 0.2, -0.53 }, GILT, with(METAL, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		piece("LensGlass", "UpperTorso", { 0.1, 0.6, 0.6 }, { 0, 0.2, -0.56 }, lens, with(GLASS, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		piece("LensRing", "UpperTorso", { 0.11, 0.36, 0.36 }, { 0, 0.2, -0.565 }, GILT, with(METAL, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		piece("LensCore", "UpperTorso", { 0.12, 0.2, 0.2 }, { 0, 0.2, -0.57 }, beam, with(NEON, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		piece("BeamTop", "UpperTorso", { 0.05, 0.22, 0.14 }, { 0, 0.62, -0.53 }, GILT, with(METAL, WEDGE, { Rotation = { 0, 90, 0 } })),
+		piece("BeamBottom", "UpperTorso", { 0.05, 0.22, 0.14 }, { 0, -0.22, -0.53 }, GILT, with(METAL, WEDGE, { Rotation = { 0, 90, 180 } })),
+		piece("BeamLeft", "UpperTorso", { 0.05, 0.22, 0.14 }, { -0.42, 0.2, -0.53 }, GILT, with(METAL, WEDGE, { Rotation = { 0, 90, 90 } })),
+		piece("BeamRight", "UpperTorso", { 0.05, 0.22, 0.14 }, { 0.42, 0.2, -0.53 }, GILT, with(METAL, WEDGE, { Rotation = { 0, 90, -90 } })),
+		-- Navy cape lined in sea-glass teal
+		piece("Cape", "UpperTorso", { 2.0, 3.1, 0.08 }, { 0, -0.75, 0.6 }, navy, with(LOOSE, FABRIC, { Rotation = { -6, 0, 0 } })),
+		piece("CapeLining", "UpperTorso", { 2.04, 3.04, 0.04 }, { 0, 0, -0.06 }, teal, with(LOOSE, FABRIC, { RelativeTo = "Cape" })),
+		-- Pauldrons rimmed like a lighthouse gallery, each with a lame below
+		piece("PauldronL", "LeftUpperArm", { 1.36, 0.58, 1.36 }, { -0.1, 0.38, 0 }, plate, with(LOOSE, METAL, { Rotation = { 0, 0, 12 } })),
+		piece("GalleryRailL", "LeftUpperArm", { 1.46, 0.1, 1.46 }, { 0, -0.26, 0 }, GILT, with(LOOSE, METAL, { RelativeTo = "PauldronL" })),
+		piece("PauldronLameL", "LeftUpperArm", { 1.26, 0.28, 1.26 }, { -0.04, -0.42, 0 }, plate, with(LOOSE, METAL, { RelativeTo = "PauldronL" })),
+		piece("PauldronR", "RightUpperArm", { 1.36, 0.58, 1.36 }, { 0.1, 0.38, 0 }, plate, with(LOOSE, METAL, { Rotation = { 0, 0, -12 } })),
+		piece("GalleryRailR", "RightUpperArm", { 1.46, 0.1, 1.46 }, { 0, -0.26, 0 }, GILT, with(LOOSE, METAL, { RelativeTo = "PauldronR" })),
+		piece("PauldronLameR", "RightUpperArm", { 1.26, 0.28, 1.26 }, { 0.04, -0.42, 0 }, plate, with(LOOSE, METAL, { RelativeTo = "PauldronR" })),
+		-- Gilt gauntlet cuffs
+		piece("CuffL", "LeftLowerArm", { 1.12, 0.1, 1.12 }, { 0, 0.4, 0 }, GILT, METAL),
+		piece("CuffR", "RightLowerArm", { 1.12, 0.1, 1.12 }, { 0, 0.4, 0 }, GILT, METAL),
+		-- Belt with a gilt buckle and the keeper's brass keys on his right hip
+		piece("Belt", "LowerTorso", { 2.08, 0.26, 1.08 }, { 0, 0.04, 0 }, leather),
+		piece("Buckle", "LowerTorso", { 0.36, 0.3, 0.08 }, { 0, 0.04, -0.57 }, GILT, METAL),
+		piece("KeyRing", "LowerTorso", { 0.05, 0.24, 0.24 }, { 0.66, -0.12, -0.56 }, brass, with(LOOSE, METAL, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		piece("Key", "LowerTorso", { 0.07, 0.32, 0.04 }, { 0.7, -0.34, -0.57 }, brass, with(LOOSE, METAL, { Rotation = { 0, 0, 10 } })),
+		-- The navy surcoat panel with its gilt wave hem, between plate faulds with gilt rims
+		piece("Surcoat", "LowerTorso", { 0.94, 2.4, 0.08 }, { 0, -1.3, -0.58 }, navy, with(LOOSE, FABRIC)),
+		piece("SurcoatHem", "LowerTorso", { 0.96, 0.14, 0.09 }, { 0, -1.14, 0 }, GILT, with(LOOSE, METAL, { RelativeTo = "Surcoat" })),
+		piece("FauldL", "LowerTorso", { 0.72, 0.56, 1.0 }, { -0.76, -0.32, 0 }, plate, with(LOOSE, METAL, { Rotation = { 0, 0, -8 } })),
+		piece("FauldRimL", "LowerTorso", { 0.74, 0.06, 1.02 }, { 0, -0.28, 0 }, GILT, with(LOOSE, METAL, { RelativeTo = "FauldL" })),
+		piece("FauldR", "LowerTorso", { 0.72, 0.56, 1.0 }, { 0.76, -0.32, 0 }, plate, with(LOOSE, METAL, { Rotation = { 0, 0, 8 } })),
+		piece("FauldRimR", "LowerTorso", { 0.74, 0.06, 1.02 }, { 0, -0.28, 0 }, GILT, with(LOOSE, METAL, { RelativeTo = "FauldR" })),
+		-- Knee cops and sabatons with gilt rims
+		piece("KneeRimL", "LeftLowerLeg", { 0.1, 0.66, 0.66 }, { 0, 0.42, -0.53 }, GILT, with(METAL, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		piece("KneeCopL", "LeftLowerLeg", { 0.08, 0.52, 0.52 }, { 0.04, 0, 0 }, plate, with(METAL, { Shape = "Cylinder", RelativeTo = "KneeRimL" })),
+		piece("KneeRimR", "RightLowerLeg", { 0.1, 0.66, 0.66 }, { 0, 0.42, -0.53 }, GILT, with(METAL, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		piece("KneeCopR", "RightLowerLeg", { 0.08, 0.52, 0.52 }, { 0.04, 0, 0 }, plate, with(METAL, { Shape = "Cylinder", RelativeTo = "KneeRimR" })),
+		piece("SabatonRimL", "LeftFoot", { 1.08, 0.08, 1.26 }, { 0, 0.1, -0.08 }, GILT, METAL),
+		piece("SabatonRimR", "RightFoot", { 1.08, 0.08, 1.26 }, { 0, 0.1, -0.08 }, GILT, METAL),
+		-- The Beacon: a brass standard over his left shoulder, behind the cape, carrying a caged lamp
+		piece("BeaconPole", "UpperTorso", { 0.1, 2.0, 0.1 }, { -0.74, 0.8, 0.74 }, brass, with(LOOSE, METAL)),
+		piece("BeaconBase", "UpperTorso", { 0.42, 0.1, 0.42 }, { -0.74, 1.84, 0.74 }, brass, with(LOOSE, METAL)),
+		piece("BeaconLens", "UpperTorso", { 0.34, 0.34, 0.34 }, { -0.74, 2.06, 0.74 }, beam, with(LOOSE, NEON, { Shape = "Ball" })),
+		piece("BeaconBand", "UpperTorso", { 0.4, 0.06, 0.4 }, { -0.74, 2.06, 0.74 }, brass, with(LOOSE, METAL)),
+		piece("BeaconRoof", "UpperTorso", { 0.48, 0.14, 0.48 }, { -0.74, 2.32, 0.74 }, brass, with(LOOSE, METAL)),
+	}, "rbxassetid://120290605590030"))
 end
 
 HeroCostumes.List = table.freeze(COSTUMES)

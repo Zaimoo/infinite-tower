@@ -291,7 +291,13 @@ function BattlePassRules.Status(state: State, track: Track, level: number): stri
 	return "Claim"
 end
 
-function BattlePassRules.Claim(state: State, track: any, level: any): (Reward?, string?)
+local function heroesIn(reward: Reward): number
+	return if reward.Heroes then #reward.Heroes else 0
+end
+
+-- Claims one reward. `heroSpace` is how many more heroes the roster can hold (nil: no limit); a
+-- reward with more heroes than that stays unclaimed, so a full roster never loses a pass hero.
+function BattlePassRules.Claim(state: State, track: any, level: any, heroSpace: number?): (Reward?, string?)
 	if track ~= "Free" and track ~= "Premium" then return nil, "Unknown reward." end
 	if type(level) ~= "number" or level ~= level or level % 1 ~= 0 or level < 1 or level > Config.MaxLevel then
 		return nil, "Unknown reward."
@@ -300,22 +306,37 @@ function BattlePassRules.Claim(state: State, track: any, level: any): (Reward?, 
 	if status == "Claimed" then return nil, "Already claimed." end
 	if status == "Locked" then return nil, string.format("Reach level %d to claim this.", level) end
 	if status == "Premium" then return nil, "Unlock the Premium Pass to claim this." end
+	local reward = rewardsOf(track)[level]
+	if heroSpace and heroesIn(reward) > heroSpace then
+		return nil, "Your hero roster is full. Make room to claim this hero."
+	end
 	markClaimed(state, track, level)
-	return rewardsOf(track)[level], nil
+	return reward, nil
 end
 
--- Claims everything that is ready, Bonus Chests included. Returns the rewards (empty when there is nothing to claim).
-function BattlePassRules.ClaimAll(state: State): { Reward }
+-- Claims everything that is ready, Bonus Chests included. Returns the rewards (empty when there is nothing to claim)
+-- and how many were left unclaimed because their heroes didn't fit in `heroSpace` (nil: no limit, as at the
+-- season rollover, which delivers every hero even past the roster cap).
+function BattlePassRules.ClaimAll(state: State, heroSpace: number?): ({ Reward }, number)
 	local rewards = BattlePassRules.ClaimChests(state)
+	local space = heroSpace
+	local heldBack = 0
 	for _, track: Track in { "Free", "Premium" } :: { Track } do
 		for level = 1, Config.MaxLevel do
 			if BattlePassRules.Status(state, track, level) == "Claim" then
-				markClaimed(state, track, level)
-				table.insert(rewards, rewardsOf(track)[level])
+				local reward = rewardsOf(track)[level]
+				local heroes = heroesIn(reward)
+				if space and heroes > space then
+					heldBack += 1
+				else
+					if space then space -= heroes end
+					markClaimed(state, track, level)
+					table.insert(rewards, reward)
+				end
 			end
 		end
 	end
-	return rewards
+	return rewards, heldBack
 end
 
 -- Rewards ready to claim (the rail badge), Bonus Chests included.

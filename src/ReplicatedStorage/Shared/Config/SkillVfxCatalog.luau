@@ -106,8 +106,8 @@ SkillVfxCatalog.WeaponArchetype = table.freeze({
 -- Every Style SkillVfx knows, per tier.
 SkillVfxCatalog.Styles = table.freeze({
 	Basic = table.freeze({ DIAGONAL_SLASH = true, GILT_CLEAVE = true, GILT_CUT = true, SHOT = true, BOLT = true, SLASH = true }),
-	Special = table.freeze({ TWIN_WICKS = true, REFRACTION = true, POLISHED_BASH = true, LAST_STAND = true, MIRROR_STEP = true, RICOCHET = true, VOLLEY = true, CLEAVE = true, CROSS = true, TREMOR = true, CHAIN = true, MEND = true, PLUNGE = true, BEAM = true, PIERCER = true, WHIRL = true }),
-	Skill = table.freeze({ ROAD_HOME = true, HALL_OF_MIRRORS = true, LOOKING_GLASS = true, GILDED_FRENZY = true, SHATTERDANCE = true, TWIN = true, STORM = true, BULWARK = true, TEMPEST = true, CRYSTALS = true, PILLAR = true, SANCTUARY = true, WAKE = true, SINGULARITY = true, CONSTELLATION = true, EXECUTE = true }),
+	Special = table.freeze({ BEACON_BASH = true, TWIN_WICKS = true, REFRACTION = true, POLISHED_BASH = true, LAST_STAND = true, MIRROR_STEP = true, RICOCHET = true, VOLLEY = true, CLEAVE = true, CROSS = true, TREMOR = true, CHAIN = true, MEND = true, PLUNGE = true, BEAM = true, PIERCER = true, WHIRL = true }),
+	Skill = table.freeze({ LIGHTHOUSE = true, ROAD_HOME = true, HALL_OF_MIRRORS = true, LOOKING_GLASS = true, GILDED_FRENZY = true, SHATTERDANCE = true, TWIN = true, STORM = true, BULWARK = true, TEMPEST = true, CRYSTALS = true, PILLAR = true, SANCTUARY = true, WAKE = true, SINGULARITY = true, CONSTELLATION = true, EXECUTE = true }),
 })
 
 local function rgb(r: number, g: number, b: number): Color3
@@ -373,6 +373,17 @@ SkillVfxCatalog.Heroes = table.freeze({
 		Basic = { Style = "GILT_CLEAVE", Scale = 1.4, Impact = 2.4 },
 		Special = { Style = "LAST_STAND", Radius = 8, Impact = 3.2, Shake = 0.2 },
 		Skill = { Style = "GILDED_FRENZY", Radius = 18, SpinRadius = 12, Spikes = 8, Impact = 3.8, Linger = 1.2, Shake = 0.35 },
+	},
+	-- From his design's beacon: white-gold beam light, gilt, white and harbour navy. Harbor Cut: a
+	-- level cut. Beacon Bash: the shield flares like a lighthouse lens and a cone of light runs over
+	-- the flash's reach. The Last Lighthouse: the Beacon blazes over his head, a beam sweeps one full
+	-- circle over the taunt radius, and a white-gold barrier shell stays round him; what is left of it
+	-- when it ends flies to the squad as healing light (PlayHarborLight).
+	hero_halcyon = {
+		Palette = { Primary = rgb(255, 240, 200), Secondary = rgb(214, 172, 80), Core = rgb(255, 255, 255), Accent = rgb(20, 34, 70) },
+		Basic = { Style = "SLASH", Scale = 1.1, Impact = 1.8 },
+		Special = { Style = "BEACON_BASH", Radius = 10, Impact = 2.8, Shake = 0.15 },
+		Skill = { Style = "LIGHTHOUSE", Radius = 25, Linger = 6, Impact = 3.4, Shake = 0.3 },
 	},
 } :: { [string]: Recipe })
 

@@ -79,9 +79,12 @@ export type SkillAttackDef = {
 	-- Gilded Mirror kits (docs/gilded-mirror-plan.md §5): TWIN_SHOT also hits the highest-HP other mob (or the
 	-- target again) for the same damage; MIRROR_WALL adds ranged reflection to the Vanguard taunt and barrier;
 	-- FRENZY adds an attack-speed buff to the Berserker slam.
+	-- LIGHTHOUSE (Halcyon) is the Vanguard taunt and barrier; when the barrier ends, what is left of it heals the
+	-- squad within HealRadius, split evenly (HeroSkillEffects.ReleaseHarbor).
 	-- WAYSTONES (Liora): the Healer squad heal, then Waystones lanterns around the squad that heal
 	-- allies within Radius of one for WaystoneHealPercent of Max HP each second for Duration.
-	Effect: ("SINGULARITY" | "EXECUTE" | "TWIN_SHOT" | "MIRROR_WALL" | "FRENZY" | "WAYSTONES")?,
+	Effect: ("SINGULARITY" | "EXECUTE" | "TWIN_SHOT" | "MIRROR_WALL" | "FRENZY" | "LIGHTHOUSE" | "WAYSTONES")?,
+	HealRadius: number?, -- LIGHTHOUSE: squad heroes within this many studs share the barrier left over
 	Waystones: number?, -- WAYSTONES: how many lanterns
 	WaystoneSpread: number?, -- WAYSTONES: studs from the squad's centre to each lantern
 	WaystoneHealPercent: number?, -- WAYSTONES: fraction of Max HP each pulse heals
@@ -108,12 +111,12 @@ export type ArchetypeSkillProfile = {
 	Special: SpecialAttackDef,
 	Skill: SkillAttackDef,
 	-- GILDED_EDGE (Nyx): Basic attacks charge GaugeBonus more skill gauge while another mirror hero of the
-	-- same Master is within Radius studs.
+	-- same Master is within Radius studs. KEEPERS_WATCH (Halcyon): the same, while a Healer of his squad is.
 	-- PILGRIM_LANTERN (Liora): every PulseSeconds, heals the most wounded ally within Radius studs for
 	-- HealPercent of their Max HP.
 	Passive: {
 		Name: string,
-		Effect: "GILDED_EDGE" | "PILGRIM_LANTERN",
+		Effect: "GILDED_EDGE" | "KEEPERS_WATCH" | "PILGRIM_LANTERN",
 		GaugeBonus: number?,
 		Radius: number?,
 		HealPercent: number?,
@@ -680,6 +683,30 @@ local HERO_KITS: { [string]: HeroKitOverride } = {
 			Ticks = 8,
 			TickSeconds = 0.5,
 			CastSeconds = 1.4,
+		},
+	},
+	-- Halcyon, the Lighthouse Warden (the Premium Battle Pass's Lv.30 hero): the Vanguard numbers, drawn as a
+	-- lighthouse. The beam is the taunt; the barrier left when it ends heals the squad.
+	hero_halcyon = {
+		Archetype = "Vanguard",
+		Basic = { Name = "Harbor Cut" },
+		Special = {
+			Name = "Beacon Bash",
+			Description = "Halcyon drives his shield in and it flares like a lighthouse lens: 1.40x ATK to the target, and the flash hits up to 2 more enemies within 10 studs for 0.50x ATK.",
+		},
+		Skill = {
+			Name = "The Last Lighthouse",
+			Description = "The beacon on Halcyon's back blazes and its beam sweeps a full circle: enemies within 25 studs are taunted for 4s and he gains a barrier of 40% Max HP for 6s. When the barrier ends, whatever is left of it heals his squad within 25 studs, shared evenly.",
+			Effect = "LIGHTHOUSE",
+			HealRadius = 25.0,
+			CastSeconds = 1.4, -- the beam's full sweep
+		},
+		Passive = {
+			Name = "Keeper's Watch",
+			Effect = "KEEPERS_WATCH",
+			GaugeBonus = 0.15,
+			Radius = 12,
+			Description = "Basic attacks charge 15% more skill gauge while a Healer of his squad stands within 12 studs.",
 		},
 	},
 	hero_rook = {

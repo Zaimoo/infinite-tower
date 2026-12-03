@@ -90,6 +90,43 @@ local function pullable(mob: any): boolean
 	return not (type(enemyId) == "string" and string.sub(enemyId, 1, 6) == "alpha_")
 end
 
+-- Halcyon's The Last Lighthouse: true once its barrier is over, by expiry or because it broke.
+function HeroSkillEffects.HarborDue(hero: any, now: number): boolean
+	return hero.HarborUntil ~= nil and (now >= hero.HarborUntil or (hero.BarrierHP or 0) <= 0)
+end
+
+-- Halcyon's The Last Lighthouse, when its barrier ends: whatever is left of the barrier heals every squad hero
+-- standing within HarborRadius of him (himself included), split evenly and capped at each hero's Max HP. A
+-- broken barrier, or Halcyon down, heals nothing. Each share sends a cosmetic HARBOR_LIGHT (Halcyon's NetId,
+-- at the ally) so clients draw the light flying to that hero. Returns the HP restored.
+function HeroSkillEffects.ReleaseHarbor(ctx: Context, hero: any): number
+	local left = math.max(0, math.floor(hero.BarrierHP or 0))
+	local radius = hero.HarborRadius or 25
+	hero.HarborUntil, hero.HarborRadius = nil, nil
+	hero.BarrierHP = 0
+	if left <= 0 or hero.State == "COMA" or (hero.CurrentHP or 0) <= 0 or not ctx.Squad then
+		return 0
+	end
+	local allies = {}
+	for _, ally in ctx.Squad do
+		if ally.State ~= "COMA" and (ally.CurrentHP or 0) > 0 and ctx.Same(hero, ally) and near(ally, hero.Position, radius) then
+			table.insert(allies, ally)
+		end
+	end
+	if #allies == 0 then
+		return 0
+	end
+	local share = math.floor(left / #allies)
+	local restored = 0
+	for _, ally in allies do
+		local before = ally.CurrentHP
+		ctx.Broadcast(hero, "HARBOR_LIGHT", ally.Position, hero.NetId, false, false)
+		healAlly(ctx, ally, share, "HEAL_BURST")
+		restored += ally.CurrentHP - before
+	end
+	return restored
+end
+
 -- EXECUTE (Rhyman's Headsman's Verdict): true when a skill kills `mob` outright. Raid bosses and
 -- Biome Bosses are immune and take the skill's ordinary damage; floor Alphas share the BOSS role
 -- but are executed like any other mob. Hero targets (duels) never reach this: only mobs do.
@@ -338,6 +375,11 @@ local function resolveSkill(ctx: Context, hit: Hit, scale: number)
 		-- Caspian: the Vanguard taunt and barrier below, plus ranged reflection for the barrier's duration.
 		attacker.ReflectPercent = skill.ReflectPercent or 0.20
 		attacker.ReflectExpires = ctx.Now + (skill.Duration or 6.0)
+	elseif skill.Effect == "LIGHTHOUSE" and first then
+		-- Halcyon: the Vanguard taunt and barrier below; when the barrier ends, what is left of it heals the
+		-- squad (CombatSimulation calls ReleaseHarbor once HarborDue).
+		attacker.HarborUntil = ctx.Now + (skill.Duration or 6.0)
+		attacker.HarborRadius = skill.HealRadius or 25.0
 	elseif skill.Effect == "FRENZY" then
 		-- Rook: a leaping slam (the first tick, over Radius), then a whirlwind (one tick per spin,
 		-- over SpinRadius), weighted by TickWeight; the attack-speed buff (CombatSimulation reads

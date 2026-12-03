@@ -640,7 +640,7 @@ HeroCatalog.Seeds = {
 		Color = Color3.fromRGB(255, 121, 121),
 	},
 	-- Liora, the Lantern Pilgrim: the Battle Pass's Lv.30 hero. On no banner (BannerOrigin BATTLE_PASS),
-	-- so no summon can pull her; the pass reward that grants her is not wired yet.
+	-- so no summon can pull her; the free row's Lv.30 reward (BattlePassConfig).
 	hero_liora = {
 		HeroId = "hero_liora",
 		DisplayName = "Liora",
@@ -659,6 +659,27 @@ HeroCatalog.Seeds = {
 		NativeLabor = 79.0,
 		PreferredFacility = "FACILITY_GODS_BLESSING",
 		Color = Color3.fromRGB(255, 178, 74),
+	},
+	-- The Premium row's Lv.30 reward (BattlePassConfig.Premium, GDD §4.9), on no banner. A Mythical tank: the
+	-- Vanguard's low attack and the archetype's kit numbers keep his damage about half of Han's or Astrea's.
+	hero_halcyon = {
+		HeroId = "hero_halcyon",
+		DisplayName = "Halcyon",
+		BannerOrigin = "BATTLE_PASS",
+		DropWeight = 0,
+		BaseStar = 1,
+		Rarity = 7,
+		Archetype = "Vanguard",
+		BaseHP_1Star = 450,
+		BaseATK_1Star = 34,
+		NativeHP = 992916,
+		NativeATK = 75020,
+		AttackInterval = 1.10,
+		AttackRange = 7,
+		BaseLabor_1Star = 16.0,
+		NativeLabor = 95.5,
+		PreferredFacility = "FACILITY_GUARD_POST",
+		Color = Color3.fromRGB(255, 226, 150),
 	},
 }
 

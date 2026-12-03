@@ -9,7 +9,9 @@
 -- `Potions` maps a PotionConfig id to a count (GDD §4.9); every reward source can pay them.
 -- `IncomeMinutes` (economy Step 12) pays that many minutes of the Master's frontier Gold income (FrontierIncome), worked
 -- out by the server when the reward is claimed (RewardRules.Resolve) and added to Gold.
-export type Reward = { Gold: number?, Gems: number?, PromotionStones: number?, Potions: { [string]: number }?, IncomeMinutes: number? }
+-- Heroes: hero template ids, one new 1★ hero each (Battle Pass rows). RewardRules.Grant can't create heroes: the
+-- server caller grants them (BattlePassService), so only use Heroes where that caller exists.
+export type Reward = { Gold: number?, Gems: number?, PromotionStones: number?, Potions: { [string]: number }?, IncomeMinutes: number?, Heroes: { string }? }
 export type PlaytimeTier = { Minutes: number, Reward: Reward }
 
 local RewardsConfig = {}

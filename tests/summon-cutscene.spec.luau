@@ -100,7 +100,7 @@ do
 	check((arts[1] :: any).IsNew == nil, "StampNewMap does not mutate saved artifact instances")
 end
 
--- 6. Weapon archetypes + 11 bespoke hero SummonPose clips & PoseHit markers
+-- 6. Weapon archetypes + 12 bespoke hero SummonPose clips & PoseHit markers
 do
 	for _, weaponType in HeroClips.WEAPON_TYPES do
 		local c = HeroClips.Get(nil, weaponType, "SummonPose")
@@ -119,6 +119,7 @@ do
 		{ "hero_caspian", "SWORD_SHIELD" },
 		{ "hero_seraphine", "STAFF" },
 		{ "hero_rook", "AXE" },
+		{ "hero_halcyon", "SWORD_SHIELD" },
 	}
 	for _, pair in bespoke do
 		local heroId, wType = pair[1], pair[2]

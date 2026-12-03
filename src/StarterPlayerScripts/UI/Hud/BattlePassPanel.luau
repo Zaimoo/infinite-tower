@@ -21,11 +21,13 @@ local React = require(ReplicatedStorage:WaitForChild("Packages"):WaitForChild("R
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"):WaitForChild("BattlePassConfig"))
 local PotionConfig = require(Shared:WaitForChild("Config"):WaitForChild("PotionConfig"))
+local HeroCatalog = require(Shared:WaitForChild("Config"):WaitForChild("HeroCatalog"))
 local ShopConfig = require(Shared:WaitForChild("Config"):WaitForChild("ShopConfig"))
 local BattlePassRules = require(Shared:WaitForChild("Util"):WaitForChild("BattlePassRules"))
 local RewardRules = require(Shared:WaitForChild("Util"):WaitForChild("RewardRules"))
 local Grimoire = require(Shared:WaitForChild("Util"):WaitForChild("GildedGrimoire"))
 local Components = require(script.Parent:WaitForChild("Components"))
+local Portrait = require(script.Parent:WaitForChild("Portrait"))
 local PassRemotes = require(script.Parent:WaitForChild("PassRemotes"))
 local WindowScale = require(script.Parent.Parent:WaitForChild("WindowScale"))
 
@@ -76,7 +78,33 @@ local function rewardIcon(reward: Config.Reward): string
 end
 
 local function rewardLines(reward: Config.Reward): string
+	local heroes = reward.Heroes
+	if heroes and #heroes > 0 then
+		-- A hero leads the card, and the rest of the bundle shares one line (the claim toast lists it all).
+		local rest = table.clone(reward)
+		rest.Heroes = nil
+		local text = RewardRules.Describe({ Heroes = heroes }, false)
+		local others = string.split(RewardRules.Describe(rest, false), " · ")
+		if others[1] and others[1] ~= "" then
+			text ..= " · " .. others[1] .. (if #others > 1 then " & more" else "")
+		end
+		return (string.gsub(text, " · ", "\n"))
+	end
 	return (string.gsub(RewardRules.Describe(reward, false), " · ", "\n"))
+end
+
+-- A card's picture: the hero's portrait for a pass hero (Reward.Heroes), else the reward's icon.
+local function rewardArt(reward: Config.Reward, size: number, top: number): any
+	local heroId = reward.Heroes and reward.Heroes[1]
+	local seed = heroId and HeroCatalog.Seeds[heroId]
+	if heroId and seed then
+		return e("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, top - 4), Size = UDim2.fromOffset(size + 8, size + 8),
+			BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 4 }, {
+			Corner = e("UICorner", { CornerRadius = UDim.new(0, 8) }),
+			Portrait = e(Portrait, { TemplateId = heroId, Archetype = seed.Archetype, Stars = seed.BaseStar, Size = UDim2.fromScale(1, 1) }),
+		})
+	end
+	return IconAt(rewardIcon(reward), size, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, top), ZIndex = 4 })
 end
 
 local function actionButton(props: { Size: UDim2, Position: UDim2?, AnchorPoint: Vector2?, Text: string, Tone: string?, Disabled: boolean?, OnActivated: () -> () })
@@ -103,7 +131,7 @@ local function rewardCard(order: number, height: number, reward: Config.Reward, 
 	local footer = if status == "Claimed" then "Claimed" elseif status == "Premium" then "Premium" else "Locked"
 	return Panel({ LayoutOrder = order, Size = UDim2.new(1, 0, 0, height), Radius = 12, Top = tone.Top,
 		Bottom = if premium and status ~= "Claimed" then tone.Bottom else Tones.Deep.Bottom, Rail = if premium then GOLD_GLOW else tone.Rail }, {
-		Art = IconAt(rewardIcon(reward), 42, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8), ZIndex = 4 }),
+		Art = rewardArt(reward, 42, 8),
 		Reward = Body({ Position = UDim2.fromOffset(6, 52), Size = UDim2.new(1, -12, 0, 46), TextSize = 13, TextWrapped = true, TextXAlignment = CENTER,
 			TextTruncate = Enum.TextTruncate.None, RichText = false, Text = rewardLines(reward), ZIndex = 4 }),
 		Claim = if status == "Claim" then actionButton({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -8), Size = UDim2.new(1, -16, 0, 30),
@@ -131,7 +159,7 @@ local function finalCard(order: number, height: number, reward: Config.Reward, s
 	return Panel({ Class = "TextButton", Text = "", AutoButtonColor = false, LayoutOrder = order, Size = UDim2.new(1, 0, 0, height), Radius = 12,
 		Top = tone.Top, Bottom = if premium and status ~= "Claimed" then GILT.Bottom else Tones.Deep.Bottom, Rail = if premium then Tones.Gold.Rail else tone.Rail,
 		[React.Event.Activated] = onActivated }, {
-		Art = IconAt(rewardIcon(reward), 46, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8), ZIndex = 4 }),
+		Art = rewardArt(reward, 46, 8),
 		Reward = Body({ Position = UDim2.fromOffset(6, 56), Size = UDim2.new(1, -12, 0, 54), TextSize = 13, TextWrapped = true, TextXAlignment = CENTER,
 			TextTruncate = Enum.TextTruncate.None, RichText = false, Text = rewardLines(reward), ZIndex = 4 }),
 		Footer = Body({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -10), Size = UDim2.new(1, -12, 0, 18), TextSize = 13, TextXAlignment = CENTER,

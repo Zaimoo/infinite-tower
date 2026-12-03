@@ -23,6 +23,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config.RewardsConfig)
 local PotionConfig = require(ReplicatedStorage.Shared.Config.PotionConfig)
 local PotionRules = require(ReplicatedStorage.Shared.Util.PotionRules)
+local HeroCatalog = require(ReplicatedStorage.Shared.Config.HeroCatalog)
 
 export type Reward = Config.Reward
 export type State = {
@@ -268,7 +269,8 @@ function RewardRules.ClaimGroupChest(state: State, inGroup: boolean): (Reward?, 
 	return Config.GroupChest, nil
 end
 
--- Adds a reward to the profile's balances.
+-- Adds a reward to the profile's balances. Heroes are not granted here: creating a hero needs the server
+-- (DataManager.CreateHeroFromSeed), so the caller grants reward.Heroes itself (BattlePassService).
 function RewardRules.Grant(profile: any, reward: Reward)
 	profile.Currencies = profile.Currencies or {}
 	if reward.Gold then profile.Currencies.Gold = (profile.Currencies.Gold or 0) + reward.Gold end
@@ -295,8 +297,18 @@ function RewardRules.Merge(rewards: { Reward }): Reward
 			total.Potions = potions
 			for id, amount in reward.Potions do potions[id] = (potions[id] or 0) + amount end
 		end
+		if reward.Heroes then
+			local heroes = total.Heroes or {}
+			total.Heroes = heroes
+			for _, id in reward.Heroes do table.insert(heroes, id) end
+		end
 	end
 	return total
+end
+
+-- How many heroes a reward adds to the roster.
+function RewardRules.HeroCount(reward: Reward): number
+	return if reward.Heroes then #reward.Heroes else 0
 end
 
 local function grouped(n: number): string
@@ -313,6 +325,13 @@ end
 function RewardRules.Describe(reward: Reward, plus: boolean?): string
 	local sign = if plus == false then "" else "+"
 	local parts = {}
+	-- A hero leads: it is the headline of any reward that has one ("Halcyon · Mythical hero").
+	for _, id in reward.Heroes or {} do
+		local seed = HeroCatalog.Seeds[id]
+		if seed then
+			table.insert(parts, string.format("%s · %s hero", seed.DisplayName, HeroCatalog.RarityName(seed.Rarity)))
+		end
+	end
 	if reward.Gems then table.insert(parts, string.format("%s%s Gems", sign, grouped(reward.Gems))) end
 	if reward.Gold then table.insert(parts, string.format("%s%s Gold", sign, grouped(reward.Gold))) end
 	-- Unresolved income minutes (no frontier rate known yet).
