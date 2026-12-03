@@ -112,7 +112,8 @@ BattlePassConfig.Free = table.freeze({
 	{ Gold = 22000 },
 	{ Gems = 80 },
 	{ Potions = { GemPotion = 1 } },
-	{ Gems = 300, PromotionStones = 5 },
+	-- Lv.30: Liora, the Lantern Pilgrim (a Legendary Healer on no banner, GDD §4.1), on top of the old bundle.
+	{ Heroes = { "hero_liora" }, Gems = 300, PromotionStones = 5 },
 } :: { Reward })
 
 BattlePassConfig.Premium = table.freeze({
@@ -177,7 +178,7 @@ BattlePassConfig.V3 = table.freeze({
 	PostCapRate = 0.20,
 	ChestXp = 2000,
 	Chest = table.freeze({ IncomeMinutes = 10, Gems = 50 } :: Reward),
-	-- 2,700 Gems, 28 Promotion Stones, 180 income minutes, 2 Hero XP Potions.
+	-- 2,700 Gems, 28 Promotion Stones, 180 income minutes, 2 Hero XP Potions, and Liora at Lv.30.
 	Free = table.freeze({
 		{ IncomeMinutes = 5 },
 		{ Potions = { GoldPotion = 1 } },
@@ -208,7 +209,7 @@ BattlePassConfig.V3 = table.freeze({
 		{ IncomeMinutes = 40 },
 		{ Gems = 245 },
 		{ Potions = { GemPotion = 1 } },
-		{ Gems = 920, PromotionStones = 8 },
+		{ Heroes = { "hero_liora" }, Gems = 920, PromotionStones = 8 }, -- Liora, as on the v1 free row
 	} :: { Reward }),
 })
 

@@ -141,6 +141,23 @@ test("battle pass: the premium Lv.30 hero waits for roster room, and the rollove
 	assert(owed ~= nil and #owed == heroRows and table.find(owed, heroReward) ~= nil, "the rollover pays the hero")
 end)
 
+test("battle pass: Liora is the free Lv.30 hero on both free rows; room for one hero claims one", function()
+	local top = PassConfig.MaxLevel
+	for _, row in { PassConfig.Free, PassConfig.V3.Free } do
+		assert(row[top].Heroes and row[top].Heroes[1] == "hero_liora", "Liora is the free Lv.30 reward")
+	end
+	assert(string.find(RewardRules.Describe(PassConfig.Free[top]), "Liora · Legendary hero", 1, true) == 1, "she leads the description")
+	local state = Pass.NewState(EPOCH)
+	Pass.AddXp(state, 1e9)
+	Pass.UnlockPremium(state)
+	local rewards, held = Pass.ClaimAll(state, 1)
+	local heroes = 0
+	for _, r in rewards do heroes += RewardRules.HeroCount(r) end
+	assert(heroes == 1 and held == 1, "one hero fits, the other waits")
+	assert(Pass.Status(state, "Free", top) == "Claimed" and Pass.Status(state, "Premium", top) == "Claim", "the free row's hero is claimed first")
+	assert(select(2, Pass.Claim(state, "Premium", top, 0)) ~= nil, "Halcyon waits for room")
+end)
+
 test("battle pass: a new season delivers unclaimed rewards and resets the track", function()
 	local state = Pass.NewState(EPOCH + DAY)
 	Pass.AddXp(state, 2 * LEVEL)
