@@ -2471,6 +2471,27 @@ BattlePassService.Init({
 	SendToast = DataManager.SendToast,
 	SyncProfile = function(player: Player) DataManager.SyncProfile(player, true) end,
 	XpMultiplier = function(player: Player) return PotionService.Multiplier(player, "PassXP") end,
+	HeroSpace = function(player: Player): number
+		local profile = ActiveProfiles[player]
+		if not profile then return 0 end
+		return math.max(0, InventoryCapacity.HeroCap(profile.FortressTree) - InventoryCapacity.HeroCount(profile))
+	end,
+	-- Battle Pass heroes (Reward.Heroes): a new 1★ hero each. Not capped here: a claim checks HeroSpace first, and
+	-- the season rollover delivers a pass hero even past the cap rather than lose it.
+	GrantHeroes = function(player: Player, templateIds: { string }): { string }
+		local profile = ActiveProfiles[player]
+		local names = {}
+		if not profile then return names end
+		-- The pass's own toast names the hero (RewardRules.Describe), so there is no second toast here.
+		for _, templateId in templateIds do
+			if HeroCatalog.Seeds[templateId] then
+				local uuid, hero = DataManager.CreateHeroFromSeed(templateId)
+				profile.Heroes[uuid] = hero
+				table.insert(names, hero.DisplayName)
+			end
+		end
+		return names
+	end,
 })
 
 NewsService.Init({

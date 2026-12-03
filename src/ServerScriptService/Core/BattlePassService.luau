@@ -29,6 +29,10 @@ export type Dependencies = {
 	SendToast: (Player, string, string?) -> (),
 	SyncProfile: (Player) -> (), -- progression-only sync: balances changed, the squad did not
 	XpMultiplier: (Player) -> number, -- Pass XP Potion
+	-- Pass heroes (Reward.Heroes): room left under the roster cap, and a grant that adds new 1★ heroes (past the
+	-- cap when it must: the season rollover never drops a hero). Returns the display names added.
+	HeroSpace: (Player) -> number,
+	GrantHeroes: (Player, { string }) -> { string },
 }
 
 local BattlePassService = {}
@@ -56,6 +60,15 @@ local function resolve(profile: any, reward: BattlePassRules.Reward): BattlePass
 	return RewardRules.Resolve(reward, FrontierIncome.GoldPerMinute(profile.HighestClearedFloor))
 end
 
+-- Pays a resolved reward: balances through RewardRules, heroes through the server's grant.
+local function pay(player: Player, profile: any, reward: BattlePassRules.Reward)
+	RewardRules.Grant(profile, reward)
+	local d = deps
+	if d and reward.Heroes and #reward.Heroes > 0 then
+		d.GrantHeroes(player, reward.Heroes)
+	end
+end
+
 -- Moves the profile to the current season. A finished season's unlocked, unclaimed rewards are
 -- granted here, in the same step that resets the track, so they are paid exactly once.
 local function rollover(player: Player, profile: any, state: BattlePassRules.State, now: number)
@@ -64,7 +77,7 @@ local function rollover(player: Player, profile: any, state: BattlePassRules.Sta
 	local d = deps
 	if #owed > 0 then
 		local reward = resolve(profile, RewardRules.Merge(owed))
-		RewardRules.Grant(profile, reward)
+		pay(player, profile, reward)
 		if d then d.SendToast(player, "Season ended|Unclaimed rewards delivered: " .. RewardRules.Describe(reward), "SUCCESS") end
 	end
 	if d then
@@ -172,13 +185,17 @@ local function handle(player: Player, action: any, track: any, level: any): any
 	if not profile or not state then return { Ok = false, Message = "Your save is still loading." } end
 
 	local reward: BattlePassRules.Reward
+	local heldBack = 0
 	if action == "CLAIM" then
-		local claimed, problem = BattlePassRules.Claim(state, track, level)
+		local claimed, problem = BattlePassRules.Claim(state, track, level, d.HeroSpace(player))
 		if not claimed then return { Ok = false, Message = problem or "Not available." } end
 		reward = claimed
 	elseif action == "CLAIM_ALL" then
-		local rewards = BattlePassRules.ClaimAll(state)
-		if #rewards == 0 then return { Ok = false, Message = "Nothing to claim yet." } end
+		local rewards, held = BattlePassRules.ClaimAll(state, d.HeroSpace(player))
+		heldBack = held
+		if #rewards == 0 then
+			return { Ok = false, Message = if held > 0 then "Your hero roster is full. Make room to claim the pass hero." else "Nothing to claim yet." }
+		end
 		reward = RewardRules.Merge(rewards)
 	elseif action == "CLAIM_CHESTS" then
 		local rewards = BattlePassRules.ClaimChests(state)
@@ -223,9 +240,12 @@ local function handle(player: Player, action: any, track: any, level: any): any
 	-- The claim was recorded and the reward is granted in the same step (nothing yields between
 	-- them), so a repeated request can never pay twice.
 	reward = resolve(profile, reward)
-	RewardRules.Grant(profile, reward)
+	pay(player, profile, reward)
 	local text = RewardRules.Describe(reward)
 	d.SendToast(player, "Battle Pass|" .. text, "SUCCESS")
+	if heldBack > 0 then
+		d.SendToast(player, "Heroes full|Make room on your roster to claim the pass hero", "WARN")
+	end
 	d.SyncProfile(player)
 	return { Ok = true, Message = text }
 end
