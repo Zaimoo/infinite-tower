@@ -63,7 +63,7 @@ end)
 
 -- The Hero Index lists exactly HeroBannerOdds.Heroes(banner), so a seed missing from every banner
 -- never shows in the Index (or on the summon screen).
-test("every hero seed can be pulled from a banner at its own rarity", function()
+test("every hero seed but the Battle Pass heroes can be pulled from a banner at its own rarity", function()
 	local found = {}
 	for _, banner in { HeroCatalog.PermanentBanner, HeroCatalog.LimitedBanner, HeroCatalog.MirrorBanner } do
 		for _, t in HeroBannerOdds.Tiers(banner) do
@@ -74,6 +74,11 @@ test("every hero seed can be pulled from a banner at its own rarity", function()
 		end
 	end
 	for id, seed in HeroCatalog.Seeds do
+		if seed.BannerOrigin == "BATTLE_PASS" then
+			-- Battle Pass heroes (Liora) are granted by the pass, never pulled.
+			assert(not found[id], id .. " is a Battle Pass hero and on no banner")
+			continue
+		end
 		assert(found[id], id .. " is on a hero banner (Hero Index and summon screen)")
 		assert(table.find(found[id], seed.Rarity), string.format("%s is pulled at its own rarity %d", id, seed.Rarity))
 	end

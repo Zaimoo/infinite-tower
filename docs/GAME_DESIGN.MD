@@ -487,6 +487,12 @@ Five **mirror heroes** (`HeroCatalog.MirrorBanner`, plan: `docs/gilded-mirror-pl
 - **In the world** (`Rendering/MirrorHeroFx`): a mirror hero draws a gold thread to the hero it copies when it appears and every 14 s, and throws off a small gold glint every 6–10 s (the glint stops under Reduce Motion).
 - **Every roster keeps one normal hero.** The Pit refuses to consume a Master's last normal hero as a donor, alone or together with others (§4.2a).
 
+#### 4. Battle Pass hero: Liora, the Lantern Pilgrim
+**Liora** (`hero_liora`) is a Legendary (6) Healer with the `TOME`, meant as the Battle Pass's free-row **Lv.30** reward (§4.9). Her seed has `BannerOrigin = "BATTLE_PASS"`: she is on no banner, so no summon, pity or spark can pull her, and `hero-banner-odds.spec` checks that she stays off every banner. Her stats follow the normal rarity rules (base HP / ATK `300` / `44`, like Diran).
+- **Not live yet:** the pass reward that grants her (a `Hero` reward type with hero-cap handling) is not built, so today she is reachable only with the Studio command `/summon liora`.
+- **Kit:** Wayfarer's Spark, Twin Wicks, The Road Home and the passive Pilgrim's Lantern. She spreads her healing over two allies, three lanterns and a steady passive instead of one big burst (§4.4, "Liora's kit").
+- **Look:** a chestnut bob with a side braid over her left shoulder, honey-amber eyes, a night-indigo dress with a leather corset, a cream capelet with a brass clasp, a long camel travelling cloak, and a brass lantern with an amber glow at her right hip (`HeroCostumes`, `assets/faces/make_liora_face.py`, `tools/make_liora_hair_ugc.py`).
+
 ---
 
 #### Inherent Hero Rarity
@@ -523,6 +529,7 @@ Every summoned hero rolls a `QualityScalar` $q \in [0.90, 1.15]$ applied to thei
 | **A Star's Arrival** | **Solaris** | **Legendary (6) / 1★** | Scholar | `240` / `55` | `130,754` / `29,965` | `22` / `86.9` |
 | **A Star's Arrival** | **Rhyman** | **Legendary (6) / 1★** | Berserker | `360` / `58` | `196,132` / `31,599` | `20` / `79.0` |
 | **A Star's Arrival** | **Astrea** | **Mythical (7) / 1★** | Marksman | `230` / `48` | `507,491` / `105,911` | `23` / `137.4` |
+| **Battle Pass** (free Lv.30) | **Liora** | **Legendary (6) / 1★** | Healer | `300` / `44` | `163,440` / `23,971` | `20` / `79.0` |
 
 *Passive traits were removed: their stat bonuses had been off since the stat rework, so the labels only promised effects that never happened. Schema v7 drops the saved `PassiveTrait` name (§8.3).*
 
@@ -728,6 +735,7 @@ Each hero's kit is resolved by `HeroId` in `ArchetypeCombatSkills.HeroProfiles` 
 | 22 | **Caspian** (`hero_caspian`) | Ascendant (mirror) | Vanguard | Gilt Edge | Polished Bash | Looking-Glass Bulwark |
 | 23 | **Seraphine** (`hero_seraphine`) | Ethereal (mirror) | Scholar | Shard Bolt | Refraction | Hall of Mirrors |
 | 24 | **Rook** (`hero_rook`) | Immortal (mirror) | Berserker | Gilt Cleave | Last Stand | Gilded Frenzy |
+| 25 | **Liora** (`hero_liora`) | Legendary (Battle Pass) | Healer | Wayfarer's Spark | Twin Wicks | The Road Home |
 
 **Rhyman's kit** has two mechanics of its own (`HeroSkillEffects`). *Reaver's Whirl* is a spin (`WHIRLWIND`): the target takes the `1.50x` Special hit as `3` cuts `0.12s` apart, and every other mob within `9 studs` of Rhyman, in any direction, takes `0.90x` ATK split across the same three cuts. *Headsman's Verdict* is an execute (`Effect = "EXECUTE"`, cast `1.3s`): he leaps and lands one blow on his target alone, with no splash. Any mob it hits dies outright, whatever its remaining HP or shields: normal mobs, Elites, floor Alphas and raid adds. **Raid bosses and Biome Bosses are immune** and take `6.00x` ATK instead (`HeroSkillEffects.Executes`). In a duel the enemy hero also takes the `6.00x` hit, never an execute. On the client the whirl is the `WHIRL` style (crescents sweeping a full circle, one third per tick) and the execute is `EXECUTE` (a blade of light from above, a tall vertical cut and a crack in the floor past the target, with the target marked during the leap).
 
@@ -744,6 +752,18 @@ Each hero's kit is resolved by `HeroId` in `ArchetypeCombatSkills.HeroProfiles` 
 - A mirror hero knocked out shatters into glass and gilt shards (`MirrorHeroFx`).
 
 **Han's kit** keeps the Striker numbers but lands them differently. *Nightfall Fangs* is a leaping stab with both daggers reversed: its `1.60x` hit lands as **2 blows** `0.1s` apart, each with its own bonus-crit roll. *Abyssal Wake* has him flash from point to point round the circle, on the ground and in the air, cutting through it each time: its `3.20x` burst is split over **8 waves** `0.09s` apart (one per flash), each hitting every enemy within `12 studs` of the aim point, and it holds him for `1.3s`. The flashes are cosmetic (the renderer draws him at each point, with trails on his body and blades and fading afterimages); the server never moves him. His effects are smoky black and cold blue (`PLUNGE` and `WAKE` in `SkillVfxCatalog`). He fights as an assassin: both daggers held reversed (`HeroSockets.HERO_GRIPS`), a low crouching idle, a leaning sprint with his arms pumping and the blades tucked back along his forearms, a hook-and-backhand *Gloam Cut* that alternates with a full spinning cut, a tucked front flip into *Nightfall Fangs* (the wind-up draws the leap), and leaping cuts for each *Abyssal Wake* flash, low cuts out wide and high ones swung down from overhead (the wind-up marks the circle).
+
+**Liora's kit** (`ArchetypeCombatSkills.hero_liora`, `HeroSkillEffects`, `tests/liora.spec.luau`) keeps the Healer's damage and spreads its healing out:
+- *Wayfarer's Spark* is the Healer `1.0x` bolt, cast as an ember from the floating tome.
+- *Twin Wicks* (`TWIN_MEND`) hits for `1.20x` and heals the **two** most wounded living allies (lowest HP share; full-HP and downed heroes are skipped) for **5%** Max HP each, instead of the archetype's 8% to one.
+- *The Road Home* (`WAYSTONES`, cast `1.3s`, no damage) heals every deployed hero **30%** Max HP, then lights **3 Waystone lanterns** `7` studs around the centre of her squad (heroes within `40` studs of her). For **6s** they pulse once a second, starting a second after the cast: every living, wounded ally within `10` studs of any lantern heals **2%** Max HP per pulse (once per pulse, however many lanterns reach them), so up to 12% in all. The lanterns live on Liora's server hero (`Waystones`), and `CombatSimulation` pulses them from the hero loop. Each lantern also sends a cosmetic `WAYSTONE` message on `CombatVFX` (lantern position, her NetId), and the pulse heals show as `HEAL_TICK` numbers without the heal chime.
+- **Pilgrim's Lantern** (passive, `PILGRIM_LANTERN`): every second, the most wounded living ally within `40` studs of her heals **1%** Max HP. It stops while she is downed, and each pulse sends a cosmetic `LANTERN_MEND` message (ally position, her NetId) instead of a heal number.
+- Her visuals are her own: lantern amber and brass over warm white, with her night indigo.
+  - Twin Wicks (`TWIN_WICKS`): two flames leave the tome, curl in on the target and land together, then a mote flies from her to each healed ally.
+  - The Road Home (`ROAD_HOME`): she raises her lantern, a warm column and sigil land on her, a shockwave rolls out, and lantern light falls on every squad hero.
+  - Each Waystone (`SkillVfx.PlayWaystone`): a mote flies to the spot, and a brass lantern on a post rises there with a glow, a light and a ring over its `10-stud` radius that pulses on each heal.
+  - Pilgrim's Lantern (`SkillVfx.PlayLanternMend`): a small ember drifts from her to the healed ally.
+- Her clips: the Spark offers the tome forward on an open palm; Twin Wicks sweeps her free hand across the tome, then pushes both hands out; The Road Home lifts the tome high, then sets the lanterns down with both arms low and wide.
 
 #### 3. Archetype Base Mechanics (Kit Defaults)
 

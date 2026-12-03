@@ -116,6 +116,9 @@ HeroCostumes.MESHES = table.freeze({
 	-- Rook's wild rust-copper mane, our own: tools/make_rook_hair_ugc.py (assets/hair/rook_hair_ugc.blend),
 	-- textured with assets/hair/rook_hair_texture.png.
 	["rbxassetid://75190167677289"] = "rbxassetid://122563567770919",
+	-- Liora's chestnut bob with a side braid, our own: tools/make_liora_hair_ugc.py (assets/hair/liora_hair_ugc.blend),
+	-- textured with assets/hair/liora_hair_texture.png.
+	["rbxassetid://121554809676341"] = "rbxassetid://119006890537696",
 } :: { [string]: string })
 
 -- Avatar hair accessory placement: a piece centred so the accessory's HairAttachment meets
@@ -1985,6 +1988,87 @@ do
 		piece("BootTrimL", "LeftFoot", { 1.12, 0.10, 1.24 }, { 0, 0.10, -0.02 }, GILT, METAL),
 		piece("BootTrimR", "RightFoot", { 1.12, 0.10, 1.24 }, { 0, 0.10, -0.02 }, GILT, METAL),
 	}, "rbxassetid://125042561277680"))
+end
+
+-- 25. LIORA (Legendary Healer - Lantern Pilgrim, Battle Pass Lv.30 reward) ----------------------
+-- Her own design (Slim body, docs/hero-art-pipeline.md §4.2 "Feminine body"): a travelling healer
+-- on the night road. A deep night-indigo dress with a cinched leather corset and belt, the skirt
+-- flaring from the belt to mid-calf over a warm-white hem; a cream capelet with a brass hem and a
+-- rolled-down hood, pinned at the throat by a brass clasp with an amber stone, over a long camel
+-- travelling cloak with a brass hem. Cream bell cuffs with brass rims, flat cream shoulder caps,
+-- brown buckled boots. A brass lantern with a glowing amber window hangs at her right hip (her
+-- free hand's side; the tome floats over her left palm). Chestnut bob with a side braid over her
+-- left shoulder (tools/make_liora_hair_ugc.py, textured with assets/hair/liora_hair_texture.png),
+-- its end bound by a brass tie. Face: assets/faces/make_liora_face.py. The tome is the TOME
+-- weapon, not costume.
+do
+	local skin, hair, indigo, cream, camel = { 242, 212, 186 }, { 122, 74, 46 }, { 46, 50, 92 }, { 238, 230, 210 }, { 176, 138, 92 }
+	local warmWhite, leather, boot, bootDark = { 252, 244, 226 }, { 104, 70, 44 }, { 92, 62, 42 }, { 62, 42, 30 }
+	local brass, amber = { 196, 150, 72 }, { 255, 178, 74 }
+	local FABRIC = { Material = "Fabric" }
+	table.insert(COSTUMES, costume("hero_liora", "Slim", {
+		Skin = skin, UpperTorso = indigo, LowerTorso = indigo, UpperArm = indigo, LowerArm = indigo, Hand = skin,
+		UpperLeg = indigo, LowerLeg = boot, Foot = boot,
+	}, {
+		-- Hair mesh: centred on the export's bounding box and turned 180 degrees to undo the
+		-- importer's rotation; textured, so the colour comes from the texture. Fit pass: scaled to
+		-- 92% about the head and lowered a little so it hugs the head (checked in Studio). The
+		-- brass tie sits at the braid's end (BRAID_END in the generator), moved with the fit.
+		piece("HairMesh", "Head", { 1.645, 2.461, 1.6045 }, { 0.0149, -0.313, 0.085 }, hair, with(LOOSE, {
+			Rotation = { 0, 180, 0 },
+			Mesh = { MeshId = "rbxassetid://121554809676341", TextureId = "rbxassetid://119006890537696", Scale = { 0.0092, 0.0092, 0.0092 } },
+		})),
+		piece("BraidTie", "Head", { 0.11, 0.22, 0.22 }, { -0.501, -1.228, -0.434 }, brass, with(METAL, LOOSE, { Shape = "Cylinder", Rotation = { 0, 0, 90 } })),
+		-- Rolled-down hood behind the neck; cream capelet with a brass hem, pinned at the throat
+		piece("HoodRoll", "UpperTorso", { 1.3, 0.36, 0.42 }, { 0, 0.86, 0.42 }, cream, with(LOOSE, FABRIC, { Rotation = { -15, 0, 0 } })),
+		piece("CapeletBack", "UpperTorso", { 2.14, 0.9, 0.12 }, { 0, 0.4, 0.56 }, cream, with(LOOSE, FABRIC, { Rotation = { -6, 0, 0 } })),
+		piece("CapeletHem", "UpperTorso", { 2.16, 0.06, 0.13 }, { 0, -0.45, 0 }, brass, with(LOOSE, METAL, { RelativeTo = "CapeletBack" })),
+		piece("CapeletFrontL", "UpperTorso", { 0.86, 0.72, 0.1 }, { -0.56, 0.44, -0.55 }, cream, with(LOOSE, FABRIC, { Rotation = { 0, 0, -6 } })),
+		piece("CapeletFrontR", "UpperTorso", { 0.86, 0.72, 0.1 }, { 0.56, 0.44, -0.55 }, cream, with(LOOSE, FABRIC, { Rotation = { 0, 0, 6 } })),
+		piece("Clasp", "UpperTorso", { 0.06, 0.24, 0.24 }, { 0, 0.6, -0.6 }, brass, with(METAL, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		piece("ClaspStone", "UpperTorso", { 0.1, 0.1, 0.1 }, { 0, 0.6, -0.64 }, amber, with(NEON, { Shape = "Ball" })),
+		-- Long camel travelling cloak to mid-calf with a brass hem
+		piece("CloakBack", "UpperTorso", { 2.2, 3.9, 0.1 }, { 0, -1.2, 0.66 }, camel, with(LOOSE, FABRIC, { Rotation = { -5, 0, 0 } })),
+		piece("CloakHem", "UpperTorso", { 2.22, 0.06, 0.12 }, { 0, -1.95, 0 }, brass, with(LOOSE, METAL, { RelativeTo = "CloakBack" })),
+		-- Leather corset cinching the waist
+		piece("Corset", "UpperTorso", { 2.04, 0.44, 1.04 }, { 0, -0.58, 0 }, leather),
+		-- Flat cream shoulder caps (the capelet over the arms)
+		piece("ShoulderCapeL", "LeftUpperArm", { 1.06, 0.15, 1.06 }, { 0, 0.48, 0 }, cream, FABRIC),
+		piece("ShoulderCapeR", "RightUpperArm", { 1.06, 0.15, 1.06 }, { 0, 0.48, 0 }, cream, FABRIC),
+		-- Cream bell cuffs with brass rims
+		piece("CuffL", "LeftLowerArm", { 1.12, 0.2, 1.12 }, { 0, -0.24, 0 }, cream, FABRIC),
+		piece("CuffR", "RightLowerArm", { 1.12, 0.2, 1.12 }, { 0, -0.24, 0 }, cream, FABRIC),
+		piece("CuffRimL", "LeftLowerArm", { 1.14, 0.05, 1.14 }, { 0, -0.35, 0 }, brass, METAL),
+		piece("CuffRimR", "RightLowerArm", { 1.14, 0.05, 1.14 }, { 0, -0.35, 0 }, brass, METAL),
+		-- Belt with a brass buckle
+		piece("Belt", "LowerTorso", { 2.06, 0.2, 1.06 }, { 0, 0.06, 0 }, leather),
+		piece("BeltBuckle", "LowerTorso", { 0.24, 0.18, 0.06 }, { 0, 0.06, -0.55 }, brass, METAL),
+		-- Indigo skirt flaring from the belt to mid-calf, with a warm-white hem
+		piece("SkirtFrontL", "LowerTorso", { 0.82, 2.1, 0.08 }, { -0.5, -1.15, -0.56 }, indigo, with(LOOSE, FABRIC, { Rotation = { 6, 0, -6 } })),
+		piece("SkirtFrontR", "LowerTorso", { 0.82, 2.1, 0.08 }, { 0.5, -1.15, -0.56 }, indigo, with(LOOSE, FABRIC, { Rotation = { 6, 0, 6 } })),
+		piece("SkirtBack", "LowerTorso", { 2.1, 2.1, 0.08 }, { 0, -1.15, 0.58 }, indigo, with(LOOSE, FABRIC, { Rotation = { -7, 0, 0 } })),
+		piece("SkirtSideL", "LowerTorso", { 0.08, 2.1, 1.12 }, { -1.06, -1.15, 0 }, indigo, with(LOOSE, FABRIC, { Rotation = { 0, 0, -7 } })),
+		piece("SkirtSideR", "LowerTorso", { 0.08, 2.1, 1.12 }, { 1.06, -1.15, 0 }, indigo, with(LOOSE, FABRIC, { Rotation = { 0, 0, 7 } })),
+		piece("HemFrontL", "LowerTorso", { 0.84, 0.12, 0.1 }, { 0, -1.0, 0 }, warmWhite, with(LOOSE, FABRIC, { RelativeTo = "SkirtFrontL" })),
+		piece("HemFrontR", "LowerTorso", { 0.84, 0.12, 0.1 }, { 0, -1.0, 0 }, warmWhite, with(LOOSE, FABRIC, { RelativeTo = "SkirtFrontR" })),
+		piece("HemBack", "LowerTorso", { 2.12, 0.12, 0.1 }, { 0, -1.0, 0 }, warmWhite, with(LOOSE, FABRIC, { RelativeTo = "SkirtBack" })),
+		piece("HemSideL", "LowerTorso", { 0.1, 0.12, 1.14 }, { 0, -1.0, 0 }, warmWhite, with(LOOSE, FABRIC, { RelativeTo = "SkirtSideL" })),
+		piece("HemSideR", "LowerTorso", { 0.1, 0.12, 1.14 }, { 0, -1.0, 0 }, warmWhite, with(LOOSE, FABRIC, { RelativeTo = "SkirtSideR" })),
+		-- Brass lantern at her right hip: a handle from the belt, a domed cap, a glowing amber
+		-- window crossed by a brass bar, and a base
+		piece("LanternHandle", "LowerTorso", { 0.04, 0.26, 0.16 }, { 0.8, -0.14, -0.78 }, brass, METAL),
+		piece("LanternCap", "LowerTorso", { 0.12, 0.34, 0.34 }, { 0.8, -0.32, -0.78 }, brass, with(METAL, { Shape = "Cylinder", Rotation = { 0, 0, 90 } })),
+		piece("LanternGlow", "LowerTorso", { 0.3, 0.4, 0.3 }, { 0.8, -0.58, -0.78 }, amber, NEON),
+		piece("LanternBar", "LowerTorso", { 0.05, 0.42, 0.04 }, { 0.8, -0.58, -0.94 }, brass, METAL),
+		piece("LanternBase", "LowerTorso", { 0.36, 0.06, 0.36 }, { 0.8, -0.81, -0.78 }, brass, METAL),
+		-- Brown boots with a buckled strap above the ankle, on dark soles
+		piece("BootStrapL", "LeftLowerLeg", { 1.06, 0.08, 1.06 }, { 0, -0.3, 0 }, bootDark),
+		piece("BootStrapR", "RightLowerLeg", { 1.06, 0.08, 1.06 }, { 0, -0.3, 0 }, bootDark),
+		piece("BootBuckleL", "LeftLowerLeg", { 0.06, 0.14, 0.18 }, { -0.55, -0.3, 0 }, brass, METAL),
+		piece("BootBuckleR", "RightLowerLeg", { 0.06, 0.14, 0.18 }, { 0.55, -0.3, 0 }, brass, METAL),
+		piece("BootSoleL", "LeftFoot", { 1.04, 0.07, 1.22 }, { 0, -0.13, -0.08 }, bootDark),
+		piece("BootSoleR", "RightFoot", { 1.04, 0.07, 1.22 }, { 0, -0.13, -0.08 }, bootDark),
+	}, "rbxassetid://99793582569899"))
 end
 
 HeroCostumes.List = table.freeze(COSTUMES)
