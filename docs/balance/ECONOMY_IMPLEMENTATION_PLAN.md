@@ -134,7 +134,7 @@ Steps 4, 6 and 7 do not depend on each other and touch different files.
 
 ## 16. Step 13: Quest-weighted Battle Pass (E6)
 
-- **Key:** `PassV3` (global, default `false`): `2,500` XP a level; kill XP `1/4/15` and relics `8`, soft-capped at `750` combat XP a day (`20%` after the cap); daily quests `1,200` XP, weekly `6,000`; a repeatable chest every `2,000` XP past Lv.30; reward rows from the model.
+- **Key:** `PassV3` (global, default `false`): `2,500` XP a level; kill XP `1/4/15` and relics `8`, soft-capped at `750` combat XP a day (`20%` after the cap); daily quests `1,200` XP, weekly `6,000`; a repeatable chest every `2,000` XP past Lv.30; the free row from the model. The model's v3 Premium row was taken out (PR after #416): the paid row stays the live one and is set with the store prices.
 - **Expect:** Core Lv.30 on D18–22, Casual Lv.22+.
 - **Built:** `BattlePassConfig.V3` (rows hit the model totals exactly; quests carry `XpV3`), `BattlePassRules` reads every pass value through `XpPerLevel`/`XpFor`/`QuestXp`/`Rows`. The Bonus Chest (`10` income minutes + `50` Gems) is not in the model yet; calibrate it with the launch preset. Schema v16 adds `ChestXp`, `CombatDay`, `CombatXp`.
 

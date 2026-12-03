@@ -33,7 +33,7 @@ Global keys apply to every player. "At start" keys are read when a server starts
 | `CalendarNoReset` | Player | `false` | `true` | 12 | |
 | `NewMasterTrack` | Player | `false` | `true` | 12 | |
 | `IncomeMinuteRewards` | Player | `false` | `true` | 12 | |
-| `PassV3` | Global | `false` | `true` | 13 | Publish at a season rollover: XP already earned is re-read at the new level size. |
+| `PassV3` | Global | `false` | `true` | 13 | Publish at a season rollover: XP already earned is re-read at the new level size. Changes the free row only; the Premium row is set with the store prices. |
 
 The weapon donor rule (Option A, Step 6), the Alpha XP fix and the clean new profiles (Step 4) shipped on and have no key.
 
