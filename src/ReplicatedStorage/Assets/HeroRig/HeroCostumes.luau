@@ -116,6 +116,9 @@ HeroCostumes.MESHES = table.freeze({
 	-- Rook's wild rust-copper mane, our own: tools/make_rook_hair_ugc.py (assets/hair/rook_hair_ugc.blend),
 	-- textured with assets/hair/rook_hair_texture.png.
 	["rbxassetid://75190167677289"] = "rbxassetid://122563567770919",
+	-- Liora's chestnut bob with a side braid, our own: tools/make_liora_hair_ugc.py (assets/hair/liora_hair_ugc.blend),
+	-- textured with assets/hair/liora_hair_texture.png.
+	["rbxassetid://121554809676341"] = "rbxassetid://119006890537696",
 } :: { [string]: string })
 
 -- Avatar hair accessory placement: a piece centred so the accessory's HairAttachment meets
@@ -2008,12 +2011,14 @@ do
 		UpperLeg = indigo, LowerLeg = boot, Foot = boot,
 	}, {
 		-- Hair mesh: centred on the export's bounding box and turned 180 degrees to undo the
-		-- importer's rotation. The brass tie sits at the braid's end (BRAID_END in the generator).
-		piece("HairMesh", "Head", { 1.788, 2.675, 1.744 }, { 0.0162, -0.325, 0.0889 }, hair, with(LOOSE, {
+		-- importer's rotation; textured, so the colour comes from the texture. Fit pass: scaled to
+		-- 92% about the head and lowered a little so it hugs the head (checked in Studio). The
+		-- brass tie sits at the braid's end (BRAID_END in the generator), moved with the fit.
+		piece("HairMesh", "Head", { 1.645, 2.461, 1.6045 }, { 0.0149, -0.313, 0.085 }, hair, with(LOOSE, {
 			Rotation = { 0, 180, 0 },
-			Mesh = { MeshId = "rbxassetid://LIORA_HAIR_ID", Scale = { 0.01, 0.01, 0.01 } },
+			Mesh = { MeshId = "rbxassetid://121554809676341", TextureId = "rbxassetid://119006890537696", Scale = { 0.0092, 0.0092, 0.0092 } },
 		})),
-		piece("BraidTie", "Head", { 0.12, 0.24, 0.24 }, { -0.545, -1.32, -0.475 }, brass, with(METAL, LOOSE, { Shape = "Cylinder", Rotation = { 0, 0, 90 } })),
+		piece("BraidTie", "Head", { 0.11, 0.22, 0.22 }, { -0.501, -1.228, -0.434 }, brass, with(METAL, LOOSE, { Shape = "Cylinder", Rotation = { 0, 0, 90 } })),
 		-- Rolled-down hood behind the neck; cream capelet with a brass hem, pinned at the throat
 		piece("HoodRoll", "UpperTorso", { 1.3, 0.36, 0.42 }, { 0, 0.86, 0.42 }, cream, with(LOOSE, FABRIC, { Rotation = { -15, 0, 0 } })),
 		piece("CapeletBack", "UpperTorso", { 2.14, 0.9, 0.12 }, { 0, 0.4, 0.56 }, cream, with(LOOSE, FABRIC, { Rotation = { -6, 0, 0 } })),
