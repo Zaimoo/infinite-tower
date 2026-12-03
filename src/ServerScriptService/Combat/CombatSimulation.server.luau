@@ -2722,6 +2722,26 @@ local function stepCombatManeuver(simHero: SimHero, targetMob: SimMob, inRange: 
 	return maneuver.Kind
 end
 
+-- Healing over time that outlives an attack (Liora): The Road Home's lanterns and Pilgrim's
+-- Lantern each pulse once a second. The effect context is built only on a pulse.
+local function stepHeroAuras(simHero: SimHero, now: number)
+	local hero = simHero :: any
+	local waystones = hero.Waystones
+	local passive = (ArchetypeCombatSkills.GetSkillProfile(simHero.TemplateId, simHero.Archetype) :: any).Passive
+	local lantern = passive ~= nil and passive.Effect == "PILGRIM_LANTERN" and now >= (hero.LanternPulseAt or 0)
+	if not lantern and not (waystones and now >= waystones.NextPulse) then
+		return
+	end
+	local ctx = heroSkillContext(simHero, now)
+	if waystones then
+		HeroSkillEffects.PulseWaystones(ctx, hero)
+	end
+	if lantern then
+		hero.LanternPulseAt = now + (passive.PulseSeconds or 1)
+		HeroSkillEffects.PilgrimLantern(ctx, hero, passive)
+	end
+end
+
 local function stepHeroSimulation(simHero: SimHero, dt: number, now: number)
 	local movementHero: any = simHero
 	-- A hero casting its Skill does nothing else until the cast ends (GDD §4.7): it doesn't move,
@@ -3782,6 +3802,7 @@ local function stepCombatHeartbeat(deltaTime: number)
 	debug.profilebegin("CombatSim.Heroes")
 	for _, simHero in pairs(ActiveHeroesByNetId) do
 		stepHeroSimulation(simHero, dt, now)
+		stepHeroAuras(simHero, now)
 		-- Phase 6: the tower sanctuary is where standing heroes recover. Downed heroes only stand back up on a transition.
 		if simHero.FloorId > 0 and simHero.State ~= "COMA" and simHero.CurrentHP > 0 and simHero.CurrentHP < simHero.MaxHP
 			and not simHero.DuelId and Tower.GetSafety(simHero, simHero.Position).CanRecoverWipe == true
