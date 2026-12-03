@@ -71,11 +71,11 @@ do
 	local kinds = { ARROW = true, ASTRAL = true, BOLT = true, ORB = true, VOID = true, STARBOLT = true, SHARD = true, PRISM = true }
 	local origins = { CHEST = true, LEFT_HAND = true, STAFF_TIP = true, NOCK = true, HALO = true }
 	local impactStyles = { BURST = true, IMPLODE = true }
-	local projectileStyles = { SHOT = true, BOLT = true, VOLLEY = true, CHAIN = true, MEND = true, STORM = true, PIERCER = true, CONSTELLATION = true, RICOCHET = true, TWIN = true, REFRACTION = true }
+	local projectileStyles = { SHOT = true, BOLT = true, VOLLEY = true, CHAIN = true, MEND = true, STORM = true, PIERCER = true, CONSTELLATION = true, RICOCHET = true, TWIN = true, REFRACTION = true, TWIN_WICKS = true }
 	-- Each archetype's ultimate is drawn by one style, and its radius matches the kit.
 	local skillStyle = { Marksman = "STORM", Vanguard = "BULWARK", Striker = "TEMPEST", Berserker = "CRYSTALS", Scholar = "PILLAR", Healer = "SANCTUARY" }
 	-- A hero may draw its ultimate with its own style instead of its archetype's.
-	local heroSkillStyle = { hero_han = "WAKE", hero_vane = "SINGULARITY", hero_astrea = "CONSTELLATION", hero_rhyman = "EXECUTE", hero_seraphine = "HALL_OF_MIRRORS", hero_isabelle = "TWIN", hero_nyx = "SHATTERDANCE", hero_caspian = "LOOKING_GLASS", hero_rook = "GILDED_FRENZY" }
+	local heroSkillStyle = { hero_han = "WAKE", hero_vane = "SINGULARITY", hero_astrea = "CONSTELLATION", hero_rhyman = "EXECUTE", hero_seraphine = "HALL_OF_MIRRORS", hero_isabelle = "TWIN", hero_nyx = "SHATTERDANCE", hero_caspian = "LOOKING_GLASS", hero_rook = "GILDED_FRENZY", hero_liora = "ROAD_HOME" }
 	local function checkRecipe(name: string, recipe: any)
 		assert(recipe.Palette and recipe.Palette.Primary and recipe.Palette.Secondary and recipe.Palette.Core, name .. " palette")
 		for _, tier in { "Basic", "Special", "Skill" } do
@@ -109,7 +109,7 @@ do
 		checkRecipe(heroId, recipe)
 		checkRadius(heroId, recipe, profile.Archetype)
 	end
-	assert(heroes == 24, "all twenty-four heroes have VFX")
+	assert(heroes == 25, "all twenty-five heroes have VFX")
 	for heroId in Catalog.Heroes do
 		assert(Skills.HeroProfiles[heroId], heroId .. " is a hero with a kit")
 	end

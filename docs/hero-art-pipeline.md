@@ -311,7 +311,7 @@ Every hero's hair is our own Blender mesh except Han's, which is a Creator Store
 | Solaris | `89614314986771` | `116753377442189` | `make_solaris_hair_ugc.py` | sunward (staff) |
 | Astrea | `84469832141456` | head `79290192354958` + back fall `98817994028995`, textured `126451381570698` | `make_astrea_hair_ugc.py`, `make_astrea_hair_texture.py` | poised mid-draw; own Basic, Special (charged draw) and Skill (360° pirouette, sky shot) clips |
 | Rhyman | `84312734879578` | `126418889340816` | `make_rhyman_hair_ugc.py` | low brawler; own Special (360° whirl) and Skill (leaping execute) clips |
-| Liora | `99793582569899` | `121554809676341`, textured `119006890537696` (`liora_hair_texture.png`), fit k 0.92 | `make_liora_hair_ugc.py`, `make_liora_hair_texture.py` | traveller with a floating tome (`floatIdle`); own Skill clip (The Road Home) |
+| Liora | `99793582569899` | `121554809676341`, textured `119006890537696` (`liora_hair_texture.png`), fit k 0.92 | `make_liora_hair_ugc.py`, `make_liora_hair_texture.py` | traveller with a floating tome (`floatIdle`); own Basic, Special and Skill clips (Wayfarer's Spark, Twin Wicks, The Road Home) |
 
 Open issues:
 - **Female heroes predate the feminine-body rule (§1.1).** Jenna, Edis, Aeli, Eolka, Solaris and Astrea are `Slim` (Eolka's pauldrons became flat shoulder caps, and Solaris's and Astrea's side skirts flare from the belt). Valeria is still `Standard` with broad pauldrons: switch her to `Slim` and slim her shoulder pieces, then run the lint, because pieces rescale with the body.

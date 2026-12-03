@@ -2271,8 +2271,10 @@ end
 -- over her upturned left palm, her right hand resting by the lantern at her hip, weight on her
 -- right leg with the left knee eased in, head tilted kindly. The Road Home (Skill): she lifts the
 -- tome high while her free hand gathers the light, then sinks and spreads both arms low and wide,
--- setting the Waystone lanterns down around the squad. Her Basic and Special use the TOME clips
--- until her own kit animations are made.
+-- setting the Waystone lanterns down around the squad. Wayfarer's Spark (Basic): she draws the
+-- floating tome in, then offers it forward on an open palm and the ember leaves it. Twin Wicks
+-- (Special): her free hand sweeps across the tome to light two flames (the Charge glow), then
+-- both hands push forward together to send them.
 do
 	local p = WeaponPoses.TOME
 	local pilgrim = merge(STANCE, {
@@ -2295,8 +2297,46 @@ do
 		LeftKnee = { -20, 0, 0 }, RightKnee = { -20, 0, 0 },
 		RootOffset = { 0, -0.15, 0 },
 	})
+	local offerIn = merge(p.Channel, {
+		Waist = { 2, 10, 0 }, Neck = { 2, -4, 0 },
+		LeftShoulder = { 28, -18, -8 }, LeftElbow = { 72, 0, 0 }, LeftWrist = { -174.5, 72.6, 174.6 },
+		RightShoulder = { 22, 10, 18 }, RightElbow = { 62, 0, 0 },
+	})
+	local offer = merge(p.Release, {
+		Waist = { -6, -10, 0 }, Neck = { 0, 6, 0 },
+		LeftShoulder = { 72, -6, -8 }, LeftElbow = { 22, 0, 0 }, LeftWrist = { -168.0, 74.0, 172.0 },
+		RightShoulder = { 34, -8, 16 }, RightElbow = { 34, 0, 0 }, RightWrist = { -10, 0, 0 },
+		RootOffset = { 0, -0.06, -0.06 },
+	})
+	local kindle = merge(p.Channel, {
+		Waist = { 4, 14, 0 }, Neck = { 6, -6, 0 },
+		LeftShoulder = { 40, -10, -8 }, LeftElbow = { 64, 0, 0 }, LeftWrist = { -174.5, 72.6, 174.6 },
+		RightShoulder = { 48, 30, 30 }, RightElbow = { 96, 0, 0 },
+	})
+	local twinPush = merge(p.Release, {
+		Waist = { -10, -12, 0 }, Neck = { 2, 6, 0 },
+		LeftShoulder = { 84, -4, -10 }, LeftElbow = { 12, 0, 0 }, LeftWrist = { -168.0, 74.0, 172.0 },
+		RightShoulder = { 88, 4, 10 }, RightElbow = { 10, 0, 0 }, RightWrist = { -10, 0, 0 },
+		LeftKnee = { -14, 0, 0 }, RightKnee = { -14, 0, 0 },
+		RootOffset = { 0, -0.12, -0.1 },
+	})
 	Overrides.hero_liora = {
 		Idle = floatIdle(pilgrim, 3.4),
+		AttackBasic = signature(0.8, {
+			{ 0, p.Read },
+			{ 0.3, offerIn },
+			{ 0.55, offer },
+			{ 0.75, merge(offer, { Waist = { -4, -6, 0 }, LeftShoulder = { 60, -8, -8 }, LeftElbow = { 32, 0, 0 }, RootOffset = { 0, -0.04, -0.04 } }) },
+			{ 1, p.Read },
+		}, { Release = 0.55 }),
+		AttackSpecial = signature(0.95, {
+			{ 0, p.Read },
+			{ 0.16, kindle },
+			{ 0.42, merge(kindle, { Waist = { 6, 22, 0 }, RightShoulder = { 56, 36, 40 }, RightElbow = { 104, 0, 0 }, RootOffset = { 0, -0.04, 0.06 } }) },
+			{ 0.65, twinPush },
+			{ 0.82, merge(twinPush, { Waist = { -6, -8, 0 }, LeftShoulder = { 70, -6, -10 }, RightShoulder = { 74, 4, 10 }, RootOffset = { 0, -0.08, -0.06 } }) },
+			{ 1, p.Read },
+		}, { Charge = 0.16, Release = 0.65 }),
 		AttackSkill = signature(1.3, {
 			{ 0, p.Read },
 			{ 0.35, gatherLight },

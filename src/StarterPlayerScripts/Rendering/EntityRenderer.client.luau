@@ -1542,6 +1542,29 @@ CombatVFXRemote.OnClientEvent:Connect(function(context: any, vfxType: string, po
 				pos + Vector3.new(0, 2, 0), Workspace:GetServerTimeNow(), playCombatSfx)
 		end
 		return
+	elseif vfxType=="WAYSTONE" then
+		-- Liora's The Road Home lit a Waystone lantern at pos (foot height): amount = her NetId.
+		if typeof(pos) == "Vector3" then
+			local node = type(amount) == "number" and VisualNodesByNetId[amount]
+			local meta = type(amount) == "number" and MetadataByNetId[amount]
+			local from = if node and node.RootPart.Parent then node.RootPart.Position + Vector3.new(0, 3, 0) else pos + Vector3.new(0, 6, 0)
+			pcall(SkillVfx.PlayWaystone, CombatVfxPool, if meta then meta.TemplateId else nil, from, pos, Workspace:GetServerTimeNow())
+		end
+		return
+	elseif vfxType=="LANTERN_MEND" then
+		-- Liora's Pilgrim's Lantern healed the ally at pos: amount = her NetId. No number or sound:
+		-- it pulses every second.
+		local node = type(amount) == "number" and VisualNodesByNetId[amount]
+		local meta = type(amount) == "number" and MetadataByNetId[amount]
+		if node and meta and node.RootPart.Parent and typeof(pos) == "Vector3" then
+			pcall(SkillVfx.PlayLanternMend, CombatVfxPool, meta.TemplateId, node.RootPart.Position + Vector3.new(0, -0.4, 0),
+				pos + Vector3.new(0, 2, 0), Workspace:GetServerTimeNow())
+		end
+		return
+	elseif vfxType=="HEAL_TICK" then
+		-- A heal over time (Waystone lanterns): the number only, without the heal chime.
+		CombatFeedback:Heal(pos,amount)
+		return
 	elseif vfxType=="TWIN_MARK" then
 		-- amount = the attacker's NetId, isOverdrive = the second target's NetId (cosmetic).
 		if type(amount) == "number" and type(isOverdrive) == "number" and typeof(pos) == "Vector3" then
