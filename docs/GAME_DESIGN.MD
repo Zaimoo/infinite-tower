@@ -487,6 +487,11 @@ Five **mirror heroes** (`HeroCatalog.MirrorBanner`, plan: `docs/gilded-mirror-pl
 - **In the world** (`Rendering/MirrorHeroFx`): a mirror hero draws a gold thread to the hero it copies when it appears and every 14 s, and throws off a small gold glint every 6–10 s (the glint stops under Reduce Motion).
 - **Every roster keeps one normal hero.** The Pit refuses to consume a Master's last normal hero as a donor, alone or together with others (§4.2a).
 
+#### 4. Battle Pass hero: Liora, the Lantern Pilgrim
+**Liora** (`hero_liora`) is a Legendary (6) Healer with the `TOME`, meant as the Battle Pass's free-row **Lv.30** reward (§4.9). Her seed has `BannerOrigin = "BATTLE_PASS"`: she is on no banner, so no summon, pity or spark can pull her, and `hero-banner-odds.spec` checks that she stays off every banner. Her stats follow the normal rarity rules (base HP / ATK `300` / `44`, like Diran).
+- **Not live yet:** the pass reward that grants her (a `Hero` reward type with hero-cap handling) is not built, so today she is reachable only with the Studio command `/summon liora`. Her own kit (Wayfarer's Spark, Twin Wicks, The Road Home, Pilgrim's Lantern) is designed but not built; until then she uses the Healer archetype kit.
+- **Look:** a chestnut bob with a side braid over her left shoulder, honey-amber eyes, a night-indigo dress with a leather corset, a cream capelet with a brass clasp, a long camel travelling cloak, and a brass lantern with an amber glow at her right hip (`HeroCostumes`, `assets/faces/make_liora_face.py`, `tools/make_liora_hair_ugc.py`).
+
 ---
 
 #### Inherent Hero Rarity
@@ -523,6 +528,7 @@ Every summoned hero rolls a `QualityScalar` $q \in [0.90, 1.15]$ applied to thei
 | **A Star's Arrival** | **Solaris** | **Legendary (6) / 1★** | Scholar | `240` / `55` | `130,754` / `29,965` | `22` / `86.9` |
 | **A Star's Arrival** | **Rhyman** | **Legendary (6) / 1★** | Berserker | `360` / `58` | `196,132` / `31,599` | `20` / `79.0` |
 | **A Star's Arrival** | **Astrea** | **Mythical (7) / 1★** | Marksman | `230` / `48` | `507,491` / `105,911` | `23` / `137.4` |
+| **Battle Pass** (free Lv.30) | **Liora** | **Legendary (6) / 1★** | Healer | `300` / `44` | `163,440` / `23,971` | `20` / `79.0` |
 
 *Passive traits were removed: their stat bonuses had been off since the stat rework, so the labels only promised effects that never happened. Schema v7 drops the saved `PassiveTrait` name (§8.3).*
 

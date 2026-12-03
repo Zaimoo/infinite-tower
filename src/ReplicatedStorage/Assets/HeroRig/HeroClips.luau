@@ -1058,6 +1058,7 @@ local OVERRIDE_WEAPON: { [string]: string } = {
 	hero_caspian = "SWORD_SHIELD",
 	hero_seraphine = "STAFF",
 	hero_rook = "AXE",
+	hero_liora = "TOME",
 }
 
 -- `draw` (bow clips): when the draw hand takes the string and reaches full draw (Clip.Draw).
@@ -2263,6 +2264,46 @@ do
 			{ 0.85, covenant },
 			{ 1, p.Read },
 		}, { Release = 0.65 }),
+	}
+end
+
+-- Liora (TOME): the Lantern Pilgrim. Idle: a warm, easy traveller's stance, the tome floating
+-- over her upturned left palm, her right hand resting by the lantern at her hip, weight on her
+-- right leg with the left knee eased in, head tilted kindly. The Road Home (Skill): she lifts the
+-- tome high while her free hand gathers the light, then sinks and spreads both arms low and wide,
+-- setting the Waystone lanterns down around the squad. Her Basic and Special use the TOME clips
+-- until her own kit animations are made.
+do
+	local p = WeaponPoses.TOME
+	local pilgrim = merge(STANCE, {
+		Waist = { -2, 6, 0 }, Neck = { -6, 8, 6 },
+		LeftShoulder = { 34, -16, -10 }, LeftElbow = { 58, 0, 0 }, LeftWrist = { -174.5, 72.6, 174.6 },
+		RightShoulder = { 6, 0, 12 }, RightElbow = { 22, 0, 0 }, RightWrist = { -6, 0, 0 },
+		LeftHip = { 4, 6, -2 }, LeftKnee = { -12, 0, 0 }, LeftAnkle = { 8, -6, 2 },
+		RightHip = { 0, 0, 4 }, RightKnee = { -2, 0, 0 }, RightAnkle = { 2, 0, -4 },
+		RootOffset = { 0, -0.03, 0 },
+	})
+	local gatherLight = merge(p.Channel, {
+		Waist = { 6, -8, 0 }, Neck = { 12, 0, 0 },
+		LeftShoulder = { 128, 0, -18 }, LeftElbow = { 28, 0, 0 }, LeftWrist = { -110.0, 76.0, 24.0 },
+		RightShoulder = { 40, 20, 40 }, RightElbow = { 62, 0, 0 },
+	})
+	local setLanterns = merge(ATTACK_STANCE, {
+		Waist = { -8, 0, 0 }, Neck = { -10, 0, 0 },
+		LeftShoulder = { 58, 0, -55 }, LeftElbow = { 20, 0, 0 }, LeftWrist = { -168.0, 74.0, 172.0 },
+		RightShoulder = { 55, 0, 60 }, RightElbow = { 15, 0, 0 }, RightWrist = { -20, 0, 0 },
+		LeftKnee = { -20, 0, 0 }, RightKnee = { -20, 0, 0 },
+		RootOffset = { 0, -0.15, 0 },
+	})
+	Overrides.hero_liora = {
+		Idle = floatIdle(pilgrim, 3.4),
+		AttackSkill = signature(1.3, {
+			{ 0, p.Read },
+			{ 0.35, gatherLight },
+			{ 0.6, setLanterns },
+			{ 0.85, merge(setLanterns, { Waist = { -4, 0, 0 }, RootOffset = { 0, -0.1, 0 } }) },
+			{ 1, p.Read },
+		}, { Charge = 0.2, Release = 0.6 }),
 	}
 end
 
