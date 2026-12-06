@@ -18,7 +18,7 @@ local BannerFairness = require(ReplicatedStorage.Shared.Util.BannerFairness)
 
 local ProfileMigrations = {}
 
-ProfileMigrations.CurrentSchema = 16
+ProfileMigrations.CurrentSchema = 17
 
 -- Rarity a template had when these old saves were written, where it differs from today's catalog.
 -- Han was the Common starter before he became Mythical; Valeria was Superior before moving to Exalted.
@@ -210,6 +210,13 @@ function ProfileMigrations.ToV16(profile: any)
 	profile.SchemaVersion = 16
 end
 
+-- v17 (GDD §4.8.1): the last update alert this Master saw. Empty, so returning players get the live one once.
+function ProfileMigrations.ToV17(profile: any)
+	if (profile.SchemaVersion or 1) >= 17 then return end
+	if type(profile.LastSeenUpdateId) ~= "string" then profile.LastSeenUpdateId = "" end
+	profile.SchemaVersion = 17
+end
+
 -- Hero template ids that were renamed: old id -> new id. Saved heroes keep their template id, so
 -- every load moves them to the new one (cheap and idempotent, so it isn't tied to a schema
 -- version). Rourke became Rook.
@@ -246,6 +253,7 @@ function ProfileMigrations.Run(profile: any)
 	ProfileMigrations.ToV14(profile)
 	ProfileMigrations.ToV15(profile)
 	ProfileMigrations.ToV16(profile)
+	ProfileMigrations.ToV17(profile)
 	ForgeRollRules.EnsureState(profile)
 	RestedXpRules.EnsureState(profile, os.time()) -- repairs a damaged pool; new profiles start at the current schema
 	BannerFairness.EnsureWishlist(profile) -- likewise for the Wishlist Spark
@@ -253,6 +261,7 @@ function ProfileMigrations.Run(profile: any)
 	-- Robux receipts already granted (ShopService) and cumulative Robux donated/spent. Idempotent.
 	if type(profile.PurchaseIds) ~= "table" then profile.PurchaseIds = {} end
 	if type(profile.TotalRobuxDonated) ~= "number" then profile.TotalRobuxDonated = 0 end
+	if type(profile.LastSeenUpdateId) ~= "string" then profile.LastSeenUpdateId = "" end -- repairs a damaged value
 end
 
 return ProfileMigrations

@@ -113,6 +113,13 @@ function HubLayout.GroupChestCFrame(plotIndex: number?): CFrame
 	return courtyard * CFrame.lookAt(Vector3.new(p.X, 0, p.Z), Vector3.new(p.X, 0, 0))
 end
 
+-- Boards flanking each Group Chest (GDD §4.8.1), in the chest's own space (-Z faces the courtyard). Yaw (degrees)
+-- turns each board toward a Master standing in front of the chest.
+HubLayout.CommunityBoards = table.freeze({
+	Community = table.freeze({ X = -6.6, Z = 0.6, Yaw = -18 }),
+	WhatsNext = table.freeze({ X = 6.6, Z = 0.6, Yaw = 18 }),
+})
+
 -- Safety catch plane & background horizon (scaled to the compact circular hub)
 HubLayout.KillZoneCentre = Vector3.new(0, -95, -760)
 HubLayout.KillZoneSize = Vector3.new(2000, 8, 2200)

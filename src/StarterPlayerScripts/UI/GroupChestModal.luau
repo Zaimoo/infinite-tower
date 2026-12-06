@@ -4,20 +4,19 @@
 --   * Cohesive astral-sapphire & champagne-gold header matching the hub Group Chest.
 --   * Framed hero reward showcase with animated sunburst and dedicated Gold & Gems chips.
 --   * 3 self-contained step cards (1. Like the game, 2. Favorite game, 3. Join community)
---     with crisp iconography, numbered pills, status badges, and live GroupService:PromptJoinAsync.
+--     with crisp iconography, numbered pills, status badges, and the shared CommunityJoin prompt.
 --   * Glossy emerald CLAIM REWARD! CTA (or refined jade-obsidian REWARD CLAIMED badge).
 
-local GroupService = game:GetService("GroupService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local RewardsConfig = require(Shared:WaitForChild("Config"):WaitForChild("RewardsConfig"))
 local GrimoireIcons = require(Shared:WaitForChild("Util"):WaitForChild("GrimoireIcons"))
 
 local UI = script.Parent
+local CommunityJoin = require(UI:WaitForChild("CommunityJoin"))
 local Kit = require(UI:WaitForChild("Kit"))
 local ModalFit = require(UI:WaitForChild("ModalFit"))
 local UIFeel = require(UI:WaitForChild("UIFeel"))
@@ -57,7 +56,6 @@ local COLOR_DONE_BOT = Color3.fromRGB(11, 30, 22)
 
 local activeCallback: (() -> ())? = nil
 local busy = false
-local groupVerifiedLocal = false
 local likeAcknowledged = false
 local favAcknowledged = false
 local animConn: RBXScriptConnection? = nil
@@ -182,39 +180,9 @@ end
 -- Group check helpers
 --============================================================================
 
-local function getTargetGroupId(): number
-	if game.CreatorType == Enum.CreatorType.Group and game.CreatorId > 0 then
-		return game.CreatorId
-	end
-	return RewardsConfig.GroupId
-end
-
+-- Membership and the join prompt are shared with the Community board (CommunityJoin).
 local function isLocalInGroup(): boolean
-	if RunService:IsStudio() and Workspace:GetAttribute("DebugInGroup") ~= nil then
-		return Workspace:GetAttribute("DebugInGroup") == true
-	end
-	if groupVerifiedLocal then
-		return true
-	end
-
-	local ids: { number } = {}
-	for _, id in RewardsConfig.GroupIds do
-		table.insert(ids, id)
-	end
-	if game.CreatorType == Enum.CreatorType.Group and game.CreatorId > 0 then
-		table.insert(ids, game.CreatorId)
-	end
-
-	for _, id in ids do
-		local ok, inGroup = pcall(function()
-			return localPlayer:IsInGroup(id)
-		end)
-		if ok and inGroup == true then
-			groupVerifiedLocal = true
-			return true
-		end
-	end
-	return false
+	return CommunityJoin.IsMember()
 end
 
 --============================================================================
@@ -1022,16 +990,8 @@ local function refreshVisuals()
 	end
 end
 
-local function promptCommunityJoin(): boolean
-	local targetId = getTargetGroupId()
-	local ok, result = pcall(function()
-		return GroupService:PromptJoinAsync(targetId)
-	end)
-	if ok and (result == Enum.GroupMembershipStatus.Joined or result == Enum.GroupMembershipStatus.AlreadyMember) then
-		groupVerifiedLocal = true
-		return true
-	end
-	return isLocalInGroup()
+local function promptCommunityJoin(): CommunityJoin.Result
+	return CommunityJoin.Prompt()
 end
 
 likeCard.Button.Activated:Connect(function()
@@ -1072,15 +1032,18 @@ joinCard.Button.Activated:Connect(function()
 	refreshVisuals()
 
 	task.spawn(function()
-		local joined = promptCommunityJoin()
+		local result = promptCommunityJoin()
 		busy = false
-		if joined then
+		if result == "JOINED" then
 			statusLine.TextColor3 = COLOR_EMERALD_SOFT
 			statusLine.Text = "Community joined! Click CLAIM REWARD! to open your chest!"
 			UIFeel.Sfx("Reward")
+		elseif result == "PENDING" then
+			statusLine.TextColor3 = COLOR_CYAN
+			statusLine.Text = CommunityJoin.Messages.PENDING
 		else
 			statusLine.TextColor3 = COLOR_GOLD_BRIGHT
-			statusLine.Text = "Join our Roblox Community to unlock the Group Chest!"
+			statusLine.Text = CommunityJoin.Messages[result]
 		end
 		refreshVisuals()
 	end)
@@ -1099,9 +1062,16 @@ claimBtn.Activated:Connect(function()
 		if not isLocalInGroup() then
 			statusLine.TextColor3 = COLOR_CYAN
 			statusLine.Text = "Join our Roblox Community to claim!"
-			promptCommunityJoin()
+			local result = promptCommunityJoin()
 			if not gui.Enabled then
 				busy = false
+				return
+			end
+			if result == "PENDING" then
+				busy = false
+				statusLine.TextColor3 = COLOR_CYAN
+				statusLine.Text = CommunityJoin.Messages.PENDING
+				refreshVisuals()
 				return
 			end
 		end
