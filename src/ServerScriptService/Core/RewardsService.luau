@@ -27,6 +27,7 @@ local RewardRules = require(ReplicatedStorage.Shared.Util.RewardRules)
 local RewardCodes = require(script.Parent.RewardCodes)
 local FrontierIncome = require(ReplicatedStorage.Shared.Util.FrontierIncome)
 local WorldSignStyle = require(ReplicatedStorage.Shared.Util.WorldSignStyle)
+local CommunityBoards = require(script.Parent.CommunityBoards)
 
 export type Dependencies = {
 	GetProfile: (Player) -> any,
@@ -451,13 +452,18 @@ function RewardsService.BuildGroupChestStation(parent: Instance): (Model, Proxim
 		then resolvePlotCourtyardOrigin(1) * localChestCF
 		else HubLayout.GroupChestCFrame(1)
 	local primaryModel, primaryPrompt = buildGroupChestModel(parent, "GroupChestStation", origin1, scale)
+	local origins = { origin1 }
 
 	if parent == Workspace then
 		for i = 2, HubLayout.PlotCount do
 			local plotOrigin = resolvePlotCourtyardOrigin(i) * localChestCF
 			buildGroupChestModel(parent, "GroupChestStation_Plot_" .. tostring(i), plotOrigin, scale)
+			table.insert(origins, plotOrigin)
 		end
 	end
+
+	-- The Community and What's next boards stand on either side of every chest (GDD §4.8.1).
+	CommunityBoards.Build(parent, origins)
 
 	return primaryModel, primaryPrompt
 end

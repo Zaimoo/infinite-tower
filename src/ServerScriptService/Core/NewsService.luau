@@ -9,7 +9,8 @@
 -- Remotes (ReplicatedStorage.Remotes.NewsRemotes):
 --   NewsFeed (server -> client): one NewsRules.Item
 --   Wanted (server -> client): { { ThiefUserId, ThiefName, ItemName, FloorId, EndsAt } }
---   NewsRequest (client -> server): ("HUNT", thiefUserId)
+--   NewsRequest (client -> server): ("HUNT", thiefUserId) or ("SEEN_UPDATE", updateId) once an UPDATE alert
+--     was shown (AnnouncementService checks the id and saves it)
 --   Boards (server -> client): this week's { Week, Thieves, Hunters } from NotorietyService (B6)
 
 local Players = game:GetService("Players")
@@ -23,6 +24,7 @@ export type Dependencies = {
 	VisitFloor: (Player, number) -> (),
 	IsTransitioning: (Player) -> boolean,
 	FloorOf: (Player) -> number,
+	SeenUpdate: ((Player, any) -> ())?, -- AnnouncementService.MarkSeen
 }
 
 local NewsService = {}
@@ -44,6 +46,11 @@ local HUNT_COOLDOWN = 2
 function NewsService.Post(item: NewsRules.Item, endsIn: number?)
 	if endsIn then item.EndsAt = Workspace:GetServerTimeNow() + endsIn end
 	NewsRules.Enqueue(queue, item, os.clock())
+end
+
+-- Sends one item to one Master now, outside the shared queue (the UPDATE alert).
+function NewsService.SendTo(player: Player, item: { [string]: any })
+	if feedRemote and player.Parent == Players then feedRemote:FireClient(player, item) end
 end
 
 local function bounties(): { any }
@@ -114,7 +121,11 @@ function NewsService.Init(dependencies: Dependencies)
 	wantedRemote = event("Wanted")
 	boardsRemote = event("Boards")
 	event("NewsRequest").OnServerEvent:Connect(function(player: Player, action: any, value: any)
-		if action == "HUNT" then hunt(player, value) end
+		if action == "HUNT" then
+			hunt(player, value)
+		elseif action == "SEEN_UPDATE" and deps and deps.SeenUpdate then
+			deps.SeenUpdate(player, value)
+		end
 	end)
 	Players.PlayerAdded:Connect(function(player)
 		task.defer(function()

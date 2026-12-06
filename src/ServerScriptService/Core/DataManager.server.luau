@@ -44,6 +44,7 @@ local BattlePassService = require(script.Parent:WaitForChild("BattlePassService"
 local PotionRules = require(Shared:WaitForChild("Util"):WaitForChild("PotionRules"))
 local BattlePassRules = require(Shared:WaitForChild("Util"):WaitForChild("BattlePassRules"))
 local NewsService = require(script.Parent:WaitForChild("NewsService"))
+local AnnouncementService = require(script.Parent:WaitForChild("AnnouncementService"))
 -- Economy switchboard (docs/balance/ECONOMY_IMPLEMENTATION_PLAN.md §4): every key defaults to today's live value.
 local EconomyTuning = require(script.Parent:WaitForChild("EconomyTuningService")).Start()
 local NotorietyService = require(script.Parent:WaitForChild("NotorietyService"))
@@ -300,6 +301,7 @@ export type PlayerProfile = {
 	PlotIndex: number,
 	Raid: { LastRewardedRaid: number, BestDamage: number, Kills: number, Participations: number }?,
 	PurchaseIds: { string }?, -- Robux receipts already granted, newest last (ShopService)
+	LastSeenUpdateId: string?, -- the last update alert shown (AnnouncementService, schema v17)
 	Currencies: {
 		Gold: number,
 		Gems: number,
@@ -589,6 +591,7 @@ local function createDefaultPlayerProfile(): PlayerProfile
 		Boosts = {},
 		ForgeRoll = ForgeRollRules.NewState(), -- schema v12
 		Notoriety = NotorietyRules.NewState(), -- thefts, bounties claimed, escapes (B6, schema v10)
+		LastSeenUpdateId = "", -- the last update alert shown (GDD §4.8.1, schema v17)
 	}
 end
 
@@ -2544,8 +2547,14 @@ BattlePassService.Init({
 	end,
 })
 
+AnnouncementService.Init({
+	GetProfile = function(player: Player) return ActiveProfiles[player] end,
+	SendTo = NewsService.SendTo,
+})
+
 NewsService.Init({
 	SendToast = DataManager.SendToast,
+	SeenUpdate = AnnouncementService.MarkSeen,
 	VisitFloor = function(player: Player, floorId: number) TowerFloorService.VisitFloor(player, floorId) end,
 	IsTransitioning = TowerFloorService.IsTransitioning,
 	FloorOf = function(player: Player): number return TowerFloorService.GetState(player).FloorId end,

@@ -3,7 +3,8 @@
 -- Server-wide headlines (docs/first-session-and-social-plan.md B0, GDD §4.6.1): what each kind of
 -- news says, how bursts merge, and the queue's priority and rate limit. Pure: NewsService owns the
 -- queue on the server, NewsFeedController draws the banner. Every word shown is chosen here or is a
--- Roblox display name, so nothing needs text filtering.
+-- Roblox display name, so nothing needs text filtering. The one exception is UPDATE (GDD §4.8.1): its
+-- headline and detail are the designer's own text from AnnouncementConfig, sent to one Master at a time.
 
 local NewsRules = {}
 
@@ -23,6 +24,9 @@ export type Item = {
 	FloorId: number?,
 	EndsAt: number?, -- server time (GetServerTimeNow) a countdown runs to; the item expires then
 	Count: number?, -- merged items
+	UpdateId: string?, -- UPDATE only: the announcement the client acknowledges once shown
+	Headline: string?, -- UPDATE only (designer text, AnnouncementRules.AlertText)
+	Detail: string?,
 	At: number?, -- os.clock() when queued (server only)
 	Sent: boolean?,
 }
@@ -39,6 +43,8 @@ NewsRules.Kinds = table.freeze({
 	BIOME_FIRST = table.freeze({ Priority = 3, Merge = false }),
 	HEART_BANKED = table.freeze({ Priority = 2, Merge = true }),
 	ARCHON = table.freeze({ Priority = 3, Merge = false }),
+	-- Sent straight to one Master by AnnouncementService (never queued); AnnouncementModal shows it as a window.
+	UPDATE = table.freeze({ Priority = 1, Merge = false, Update = true }),
 })
 
 local function name(value: string?): string
@@ -76,6 +82,9 @@ function NewsRules.Format(item: Item): (string, string)
 			return string.format("%s banked %d Hearts", actor, count), "Calamity Hearts reached safety"
 		end
 		return string.format("%s banked a %s", actor, thing), "a Calamity Heart reached safety"
+	elseif kind == "UPDATE" then
+		local detail = if item.Detail and item.Detail ~= "" then item.Detail else "more is on the way"
+		return if item.Headline and item.Headline ~= "" then item.Headline else "What's next", detail
 	elseif kind == "ARCHON" then
 		return string.format("%s won a Sovereign Archon", actor), string.format("from a %s", thing)
 	end
