@@ -1681,7 +1681,9 @@ RequestSellArtifactsFunc.OnServerInvoke = function(player: Player, artifactUUIDs
 	if not OnboardingService.Require(player, "Forge") then
 		return false, OnboardingService.LockedMessage("Forge", player), 0, 0
 	end
-	return DataManager.SellArtifacts(player, artifactUUIDs)
+	local ok, message, gold, count = DataManager.SellArtifacts(player, artifactUUIDs)
+	if ok then OnboardingService.Report(player, "ArtifactsSold") end -- the guide's Make room lesson
+	return ok, message, gold, count
 end
 
 RequestUpgradeArtifactFunc.OnServerInvoke = function(player: Player, targetUUID: any, fodderUUIDs: any, targetPlot: any?)
@@ -2501,6 +2503,7 @@ RestedXpService.Init({
 ReforgeService.Init({
 	GetProfile = function(player: Player) return ActiveProfiles[player] end,
 	SyncProfile = function(player: Player) DataManager.SyncProfile(player, true) end,
+	ReportOnboarding = function(player: Player, eventName: string) OnboardingService.Report(player, eventName) end,
 })
 
 ForgeRollService.Init({

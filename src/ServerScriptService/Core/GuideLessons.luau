@@ -17,6 +17,8 @@ local FortressTree = require(Shared.Util.FortressTree)
 local Stats = require(Shared.Util.StatFormulas)
 local Capacity = require(Shared.Util.InventoryCapacity)
 local ForgeRollRules = require(Shared.Util.ForgeRollRules)
+local EquipBest = require(Shared.Util.EquipBest)
+local ReforgeRules = require(Shared.Util.ReforgeRules)
 
 export type Lesson = Config.Lesson
 export type Context = {
@@ -29,6 +31,10 @@ export type Context = {
 	OwnRelic: boolean?, -- a relic this player owns lies on their floor, waiting to be carried
 	RivalRelic: boolean?, -- the Rival lesson's relic lies on this player's floor (RivalLesson)
 	RivalActive: boolean?, -- the Rival is coming for its relic, or duelling for it
+	RivalPhase: string?, -- the running Rival lesson's phase (RivalLesson.Phase), nil when none runs
+	RivalSoon: boolean?, -- the Rival lesson can still start this session (nil: unknown)
+	Wiped: boolean?, -- the squad is down on this tower floor (it stands back up only on a transition)
+	BountyNearby: boolean?, -- another Master with a public bounty is on this floor
 	Now: number,
 	PitLesson: (any, boolean, boolean) -> string?,
 }
@@ -40,10 +46,6 @@ local function with(lesson: Lesson, changes: { [string]: any }): Lesson
 	local copy: any = table.clone(lesson)
 	for key, value in changes do copy[key] = value end
 	return copy
-end
-
-local function inSquad(hero: any): boolean
-	return string.match(hero.Assignment or "", "^SQUAD_SLOT_%d+$") ~= nil
 end
 
 local function upgradeCandidate(profile: any): string?
@@ -72,15 +74,12 @@ local function upgradeCandidate(profile: any): string?
 	return best
 end
 
--- A squad hero with no weapon, and a spare weapon it can hold.
-local function canEquip(profile: any, now: number): boolean
-	for _, hero in profile.Heroes do
-		if hero.EquippedArtifactUUID or not inSquad(hero) or (hero.ComaUntilTimestamp or 0) > now then continue end
-		for _, artifact in profile.Artifacts do
-			if not artifact.EquippedHeroUUID and ArtifactCatalog.CanHeroEquip(hero.Archetype, artifact.Type) then return true end
-		end
-	end
-	return false
+-- Equip Best would change a squad hero's weapon: an unarmed hero gets one, or an armed one gets a
+-- better one. The same rule as the Forge's Equip Best button, so the step never lights a button that
+-- does nothing (the starter heroes come armed, so "a hero with no weapon" alone often skipped it).
+local function canEquip(profile: any): boolean
+	local plan = EquipBest.Plan(profile.Heroes or {}, profile.Artifacts or {})
+	return plan.HasChanges == true and (plan.ChangeCount or 0) > 0
 end
 
 local function canSummon(profile: any): boolean
@@ -93,9 +92,12 @@ local function canSummonLimited(profile: any): boolean
 		and Capacity.HeroCount(profile) < Capacity.HeroCap(profile.FortressTree)
 end
 
+local function backpackFull(profile: any): boolean
+	return Capacity.ArtifactCount(profile) >= Capacity.ArtifactCap(profile.FortressTree)
+end
+
 local function canRoll(profile: any): boolean
-	return (profile.Currencies.Gold or 0) >= ArtifactCatalog.RarityStandardPedestalCost[1]
-		and Capacity.ArtifactCount(profile) < Capacity.ArtifactCap(profile.FortressTree)
+	return (profile.Currencies.Gold or 0) >= ArtifactCatalog.RarityStandardPedestalCost[1] and not backpackFull(profile)
 end
 
 -- A pedestal holds a weapon the player can buy right now (else the next move is a free reroll).
@@ -128,7 +130,15 @@ local function staffable(profile: any, lesson: Lesson): boolean
 	return Stats.GetFacilityMaxWorkers(lesson.Id, facility.Level, FortressTree.PerkBonuses(profile.FortressTree)) > 0
 end
 
+local SQUAD_SLOT_NODE = "sq_1" -- Second Banner: the first extra squad slot
+
 local function buildableNode(profile: any): any
+	-- The second squad slot first: a second hero in the fight is the biggest jump a new Master can buy.
+	if FortressTree.CanUnlock(profile.FortressTree, SQUAD_SLOT_NODE, profile.Currencies.Gold, profile.HighestClearedFloor or 0, profile.Unlocks) then
+		for _, node in TreeConfig.Nodes do
+			if node.Id == SQUAD_SLOT_NODE then return node end
+		end
+	end
 	for _, node in TreeConfig.Nodes do
 		if FortressTree.CanUnlock(profile.FortressTree, node.Id, profile.Currencies.Gold, profile.HighestClearedFloor or 0, profile.Unlocks) then
 			return node
@@ -138,6 +148,19 @@ local function buildableNode(profile: any): any
 end
 
 local OTHER_FACILITIES = { Config.Market, Config.TrainingGrounds, Config.GodsBlessing }
+local FIRST_BIOME_BOSS = 5
+local SELL_MARGIN = 2 -- "Make room" appears this many weapons before the backpack is full
+
+-- An equipped weapon without an enchantment whose first Reforge roll the player can pay for.
+local function canReforge(profile: any): boolean
+	local gold = profile.Currencies.Gold or 0
+	for _, artifact in profile.Artifacts or {} do
+		if artifact.EquippedHeroUUID and not ReforgeRules.IsEnchantment(artifact.Enchantment) and gold >= ReforgeRules.Cost(artifact) then
+			return true
+		end
+	end
+	return false
+end
 
 local function selectLesson(profile: any, context: Context): Lesson?
 	local guide = profile.Onboarding.Guide
@@ -162,12 +185,26 @@ local function selectLesson(profile: any, context: Context): Lesson?
 		end
 		return Config.Haul
 	end
+	-- Someone else's public bounty on this floor: claim it (never while carrying, or with a downed squad).
+	if context.BountyNearby and not context.Carrying and not context.Wiped and context.Ready and facts.Clear and available(Config.Hunt) then
+		return Config.Hunt
+	end
 	-- Bank is a core step in v4, so Later does not put it off there.
 	if context.Carrying and (if v4 then open(Config.Bank) else available(Config.Bank)) then
 		if context.TravelSealed then
 			return with(Config.Bank, { Description = "Travel is sealed. Bank it on this floor." })
 		end
 		return Config.Bank
+	end
+
+	-- A downed squad cannot fight or loot until it travels (heroes stand back up on a transition), so
+	-- no other lesson can be done here: send the player through a portal first. Before Floor 1 is
+	-- cleared this is the only way out of a wipe, so Later does not put it off then.
+	if context.Wiped and context.Floor > 0 and context.Floor <= 50 and (open(Config.Clear) or available(Config.Regroup)) then
+		if context.Floor == 1 and open(Config.Clear) then
+			return with(Config.Regroup, { Description = "Travel to the Hub, then try Floor 1 again." })
+		end
+		return Config.Regroup
 	end
 
 	-- Core chain ---------------------------------------------------------------------------------
@@ -177,7 +214,8 @@ local function selectLesson(profile: any, context: Context): Lesson?
 	if atHub and open(Config.Squad) and open(Config.Clear) and spareHero(profile, now) then return Config.Squad end
 	-- No hero fit to fight: only nudge once before the squad tutorial / Floor 1 is done (and allow
 	-- Later to dismiss it). Afterward, pause pre-Floor-1 Tower cues until a hero is placed rather
-	-- than repeating "Ready your squad" whenever the player empties their squad or wipes.
+	-- than repeating "Ready your squad" whenever the player empties their squad. (A wipe on a floor
+	-- is the Regroup lesson above.)
 	if not context.Ready then
 		if atHub and open(Config.Squad) and open(Config.Clear) and available(Config.Ready) then
 			return Config.Ready
@@ -197,23 +235,51 @@ local function selectLesson(profile: any, context: Context): Lesson?
 	end
 	-- v5: the Rival Master lesson. Its relic appears on the player's first Floor 2-4 visit after
 	-- the first clear; until then, on Floor 1, point the way up (put off with Later).
+	-- Every beat says what is happening and points at it: the Rival walking in, its relic on the
+	-- ground, the Rival coming back for it, the duel.
 	if rival and facts.Clear then
 		if open(Config.Steal) then
+			if context.RivalPhase == "ARRIVING" then
+				return with(Config.Steal, { Description = "A Rival Master is coming. Watch it.", Target = "Rival" })
+			end
 			if context.RivalRelic then return Config.Steal end
-			if context.Floor == 1 and context.Ready and not context.Carrying and available(Config.Climb) then return Config.Climb end
+			if context.Floor == 1 and context.Ready and not context.Carrying and context.RivalSoon ~= false and available(Config.Climb) then
+				return Config.Climb
+			end
+			-- Floors 2-4: the Rival only comes once the player is out of the sanctuary.
+			if context.Floor >= 2 and context.Floor <= 4 and context.RivalSoon == true and context.RivalPhase == nil
+				and context.Ready and not context.Carrying and not context.Wiped then
+				return with(Config.Steal, { Description = "Leave the sanctuary. A rival is near.", Target = false })
+			end
 		elseif open(Config.Duel) and context.RivalActive then
+			if context.RivalPhase == "DUELING" then
+				return with(Config.Duel, { Description = "Beat its squad to keep the relic.", Target = false })
+			end
 			return Config.Duel
 		end
 	end
 	if open(Config.Return) and context.Floor > 0 and context.Floor <= 50 then return Config.Return end
 	if not atHub then return nil end
 
-	if open(Config.Roll) and canRoll(profile) then
-		-- Pedestals start filled; when none holds a weapon the player can buy, a free reroll comes first.
-		if canBuyPedestal(profile) then return Config.Roll end
-		return with(Config.Roll, { Description = "Reroll free at the Anvil, then buy." })
+	if open(Config.Roll) then
+		if canRoll(profile) then
+			-- Pedestals start filled; when none holds a weapon the player can buy, a free reroll comes first.
+			if canBuyPedestal(profile) then return Config.Roll end
+			return with(Config.Roll, { Description = "Reroll free at the Anvil, then buy." })
+		end
+		-- Not possible yet. Facilities, the Fortress Tree and The Pit open with this step, so passing it
+		-- over in silence left a Master with no goal at all: say what makes it possible.
+		if backpackFull(profile) then
+			return with(Config.Roll, { Description = "Your backpack is full. Sell a weapon first.", Action = "Sell weapons" })
+		end
+		if context.Ready then -- never send an empty squad up the Tower
+			return with(Config.Roll, {
+				Description = `Earn {ArtifactCatalog.RarityStandardPedestalCost[1]} Gold in the Tower, then buy.`,
+				Action = "Choose a floor", Target = "Tower",
+			})
+		end
 	end
-	if open(Config.Equip) and canEquip(profile, now) then return Config.Equip end
+	if open(Config.Equip) and canEquip(profile) then return Config.Equip end
 	if open(Config.GuardPost) and unlocks.Facilities and staffable(profile, Config.GuardPost) then
 		if spareHero(profile, now) then return Config.GuardPost end
 		if canSummon(profile) then return Config.Recruit end
@@ -235,6 +301,12 @@ local function selectLesson(profile: any, context: Context): Lesson?
 	-- Conditional --------------------------------------------------------------------------------
 	if pit == "Promotion" and available(Config.Promotion) then return Config.Promotion end
 	if facts.Clear and context.Ready and context.CanRaid and available(Config.Raid) then return Config.Raid end
+	-- A second squad slot, once the Fortress Tree step is done and a hero waits on the bench (before the
+	-- Forge upgrades: a second hero in the fight matters more than another pedestal).
+	if facts.Tree and available(Config.Banner) and FortressTree.FacilityLevel(profile.FortressTree, "Squad") == 0 and spareHero(profile, now)
+		and FortressTree.CanUnlock(profile.FortressTree, SQUAD_SLOT_NODE, profile.Currencies.Gold, profile.HighestClearedFloor or 0, unlocks) then
+		return with(Config.Banner, { Control = SQUAD_SLOT_NODE })
+	end
 	if unlocks.Forge and available(Config.Upgrade) then
 		local artifact = upgradeCandidate(profile)
 		if artifact then
@@ -255,6 +327,18 @@ local function selectLesson(profile: any, context: Context): Lesson?
 			if available(lesson) and staffable(profile, lesson) then return lesson end
 		end
 	end
+	if unlocks.Forge and available(Config.Sell) and Capacity.ArtifactCount(profile) >= Capacity.ArtifactCap(profile.FortressTree) - SELL_MARGIN then
+		return Config.Sell
+	end
+	if facts.Roll and available(Config.Reforge) and canReforge(profile) then return Config.Reforge end
+	-- Nothing else to do: climb to the first Biome Boss.
+	local cleared = profile.HighestClearedFloor or 0
+	if facts.Clear and context.Ready and cleared < FIRST_BIOME_BOSS and available(Config.Ascend) then
+		local nextFloor = cleared + 1
+		return with(Config.Ascend, {
+			Description = if nextFloor == FIRST_BIOME_BOSS then "Beat the Biome Boss on Floor 5." else `Clear Floor {nextFloor}.`,
+		})
+	end
 	return nil
 end
 
@@ -265,6 +349,16 @@ function GuideLessons.Select(profile: any, context: Context): Lesson?
 	local chainId = context.Chain or "v3"
 	local index, total = Config.Position(chainId, lesson.Id)
 	local marked: any = with(lesson, { Core = index ~= nil, Total = total })
+	if index then
+		-- Steps can finish out of chain order (Return happens on the first trip home, before the Rival
+		-- lesson), so the number counts the steps behind this one: those earlier in the chain plus
+		-- those already done. The counter then never goes back down when a later step finished first.
+		local behind = 0
+		for position, id in Config.Chains[chainId] or Config.Chains.v3 do
+			if position < index or (position > index and profile.Onboarding.Guide.Facts[id]) then behind += 1 end
+		end
+		index = math.min(behind + 1, total)
+	end
 	marked.Index = index
 	marked.Reward = Config.RewardFor(chainId, lesson.Id) -- a chain can move a lesson's reward
 	return marked
