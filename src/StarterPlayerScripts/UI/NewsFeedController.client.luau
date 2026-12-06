@@ -7,6 +7,7 @@
 --     A big pull also raises a light column over that Master's Summoning Altar.
 --   Wanted: every open public bounty. A WANTED chip (top left) opens the list; Hunt asks the server
 --     to travel to the thief's floor (it checks everything, NewsService).
+--   UPDATE items (GDD §4.8.1) are not headlines: AnnouncementModal opens its window for them.
 --   Boards (B6): this week's Top Thieves and Top Hunters, as tabs on the same panel. With no open
 --     bounty the chip reads NOTORIETY and opens the boards; the footer shows this Master's week.
 -- Decorative only: the server decides everything.
@@ -198,7 +199,7 @@ local function lightColumn(userId: number?)
 end
 
 feedRemote.OnClientEvent:Connect(function(item: any)
-	if type(item) ~= "table" or type(item.Kind) ~= "string" then return end
+	if type(item) ~= "table" or type(item.Kind) ~= "string" or item.Kind == "UPDATE" then return end
 	showHeadline(item)
 	if item.Kind == "BIG_PULL" then lightColumn(item.ActorUserId) end
 end)
