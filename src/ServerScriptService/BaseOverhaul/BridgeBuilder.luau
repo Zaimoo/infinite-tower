@@ -266,7 +266,8 @@ function B.Build()
 		portal.CanCollide = false
 		local a = portal:FindFirstChild("PromptAttachment") or Instance.new("Attachment")
 		a.Name = "PromptAttachment"
-		a.Position = Vector3.new(0, -portal.Size.Y / 2 + 5, 0)
+		-- At the head of the gate stairs, clear of the tower mesh (same spot as TowerTraversalSetup)
+		a.Position = Vector3.new(0, -portal.Size.Y / 2 + 14, -9)
 		a.Parent = portal
 
 		local prompt = a:FindFirstChild("TowerSelectorPrompt") or Instance.new("ProximityPrompt")

@@ -10,7 +10,7 @@
 -- Until it is there (or when TowerBuilder.Config no longer matches the modelled layout) the part tower stays.
 --
 -- What stays from the part tower: the ground slab, crag, cloud bank and storm VFX, the bridge threshold, the
--- portal trigger, the sky beacon, the root parts and their sockets, and `TowerRings` (now invisible), which
+-- portal trigger, the gate stairs, the sky beacon, the root parts and their sockets, and `TowerRings` (now invisible), which
 -- remain the tower's collision. Each stage's tier is modelled once (objects named `...Tier<N>...`) and cloned
 -- up its stage here.
 
@@ -63,7 +63,7 @@ local PORCH_COLLIDERS = {
 
 -- Part-tower pieces the meshes replace are destroyed; these are kept (by parent model, then name)
 local KEEP: { [string]: { [string]: boolean } } = {
-	Tower_Base_Entrance = { BaseOriginRoot = true, BridgeThresholdApron = true, ThresholdIronCurb_L = true, ThresholdIronCurb_R = true, BasePlinthTier1 = true, BasePlinthTier2 = true },
+	Tower_Base_Entrance = { BaseOriginRoot = true, BridgeThresholdApron = true, ThresholdIronCurb_L = true, ThresholdIronCurb_R = true, BasePlinthTier1 = true, BasePlinthTier2 = true, GateStairs = true },
 	TowerBaseEntrance = { EntrancePortalTrigger = true },
 	Tower_Crown = { CrownOriginRoot = true, SkyBeaconOrb = true, SkyBeaconBeam = true },
 }
