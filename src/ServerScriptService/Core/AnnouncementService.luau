@@ -12,8 +12,11 @@
 --   (UI/AnnouncementModal) opens the announcement window after the Welcome Back window and acknowledges it as it
 --   opens (NewsRequest "SEEN_UPDATE"); only then is profile.LastSeenUpdateId saved. Masters who turned off Server
 --   News are skipped and keep it for later.
+-- * Studio preview: the Workspace attribute DebugAnnouncementAlways = true sends the window on every join (once per
+--   session), ignoring what the profile has seen and the Floor 1 requirement. Studio only.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local AnnouncementConfig = require(ReplicatedStorage.Shared.Config.AnnouncementConfig)
@@ -50,6 +53,7 @@ end
 local function step(d: Dependencies)
 	local now = os.clock()
 	local announcement = AnnouncementRules.Current()
+	local preview = RunService:IsStudio() and workspace:GetAttribute("DebugAnnouncementAlways") == true
 	for _, player in Players:GetPlayers() do
 		local profile = d.GetProfile(player)
 		if not profile then
@@ -64,7 +68,9 @@ local function step(d: Dependencies)
 		if now - since < AnnouncementRules.ALERT_DELAY then continue end
 		if sentThisSession[player] == announcement.UpdateId then continue end
 		if player:GetAttribute("Settings_ShowNews") == false then continue end
-		if AnnouncementRules.AlertDue(announcement, profile.LastSeenUpdateId, AnnouncementRules.Eligible(profile)) then
+		local lastSeen = if preview then "" else profile.LastSeenUpdateId
+		local eligible = preview or AnnouncementRules.Eligible(profile)
+		if AnnouncementRules.AlertDue(announcement, lastSeen, eligible) then
 			sentThisSession[player] = announcement.UpdateId
 			d.SendTo(player, AnnouncementRules.AlertItem(announcement))
 		end
