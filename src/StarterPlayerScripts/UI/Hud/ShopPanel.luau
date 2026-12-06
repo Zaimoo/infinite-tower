@@ -45,18 +45,24 @@ local INK = Grimoire.Ink
 local LocalPlayer = Players.LocalPlayer
 local CLOSE_ACTION = "RobuxShopClose"
 
--- Live Robux prices, fetched once per product.
-local priceCache: { [number]: number } = {}
-local function livePrice(offer: ShopConfig.Offer): number
-	if offer.ProductId == 0 then return offer.RobuxPrice end
-	local cached = priceCache[offer.ProductId]
+-- Live Robux prices, fetched once per product or game pass (supports Regional Pricing).
+local priceCache: { [string]: number } = {}
+local function fetchLivePrice(assetId: number, infoType: Enum.InfoType, fallback: number): number
+	if assetId == 0 then return fallback end
+	local cacheKey = tostring(infoType.Value) .. ":" .. tostring(assetId)
+	local cached = priceCache[cacheKey]
 	if cached then return cached end
 	local ok, info = pcall(function()
-		return MarketplaceService:GetProductInfo(offer.ProductId, Enum.InfoType.Product)
+		local fn = (MarketplaceService :: any).GetProductInfoAsync or MarketplaceService.GetProductInfo
+		return fn(MarketplaceService, assetId, infoType)
 	end)
-	local price = if ok and info and (info :: any).PriceInRobux then (info :: any).PriceInRobux else offer.RobuxPrice
-	priceCache[offer.ProductId] = price
+	local price = if ok and info and (info :: any).PriceInRobux then (info :: any).PriceInRobux else fallback
+	priceCache[cacheKey] = price
 	return price
+end
+
+local function livePrice(offer: ShopConfig.Offer): number
+	return fetchLivePrice(offer.ProductId, Enum.InfoType.Product, offer.RobuxPrice)
 end
 
 local function inkNumber(props: { [string]: any })
@@ -218,6 +224,7 @@ local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> ()
 	local forgePass = ShopConfig.Passes and ShopConfig.Passes.ForgeAutoRoll
 	local forgePassAttr = forgePass and forgePass.Attribute or "OwnsForgeAutoRoll"
 	local ownsForgePass, setOwnsForgePass = React.useState(LocalPlayer:GetAttribute(forgePassAttr) == true)
+	local forgePassPrice, setForgePassPrice = React.useState(if forgePass then forgePass.RobuxPrice else 0)
 	local profileFocus = if props.Profile and type(props.Profile.AnvilSpark) == "table" then props.Profile.AnvilSpark.Focus else nil
 	local selectedFocus, setSelectedFocus = React.useState(profileFocus or AnvilBanner.DEFAULT_FOCUS)
 	React.useEffect(function()
@@ -229,10 +236,17 @@ local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> ()
 			if state == Enum.UserInputState.Begin then props.OnClose() end
 			return Enum.ContextActionResult.Sink
 		end, false, Enum.KeyCode.ButtonB)
+		local alive = true
 		task.spawn(function()
 			local ok, info = pcall(function() return PolicyService:GetPolicyInfoForPlayerAsync(LocalPlayer) end)
-			setRestricted(not ok or (info :: any).ArePaidRandomItemsRestricted == true)
+			if alive then setRestricted(not ok or (info :: any).ArePaidRandomItemsRestricted == true) end
 		end)
+		if forgePass and forgePass.GamePassId ~= 0 then
+			task.spawn(function()
+				local live = fetchLivePrice(forgePass.GamePassId, Enum.InfoType.GamePass, forgePass.RobuxPrice)
+				if alive then setForgePassPrice(live) end
+			end)
+		end
 		local conn = MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId, _productId, purchased)
 			if userId == LocalPlayer.UserId then
 				setChargingRow(nil)
@@ -251,6 +265,7 @@ local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> ()
 		end)
 		syncPass()
 		return function()
+			alive = false
 			ContextActionService:UnbindAction(CLOSE_ACTION)
 			conn:Disconnect()
 			passAttrConn:Disconnect()
@@ -594,7 +609,7 @@ local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> ()
 						Mark = if ownsPass then nil elseif livePass then IconAt("Robux", 24, { LayoutOrder = 1, ZIndex = 8 }) else IconAt("Lock", 20, { LayoutOrder = 1, ZIndex = 8 }),
 						Text = Heavy({ LayoutOrder = 2, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 26), MaxSize = if ownsPass or livePass then 19 else 14,
 							Outline = 2, Gold = false, TextColor3 = if ownsPass then Color3.new(1, 1, 1) elseif livePass then Color3.new(1, 1, 1) else Color3.fromRGB(148, 163, 184),
-							Text = if ownsPass then "OWNED" elseif livePass then tostring(pass.RobuxPrice) else "COMING SOON", ZIndex = 8 }),
+							Text = if ownsPass then "OWNED" elseif livePass then tostring(forgePassPrice) else "COMING SOON", ZIndex = 8 }),
 					}),
 				}),
 			})

@@ -26,6 +26,7 @@ local StatBalance = require(RS.Shared.Config.StatBalance)
 local StatFormulas = require(RS.Shared.Util.StatFormulas)
 local remotes = RS:WaitForChild("Remotes"):WaitForChild("TowerRemotes")
 local Store = require(script.Parent:WaitForChild("Hud"):WaitForChild("Store"))
+local WindowManager = require(script.Parent:WaitForChild("WindowManager"))
 
 local selfState: any = nil
 local context: any = nil
@@ -523,8 +524,9 @@ local function createFloorTile(indexInRow: number): any
 	end)
 
 	btn.MouseEnter:Connect(function()
+		if UserInputService.PreferredInput == Enum.PreferredInput.Touch then return end
 		if selected ~= slotData.FloorId then
-			stroke.Thickness += 0.8
+			stroke.Thickness = 2.4
 		end
 	end)
 	btn.MouseLeave:Connect(function()
@@ -697,6 +699,7 @@ for biomeIdx, biome in ipairs(mobs.Biomes) do
 	end)
 
 	card.MouseEnter:Connect(function()
+		if UserInputService.PreferredInput == Enum.PreferredInput.Touch then return end
 		if activeBiomeIndex ~= biomeIdx then
 			cardStroke.Thickness = 1.4
 			if bannerImage then
@@ -1025,8 +1028,11 @@ render = function()
 			slotData.FloorId = fId
 		end
 	end
-	-- 4. Dynamic Action Button Text & Mode Adaptation
+	-- 4. Dynamic Action Button Text & Mode Adaptation (explicit subject + floor number)
 	visitBtn.Name = if selected == 1 and not isSelectedLocked and visitingFloor ~= 1 and not pendingActionName then "GuideVisitFloor1" else "VisitFloorBtn"
+	local goFloorText = string.format("GO TO FLOOR %d", selected)
+	local sendSquadText = string.format("SEND SQUAD · F%d", selected)
+	local stationedHereText = string.format("SQUAD ON F%d", selected)
 	if selectorMode == "ASSIGN" then
 		assignBtn.LayoutOrder = 1
 		recallBtn.LayoutOrder = 2
@@ -1037,11 +1043,11 @@ render = function()
 			assignBtn.Text = "LOCKED"
 			visitBtn.Text = "LOCKED"
 		elseif assignedFloor == selected then
-			assignBtn.Text = "STATIONED HERE"
-			visitBtn.Text = if visitingFloor == selected and visitingFloor > 0 then "RETURN TO HUB" else "VISIT FLOOR"
+			assignBtn.Text = stationedHereText
+			visitBtn.Text = if visitingFloor == selected and visitingFloor > 0 then "RETURN TO HUB" else goFloorText
 		else
-			assignBtn.Text = "STATION SQUAD"
-			visitBtn.Text = if visitingFloor == selected and visitingFloor > 0 then "RETURN TO HUB" else "VISIT FLOOR"
+			assignBtn.Text = sendSquadText
+			visitBtn.Text = if visitingFloor == selected and visitingFloor > 0 then "RETURN TO HUB" else goFloorText
 		end
 
 		recallBtn.Text = "RECALL SQUAD"
@@ -1060,10 +1066,10 @@ render = function()
 			assignBtn.Text = "LOCKED"
 		elseif visitingFloor == selected and visitingFloor > 0 then
 			visitBtn.Text = "RETURN TO HUB"
-			assignBtn.Text = if assignedFloor == selected then "STATIONED HERE" else "ASSIGN SQUAD"
+			assignBtn.Text = if assignedFloor == selected then stationedHereText else sendSquadText
 		else
-			visitBtn.Text = "VISIT FLOOR"
-			assignBtn.Text = if assignedFloor == selected then "STATIONED HERE" else "ASSIGN SQUAD"
+			visitBtn.Text = goFloorText
+			assignBtn.Text = if assignedFloor == selected then stationedHereText else sendSquadText
 		end
 
 		recallBtn.Text = "RECALL SQUAD"
@@ -1086,7 +1092,10 @@ render = function()
 	end
 	-- 5. Status Footer Readout
 	if selfState then
-		local locStr = if visitingFloor == 0 then "Hub" else string.format("Floor %d (%s)", visitingFloor, floors.Get(visitingFloor).DisplayName)
+		local floorSpec = if visitingFloor > 0 then floors.Get(visitingFloor) else nil
+		local locStr = if visitingFloor == 0 then "Hub"
+			elseif floorSpec then string.format("Floor %d (%s)", visitingFloor, floorSpec.DisplayName)
+			else string.format("Floor %d", visitingFloor)
 		local sqStr = if assignedFloor then string.format("Stationed on Floor %d", assignedFloor) else "Following Master"
 		local feedbackStr = if pending then string.format("Pending: %s…", pendingActionName or "request")
 			elseif lastFeedback then lastFeedback
@@ -1260,9 +1269,10 @@ setViewSquad = function(active: boolean)
 		if panel.Visible then
 			closeSelector()
 		end
-		if _G.CloseHeroIndex then _G.CloseHeroIndex() end
-		if _G.CloseBackpack then _G.CloseBackpack() end
-		if _G.CloseFacilityPanel then _G.CloseFacilityPanel() end
+		WindowManager.CloseAll(nil, true)
+		if (_G :: any).CancelFacilityCamera then
+			(_G :: any).CancelFacilityCamera()
+		end
 
 		local visitingFloor = if selfState and selfState.PlayerLocation then selfState.PlayerLocation.FloorId else 0
 		local assignedFloor = selfState.SquadAssignment
@@ -1282,7 +1292,7 @@ setViewSquad = function(active: boolean)
 		Store.SetViewingSquad(true)
 
 		camera = Workspace.CurrentCamera or camera
-		prevCameraType = camera.CameraType
+		prevCameraType = if camera.CameraType == Enum.CameraType.Scriptable then Enum.CameraType.Custom else camera.CameraType
 		prevCameraSubject = camera.CameraSubject
 
 		local char = player.Character
@@ -1354,7 +1364,7 @@ setViewSquad = function(active: boolean)
 			})
 		end
 		camera = Workspace.CurrentCamera or camera
-		camera.CameraType = prevCameraType or Enum.CameraType.Custom
+		camera.CameraType = if prevCameraType and prevCameraType ~= Enum.CameraType.Scriptable then prevCameraType else Enum.CameraType.Custom
 		local char = player.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		camera.CameraSubject = hum or prevCameraSubject
@@ -1362,6 +1372,12 @@ setViewSquad = function(active: boolean)
 		currentCamLook = nil
 	end
 end
+
+player.CharacterRemoving:Connect(function()
+	if isViewingSquad then
+		setViewSquad(false)
+	end
+end)
 
 local function toggleViewSquad()
 	setViewSquad(not isViewingSquad)

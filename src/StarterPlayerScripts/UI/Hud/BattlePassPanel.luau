@@ -262,7 +262,10 @@ local function BattlePassPanel(props: { Profile: any, Width: number, Height: num
 		local offer = PREMIUM_OFFER
 		if offer and offer.ProductId ~= 0 then
 			task.spawn(function()
-				local ok, info = pcall(function() return MarketplaceService:GetProductInfo(offer.ProductId, Enum.InfoType.Product) end)
+				local ok, info = pcall(function()
+					local fn = (MarketplaceService :: any).GetProductInfoAsync or MarketplaceService.GetProductInfo
+					return fn(MarketplaceService, offer.ProductId, Enum.InfoType.Product)
+				end)
 				if alive and ok and info and (info :: any).PriceInRobux then setPrice((info :: any).PriceInRobux) end
 			end)
 		end

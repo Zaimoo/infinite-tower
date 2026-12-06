@@ -297,12 +297,15 @@ local function BackpackPanel(props: { Width: number, Height: number, OnClose: ()
 	end
 
 	React.useEffect(function()
-		ContextActionService:BindAction(CLOSE_ACTION, function(_, state)
+		ContextActionService:BindAction(CLOSE_ACTION, function(_, state, input)
+			if input and input.KeyCode == Enum.KeyCode.Backspace and UserInputService:GetFocusedTextBox() then
+				return Enum.ContextActionResult.Pass
+			end
 			if state == Enum.UserInputState.Begin then
 				if inDetails then back() else close() end
 			end
 			return Enum.ContextActionResult.Sink
-		end, false, Enum.KeyCode.ButtonB)
+		end, false, Enum.KeyCode.ButtonB, Enum.KeyCode.Backspace)
 		return function() ContextActionService:UnbindAction(CLOSE_ACTION) end
 	end, { inDetails, props.OnClose, props.ReturnFocus })
 

@@ -331,15 +331,16 @@ function RaidHud.ChipVisible(phase: string, inRaid: boolean): boolean
 	return not inRaid and (phase == "WARNING" or phase == "ACTIVE")
 end
 
-function RaidHud.HubChip(props: { Bottom: number, Compact: boolean })
+function RaidHud.HubChip(props: { Bottom: number, Compact: boolean, Width: number? })
 	local raid = RaidHud.useRaid()
 	if not RaidHud.ChipVisible(raid.Phase, raid.InRaid) then return nil end
 	local left = if raid.Phase == "WARNING" then raid.StartsAt - raid.Now else raid.EndsAt - raid.Now
+	local width = props.Width or (if props.Compact then 130 else L.PowerBadgeWidth)
 	return Components.Glass({
 		Name = "RaidChip",
 		AnchorPoint = Vector2.new(1, 1),
 		Position = UDim2.new(1, -L.Edge, 1, -props.Bottom),
-		Size = UDim2.fromOffset(if props.Compact then 130 else L.PowerBadgeWidth, RaidHud.ChipHeight),
+		Size = UDim2.fromOffset(width, RaidHud.ChipHeight),
 	}, {
 		Accent = e("Frame", { Size = UDim2.new(0, 3, 1, 0), BackgroundColor3 = raid.Boss.Accent, BorderSizePixel = 0 }),
 		Label = Components.GlassText({ Position = UDim2.fromOffset(12, 3), Size = UDim2.new(1, -76, 0, 16), TextSize = 12, FontFace = G.Fonts.Display,

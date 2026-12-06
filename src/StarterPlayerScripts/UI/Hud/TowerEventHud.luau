@@ -8,6 +8,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local React = require(ReplicatedStorage:WaitForChild("Packages"):WaitForChild("React"))
@@ -166,13 +167,14 @@ local function goButton(props: { [string]: any })
 	return e("TextButton", base, { Corner = e("UICorner", { CornerRadius = UDim.new(0, 6) }) })
 end
 
-function TowerEventHud.Badge(props: { Compact: boolean, Bottom: number })
+function TowerEventHud.Badge(props: { Compact: boolean, Bottom: number, Width: number?, Height: number? })
 	local state = TowerEventHud.useTowerEvent()
 	local hover, setHover = React.useState(false)
 	local strokeRef = React.useRef(nil)
 	local event = state.Event
-	local width = if props.Compact then 130 else L.PowerBadgeWidth
-	local height = if props.Compact then 40 else L.EventBadgeHeight
+	local width = props.Width or (if props.Compact then 130 else L.PowerBadgeWidth)
+	local height = props.Height or (if props.Compact then 40 else L.EventBadgeHeight)
+	local tight = props.Compact and width < 124
 
 	-- Stroke: event accent while active, a gold pulse during the warning, the plain hairline while calm.
 	React.useEffect(function()
@@ -196,23 +198,26 @@ function TowerEventHud.Badge(props: { Compact: boolean, Bottom: number })
 	local barColor = if state.Phase == "WARNING" then GOLD elseif event then event.Accent else G.Hairline
 
 	return e("TextButton", {
+		Name = "TowerEventBadge",
 		AnchorPoint = Vector2.new(1, 1),
 		Position = UDim2.new(1, -L.Edge, 1, -props.Bottom),
 		Size = UDim2.fromOffset(width, height),
 		BackgroundTransparency = 1,
 		Text = "",
 		AutoButtonColor = false,
-		[React.Event.MouseEnter] = function() setHover(true) end,
+		[React.Event.MouseEnter] = function()
+			if UserInputService.PreferredInput ~= Enum.PreferredInput.Touch then setHover(true) end
+		end,
 		[React.Event.MouseLeave] = function() setHover(false) end,
 		[React.Event.Activated] = function() setHover(not hover) end,
 	}, {
 		Body = Components.Glass({ Size = UDim2.fromScale(1, 1), StrokeRef = strokeRef }, {
-			Icon = Components.IconAt(iconName, if props.Compact then 24 else 30, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Flat = true }),
+			Icon = Components.IconAt(iconName, if tight then 20 elseif props.Compact then 24 else 30, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, if tight then 8 else 10, 0.5, 0), Flat = true }),
 			Label = if not props.Compact then Components.SectionLabel(label, { Position = UDim2.fromOffset(48, 6), Size = UDim2.new(1, -100, 0, 14) }) else nil,
 			Timer = Components.GlassText({
-				AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, if props.Compact then 0 else 4),
-				Size = UDim2.fromOffset(60, if props.Compact then height else 18), TextXAlignment = Enum.TextXAlignment.Right,
-				FontFace = G.Fonts.Display, TextSize = if props.Compact then 18 else 14,
+				AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, if tight then -8 else -10, 0, if props.Compact then 0 else 4),
+				Size = UDim2.fromOffset(if tight then 54 else 60, if props.Compact then height else 18), TextXAlignment = Enum.TextXAlignment.Right,
+				FontFace = G.Fonts.Display, TextSize = if tight then 16 elseif props.Compact then 18 else 14,
 				TextColor3 = if state.Phase == "CALM" then G.TextMuted else GOLD, Text = EventRules.Format(state.SecondsLeft),
 			}),
 			Go = if not props.Compact and state.Phase ~= "CALM" and event then goButton({
@@ -303,12 +308,13 @@ function TowerEventHud.Popup(props: { Blocked: boolean })
 		ref = groupRef,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.38),
-		Size = UDim2.fromOffset(440, 160),
+		Size = UDim2.new(1, -24, 0, 160),
 		BackgroundTransparency = 1,
 		GroupTransparency = 1,
 		Active = false,
 		ZIndex = 40,
 	}, {
+		MaxSize = e("UISizeConstraint", { MaxSize = Vector2.new(440, 160), MinSize = Vector2.new(260, 140) }),
 		Scale = e("UIScale", { ref = scaleRef, Scale = 0.85 }),
 		Card = Components.Glass({ Size = UDim2.fromScale(1, 1), BackgroundTransparency = 0.22, Radius = 12, Active = false }, {
 			Accent = e("UIStroke", { Color = event.Accent, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),

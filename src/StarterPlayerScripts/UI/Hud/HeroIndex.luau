@@ -127,13 +127,13 @@ local WIELDERS_BY_TYPE = {
 	TOME = "Valeria (Exalted), Diran (Exalted)",
 }
 
-local ARTIFACT_EMOJI: { [string]: string } = {
-	BOW = "🏹",
-	SWORD_SHIELD = "🛡️",
-	DAGGERS = "🗡️",
-	AXE = "🪓",
-	STAFF = "🪄",
-	TOME = "📖",
+local ARTIFACT_BADGE: { [string]: string } = {
+	BOW = "BOW",
+	SWORD_SHIELD = "SWD",
+	DAGGERS = "DAG",
+	AXE = "AXE",
+	STAFF = "STF",
+	TOME = "TOM",
 }
 
 type Filter = "All" | "Owned" | "Missing"
@@ -336,13 +336,15 @@ local function ArtifactPreviewBox(props: { TemplateId: string, Archetype: string
 		ZIndex = props.ZIndex,
 	}, {
 		Corner = e("UICorner", { CornerRadius = UDim.new(0, 10) }),
-		FallbackEmoji = if not hasModel then e("TextLabel", {
+		FallbackBadge = if not hasModel then e("TextLabel", {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromOffset(48, 48),
+			Size = UDim2.fromOffset(56, 36),
 			BackgroundTransparency = 1,
-			Text = ARTIFACT_EMOJI[props.Archetype] or "⚔️",
-			TextSize = 34,
+			FontFace = Components.LabelFont,
+			Text = ARTIFACT_BADGE[props.Archetype] or "WPN",
+			TextColor3 = Color3.fromRGB(229, 196, 112),
+			TextSize = 18,
 			ZIndex = props.ZIndex + 1,
 		}) else nil,
 	})

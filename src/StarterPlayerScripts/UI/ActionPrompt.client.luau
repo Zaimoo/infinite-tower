@@ -47,13 +47,16 @@ local function keyLabel(prompt: ProximityPrompt, inputType: Enum.ProximityPrompt
 	return string.upper(text)
 end
 
-type View = { Billboard: BillboardGui, Cleanup: { RBXScriptConnection } }
+type View = { Billboard: BillboardGui, Cleanup: { RBXScriptConnection }, ReleaseHold: (() -> ())? }
 local views: { [ProximityPrompt]: View } = {}
 
 local function hide(prompt: ProximityPrompt)
 	local view = views[prompt]
 	if not view then return end
 	views[prompt] = nil
+	if view.ReleaseHold then
+		view.ReleaseHold()
+	end
 	for _, c in view.Cleanup do c:Disconnect() end
 	local card = view.Billboard:FindFirstChild("Card") :: GuiObject?
 	local scale = card and card:FindFirstChildOfClass("UIScale")
@@ -82,50 +85,52 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 	local touch = inputType == Enum.ProximityPromptInputType.Touch
 	local billboard = New("BillboardGui", {
 		Name = "Prompt_" .. prompt.Name, Adornee = adornee, AlwaysOnTop = false, Active = true,
-		Size = UDim2.fromOffset(320, 72), SizeOffset = Vector2.new(0, 0.5),
-		StudsOffset = Vector3.new(0, 1.5, 0), LightInfluence = 0, MaxDistance = prompt.MaxActivationDistance + 30,
+		Size = UDim2.fromOffset(360, 82), SizeOffset = Vector2.new(0, 0.5),
+		StudsOffset = Vector3.new(0, 1.8, 0), LightInfluence = 0, MaxDistance = prompt.MaxActivationDistance + 30,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling, ResetOnSpawn = false,
 	}, gui)
 
 	-- The card: a TextButton so touch and mouse can press it when the prompt is clickable.
 	local card: TextButton = New("TextButton", {
 		Name = "Card", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(0, 56), AutomaticSize = Enum.AutomaticSize.X,
+		Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(0, 64), AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = Color3.fromRGB(20, 28, 44), BackgroundTransparency = 0.08, BorderSizePixel = 0,
 		Active = prompt.ClickablePrompt, Selectable = false,
 	}, billboard)
-	Tokens.Paint(card, Tokens.Surface.Hud, Tokens.Radius.Panel, 2.5, 0.2)
+	New("UICorner", { CornerRadius = UDim.new(0, 14) }, card)
+	New("UIStroke", { Color = Color3.fromRGB(82, 188, 255), Thickness = 2.6, LineJoinMode = Enum.LineJoinMode.Round, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, card)
 	local scale = New("UIScale", { Scale = if UIFeel.ReducedMotion() then 1 else 0.6 }, card)
 
 	local content = New("Frame", {
-		Name = "Content", BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 56), AutomaticSize = Enum.AutomaticSize.X, ZIndex = 2,
+		Name = "Content", BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 64), AutomaticSize = Enum.AutomaticSize.X, ZIndex = 2,
 	}, card)
-	New("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 16) }, content)
+	New("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 18) }, content)
 	New("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
-		Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 12), SortOrder = Enum.SortOrder.LayoutOrder,
 	}, content)
 
 	-- Key cap with the hold ring drawn as a filling gold bar beneath it.
-	local cap = New("Frame", { Name = "KeyCap", LayoutOrder = 1, Size = UDim2.fromOffset(if touch then 52 else 40, 40), ZIndex = 3 }, content)
+	local cap = New("Frame", { Name = "KeyCap", LayoutOrder = 1, Size = UDim2.fromOffset(if touch then 56 else 44, 44), ZIndex = 3 }, content)
 	Tokens.Paint(cap, Tokens.Intent.Primary, Tokens.Radius.Tile, 2, 0.1)
-	Tokens.Label(cap, keyLabel(prompt, inputType), if touch then 15 else 20, "Title", {
+	Tokens.Label(cap, keyLabel(prompt, inputType), if touch then 16 else 22, "Title", {
 		Name = "Key", Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center,
 		TextColor3 = Tokens.Ink, TextStrokeTransparency = 1, ZIndex = 4,
 	})
 
 	local texts = New("Frame", {
-		Name = "Texts", LayoutOrder = 2, BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 44), AutomaticSize = Enum.AutomaticSize.X, ZIndex = 3,
+		Name = "Texts", LayoutOrder = 2, BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 50), AutomaticSize = Enum.AutomaticSize.X, ZIndex = 3,
 	}, content)
 	New("UIListLayout", { VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }, texts)
-	local objectLabel = Tokens.Label(texts, prompt.ObjectText, Tokens.Type.Caption, "Body", {
-		Name = "Object", LayoutOrder = 1, Size = UDim2.fromOffset(0, 16), AutomaticSize = Enum.AutomaticSize.X,
-		TextColor3 = Tokens.Text.Muted, Visible = prompt.ObjectText ~= "", ZIndex = 4,
+	local objectLabel = Tokens.Label(texts, prompt.ObjectText, 15, "Body", {
+		Name = "Object", LayoutOrder = 1, Size = UDim2.fromOffset(0, 20), AutomaticSize = Enum.AutomaticSize.X,
+		TextColor3 = Color3.fromRGB(196, 214, 236), Visible = prompt.ObjectText ~= "", ZIndex = 4,
 	})
-	local actionLabel = Tokens.Label(texts, prompt.ActionText, 18, "Title", {
-		Name = "Action", LayoutOrder = 2, Size = UDim2.fromOffset(0, 24), AutomaticSize = Enum.AutomaticSize.X,
+	local actionLabel = Tokens.Label(texts, prompt.ActionText, 21, "Title", {
+		Name = "Action", LayoutOrder = 2, Size = UDim2.fromOffset(0, 28), AutomaticSize = Enum.AutomaticSize.X,
 		TextColor3 = Tokens.Text.White, ZIndex = 4,
 	})
-	for _, l in { objectLabel, actionLabel } do New("UISizeConstraint", { MaxSize = Vector2.new(220, 40) }, l) end
+	for _, l in { objectLabel, actionLabel } do New("UISizeConstraint", { MaxSize = Vector2.new(250, 44) }, l) end
 
 	-- Hold progress along the card's bottom edge (HoldDuration > 0 only).
 	local track = New("Frame", {
@@ -168,8 +173,14 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 	end
 
 	-- Touch and mouse press the card itself (ClickablePrompt), like the default prompt.
+	local releaseHold: (() -> ())? = nil
 	if prompt.ClickablePrompt then
 		local pressed = false
+		releaseHold = function()
+			if not pressed then return end
+			pressed = false
+			prompt:InputHoldEnd()
+		end
 		table.insert(cleanup, card.InputBegan:Connect(function(input: InputObject)
 			if pressed then return end
 			if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -180,13 +191,12 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 		table.insert(cleanup, card.InputEnded:Connect(function(input: InputObject)
 			if not pressed then return end
 			if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-				pressed = false
-				prompt:InputHoldEnd()
+				if releaseHold then releaseHold() end
 			end
 		end))
 	end
 
-	views[prompt] = { Billboard = billboard, Cleanup = cleanup }
+	views[prompt] = { Billboard = billboard, Cleanup = cleanup, ReleaseHold = releaseHold }
 	if not UIFeel.ReducedMotion() then
 		TweenService:Create(scale, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 	end

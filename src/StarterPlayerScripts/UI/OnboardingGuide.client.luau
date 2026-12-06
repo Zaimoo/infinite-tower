@@ -425,7 +425,7 @@ local function modalControl(goal: any): (GuiObject?, boolean, string?)
 end
 
 -- The close button of the window on top, for when the open window is not the lesson's.
-local CLOSE_NAMES = { "CloseForgeButton", "GothicCloseButton", "CloseButton", "Close" }
+local CLOSE_NAMES = { "CloseForgeButton", "GothicCloseButton", "ExitButton", "CloseButton", "Close" }
 local function topCloseButton(): GuiObject?
 	local manager = _G.WindowManager
 	local top = manager and manager.Top and manager.Top()

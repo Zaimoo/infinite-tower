@@ -8,6 +8,7 @@
 
 local ContextActionService = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19,6 +20,9 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local HeroCatalog = require(Shared:WaitForChild("Config"):WaitForChild("HeroCatalog"))
 local TreeConfig = require(Shared:WaitForChild("Config"):WaitForChild("FortressTreeConfig"))
 local FortressTree = require(Shared:WaitForChild("Util"):WaitForChild("FortressTree"))
+local HubLayout = require(Shared:WaitForChild("Config"):WaitForChild("HubLayout"))
+local HudLayoutMath = require(Shared:WaitForChild("Util"):WaitForChild("HudLayoutMath"))
+local BillboardBudgetRules = require(Shared:WaitForChild("Util"):WaitForChild("BillboardBudgetRules"))
 local StatFormulas = require(Shared:WaitForChild("Util"):WaitForChild("StatFormulas"))
 
 local Theme = require(script.Parent:WaitForChild("Theme"))
@@ -51,12 +55,84 @@ if not TeleportRequest then
 end
 
 local lastTeleportClock = 0
-local function requestTeleport(destination: "Island" | "Hub" | "Tower" | "TowerGate")
-	local now = os.clock()
-	if now - lastTeleportClock < 1.5 then
+local pendingTeleportDest: string? = nil
+local pendingTeleportRequestId: string? = nil
+local pendingTeleportChanged = Instance.new("BindableEvent")
+local teleportListenerBound = false
+
+local function setPendingTeleport(dest: string?, reqId: string?)
+	if pendingTeleportDest == dest and pendingTeleportRequestId == reqId then
 		return
 	end
-	lastTeleportClock = now
+	pendingTeleportDest = dest
+	pendingTeleportRequestId = reqId
+	pendingTeleportChanged:Fire()
+end
+
+local requestTeleport: (destination: "Island" | "Hub" | "Tower" | "TowerGate", confirmOpts: { ConfirmToken: string?, ConfirmRelicId: number? }?) -> ()
+
+local function bindTeleportListener(remote: RemoteEvent)
+	if teleportListenerBound then
+		return
+	end
+	teleportListenerBound = true
+	remote.OnClientEvent:Connect(function(resp: any)
+		if type(resp) ~= "table" then
+			return
+		end
+		if resp.RequestId ~= nil and pendingTeleportRequestId ~= nil and resp.RequestId ~= pendingTeleportRequestId then
+			return
+		end
+		setPendingTeleport(nil, nil)
+		if resp.Status == "OK" then
+			lastTeleportClock = os.clock()
+			return
+		end
+		if resp.Status == "CONFIRM_RELIC_DROP" and type(resp.ConfirmToken) == "string" then
+			local dest = (resp.Destination or "Hub") :: "Island" | "Hub" | "Tower" | "TowerGate"
+			local relicName = if type(resp.RelicName) == "string" and resp.RelicName ~= "" then resp.RelicName else "your relic"
+			local reasonNote = if resp.Reason == "RELIC_CHANGED"
+				then "Your carried relic changed. "
+				elseif resp.Reason == "TOKEN_EXPIRED" then "Confirmation timed out. "
+				else ""
+			local okKit, Kit = pcall(require, script.Parent.Parent:WaitForChild("Kit"))
+			if okKit and Kit and Kit.Confirm then
+				Kit.Confirm.Ask({
+					Tier = "Soft",
+					Title = "Leave your relic behind?",
+					Body = string.format("%sFast travel drops %s where you stand. Carry it to a sanctuary to bank it safely.", reasonNote, relicName),
+					CancelText = "Keep relic",
+					ConfirmText = "Drop & travel",
+					ConfirmIntent = "Danger",
+					OnConfirm = function()
+						requestTeleport(dest, {
+							ConfirmToken = resp.ConfirmToken,
+							ConfirmRelicId = resp.RelicId,
+						})
+					end,
+				})
+			end
+		end
+	end)
+end
+
+if TeleportRequest then
+	bindTeleportListener(TeleportRequest)
+else
+	task.spawn(function()
+		local remote = Remotes:WaitForChild("TeleportRequest", 10) :: RemoteEvent?
+		if remote then
+			TeleportRequest = remote
+			bindTeleportListener(remote)
+		end
+	end)
+end
+
+requestTeleport = function(destination: "Island" | "Hub" | "Tower" | "TowerGate", confirmOpts: { ConfirmToken: string?, ConfirmRelicId: number? }?)
+	local now = os.clock()
+	if not confirmOpts and (now - lastTeleportClock < 1.5 or pendingTeleportDest ~= nil) then
+		return
+	end
 	if _G.SetViewSquad and _G.IsViewingSquad and _G.IsViewingSquad() then
 		_G.SetViewSquad(false)
 	end
@@ -64,7 +140,20 @@ local function requestTeleport(destination: "Island" | "Hub" | "Tower" | "TowerG
 		TeleportRequest = Remotes:FindFirstChild("TeleportRequest") :: RemoteEvent?
 	end
 	if TeleportRequest then
-		TeleportRequest:FireServer(destination)
+		bindTeleportListener(TeleportRequest)
+		local reqId = HttpService:GenerateGUID(false)
+		setPendingTeleport(destination, reqId)
+		TeleportRequest:FireServer(destination, {
+			RequestId = reqId,
+			ConfirmToken = if confirmOpts then confirmOpts.ConfirmToken else nil,
+			ConfirmRelicId = if confirmOpts then confirmOpts.ConfirmRelicId else nil,
+		})
+		-- Bounded timeout so travel buttons never remain stuck if a reply is lost.
+		task.delay(4.0, function()
+			if pendingTeleportRequestId == reqId then
+				setPendingTeleport(nil, nil)
+			end
+		end)
 	else
 		warn("[HudApp] TeleportRequest remote not found!")
 	end
@@ -258,25 +347,20 @@ end
 -- full-screen layer. Each pill is a rounded rectangle with bold text and no icon. When the top
 -- bar has no room for the row (a narrow phone), it sits just under the bar instead.
 local TRAVEL_GAP = 8
-local function travelPillSize(compact: boolean): Vector2
-	return if compact then Vector2.new(74, 30) else Vector2.new(92, 36)
-end
-local function travelRowWidth(count: number, compact: boolean): number
-	return count * travelPillSize(compact).X + (count - 1) * TRAVEL_GAP
-end
--- True when the row fits in the free part of Roblox's top bar (leaving room for the 8 px gap + 44 px Settings button on the left).
-local TOPBAR_SETTINGS_RESERVE = 64
-local function travelFitsTopbar(count: number, compact: boolean): boolean
+local TOPBAR_SETTINGS_RESERVE = 118 -- Settings gear + People toggle beside Roblox's topbar
+local function travelFitsTopbar(count: number, compact: boolean, screenX: number): boolean
 	local bar = GuiService.TopbarInset
-	return bar.Height >= travelPillSize(compact).Y and (bar.Width - TOPBAR_SETTINGS_RESERVE) >= travelRowWidth(count, compact) + 16
+	local pillW, pillH = HudLayoutMath.TravelPillSize(compact, true, screenX, count, TRAVEL_GAP)
+	local rowW = count * pillW + (count - 1) * TRAVEL_GAP
+	return bar.Height >= pillH and (bar.Width - TOPBAR_SETTINGS_RESERVE) >= rowW + 16
 end
-local function travelRow(buttons: { any }, compact: boolean, screenX: number, below: number)
-	local pill = travelPillSize(compact)
-	local width = travelRowWidth(#buttons, compact)
+local function travelRow(buttons: { any }, compact: boolean, screenX: number, below: number, pendingDest: string?, currentLocation: string?)
+	local inBar = travelFitsTopbar(#buttons, compact, screenX)
+	local pillW, pillH = HudLayoutMath.TravelPillSize(compact, inBar, screenX, #buttons, TRAVEL_GAP)
+	local width = #buttons * pillW + (#buttons - 1) * TRAVEL_GAP
 	local bar = GuiService.TopbarInset
-	local inBar = travelFitsTopbar(#buttons, compact)
 	local centerX = if inBar then math.clamp(screenX / 2, bar.Min.X + TOPBAR_SETTINGS_RESERVE + width / 2 + 8, bar.Max.X - width / 2 - 8) else screenX / 2
-	local top = if inBar then bar.Min.Y + math.floor((bar.Height - pill.Y) / 2) else bar.Max.Y + below
+	local top = if inBar then bar.Min.Y + math.floor((bar.Height - pillH) / 2) else bar.Max.Y + below
 	local children: { [string]: any } = {
 		Layout = e("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal,
@@ -286,12 +370,15 @@ local function travelRow(buttons: { any }, compact: boolean, screenX: number, be
 	}
 	for i, b in buttons do
 		local accent: Color3 = b.Accent
+		local isPending = pendingDest ~= nil and (pendingDest == b.Destination or (pendingDest == "TowerGate" and b.Destination == "Tower"))
+		local isHere = currentLocation ~= nil and currentLocation == b.Destination
 		children["B" .. i] = e("TextButton", {
-			Name = b.Label .. "RailButton", -- the onboarding guide points at these names
+			Name = b.ButtonName, -- preserved for OnboardingGuide ("IslandRailButton", "HubRailButton", "TowerRailButton")
 			LayoutOrder = i,
-			Size = UDim2.fromOffset(pill.X, pill.Y),
+			Size = UDim2.fromOffset(pillW, pillH),
 			BackgroundColor3 = accent,
-			AutoButtonColor = true,
+			BackgroundTransparency = if isPending then 0.25 else 0,
+			AutoButtonColor = not isPending,
 			Text = "",
 			[React.Event.Activated] = b.OnActivated,
 		}, {
@@ -302,16 +389,25 @@ local function travelRow(buttons: { any }, compact: boolean, screenX: number, be
 			}),
 			Edge = e("UIStroke", {
 				ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-				Color = Color3.fromRGB(6, 10, 16),
-				Thickness = 2,
+				Color = if isPending or isHere then Color3.fromRGB(255, 232, 160) else Color3.fromRGB(6, 10, 16),
+				Thickness = if isPending or isHere then 2.5 else 2,
 			}),
+			Pin = if isHere and not isPending then e("Frame", {
+				Name = "LocationPin",
+				AnchorPoint = Vector2.new(0.5, 1),
+				Position = UDim2.new(0.5, 0, 1, -2),
+				Size = UDim2.fromOffset(18, 3),
+				BackgroundColor3 = Color3.fromRGB(255, 238, 176),
+				BorderSizePixel = 0,
+				ZIndex = 5,
+			}, { Corner = e("UICorner", { CornerRadius = UDim.new(1, 0) }) }) else nil,
 			Label = Components.HeavyLabel({
-				Size = UDim2.new(1, -12, 1, -8),
-				Position = UDim2.fromOffset(6, 4),
-				Text = string.upper(b.Label),
+				Size = UDim2.new(1, -10, 1, -8),
+				Position = UDim2.fromOffset(5, 3),
+				Text = if isPending then "..." else string.upper(b.Label),
 				Gold = false,
 				Outline = 2,
-				MaxSize = if compact then 15 else 18,
+				MaxSize = if compact then 14 else 16,
 			}),
 		})
 	end
@@ -327,7 +423,7 @@ local function travelRow(buttons: { any }, compact: boolean, screenX: number, be
 			Name = "TravelRow",
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.fromOffset(centerX, top),
-			Size = UDim2.fromOffset(width, pill.Y),
+			Size = UDim2.fromOffset(width, pillH),
 			BackgroundTransparency = 1,
 		}, children),
 	}), LocalPlayer:WaitForChild("PlayerGui"))
@@ -344,11 +440,23 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 	local _, setRevision = React.useState(0)
 	local _, setTick = React.useState(0)
 	local screen, setScreen = React.useState(props.Root.AbsoluteSize)
+	local preferredInput, setPreferredInput = React.useState(UserInputService.PreferredInput)
+	local pendingDest, setPendingDest = React.useState(pendingTeleportDest)
 	-- Re-render when any window opens or closes (the HUD currency bar follows the top window).
 	local _, setWindowTick = React.useState(0)
 	React.useEffect(function()
 		local conn = WindowManager.Changed:Connect(function() setWindowTick(function(n: number) return n + 1 end) end)
-		return function() conn:Disconnect() end
+		local inputConn = UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+			setPreferredInput(UserInputService.PreferredInput)
+		end)
+		local travelConn = pendingTeleportChanged.Event:Connect(function()
+			setPendingDest(pendingTeleportDest)
+		end)
+		return function()
+			conn:Disconnect()
+			inputConn:Disconnect()
+			travelConn:Disconnect()
+		end
 	end, {})
 	local indexOpen, setIndexOpen = React.useState(false)
 	local indexInitialMode, setIndexInitialMode = React.useState("HEROES" :: "HEROES" | "ARTIFACTS")
@@ -392,12 +500,30 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 			Whistles.Changed:Connect(function() setTick(os.clock()) end),
 			props.Root:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() setScreen(props.Root.AbsoluteSize) end),
 		}
-		-- Live status, cooldown sweeps and coma countdowns refresh at 5 Hz.
+		-- Adaptive tick: 5 Hz while combat, whistles, duels, raids or coma countdowns are active;
+		-- 1 Hz when calm in the Hub to eliminate idle HUD tree churn.
 		local alive = true
 		task.spawn(function()
 			while alive do
-				task.wait(0.2)
-				setTick(os.clock())
+				local active = Whistles.OnFloor()
+					or Whistles.InDuel()
+					or Whistles.Remaining("Overdrive") > 0
+					or Whistles.Remaining("Recall") > 0
+					or Store.SquadAssignment ~= nil
+					or Store.ViewingSquad
+				if not active and Store.Profile and Store.Profile.Heroes then
+					local nowSec = os.time()
+					for _, hero in pairs(Store.Profile.Heroes) do
+						if (hero.ComaUntilTimestamp or 0) > nowSec then
+							active = true
+							break
+						end
+					end
+				end
+				task.wait(if active then 0.2 else 1.0)
+				if alive and not Store.ModalFocus then
+					setTick(os.clock())
+				end
 			end
 		end)
 		return function()
@@ -575,29 +701,37 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 		if fresh > 0 and not indexOpen then setNewHeroes(newHeroes + fresh) end
 	end, { Store.Revision })
 
-	local compact = screen.X < 700 or screen.Y < 480
 	local goal = Store.Goal
 	local rows, lockedText = buildRows(profile)
 	local emptySlots = 0
 	for _, r in rows do if not r.Hero then emptySlots += 1 end end
-	-- The status card grows to the right with each open slot. Tiles shrink to stay clear of the
-	-- Squad Power badge; if even the smallest tiles would reach it, use the compact portrait strip.
 	local lockedRange = if lockedText then string.format("%d–%d", #rows + 1, TreeConfig.MaxSquadSlots) else nil
-	local assignButtonWidth = 80
-	local roomForCard = screen.X - 2 * L.Edge - L.PowerBadgeWidth - L.ZoneGap - Components.DrawerTabWidth - assignButtonWidth
-	local tileWidth = Components.StatusTileMax
-	if not compact then
-		local fixed = Components.StatusCardWidth(0, lockedText ~= nil, 0) + #rows * 6
-		tileWidth = math.min(Components.StatusTileMax, math.floor((roomForCard - fixed) / math.max(1, #rows)))
-		if tileWidth < Components.StatusTileMin then compact = true end
-	end
-	local cardHeight = Components.StatusCardHeight(#rows, lockedText ~= nil, compact)
 
 	-- Danger (a hero Down, or a squad alert) opens the drawer; phones stay collapsed unless tapped.
 	local phone = screen.X < 700
 	local danger = squadAlertShowing()
 	for _, r in rows do if r.State == "Down" then danger = true end end
 	local drawerOpen = userOpen or (autoOpen and not phone)
+	local raidChip = RaidHud.ChipVisible(raid.Phase, raid.InRaid)
+	local goalHeight = if goal then Components.GoalCardHeight(goal, Store.GuideV2) else 0
+	local layout = HudLayoutMath.Solve({
+		ScreenX = screen.X,
+		ScreenY = screen.Y,
+		Edge = L.Edge,
+		TopZone = L.TopZone,
+		GoalHeight = goalHeight,
+		ZoneGap = L.ZoneGap,
+		StackGap = L.StackGap,
+		OpenSlots = math.max(1, #rows),
+		HasLocked = lockedText ~= nil,
+		DrawerExpanded = drawerOpen or layoutOpen,
+		HasRaidChip = raidChip,
+		RaidChipHeight = RaidHud.ChipHeight,
+		Touch = preferredInput == Enum.PreferredInput.Touch,
+	})
+	local compact = layout.Compact
+	local tileWidth = layout.TileWidth
+	local cardHeight = layout.CardHeight
 	React.useEffect(function()
 		if danger then
 			if not suppressAuto then setAutoOpen(true) end
@@ -687,6 +821,7 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 			Label = "Index",
 			Accent = Color3.fromRGB(251, 191, 36), -- #FBBF24 Amber / Gold
 			Badge = newHeroes,
+			BadgeTone = "Info",
 			OnActivated = function()
 				if _G.OpenHeroIndex then
 					_G.OpenHeroIndex()
@@ -698,6 +833,7 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 			Label = "Upgrades",
 			Accent = Color3.fromRGB(56, 189, 248), -- #38BDF8 Ice Cyan
 			Badge = buildableNodes(profile),
+			BadgeTone = "Info",
 			OnActivated = function()
 				call("OpenFacilityHUD", "FortressTree")
 			end,
@@ -706,13 +842,17 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 
 	local overdriveBlocked = Whistles.Blocked("Overdrive")
 	local recallBlocked = Whistles.Blocked("Recall")
-	-- Right Rail: the Store, the Battle Pass and free rewards, then the two combat whistles.
-	local rightButtons = {
+	local preferredName = preferredInput.Name
+	local overdriveHint = HudLayoutMath.ResolveKeyHint(preferredName, "Q", "LB")
+	local recallHint = HudLayoutMath.ResolveKeyHint(preferredName, "E", "RB")
+	local showWhistles = Whistles.OnFloor() or Whistles.InDuel()
+	-- Right Rail: calm Store/Pass/Rewards in Home/Hub; combat whistles appear only on Tower floors or duels.
+	local rightButtons: { any } = {
 		{
 			Icon = "Shop",
 			Label = "Store",
 			Accent = Color3.fromRGB(250, 204, 21), -- #FACC15 Gold
-			Wiggle = not shopOpen,
+			Wiggle = false,
 			OnActivated = function()
 				if _G.OpenRobuxShop then
 					_G.OpenRobuxShop()
@@ -745,11 +885,13 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 				end
 			end,
 		},
-		{
+	}
+	if showWhistles then
+		table.insert(rightButtons, {
 			Icon = "Overdrive",
 			Label = "Overdrive",
 			Accent = Color3.fromRGB(245, 158, 11),
-			KeyHint = "Q",
+			KeyHint = overdriveHint,
 			Cooldown = Whistles.Remaining("Overdrive"),
 			CooldownTotal = Whistles.CooldownOf("Overdrive"),
 			Disabled = overdriveBlocked ~= nil,
@@ -757,12 +899,12 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 			OnActivated = function()
 				Whistles.Fire("Overdrive")
 			end,
-		},
-		{
+		})
+		table.insert(rightButtons, {
 			Icon = "Recall",
 			Label = "Recall",
 			Accent = Color3.fromRGB(34, 211, 238),
-			KeyHint = "E",
+			KeyHint = recallHint,
 			Cooldown = Whistles.Remaining("Recall"),
 			CooldownTotal = Whistles.CooldownOf("Recall"),
 			Disabled = recallBlocked ~= nil,
@@ -770,12 +912,14 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 			OnActivated = function()
 				Whistles.Fire("Recall")
 			end,
-		},
-	}
-	-- Travel row (top centre): teleports to the Island, the Hub and the Tower.
+		})
+	end
+	-- Travel row (top centre): Home, Hub and Tower Gate (keeps legacy ButtonName for OnboardingGuide).
 	local travelButtons = {
 		{
-			Label = "Island",
+			Label = "Home",
+			ButtonName = "IslandRailButton",
+			Destination = "Island",
 			Accent = Color3.fromRGB(52, 211, 153), -- #34D399 Emerald
 			OnActivated = function()
 				requestTeleport("Island")
@@ -783,13 +927,17 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 		},
 		{
 			Label = "Hub",
+			ButtonName = "HubRailButton",
+			Destination = "Hub",
 			Accent = Color3.fromRGB(245, 158, 11), -- #F59E0B Royal Amber
 			OnActivated = function()
 				requestTeleport("Hub")
 			end,
 		},
 		{
-			Label = "Tower",
+			Label = "Tower Gate",
+			ButtonName = "TowerRailButton",
+			Destination = "Tower",
 			Accent = Color3.fromRGB(239, 68, 68), -- #EF4444 Crimson
 			OnActivated = function()
 				requestTeleport("Tower")
@@ -797,43 +945,40 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 		},
 	}
 
-	-- Gold and Gems ride on the Squad drawer's top edge; the Left Rail stops above both. The rail
-	-- uses the drawer's height until a collapse has finished sliding (`layoutOpen`).
-	local currencyGap = 8
-	local currencyBottom = L.Edge + Components.DrawerHeight(drawerOpen or layoutOpen, cardHeight) + currencyGap
-	-- Both rails start at the top of the safe area, just under Roblox's top bar.
-	local leftTop = L.Edge
-	local leftBottom = screen.Y - currencyBottom - Components.CurrencyBarHeight - L.StackGap
-	-- The timed tower event badge (Phase G) sits 8 px above Squad Power; the Right Rail stops above both.
-	local powerDrawn = if compact then 44 else L.PowerBadgeHeight
-	local eventBottom = L.Edge + powerDrawn + 8
-	local eventHeight = if compact then 40 else L.EventBadgeHeight
-	-- While the Raid Portal is open (outside the arena), the raid chip stacks above the event badge.
-	local raidChip = RaidHud.ChipVisible(raid.Phase, raid.InRaid)
-	local raidChipBottom = eventBottom + eventHeight + 8
-	local rightBottom = screen.Y - eventBottom - eventHeight - L.StackGap - (if raidChip then RaidHud.ChipHeight + 8 else 0)
-	-- Top right, top to bottom: the Next Goal card, then the Right Rail. Positions are in the Root's
-	-- coordinates unless noted.
-	local goalBlock = if goal then Components.GoalCardHeight(goal, Store.GuideV2) + L.ZoneGap else 0
-	local goalTop = L.TopZone
-	local rightTop = L.TopZone + goalBlock
+	local currentLocation: string? = nil
 	do
-		local open = drawerOpen or layoutOpen
-		local cardWidth = if compact then 20 + (#rows + (if lockedText then 1 else 0)) * 54
-			else Components.StatusCardWidth(#rows, lockedText ~= nil, tileWidth)
-		local width = if open then cardWidth + Components.DrawerTabWidth else Components.StripWidth(#rows, lockedText ~= nil)
-		Store.DrawerRight = L.Edge + width + assignButtonWidth
-		Store.DrawerTop = currencyBottom + Components.CurrencyBarHeight
+		local char = LocalPlayer.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root then
+			local plotIdx = profile and profile.PlotIndex
+			local plotCentre = if type(plotIdx) == "number" and HubLayout.PlotSlots[plotIdx] then HubLayout.PlotCentre(plotIdx) else nil
+			currentLocation = BillboardBudgetRules.ClassifyHubLocation(
+				root.Position.X,
+				root.Position.Z,
+				Store.PlayerFloorId,
+				if plotCentre then plotCentre.X else nil,
+				if plotCentre then plotCentre.Z else nil,
+				(HubLayout.TowerClearRadius or 420) + 20,
+				HubLayout.CausewayParkZ() + 10
+			)
+		end
 	end
-	local leftSize = railSize(#leftButtons, leftBottom - leftTop)
-	-- The travel row sits inside Roblox's top bar, above the safe area, so nothing in the HUD has
-	-- to make room for it. Only when the bar is too narrow does it drop under the bar (and under
-	-- the floor boss banner when that shows), pushing the View Squad bar down. It is hidden
-	-- during a duel.
+
+	-- Single layout owner (HudLayoutMath): guarantees non-overlapping bottom/side zones on all screens.
 	local travelBelow = if isFloorBossBannerVisible() then 96 else 8
 	local travelShown = not (_G.IsDuelActive and _G.IsDuelActive())
-	local travelInBar = travelFitsTopbar(#travelButtons, compact)
-	local viewSquadTop = if travelShown and not travelInBar then travelBelow + travelPillSize(compact).Y + 10 else travelBelow + 6
+	local travelInBar = travelFitsTopbar(#travelButtons, compact, screen.X)
+	local _, travelPillH = HudLayoutMath.TravelPillSize(compact, travelInBar, screen.X, #travelButtons, TRAVEL_GAP)
+	local topSafeClear = if travelShown and not travelInBar then travelBelow + travelPillH + 8 else L.Edge
+	local leftTop = math.max(layout.LeftTop, topSafeClear)
+	local leftBottom = layout.LeftBottom
+	local goalTop = if layout.Narrow then math.max(L.Edge, topSafeClear) else L.TopZone
+	local rightTop = goalTop + (if goalHeight > 0 then goalHeight + L.ZoneGap else 0)
+	local rightBottom = layout.RightBottom
+	Store.DrawerRight = layout.Rects.Drawer.X + layout.Rects.Drawer.W + (if layout.AssignMode == "BesideDrawer" then 8 + layout.AssignWidth else 0)
+	Store.DrawerTop = layout.CurrencyBottom + layout.CurrencyHeight
+	local leftSize = railSize(#leftButtons, leftBottom - leftTop)
+	local viewSquadTop = if travelShown and not travelInBar then travelBelow + travelPillH + 10 else travelBelow + 6
 	local rightSize = railSize(#rightButtons, rightBottom - rightTop)
 
 	local breakdown = {}
@@ -857,7 +1002,7 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 		Goal = if not modalFocus then e(Components.NextGoalCard, {
 			Goal = goal, Top = goalTop, GuideAction = if Store.GuideV2 then Store.GuideAction else nil, GuideVisible = Store.GuideVisible,
 		}) else nil,
-		Travel = if not modalFocus and travelShown then travelRow(travelButtons, compact, screen.X, travelBelow) else nil,
+		Travel = if not modalFocus and travelShown then travelRow(travelButtons, compact, screen.X, travelBelow, pendingDest, currentLocation) else nil,
 		ForgeRoll = e(ForgeRollHud, {
 			Profile = profile,
 			Compact = compact,
@@ -870,13 +1015,21 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 			else rail("RightRail", "Right", rightTop, rightBottom, rightSize, rightBottom - rightTop, rightButtons, screen.Y),
 		-- Raid: Leave sits bottom centre, just above the Squad Status card (it tracks the drawer's slide).
 		RaidLeave = if not modalFocus and raid.InRaid then e(RaidHud.LeaveButton, {
-			Bottom = L.Edge + Components.DrawerHeight(drawerOpen or layoutOpen, cardHeight) + 12,
+			Bottom = L.Edge + layout.DrawerHeight + 12,
 		}) else nil,
-		RaidChip = if not modalFocus and raidChip then e(RaidHud.HubChip, { Bottom = raidChipBottom, Compact = compact }) else nil,
+		RaidChip = if not modalFocus and raidChip then e(RaidHud.HubChip, {
+			Bottom = layout.RaidChipBottom,
+			Compact = compact,
+			Width = layout.EventWidth,
+		}) else nil,
 		Status = if not modalFocus and profile then e(Components.SquadDrawer, {
 			Rows = rows, LockedText = lockedText, LockedRange = lockedRange, Compact = compact, TileWidth = tileWidth,
-			CardHeight = cardHeight, Expanded = drawerOpen,
+			CardWidth = layout.CardWidth, CardHeight = cardHeight,
+			StripSlotSize = layout.StripSlotSize, StripGap = layout.StripGap, CollapsedWidth = layout.DrawerCollapsedWidth,
+			CurrencyWidth = layout.CurrencyWidth,
+			Expanded = drawerOpen,
 			SquadAssignment = Store.SquadAssignment,
+			AssignMode = layout.AssignMode,
 			OnAssignSquad = function() call("OpenTowerSelector", "ASSIGN") end,
 			OnToggle = function() if toggleRef.current then toggleRef.current() end end,
 			OnRow = openSquad,
@@ -885,27 +1038,50 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 				Gold = profile.Currencies and profile.Currencies.Gold or 0,
 				Gems = profile.Currencies and profile.Currencies.Gems or 0,
 				Position = UDim2.fromScale(0, 1),
-				Width = Components.CurrencyBarWidth,
+				Width = layout.CurrencyWidth,
+				ChipWidth = layout.CurrencyChipWidth,
 			}),
+		}) else nil,
+		DockedAssign = if not modalFocus and profile and layout.AssignMode == "RightDock" then e(Components.RailButton, {
+			Name = "AssignSquadButton",
+			AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.new(1, -L.Edge, 1, -L.Edge + 2),
+			Icon = "Squad",
+			Label = if Store.SquadAssignment ~= nil then ("Floor " .. tostring(Store.SquadAssignment)) else "Send Squad",
+			Accent = Color3.fromRGB(56, 189, 248),
+			Order = 1,
+			Size = layout.AssignButtonSize,
+			OnActivated = function() call("OpenTowerSelector", "ASSIGN") end,
 		}) else nil,
 		ViewSquad = if not modalFocus and hasSquadHeroes and (Store.SquadAssignment ~= nil or Store.ViewingSquad) and not (_G.IsDuelActive and _G.IsDuelActive()) then e(Components.ViewSquadBar, {
 			SquadAssignment = Store.SquadAssignment,
 			PlayerFloorId = Store.PlayerFloorId,
 			ViewingSquad = Store.ViewingSquad,
 			Compact = compact,
+			PreferredInput = preferredInput,
 			Top = viewSquadTop,
 			OnToggleView = function() call("ToggleViewSquad") end,
 			OnRecall = function() call("TowerRecallSquad") end,
 		}) else nil,
-		TowerEvent = if not modalFocus then e(TowerEventHud.Badge, { Compact = compact, Bottom = eventBottom }) else nil,
-		-- Running potion boosts (GDD §4.9), beside the currency bar; tapping one opens the Backpack.
+		TowerEvent = if not modalFocus then e(TowerEventHud.Badge, {
+			Compact = compact,
+			Bottom = layout.EventBottom,
+			Width = layout.EventWidth,
+			Height = layout.EventHeight,
+		}) else nil,
+		-- Running potion boosts (GDD §4.9), beside the currency bar (or cleanly above on narrow screens).
 		Boosts = if not modalFocus and profile then e(BoostStrip.Strip, {
-			Left = L.Edge + Components.CurrencyBarWidth + 8,
-			Bottom = currencyBottom + (Components.CurrencyBarHeight - BoostStrip.Height) / 2,
+			Left = layout.BoostLeft,
+			Bottom = layout.BoostBottom,
 			OnActivated = function() if _G.OpenBackpack then _G.OpenBackpack() end end,
 		}) else nil,
 		Power = if not modalFocus and profile then e(Components.SquadPowerBadge, {
-			Power = profile.SquadPower or 0, Breakdown = breakdown, Compact = compact,
+			Power = profile.SquadPower or 0,
+			Breakdown = breakdown,
+			Compact = compact,
+			Width = layout.PowerWidth,
+			Height = layout.PowerHeight,
+			Bottom = layout.PowerBottom,
 		}) else nil,
 		-- Screens and the Pit tabs render above the building screens; the zones above stay behind them.
 		Overlay = ReactRoblox.createPortal({

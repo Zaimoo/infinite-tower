@@ -67,14 +67,14 @@ end
 local sfxGroup: SoundGroup? = nil
 local function group(): SoundGroup
 	if sfxGroup and sfxGroup.Parent then return sfxGroup end
-	local existing = SoundService:FindFirstChild("SFX")
+	local existing = SoundService:FindFirstChild("SG_SFX") or SoundService:FindFirstChild("SFX")
 	if existing and existing:IsA("SoundGroup") then
 		sfxGroup = existing
 		return existing
 	end
-	-- Settings looks this group up by name, so creating it here makes the SFX slider work.
+	-- SettingsAudioEngine binds SG_SFX (with SFX fallback), so creating SG_SFX keeps sliders in sync.
 	local g = Instance.new("SoundGroup")
-	g.Name = "SFX"
+	g.Name = "SG_SFX"
 	g.Volume = 0.65
 	g.Parent = SoundService
 	sfxGroup = g

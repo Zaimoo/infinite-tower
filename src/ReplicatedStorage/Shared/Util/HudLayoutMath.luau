@@ -1,0 +1,366 @@
+--!strict
+-- ReplicatedStorage/Shared/Util/HudLayoutMath.luau
+-- Single layout owner for the HUD's bottom dock, rails, and travel row (hub-polish Step 1A).
+-- Pure geometry: given live safe-area dimensions, squad slot count, drawer expansion and active
+-- badges, returns non-overlapping logical-pixel rectangles across portrait/landscape phones,
+-- tablets, desktop, and ultrawide viewports.
+
+export type Rect = {
+	X: number,
+	Y: number,
+	W: number,
+	H: number,
+}
+
+export type Inputs = {
+	ScreenX: number,
+	ScreenY: number,
+	Edge: number?,
+	TopZone: number?,
+	GoalHeight: number?,
+	ZoneGap: number?,
+	StackGap: number?,
+	OpenSlots: number,
+	HasLocked: boolean,
+	DrawerExpanded: boolean,
+	HasRaidChip: boolean,
+	RaidChipHeight: number?,
+	Touch: boolean?,
+}
+
+export type BottomLayout = {
+	Compact: boolean,
+	Narrow: boolean,
+	Short: boolean,
+	TileWidth: number,
+	StripSlotSize: number,
+	StripGap: number,
+	DrawerCollapsedWidth: number,
+	CardWidth: number,
+	CardHeight: number,
+	DrawerWidth: number,
+	DrawerHeight: number,
+	AssignWidth: number,
+	AssignHeight: number,
+	AssignButtonSize: number,
+	AssignMode: "BesideDrawer" | "RightDock",
+	CurrencyWidth: number,
+	CurrencyChipWidth: number,
+	CurrencyHeight: number,
+	CurrencyBottom: number,
+	PowerWidth: number,
+	PowerHeight: number,
+	PowerBottom: number,
+	EventWidth: number,
+	EventHeight: number,
+	EventBottom: number,
+	RaidChipBottom: number,
+	BoostLeft: number,
+	BoostBottom: number,
+	LeftTop: number,
+	LeftBottom: number,
+	RightTop: number,
+	RightBottom: number,
+	-- Resolved logical-pixel bounding boxes inside the inset-aware HUD root (origin top-left).
+	Rects: {
+		Drawer: Rect,
+		Assign: Rect,
+		Currency: Rect,
+		Power: Rect,
+		Event: Rect,
+		RaidChip: Rect?,
+	},
+}
+
+local HudLayoutMath = {}
+
+HudLayoutMath.STRIP_HEIGHT = 56
+HudLayoutMath.STRIP_PAD = 6
+HudLayoutMath.STRIP_SLOT_DEFAULT = 44
+HudLayoutMath.STRIP_SLOT_MIN = 44 -- never shrink below 44px touch target
+HudLayoutMath.STRIP_GAP_DEFAULT = 4
+HudLayoutMath.DRAWER_TAB_WIDTH = 50 -- 6px gap + 44px collapse tab
+HudLayoutMath.STATUS_TILE_MAX = 180
+HudLayoutMath.STATUS_TILE_MIN = 136
+HudLayoutMath.LOCKED_TILE = 92
+HudLayoutMath.CARD_PAD = 10
+HudLayoutMath.CARD_HEADER_H = 22
+HudLayoutMath.CARD_TILE_H = 86
+HudLayoutMath.CARD_TILE_GAP = 6
+HudLayoutMath.CURRENCY_HEIGHT = 40
+HudLayoutMath.CURRENCY_WIDTH_MAX = 296
+HudLayoutMath.POWER_WIDTH_DESKTOP = 200
+HudLayoutMath.POWER_HEIGHT_DESKTOP = 58
+HudLayoutMath.EVENT_HEIGHT_DESKTOP = 52
+HudLayoutMath.POWER_WIDTH_COMPACT = 130
+HudLayoutMath.POWER_HEIGHT_COMPACT = 44
+HudLayoutMath.EVENT_HEIGHT_COMPACT = 40
+HudLayoutMath.POWER_WIDTH_NARROW = 116
+HudLayoutMath.POWER_HEIGHT_NARROW = 44
+HudLayoutMath.EVENT_HEIGHT_NARROW = 40
+HudLayoutMath.ZONE_GAP_HORIZONTAL = 8
+HudLayoutMath.ROW_GAP = 8
+
+-- True when two axis-aligned rectangles have a positive-area intersection.
+function HudLayoutMath.Intersects(a: Rect, b: Rect): boolean
+	return a.X < (b.X + b.W) and (a.X + a.W) > b.X and a.Y < (b.Y + b.H) and (a.Y + a.H) > b.Y
+end
+
+function HudLayoutMath.StatusCardWidth(tiles: number, hasLocked: boolean, tileWidth: number): number
+	local count = tiles + (if hasLocked then 1 else 0)
+	return HudLayoutMath.CARD_PAD * 2
+		+ tiles * tileWidth
+		+ (if hasLocked then HudLayoutMath.LOCKED_TILE else 0)
+		+ math.max(0, count - 1) * HudLayoutMath.CARD_TILE_GAP
+end
+
+function HudLayoutMath.StatusCardHeight(compact: boolean): number
+	if compact then
+		return 66
+	end
+	return HudLayoutMath.CARD_PAD * 2 + HudLayoutMath.CARD_HEADER_H + HudLayoutMath.CARD_TILE_H
+end
+
+function HudLayoutMath.StripWidth(slots: number, hasLocked: boolean, slotSize: number?, gap: number?): number
+	local s = slotSize or HudLayoutMath.STRIP_SLOT_DEFAULT
+	local g = gap or HudLayoutMath.STRIP_GAP_DEFAULT
+	local count = slots + (if hasLocked then 1 else 0) + 1 -- + chevron toggle
+	return HudLayoutMath.STRIP_PAD * 2 + count * s + math.max(0, count - 1) * g
+end
+
+function HudLayoutMath.ResolveKeyHint(preferredInput: string, keyboardHint: string, gamepadHint: string?): string?
+	if preferredInput == "KeyboardAndMouse" then
+		return keyboardHint
+	elseif preferredInput == "Gamepad" then
+		return gamepadHint
+	end
+	return nil
+end
+
+function HudLayoutMath.TravelPillSize(compact: boolean, inTopbar: boolean, screenX: number, count: number, gap: number?): (number, number)
+	local g = gap or 8
+	if inTopbar then
+		return if compact then 86 else 106, if compact then 34 else 38
+	end
+	-- Outside the topbar (narrow phones / portrait): guarantee >= 44px touch target height.
+	local maxPerPill = math.floor((math.max(180, screenX - 24) - math.max(0, count - 1) * g) / math.max(1, count))
+	local w = math.clamp(maxPerPill, 64, if compact then 110 else 116)
+	return w, 44
+end
+
+function HudLayoutMath.Solve(input: Inputs): BottomLayout
+	local screenX = math.max(280, math.floor(input.ScreenX))
+	local screenY = math.max(280, math.floor(input.ScreenY))
+	local edge = input.Edge or 12
+	local topZone = input.TopZone or 92
+	local goalHeight = input.GoalHeight or 0
+	local zoneGap = input.ZoneGap or 16
+	local stackGap = input.StackGap or 12
+	local openSlots = math.clamp(math.floor(input.OpenSlots), 1, 5)
+	local hasLocked = input.HasLocked == true
+	local expanded = input.DrawerExpanded == true
+	local hasRaidChip = input.HasRaidChip == true
+	local raidChipH = input.RaidChipHeight or 44
+	local gap = HudLayoutMath.ZONE_GAP_HORIZONTAL
+	local rowGap = HudLayoutMath.ROW_GAP
+
+	local usableW = math.max(240, screenX - 2 * edge)
+	local narrow = screenX < 540
+	local short = screenY < 480
+	local compact = screenX < 700 or short
+
+	local powerW: number
+	local powerH: number
+	local eventW: number
+	local eventH: number
+	if narrow then
+		powerW = math.min(HudLayoutMath.POWER_WIDTH_NARROW, math.floor(usableW * 0.34))
+		powerH = HudLayoutMath.POWER_HEIGHT_NARROW
+		eventW = powerW
+		eventH = HudLayoutMath.EVENT_HEIGHT_NARROW
+	elseif compact then
+		powerW = HudLayoutMath.POWER_WIDTH_COMPACT
+		powerH = HudLayoutMath.POWER_HEIGHT_COMPACT
+		eventW = powerW
+		eventH = HudLayoutMath.EVENT_HEIGHT_COMPACT
+	else
+		powerW = HudLayoutMath.POWER_WIDTH_DESKTOP
+		powerH = HudLayoutMath.POWER_HEIGHT_DESKTOP
+		eventW = powerW
+		eventH = HudLayoutMath.EVENT_HEIGHT_DESKTOP
+	end
+
+	-- Assign button footprint (kept >= 44x44 logical touch target).
+	local assignButtonSize = if compact then 44 else 48
+	local assignW = if narrow then 60 elseif compact then 68 else 72
+	local assignH = assignButtonSize + math.floor(math.floor(assignButtonSize * 0.36) * 0.55)
+
+	-- Narrow portrait phones stack Power & Event into Row 2/3 on the right, giving Row 1
+	-- exclusively to SquadDrawer + right-docked Assign so nothing can ever overlap.
+	local assignMode: "BesideDrawer" | "RightDock" = if narrow then "RightDock" else "BesideDrawer"
+	local row1MaxDrawerW = if narrow
+		then math.max(140, usableW - assignW - gap)
+		else math.max(160, usableW - powerW - gap - assignW - gap)
+
+	local stripGap = if narrow then 2 else HudLayoutMath.STRIP_GAP_DEFAULT
+	local stripSlotSize = HudLayoutMath.STRIP_SLOT_DEFAULT
+	local collapsedW = HudLayoutMath.StripWidth(openSlots, hasLocked, stripSlotSize, stripGap)
+	if collapsedW > row1MaxDrawerW then
+		-- Fit within row1MaxDrawerW by reducing horizontal padding/gap first; keep slot >= 40px on extreme <=320px screens.
+		local count = openSlots + (if hasLocked then 1 else 0) + 1
+		stripGap = 2
+		stripSlotSize = math.clamp(math.floor((row1MaxDrawerW - HudLayoutMath.STRIP_PAD * 2 - (count - 1) * stripGap) / count), 34, HudLayoutMath.STRIP_SLOT_DEFAULT)
+		collapsedW = math.min(row1MaxDrawerW, HudLayoutMath.StripWidth(openSlots, hasLocked, stripSlotSize, stripGap))
+	end
+
+	local tileWidth = HudLayoutMath.STATUS_TILE_MAX
+	local useCompactCard = compact
+	if not useCompactCard then
+		local roomForExpandedCard = row1MaxDrawerW - HudLayoutMath.DRAWER_TAB_WIDTH
+		local fixed = HudLayoutMath.StatusCardWidth(0, hasLocked, 0) + openSlots * HudLayoutMath.CARD_TILE_GAP
+		tileWidth = math.min(HudLayoutMath.STATUS_TILE_MAX, math.floor((roomForExpandedCard - fixed) / openSlots))
+		if tileWidth < HudLayoutMath.STATUS_TILE_MIN then
+			useCompactCard = true
+		end
+	end
+
+	local cardHeight = HudLayoutMath.StatusCardHeight(useCompactCard)
+	local rawCardWidth = if useCompactCard
+		then 20 + (openSlots + (if hasLocked then 1 else 0)) * 54
+		else HudLayoutMath.StatusCardWidth(openSlots, hasLocked, tileWidth)
+	local maxExpandedCardW = math.max(120, row1MaxDrawerW - HudLayoutMath.DRAWER_TAB_WIDTH)
+	local cardWidth = math.min(rawCardWidth, maxExpandedCardW)
+
+	local drawerW = if expanded then cardWidth + HudLayoutMath.DRAWER_TAB_WIDTH else collapsedW
+	local drawerH = if expanded then math.max(cardHeight, HudLayoutMath.STRIP_HEIGHT) else HudLayoutMath.STRIP_HEIGHT
+
+	-- Currency bar + right-side badges:
+	local currencyH = HudLayoutMath.CURRENCY_HEIGHT
+	local currencyBottom = edge + drawerH + rowGap
+	local currencyW: number
+	local powerBottom: number
+	local eventBottom: number
+	local raidChipBottom: number
+
+	if narrow then
+		-- Row 2 (right): Power badge shares the row with CurrencyBar (guaranteed 8px gap).
+		powerBottom = currencyBottom
+		currencyW = math.max(148, math.min(HudLayoutMath.CURRENCY_WIDTH_MAX, usableW - powerW - gap))
+		-- Row 3 (right): Event badge sits above Power (and above CurrencyBar).
+		eventBottom = powerBottom + math.max(powerH, currencyH) + 6
+		raidChipBottom = eventBottom + eventH + 6
+	else
+		-- Wide / landscape: Power sits at bottom-right (Row 1), Event above Power (Row 2).
+		powerBottom = edge
+		eventBottom = edge + powerH + rowGap
+		raidChipBottom = eventBottom + eventH + rowGap
+		local maxCurrencyW = usableW - eventW - gap
+		currencyW = math.max(160, math.min(HudLayoutMath.CURRENCY_WIDTH_MAX, maxCurrencyW))
+	end
+
+	local currencyChipW = math.max(68, math.floor((currencyW - 8) / 2))
+
+	-- Assign rect:
+	local assignX = if assignMode == "RightDock"
+		then screenX - edge - assignW
+		else edge + drawerW + gap
+	local drawerRect: Rect = {
+		X = edge,
+		Y = screenY - edge - drawerH,
+		W = drawerW,
+		H = drawerH,
+	}
+	local assignRect: Rect = {
+		X = assignX,
+		Y = screenY - edge - assignH,
+		W = assignW,
+		H = assignH,
+	}
+	local currencyRect: Rect = {
+		X = edge,
+		Y = screenY - currencyBottom - currencyH,
+		W = currencyW,
+		H = currencyH,
+	}
+	local powerRect: Rect = {
+		X = screenX - edge - powerW,
+		Y = screenY - powerBottom - powerH,
+		W = powerW,
+		H = powerH,
+	}
+	local eventRect: Rect = {
+		X = screenX - edge - eventW,
+		Y = screenY - eventBottom - eventH,
+		W = eventW,
+		H = eventH,
+	}
+	local raidChipRect: Rect? = if hasRaidChip
+		then {
+			X = screenX - edge - eventW,
+			Y = screenY - raidChipBottom - raidChipH,
+			W = eventW,
+			H = raidChipH,
+		}
+		else nil
+
+	-- Boost strip: beside CurrencyBar on wide screens, or stacked cleanly above CurrencyBar on narrow screens.
+	local boostLeft: number
+	local boostBottom: number
+	if narrow or (edge + currencyW + 8 + 160 > eventRect.X - gap) then
+		boostLeft = edge
+		boostBottom = currencyBottom + currencyH + 6
+	else
+		boostLeft = edge + currencyW + 8
+		boostBottom = currencyBottom + math.floor((currencyH - 30) / 2)
+	end
+
+	local leftTop = edge
+	local leftBottom = screenY - currencyBottom - currencyH - stackGap
+	local rightTop = (if narrow then edge else topZone) + (if goalHeight > 0 then goalHeight + zoneGap else 0)
+	local rightBottom = screenY - eventBottom - eventH - stackGap - (if hasRaidChip then raidChipH + 6 else 0)
+
+	return {
+		Compact = compact,
+		Narrow = narrow,
+		Short = short,
+		TileWidth = tileWidth,
+		StripSlotSize = stripSlotSize,
+		StripGap = stripGap,
+		DrawerCollapsedWidth = collapsedW,
+		CardWidth = cardWidth,
+		CardHeight = cardHeight,
+		DrawerWidth = drawerW,
+		DrawerHeight = drawerH,
+		AssignWidth = assignW,
+		AssignHeight = assignH,
+		AssignButtonSize = assignButtonSize,
+		AssignMode = assignMode,
+		CurrencyWidth = currencyW,
+		CurrencyChipWidth = currencyChipW,
+		CurrencyHeight = currencyH,
+		CurrencyBottom = currencyBottom,
+		PowerWidth = powerW,
+		PowerHeight = powerH,
+		PowerBottom = powerBottom,
+		EventWidth = eventW,
+		EventHeight = eventH,
+		EventBottom = eventBottom,
+		RaidChipBottom = raidChipBottom,
+		BoostLeft = boostLeft,
+		BoostBottom = boostBottom,
+		LeftTop = leftTop,
+		LeftBottom = leftBottom,
+		RightTop = rightTop,
+		RightBottom = rightBottom,
+		Rects = {
+			Drawer = drawerRect,
+			Assign = assignRect,
+			Currency = currencyRect,
+			Power = powerRect,
+			Event = eventRect,
+			RaidChip = raidChipRect,
+		},
+	}
+end
+
+return HudLayoutMath

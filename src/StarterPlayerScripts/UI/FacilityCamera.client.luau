@@ -21,11 +21,13 @@ local player = Players.LocalPlayer
 local DISTANCE = 14 -- studs from the station, on the side the camera came from
 local HEIGHT = 6 -- above the station
 local LOOK_LIFT = 1.5 -- aim slightly above the prompt point
-local IN_TIME, OUT_TIME = 0.5, 0.45
+local IN_TIME, OUT_TIME = 0.42, 0.4
+local MODAL_OPEN_DELAY = 0.12 -- overlap window open with the push-in so stations feel snappy
 
 -- Opening: the pan is still running and the window isn't up yet, so nothing may release it.
 type Focus = { Saved: CFrame, SavedType: Enum.CameraType, Goal: CFrame, Tween: Tween?, Opening: boolean }
 local focus: Focus? = nil
+local releaseTween: Tween? = nil
 
 local function onOwnPlot(prompt: ProximityPrompt): boolean
 	local current: Instance? = prompt
@@ -52,7 +54,15 @@ local function anyWindowOpen(): boolean
 	return type(isOpen) == "function" and isOpen() == true
 end
 
+local function cancelReleaseTween()
+	if releaseTween then
+		releaseTween:Cancel()
+		releaseTween = nil
+	end
+end
+
 local function release(immediate: boolean?)
+	cancelReleaseTween()
 	local f = focus
 	if not f then return end
 	focus = nil
@@ -60,22 +70,26 @@ local function release(immediate: boolean?)
 	local camera = Workspace.CurrentCamera
 	-- Someone else moved the camera since we focused it: leave theirs alone.
 	if not camera or camera.CameraType ~= Enum.CameraType.Scriptable then return end
+	local restoreType = if f.SavedType == Enum.CameraType.Scriptable then Enum.CameraType.Custom else f.SavedType
 	if immediate or UIFeel.ReducedMotion() then
-		camera.CameraType = f.SavedType
+		camera.CameraType = restoreType
 		return
 	end
 	local back = TweenService:Create(camera, TweenInfo.new(OUT_TIME, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), { CFrame = f.Saved })
+	releaseTween = back
 	back.Completed:Once(function(state)
+		if releaseTween == back then releaseTween = nil end
 		if focus ~= nil then return end -- refocused meanwhile
 		if state == Enum.PlaybackState.Completed and camera.CameraType == Enum.CameraType.Scriptable then
-			camera.CameraType = f.SavedType
+			camera.CameraType = restoreType
 		end
 	end)
 	back:Play()
 end
 
--- Pans to `point`, then calls `onArrive` (also when the camera can't move, so the window always opens).
+-- Pans to `point`, opening the modal shortly into the glide so interaction feels immediate.
 local function focusOn(point: Vector3, onArrive: () -> ())
+	cancelReleaseTween()
 	local camera = Workspace.CurrentCamera
 	local current = focus
 	local blocked = not camera
@@ -87,6 +101,7 @@ local function focusOn(point: Vector3, onArrive: () -> ())
 	end
 	local saved = if current then current.Saved else camera.CFrame
 	local savedType = if current then current.SavedType else camera.CameraType
+	if savedType == Enum.CameraType.Scriptable then savedType = Enum.CameraType.Custom end
 	if current and current.Tween then current.Tween:Cancel() end
 
 	-- Approach from the side the camera is already on, so the move reads as a push-in.
@@ -104,8 +119,10 @@ local function focusOn(point: Vector3, onArrive: () -> ())
 	camera.CameraType = Enum.CameraType.Scriptable
 	local f: Focus = { Saved = saved, SavedType = savedType, Goal = goal, Tween = nil, Opening = true }
 	focus = f
+	local arrived = false
 	local function arrive()
-		if focus ~= f then return end -- released or refocused meanwhile
+		if arrived or focus ~= f then return end -- released or refocused meanwhile
+		arrived = true
 		f.Opening = false
 		onArrive()
 	end
@@ -119,7 +136,12 @@ local function focusOn(point: Vector3, onArrive: () -> ())
 			if state == Enum.PlaybackState.Completed then arrive() end
 		end)
 		tween:Play()
+		task.delay(MODAL_OPEN_DELAY, arrive)
 	end
+end
+
+(_G :: any).CancelFacilityCamera = function()
+	release(true)
 end
 
 -- MasterController's facility prompts: pan to the station, then `open` its window. A second press

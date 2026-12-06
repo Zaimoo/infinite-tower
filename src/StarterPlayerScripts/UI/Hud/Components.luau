@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local React = require(ReplicatedStorage:WaitForChild("Packages"):WaitForChild("React"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
@@ -118,6 +119,7 @@ function Components.RailButton(props: {
 	AnchorPoint: Vector2?,
 	Position: UDim2?,
 	Badge: (number | string)?, -- a count, or a short marker like "!"
+	BadgeTone: ("Alert" | "Info")?, -- "Alert" (crimson red) for claims/problems, "Info" (calm slate-gold) for optional counts
 	KeyHint: string?,
 	Cooldown: number?, -- seconds left
 	CooldownTotal: number?,
@@ -134,13 +136,14 @@ function Components.RailButton(props: {
 	local tipShown, setTipShown = React.useState(false)
 	local tipToken = React.useRef(0)
 	React.useEffect(function()
-		if not props.Wiggle then return nil end
+		if not props.Wiggle or reducedMotion() then return nil end
 		local alive = true
 		task.spawn(function()
 			while alive do
 				task.wait(2.6)
 				local icon = iconRef.current
 				if not alive or not icon then continue end
+				if reducedMotion() then continue end
 				-- Shake: quick tilts that settle back to upright.
 				for _, angle in { -14, 12, -9, 6, -3, 0 } do
 					local tw = TweenService:Create(icon, TweenInfo.new(0.06, Enum.EasingStyle.Sine), { Rotation = angle })
@@ -192,6 +195,7 @@ function Components.RailButton(props: {
 			props.OnActivated()
 		end,
 		[React.Event.MouseEnter] = function()
+			if UserInputService.PreferredInput == Enum.PreferredInput.Touch then return end
 			tween(1.1, 0)
 			if reason then setTipShown(true) end
 		end,
@@ -283,15 +287,19 @@ function Components.RailButton(props: {
 			AnchorPoint = Vector2.new(1, 0),
 			Position = UDim2.new(1, -2, 0, -4),
 			Size = UDim2.fromOffset(24, 24),
-			BackgroundColor3 = Color3.fromRGB(214, 34, 48),
+			BackgroundColor3 = if props.BadgeTone == "Info" then Color3.fromRGB(26, 40, 60) else Color3.fromRGB(214, 34, 48),
 			FontFace = NUMBER_FONT,
 			Text = if type(props.Badge) == "string" then props.Badge elseif (props.Badge :: number) > 9 then "9+" else tostring(props.Badge),
-			TextColor3 = Color3.new(1, 1, 1),
+			TextColor3 = if props.BadgeTone == "Info" then Color3.fromRGB(245, 216, 138) else Color3.new(1, 1, 1),
 			TextSize = 14,
 			ZIndex = 7,
 		}, {
 			Corner = e("UICorner", { CornerRadius = UDim.new(1, 0) }),
-			Ring = e("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+			Ring = e("UIStroke", {
+				Color = if props.BadgeTone == "Info" then Color3.fromRGB(229, 196, 112) else Color3.new(1, 1, 1),
+				Thickness = if props.BadgeTone == "Info" then 1.5 else 2,
+				ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+			}),
 		}) else nil,
 	})
 end
@@ -614,7 +622,7 @@ function Components.StatusCardWidth(tiles: number, hasLocked: boolean, tileWidth
 	return CARD_PAD * 2 + tiles * tileWidth + (if hasLocked then LOCKED_TILE else 0) + math.max(0, count - 1) * TILE_GAP
 end
 
-function Components.SquadStatusCard(props: { Rows: { any }, LockedText: string?, LockedRange: string?, Compact: boolean, TileWidth: number?,
+function Components.SquadStatusCard(props: { Rows: { any }, LockedText: string?, LockedRange: string?, Compact: boolean, TileWidth: number?, MaxWidth: number?,
 	OnRow: (number) -> (), OnLocked: () -> (), Position: UDim2? })
 	local firstSlot = if props.Rows[1] then props.Rows[1].Slot else 1
 	local tileW = props.TileWidth or Components.StatusTileMax
@@ -729,12 +737,25 @@ function Components.SquadStatusCard(props: { Rows: { any }, LockedText: string?,
 			})
 	end
 	if props.Compact then
+		local itemCount = #props.Rows + (if props.LockedText then 1 else 0)
+		local naturalWidth = 20 + itemCount * 54
+		local finalWidth = if props.MaxWidth then math.min(naturalWidth, props.MaxWidth) else naturalWidth
+		local overflows = naturalWidth > finalWidth
 		children.Padding = e("UIPadding", { PaddingLeft = UDim.new(0, CARD_PAD), PaddingRight = UDim.new(0, CARD_PAD) })
 		return glass({
 			AnchorPoint = Vector2.new(0, 1),
 			Position = props.Position or UDim2.new(0, L.Edge, 1, -L.Edge),
-			Size = UDim2.fromOffset(20 + (#props.Rows + (if props.LockedText then 1 else 0)) * 54, 66),
-		}, { Strip = e("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, children) })
+			Size = UDim2.fromOffset(finalWidth, 66),
+		}, {
+			Strip = if overflows then e("ScrollingFrame", {
+				Size = UDim2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				BorderSizePixel = 0,
+				ScrollBarThickness = 3,
+				ScrollingDirection = Enum.ScrollingDirection.X,
+				CanvasSize = UDim2.fromOffset(naturalWidth, 0),
+			}, children) else e("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, children),
+		})
 	end
 	return glass({
 		AnchorPoint = Vector2.new(0, 1),
@@ -811,11 +832,14 @@ local function stateColor(state: string?): Color3
 	return chip[2]
 end
 
-local function stripSlot(row: any, index: number, hovered: boolean, onHover: (number?) -> (), onOpen: () -> ())
+local function stripSlot(row: any, index: number, hovered: boolean, onHover: (number?) -> (), onOpen: () -> (), slotWidth: number?)
+	local w = slotWidth or STRIP_SLOT
+	local faceSize = math.clamp(w - 8, 28, 36)
+	local padX = math.floor((w - faceSize) / 2)
 	local children: { [string]: any } = {}
 	if row.Hero then
 		local down = row.State == "Down"
-		children.Face = e("Frame", { Position = UDim2.fromOffset(4, 2), Size = UDim2.fromOffset(36, 36), BackgroundColor3 = G.Base,
+		children.Face = e("Frame", { Position = UDim2.fromOffset(padX, 2), Size = UDim2.fromOffset(faceSize, faceSize), BackgroundColor3 = G.Base,
 			BackgroundTransparency = 0.2, ClipsDescendants = true, ZIndex = 2 }, {
 			Corner = corner(G.TileRadius),
 			Art = e(Portrait, { TemplateId = row.TemplateId, Archetype = row.Archetype, Stars = row.Stars }),
@@ -824,32 +848,34 @@ local function stripSlot(row: any, index: number, hovered: boolean, onHover: (nu
 				FontFace = G.Fonts.Number, TextColor3 = G.Danger, TextSize = 12, ZIndex = 4,
 				Text = if row.DownSeconds then string.format("%ds", row.DownSeconds) else "DOWN" }) else nil,
 		})
-		children.Ring = e("Frame", { Position = UDim2.fromOffset(4, 2), Size = UDim2.fromOffset(36, 36), BackgroundTransparency = 1, ZIndex = 5 }, {
+		children.Ring = e("Frame", { Position = UDim2.fromOffset(padX, 2), Size = UDim2.fromOffset(faceSize, faceSize), BackgroundTransparency = 1, ZIndex = 5 }, {
 			Corner = corner(G.TileRadius), Stroke = stroke(Theme.RarityColor(row.Rarity), 2),
 		})
-		children.Dot = e("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(39, 4), Size = UDim2.fromOffset(9, 9),
+		children.Dot = e("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(padX + faceSize - 1, 4), Size = UDim2.fromOffset(9, 9),
 			BackgroundColor3 = stateColor(row.State), BorderSizePixel = 0, ZIndex = 6 }, {
 			Corner = e("UICorner", { CornerRadius = UDim.new(1, 0) }), Ring = stroke(G.Base, 1.5),
 		})
-		children.Hp = e("Frame", { Position = UDim2.fromOffset(4, 42), Size = UDim2.fromOffset(36, 3), BackgroundColor3 = G.Base,
+		children.Hp = e("Frame", { Position = UDim2.fromOffset(padX, faceSize + 6), Size = UDim2.fromOffset(faceSize, 3), BackgroundColor3 = G.Base,
 			BackgroundTransparency = 0.2, BorderSizePixel = 0, ZIndex = 2 }, {
 			Fill = e("Frame", { Size = UDim2.fromScale(math.clamp(row.HpFraction or 1, 0, 1), 1), BorderSizePixel = 0,
 				BackgroundColor3 = if row.ShowStamina then G.Royal else G.Vital }),
 		})
 	else
-		children.Empty = e("TextLabel", { Position = UDim2.fromOffset(4, 2), Size = UDim2.fromOffset(36, 36), BackgroundColor3 = G.BaseRaised,
+		children.Empty = e("TextLabel", { Position = UDim2.fromOffset(padX, 2), Size = UDim2.fromOffset(faceSize, faceSize), BackgroundColor3 = G.BaseRaised,
 			BackgroundTransparency = G.RaisedTransparency, FontFace = G.Fonts.Number, Text = "+", TextColor3 = G.Text, TextSize = 20, ZIndex = 2 }, {
 			Corner = corner(G.TileRadius), Stroke = stroke(G.Hairline, 1, 0.6),
 		})
 	end
 	return e("TextButton", {
 		LayoutOrder = index,
-		Size = UDim2.fromOffset(STRIP_SLOT, STRIP_H - 8),
+		Size = UDim2.fromOffset(w, STRIP_H - 8),
 		BackgroundTransparency = 1,
 		Text = "",
 		AutoButtonColor = false,
 		Selectable = true,
-		[React.Event.MouseEnter] = function() onHover(index) end,
+		[React.Event.MouseEnter] = function()
+			if UserInputService.PreferredInput ~= Enum.PreferredInput.Touch then onHover(index) end
+		end,
 		[React.Event.MouseLeave] = function() onHover(nil) end,
 		[React.Event.SelectionGained] = function() onHover(index) end,
 		[React.Event.SelectionLost] = function() onHover(nil) end,
@@ -934,10 +960,16 @@ function Components.SquadDrawer(props: {
 	LockedRange: string?,
 	Compact: boolean,
 	TileWidth: number?,
+	CardWidth: number?,
 	CardHeight: number,
+	StripSlotSize: number?,
+	StripGap: number?,
+	CollapsedWidth: number?,
+	CurrencyWidth: number?,
 	Expanded: boolean,
 	Above: any?, -- the currency bar, riding on the drawer's top edge
 	SquadAssignment: number?,
+	AssignMode: ("BesideDrawer" | "RightDock")?,
 	OnAssignSquad: (() -> ())?,
 	OnToggle: () -> (),
 	OnRow: (number) -> (),
@@ -949,11 +981,15 @@ function Components.SquadDrawer(props: {
 	local showCard, setShowCard = React.useState(props.Expanded)
 
 	local hasLocked = props.LockedText ~= nil
-	local collapsedWidth = stripWidth(#props.Rows, hasLocked)
-	local cardWidth = if props.Compact then 20 + (#props.Rows + (if hasLocked then 1 else 0)) * 54
-		else Components.StatusCardWidth(#props.Rows, hasLocked, props.TileWidth or Components.StatusTileMax)
+	local slotW = props.StripSlotSize or STRIP_SLOT
+	local slotGap = props.StripGap or STRIP_GAP
+	local collapsedWidth = props.CollapsedWidth or stripWidth(#props.Rows, hasLocked)
+	local cardWidth = props.CardWidth or (if props.Compact then 20 + (#props.Rows + (if hasLocked then 1 else 0)) * 54
+		else Components.StatusCardWidth(#props.Rows, hasLocked, props.TileWidth or Components.StatusTileMax))
 	local width = if props.Expanded then cardWidth + Components.DrawerTabWidth else collapsedWidth
 	local height = Components.DrawerHeight(props.Expanded, props.CardHeight)
+	local currencyWidth = props.CurrencyWidth or Components.CurrencyBarWidth
+	local showInlineAssign = props.OnAssignSquad ~= nil and props.AssignMode ~= "RightDock"
 
 	React.useEffect(function()
 		-- Expanding swaps to the card at once (it is revealed bottom-up as the drawer grows);
@@ -980,20 +1016,20 @@ function Components.SquadDrawer(props: {
 	end, { props.Expanded, width, height } :: { any })
 
 	local slots: { [string]: any } = {
-		Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, STRIP_GAP), SortOrder = Enum.SortOrder.LayoutOrder,
+		Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, slotGap), SortOrder = Enum.SortOrder.LayoutOrder,
 			VerticalAlignment = Enum.VerticalAlignment.Center }),
 		Padding = e("UIPadding", { PaddingLeft = UDim.new(0, STRIP_PAD), PaddingRight = UDim.new(0, STRIP_PAD) }),
 	}
 	for i, row in props.Rows do
-		slots["Slot" .. i] = stripSlot(row, i, hoverSlot == i, setHoverSlot, function() props.OnRow(row.Slot) end)
+		slots["Slot" .. i] = stripSlot(row, i, hoverSlot == i, setHoverSlot, function() props.OnRow(row.Slot) end, slotW)
 	end
 	if hasLocked then
-		slots.Locked = e("TextButton", { LayoutOrder = 98, Size = UDim2.fromOffset(STRIP_SLOT, STRIP_H - 8), BackgroundTransparency = 1, Text = "",
+		slots.Locked = e("TextButton", { LayoutOrder = 98, Size = UDim2.fromOffset(slotW, STRIP_H - 8), BackgroundTransparency = 1, Text = "",
 			Selectable = true, [React.Event.Activated] = function() props.OnLocked() end }, {
-			Lock = icon("Lock", 32, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45) }),
+			Lock = icon("Lock", math.min(32, slotW - 8), { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45) }),
 		})
 	end
-	slots.Chevron = chevron(true, 99, props.OnToggle)
+	slots.Chevron = chevron(true, 99, props.OnToggle, false, UDim2.fromOffset(slotW, STRIP_H - 8))
 
 	local hoveredRow = if hoverSlot and not showCard then props.Rows[hoverSlot] else nil
 	return e("Frame", {
@@ -1003,7 +1039,7 @@ function Components.SquadDrawer(props: {
 		BackgroundTransparency = 1,
 	}, {
 		Brackets = e(Components.Brackets, {}),
-		Above = if props.Above then e("Frame", { Name = "CurrencyRowWrapper", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromOffset(0, -8), Size = UDim2.fromOffset(Components.CurrencyBarWidth, Components.CurrencyBarHeight),
+		Above = if props.Above then e("Frame", { Name = "CurrencyRowWrapper", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromOffset(0, -8), Size = UDim2.fromOffset(currencyWidth, Components.CurrencyBarHeight),
 			BackgroundTransparency = 1 }, { Bar = props.Above }) else nil,
 		Clip = e("Frame", { Position = UDim2.fromOffset(-CLIP_PAD, -CLIP_PAD), Size = UDim2.new(1, CLIP_PAD * 2, 1, CLIP_PAD * 2),
 			BackgroundTransparency = 1, ClipsDescendants = true }, {
@@ -1011,7 +1047,7 @@ function Components.SquadDrawer(props: {
 				Size = UDim2.fromOffset(cardWidth, props.CardHeight), BackgroundTransparency = 1 }, {
 				Status = e(Components.SquadStatusCard, {
 					Rows = props.Rows, LockedText = props.LockedText, LockedRange = props.LockedRange, Compact = props.Compact, TileWidth = props.TileWidth,
-					OnRow = props.OnRow, OnLocked = props.OnLocked, Position = UDim2.fromScale(0, 1),
+					MaxWidth = cardWidth, OnRow = props.OnRow, OnLocked = props.OnLocked, Position = UDim2.fromScale(0, 1),
 				}),
 				-- Collapse tab: full height matching the card, spanning top-to-bottom inside the corner outlines.
 				Collapse = e("Frame", {
@@ -1031,12 +1067,12 @@ function Components.SquadDrawer(props: {
 				Row = e("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, slots),
 			}) else nil,
 		}),
-		Assign = if props.OnAssignSquad then e(Components.RailButton, {
+		Assign = if showInlineAssign then e(Components.RailButton, {
 			Name = "AssignSquadButton",
 			AnchorPoint = Vector2.new(0, 1),
 			Position = UDim2.new(1, 8, 1, 2),
 			Icon = "Squad",
-			Label = if props.SquadAssignment ~= nil then ("Floor " .. tostring(props.SquadAssignment)) else "Assign",
+			Label = if props.SquadAssignment ~= nil then ("Floor " .. tostring(props.SquadAssignment)) else "Send Squad",
 			Accent = Color3.fromRGB(56, 189, 248),
 			Order = 1,
 			Size = if props.Compact then 44 else 48,
@@ -1056,6 +1092,7 @@ function Components.ViewSquadBar(props: {
 	PlayerFloorId: number,
 	ViewingSquad: boolean,
 	Compact: boolean,
+	PreferredInput: Enum.PreferredInput?,
 	Top: number?,
 	OnToggleView: () -> (),
 	OnRecall: () -> (),
@@ -1064,6 +1101,10 @@ function Components.ViewSquadBar(props: {
 	local stationed = props.SquadAssignment ~= nil
 	local floorLabel = if stationed then ("FLOOR " .. tostring(props.SquadAssignment)) else "SQUAD"
 	local statusText = if viewing then ("VIEWING " .. floorLabel) else ("SQUAD · " .. floorLabel)
+	local showKey = (props.PreferredInput or UserInputService.PreferredInput) == Enum.PreferredInput.KeyboardAndMouse
+	local toggleText = if viewing
+		then (if showKey then "EXIT [V]" else "EXIT")
+		else (if showKey then "VIEW [V]" else "VIEW")
 
 	local height = 40
 
@@ -1122,7 +1163,7 @@ function Components.ViewSquadBar(props: {
 				BackgroundTransparency = if viewing then 0.1 else 0.25,
 				BorderSizePixel = 0,
 				AutoButtonColor = false,
-				Text = if viewing then "EXIT [V]" else "VIEW [V]",
+				Text = toggleText,
 				Font = G.FontHeavy,
 				TextSize = 12,
 				TextColor3 = if viewing then Color3.fromRGB(11, 16, 24) else Grimoire.Text.Primary,
@@ -1211,10 +1252,12 @@ Components.CurrencyChipWidth = 144
 Components.CurrencyBarHeight = 40
 Components.CurrencyBarWidth = 296
 
-local function CurrencyChip(props: { Icon: string, Value: number, Order: number, Color: Color3, Boost: number? })
+local function CurrencyChip(props: { Icon: string, Value: number, Order: number, Color: Color3, Boost: number?, Width: number? })
 	local shown, setShown = React.useState(props.Value)
 	local delta, setDelta = React.useState(0)
 	local serial, setSerial = React.useState(0)
+	local chipWidth = props.Width or Components.CurrencyChipWidth
+	local tight = chipWidth < 120
 	React.useEffect(function()
 		if props.Value == shown then return end
 		setDelta(props.Value - shown)
@@ -1224,15 +1267,15 @@ local function CurrencyChip(props: { Icon: string, Value: number, Order: number,
 		task.delay(0.9, function() if alive then setDelta(0) end end)
 		return function() alive = false end
 	end, { props.Value })
-	return e("Frame", { Name = props.Icon .. "Pill", LayoutOrder = props.Order, Size = UDim2.new(0, Components.CurrencyChipWidth, 1, 0), BackgroundTransparency = 1 }, {
+	return e("Frame", { Name = props.Icon .. "Pill", LayoutOrder = props.Order, Size = UDim2.new(0, chipWidth, 1, 0), BackgroundTransparency = 1 }, {
 		Body = glass({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 32) }, {
-			Padding = e("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }),
-			Icon = icon(props.Icon, 20, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Flat = true }),
+			Padding = e("UIPadding", { PaddingLeft = UDim.new(0, if tight then 6 else 10), PaddingRight = UDim.new(0, if tight then 6 else 10) }),
+			Icon = icon(props.Icon, if tight then 18 else 20, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Flat = true }),
 			Value = glassText({
-				Position = UDim2.fromOffset(26, 0),
-				Size = UDim2.new(1, -26, 1, 0),
+				Position = UDim2.fromOffset(if tight then 22 else 26, 0),
+				Size = UDim2.new(1, if tight then -22 else -26, 1, 0),
 				FontFace = G.Fonts.Number,
-				TextSize = 16,
+				TextSize = if tight then 14 else 16,
 				TextScaled = false,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				TextColor3 = props.Color,
@@ -1255,7 +1298,7 @@ local function CurrencyChip(props: { Icon: string, Value: number, Order: number,
 	})
 end
 
-function Components.CurrencyBar(props: { Gold: number, Gems: number, Bottom: number?, Width: number?, Position: UDim2? })
+function Components.CurrencyBar(props: { Gold: number, Gems: number, Bottom: number?, Width: number?, ChipWidth: number?, Position: UDim2? })
 	-- The friend boost multiplier the server sets on the player (RewardsService), as a percent.
 	local player = Players.LocalPlayer
 	local function boostPercent(): number
@@ -1267,11 +1310,13 @@ function Components.CurrencyBar(props: { Gold: number, Gems: number, Bottom: num
 		local connection = player:GetAttributeChangedSignal("FriendBoost"):Connect(function() setBoost(boostPercent()) end)
 		return function() connection:Disconnect() end
 	end, {})
+	local barWidth = props.Width or Components.CurrencyBarWidth
+	local chipWidth = props.ChipWidth or math.max(68, math.floor((barWidth - 8) / 2))
 	return e("Frame", {
 		Name = "CurrencyRow",
 		AnchorPoint = Vector2.new(0, 1),
 		Position = props.Position or UDim2.new(0, L.Edge, 1, -(props.Bottom or 0)),
-		Size = UDim2.fromOffset(props.Width or Components.CurrencyBarWidth, Components.CurrencyBarHeight),
+		Size = UDim2.fromOffset(barWidth, Components.CurrencyBarHeight),
 		BackgroundTransparency = 1,
 	}, {
 		Layout = e("UIListLayout", {
@@ -1280,8 +1325,8 @@ function Components.CurrencyBar(props: { Gold: number, Gems: number, Bottom: num
 			SortOrder = Enum.SortOrder.LayoutOrder,
 			VerticalAlignment = Enum.VerticalAlignment.Center,
 		}),
-		Gold = e(CurrencyChip, { Icon = "Gold", Value = props.Gold, Order = 1, Color = G.Royal, Boost = boost }),
-		Gems = e(CurrencyChip, { Icon = "Gems", Value = props.Gems, Order = 2, Color = G.Text }),
+		Gold = e(CurrencyChip, { Icon = "Gold", Value = props.Gold, Order = 1, Color = G.Royal, Boost = boost, Width = chipWidth }),
+		Gems = e(CurrencyChip, { Icon = "Gems", Value = props.Gems, Order = 2, Color = G.Text, Width = chipWidth }),
 	})
 end
 
@@ -1289,7 +1334,7 @@ end
 -- Squad Power badge (bottom-right): a glass card with "SQUAD POWER ———", the value in Cinzel, a
 -- change floater and a per-hero breakdown on hover. Phones show the icon and number only.
 --------------------------------------------------------------------------------
-function Components.SquadPowerBadge(props: { Power: number, Breakdown: { { Name: string, Power: number } }, Compact: boolean })
+function Components.SquadPowerBadge(props: { Power: number, Breakdown: { { Name: string, Power: number } }, Compact: boolean, Width: number?, Height: number?, Bottom: number? })
 	local shown, setShown = React.useState(props.Power)
 	local delta, setDelta = React.useState(0)
 	local serial, setSerial = React.useState(0)
@@ -1315,25 +1360,30 @@ function Components.SquadPowerBadge(props: { Power: number, Breakdown: { { Name:
 		rows["R" .. i] = glassText({ LayoutOrder = i, Size = UDim2.new(1, 0, 0, 16), ZIndex = 6,
 			Text = string.format("%s  <font color=\"#%s\">%s</font>", entry.Name, royal, abbreviate(entry.Power)) })
 	end
-	local width = if props.Compact then 130 else L.PowerBadgeWidth
-	local height = if props.Compact then 44 else L.PowerBadgeHeight
+	local width = props.Width or (if props.Compact then 130 else L.PowerBadgeWidth)
+	local height = props.Height or (if props.Compact then 44 else L.PowerBadgeHeight)
+	local bottom = props.Bottom or L.Edge
+	local tight = props.Compact and width < 124
 	return e("TextButton", {
+		Name = "SquadPowerBadge",
 		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -L.Edge, 1, -L.Edge),
+		Position = UDim2.new(1, -L.Edge, 1, -bottom),
 		Size = UDim2.fromOffset(width, height),
 		BackgroundTransparency = 1,
 		Text = "",
 		AutoButtonColor = false,
-		[React.Event.MouseEnter] = function() setHover(true) end,
+		[React.Event.MouseEnter] = function()
+			if UserInputService.PreferredInput ~= Enum.PreferredInput.Touch then setHover(true) end
+		end,
 		[React.Event.MouseLeave] = function() setHover(false) end,
 		[React.Event.Activated] = function() setHover(not hover) end,
 	}, {
 		Body = glass({ Size = UDim2.fromScale(1, 1) }, {
-			Icon = icon("Power", if props.Compact then 24 else 30, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Flat = true }),
+			Icon = icon("Power", if tight then 20 elseif props.Compact then 24 else 30, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, if tight then 8 else 10, 0.5, 0), Flat = true }),
 			Label = if not props.Compact then sectionLabel("Squad Power", { Position = UDim2.fromOffset(48, 6), Size = UDim2.new(1, -58, 0, 14) }) else nil,
-			Value = glassText({ Position = UDim2.fromOffset(if props.Compact then 42 else 48, if props.Compact then 0 else 21),
-				Size = UDim2.new(1, if props.Compact then -50 else -58, 0, if props.Compact then height else 30), FontFace = G.Fonts.Display,
-				TextSize = if props.Compact then 20 else 24, Text = abbreviate(shown) }),
+			Value = glassText({ Position = UDim2.fromOffset(if tight then 32 elseif props.Compact then 42 else 48, if props.Compact then 0 else 21),
+				Size = UDim2.new(1, if tight then -38 elseif props.Compact then -50 else -58, 0, if props.Compact then height else 30), FontFace = G.Fonts.Display,
+				TextSize = if tight then 17 elseif props.Compact then 20 else 24, Text = abbreviate(shown) }),
 		}),
 		["Floater" .. serial] = if delta ~= 0 then e(Floater, { Delta = delta, Position = UDim2.new(1, -6, 0, -2), Size = UDim2.fromOffset(130, 18), TextSize = 16 }) else nil,
 		Tooltip = if hover and #props.Breakdown > 0 then glass({

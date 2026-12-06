@@ -48,6 +48,14 @@ function TextReadability.Watch(root: Instance)
 			elseif face.Weight.Value < Enum.FontWeight.ExtraBold.Value then
 				obj.FontFace = Font.new(face.Family, Enum.FontWeight.ExtraBold, face.Style)
 			end
+			if obj:GetAttribute("NoReadabilityStroke") == true then
+				local existingInk = obj:FindFirstChild("ReadabilityInk")
+				if existingInk and existingInk:IsA("UIStroke") then
+					existingInk:Destroy()
+				end
+				applying = false
+				return
+			end
 			local ink: UIStroke? = nil
 			for _, child in obj:GetChildren() do
 				if child:IsA("UIStroke") and child.ApplyStrokeMode == Enum.ApplyStrokeMode.Contextual then
@@ -64,10 +72,11 @@ function TextReadability.Watch(root: Instance)
 			local stroke = ink :: UIStroke
 			-- Dark lettering on gold buttons needs a light outline.
 			local color = obj.TextColor3
+			local isDenseBody = (not obj.TextScaled) and obj.TextSize <= 14
 			stroke.Color = if math.max(color.R, color.G, color.B) < 0.3 then Color3.fromRGB(255, 239, 190) else INK
-			stroke.Thickness = if obj.TextScaled then 2.4 else math.clamp(obj.TextSize * 0.12, 1.8, 3)
+			stroke.Thickness = if obj.TextScaled then 2.4 elseif isDenseBody then 1.0 else math.clamp(obj.TextSize * 0.12, 1.5, 2.8)
 			stroke.LineJoinMode = Enum.LineJoinMode.Round
-			stroke.Transparency = obj.TextTransparency
+			stroke.Transparency = if isDenseBody then math.max(obj.TextTransparency, 0.45) else obj.TextTransparency
 			obj.TextStrokeTransparency = 1 -- avoid stacking the legacy one-pixel stroke
 			applying = false
 		end
@@ -79,8 +88,17 @@ function TextReadability.Watch(root: Instance)
 			for _, connection in connections do connection:Disconnect() end
 		end))
 	end
-	for _, descendant in root:GetDescendants() do task.defer(visit, descendant) end
-	return root.DescendantAdded:Connect(function(descendant) task.defer(visit, descendant) end)
+	-- The class check runs before deferring: most descendants (frames, rig parts in viewports) are
+	-- not text, and scheduling a deferred thread for each of them was most of this module's cost.
+	local function isText(d: Instance): boolean
+		return d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox")
+	end
+	for _, descendant in root:GetDescendants() do
+		if isText(descendant) then task.defer(visit, descendant) end
+	end
+	return root.DescendantAdded:Connect(function(descendant)
+		if isText(descendant) then task.defer(visit, descendant) end
+	end)
 end
 
 return TextReadability

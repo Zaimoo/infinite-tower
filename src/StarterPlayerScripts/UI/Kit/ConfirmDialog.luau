@@ -34,6 +34,7 @@ export type Options = {
 	Items: { string }?, -- what will be consumed or lost (Hard / Critical)
 	ConfirmText: string?,
 	CancelText: string?,
+	ConfirmIntent: ("Primary" | "Danger")?,
 	SessionKey: string?, -- Soft only: offers "Don't ask again this session"
 	OnConfirm: (() -> ())?,
 	OnCancel: (() -> ())?,
@@ -50,6 +51,7 @@ local function layer(): ScreenGui
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 	gui = New("ScreenGui", {
 		Name = "KitConfirmGui", DisplayOrder = 300, ResetOnSpawn = false, IgnoreGuiInset = true,
+		ScreenInsets = Enum.ScreenInsets.None,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = true,
 	}, playerGui)
 	return gui :: ScreenGui
@@ -83,8 +85,9 @@ function ConfirmDialog.Ask(opts: Options): () -> ()
 	scrim:SetAttribute("NoFeel", true)
 	local dialog = New("Frame", {
 		Name = "ConfirmDialog", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(460, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 10, Active = true,
+		Size = UDim2.new(1, -24, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 10, Active = true,
 	}, scrim)
+	New("UISizeConstraint", { MaxSize = Vector2.new(460, 10000), MinSize = Vector2.new(260, 0) }, dialog)
 	Tokens.Paint(dialog, Tokens.Surface.Window, Tokens.Radius.Window, 3.5)
 	local scale = New("UIScale", { Scale = 1 }, dialog)
 	-- Layout lives in its own frame: Paint's rail is a child too and must not be laid out.
@@ -157,8 +160,9 @@ function ConfirmDialog.Ask(opts: Options): () -> ()
 		Name = "ConfirmCancel", Text = opts.CancelText or "Cancel", Intent = "Secondary", Size = "M", Width = UDim.new(0.42, -6), ZIndex = 12,
 	})
 	local confirmText = opts.ConfirmText or "Confirm"
+	local confirmIntent = opts.ConfirmIntent or (if destructive then "Danger" else "Primary")
 	local confirm = Button.Create(actions, {
-		Name = "ConfirmAccept", Text = confirmText, Intent = if destructive then "Danger" else "Primary", Size = "M",
+		Name = "ConfirmAccept", Text = confirmText, Intent = confirmIntent, Size = "M",
 		Width = UDim.new(0.58, -6), Position = UDim2.fromScale(1, 0), AnchorPoint = Vector2.new(1, 0), ZIndex = 12,
 	})
 

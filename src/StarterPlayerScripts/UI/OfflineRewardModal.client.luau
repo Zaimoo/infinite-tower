@@ -15,7 +15,9 @@ local OfflineRewardEvent = TycoonRemotes:WaitForChild("OfflineRewardClaimed") ::
 local Util = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util")
 local GildedGrimoire = require(Util:WaitForChild("GildedGrimoire"))
 local GrimoireIcons = require(Util:WaitForChild("GrimoireIcons"))
+local ModalFit = require(script.Parent:WaitForChild("ModalFit"))
 local UIFeel = require(script.Parent:WaitForChild("UIFeel"))
+local WindowManager = require(script.Parent:WaitForChild("WindowManager"))
 
 local C = {
 	Scrim = Color3.fromRGB(6, 10, 16),
@@ -30,19 +32,26 @@ local C = {
 	Green = Color3.fromRGB(74, 222, 128),
 }
 
-local function createModalGui(): (ScreenGui, Frame, Frame, TextLabel, TextLabel, TextLabel, TextButton)
+local function createModalGui(): (ScreenGui, TextButton, Frame, UIScale, TextLabel, TextLabel, TextLabel, TextButton)
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "OfflineRewardScreenGui"
 	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.ScreenInsets = Enum.ScreenInsets.None
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.DisplayOrder = 100
 	gui.Parent = PlayerGui
 
-	local scrim = Instance.new("Frame")
+	local scrim = Instance.new("TextButton")
 	scrim.Name = "Scrim"
 	scrim.Size = UDim2.fromScale(1, 1)
 	scrim.BackgroundColor3 = C.Scrim
-	scrim.BackgroundTransparency = 1 -- no dim behind the popup
+	scrim.BackgroundTransparency = 0.45
+	scrim.Text = ""
+	scrim.AutoButtonColor = false
+	scrim.Active = true
 	scrim.Visible = false
+	scrim:SetAttribute("NoFeel", true)
 	scrim.Parent = gui
 
 	local modal = Instance.new("Frame")
@@ -52,8 +61,14 @@ local function createModalGui(): (ScreenGui, Frame, Frame, TextLabel, TextLabel,
 	modal.Size = UDim2.fromOffset(560, 420)
 	modal.BackgroundColor3 = C.Panel
 	modal.BorderSizePixel = 0
+	modal.Active = true
 	modal.Visible = false
 	modal.Parent = gui
+
+	local scale = Instance.new("UIScale")
+	scale.Name = "ModalScale"
+	scale.Scale = 1
+	scale.Parent = modal
 
 	-- Clear Glass: the HUD glass, near-opaque so the summary reads on its own; Montserrat type.
 	GildedGrimoire.GlassFrame(modal, { Transparency = 0.12 })
@@ -145,12 +160,16 @@ local function createModalGui(): (ScreenGui, Frame, Frame, TextLabel, TextLabel,
 	GildedGrimoire.GlassText(title, "Title")
 	GildedGrimoire.GlassText(claimBtn, "Title")
 	claimBtn.TextStrokeTransparency = 1
+	claimBtn:SetAttribute("NoReadabilityStroke", true)
 
-	return gui, scrim, modal, title, sub, details, claimBtn
+	return gui, scrim, modal, scale, title, sub, details, claimBtn
 end
 
-local gui, scrim, modal, titleLbl, subLbl, detailsLbl, claimBtn = createModalGui()
+local gui, scrim, modal, modalScale, titleLbl, subLbl, detailsLbl, claimBtn = createModalGui()
+ModalFit.Bind(modal, modalScale, 560, 420)
 local goldDisplayLbl = modal:WaitForChild("RewardCard"):WaitForChild("GoldDisplay") :: TextLabel
+local showToken = 0
+local isOpen = false
 
 local function formatTime(minutes: number): string
 	local h = math.floor(minutes / 60)
@@ -205,16 +224,20 @@ OfflineRewardEvent.OnClientEvent:Connect(function(payload: any)
 		rate
 	)
 
+	showToken += 1
+	local token = showToken
+	isOpen = true
 	scrim.Visible = true
 	modal.Visible = true
-	modal.Position = UDim2.fromScale(0.5, 0.55)
-	TweenService:Create(modal, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-		Position = UDim2.fromScale(0.5, 0.5)
-	}):Play()
+	if _G.SetModalFocusMode then
+		_G.SetModalFocusMode(true)
+	end
 	-- The total ticks up, then lands with a pop, a coin burst and the reward sound.
 	task.delay(0.25, function()
+		if showToken ~= token or not modal.Visible then return end
 		UIFeel.CountUp(goldDisplayLbl, 0, gold, 0.9, "+%d GOLD")
 		task.wait(0.9)
+		if showToken ~= token or not modal.Visible then return end
 		goldDisplayLbl.Text = string.format("+%d GOLD", gold)
 		UIFeel.Pop(goldDisplayLbl, 0.2)
 		UIFeel.Sfx("Reward")
@@ -226,24 +249,30 @@ OfflineRewardEvent.OnClientEvent:Connect(function(payload: any)
 	end)
 end)
 
-claimBtn.Activated:Connect(function()
-	TweenService:Create(modal, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-		Position = UDim2.fromScale(0.5, 0.55)
-	}):Play()
-	task.wait(0.18)
+local function closeModal()
+	if not isOpen and not modal.Visible then return end
+	showToken += 1
+	isOpen = false
 	scrim.Visible = false
 	modal.Visible = false
+	if _G.SetModalFocusMode then
+		_G.SetModalFocusMode(false)
+	end
+end
+
+claimBtn.Activated:Connect(function()
+	WindowManager.Close("OfflineReward")
+end)
+scrim.Activated:Connect(function()
+	WindowManager.Close("OfflineReward")
 end)
 
 -- A window like any other for WindowManager: opening another window, or Backspace / B, dismisses it
 -- (the Gold is already in the balance), so it never sits on top of the Index or a facility.
-local WindowManager = require(script.Parent:WaitForChild("WindowManager"))
 WindowManager.Register("OfflineReward", {
 	IsOpen = function() return modal.Visible end,
-	Close = function()
-		scrim.Visible = false
-		modal.Visible = false
-	end,
+	Close = closeModal,
+	Root = function() return modal end,
 })
 modal:GetPropertyChangedSignal("Visible"):Connect(function()
 	if modal.Visible then WindowManager.Opened("OfflineReward") end

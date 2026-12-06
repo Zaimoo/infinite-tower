@@ -381,6 +381,9 @@ local function applyFocusMode(isFocused: boolean, _options: { [string]: any }?)
 		local topBarRight = PlayerGui:FindFirstChild("TopBarRightScreenGui") :: ScreenGui?
 		if topBarRight then topBarRight.Enabled = false end
 
+		local touchGui = PlayerGui:FindFirstChild("TouchGui")
+		if touchGui and touchGui:IsA("ScreenGui") then touchGui.Enabled = false end
+
 		-- React HUD Rails & Squad Drawer (keeps Currencies visible in Overlay)
 		Store.SetModalFocus(true)
 	else
@@ -392,6 +395,9 @@ local function applyFocusMode(isFocused: boolean, _options: { [string]: any }?)
 
 		local topBarRight = PlayerGui:FindFirstChild("TopBarRightScreenGui") :: ScreenGui?
 		if topBarRight then topBarRight.Enabled = true end
+
+		local touchGui = PlayerGui:FindFirstChild("TouchGui")
+		if touchGui and touchGui:IsA("ScreenGui") then touchGui.Enabled = true end
 
 		-- React HUD Rails & Squad Drawer
 		Store.SetModalFocus(false)
@@ -597,8 +603,9 @@ end
 -- Loot Stolen Bounty Banner
 local lootStolenBanner = makeFrame({
 	Name = "LootStolenBanner",
-	Size = UDim2.new(0, 520, 0, 48),
-	Position = UDim2.new(0.5, -260, 0, 110),
+	AnchorPoint = Vector2.new(0.5, 0),
+	Size = UDim2.new(1, -24, 0, 48),
+	Position = UDim2.new(0.5, 0, 0, 110),
 	BackgroundColor3 = Color3.fromRGB(45, 12, 16),
 	BackgroundTransparency = 0.05,
 	Corner = 8,
@@ -607,6 +614,10 @@ local lootStolenBanner = makeFrame({
 	Visible = false,
 	Parent = hudGui,
 })
+local lootStolenSizeCap = Instance.new("UISizeConstraint")
+lootStolenSizeCap.MaxSize = Vector2.new(520, 48)
+lootStolenSizeCap.MinSize = Vector2.new(260, 44)
+lootStolenSizeCap.Parent = lootStolenBanner
 
 local lootStolenText = makeLabel({
 	Size = UDim2.new(0.66, 0, 0.9, 0),
@@ -622,17 +633,29 @@ local lootStolenText = makeLabel({
 -- bounty window, and the server clears it when the drop is recovered, duelled or gone. The duel is
 -- claimed in the world (walk up to the thief and press F), so the banner only carries the hint.
 local currentContest: any = nil
+local function bountyHintText(): string
+	local pref = UserInputService.PreferredInput
+	if pref == Enum.PreferredInput.Touch then
+		return "HUNT THEM"
+	elseif pref == Enum.PreferredInput.Gamepad then
+		return "HUNT THEM: [X]"
+	end
+	return "HUNT THEM: [F]"
+end
 local bountyHint = makeLabel({
 	Size = UDim2.new(0.30, 0, 0.8, 0),
 	Position = UDim2.new(0.68, 0, 0.1, 0),
 	BackgroundColor3 = Color3.fromRGB(220, 35, 45),
-	Text = "HUNT THEM: [F]",
+	Text = bountyHintText(),
 	TextColor3 = Color3.fromRGB(255, 255, 255),
 	TextSize = 13,
 	TextScaled = false,
 	Corner = 6,
 	Parent = lootStolenBanner,
 })
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+	bountyHint.Text = bountyHintText()
+end)
 
 -- The server puts a "Claim Bounty" [F] prompt on every [Loot Thief] and a "Steal Relic" [F] prompt
 -- on every Master carrying a relic. Hide the ones on our own character locally (the server also
@@ -811,7 +834,9 @@ local tooltipFooter = makeLabel({
 })
 
 partiallyDefeatedBanner.MouseEnter:Connect(function()
-	partialTooltipPopover.Visible = true
+	if UserInputService.PreferredInput ~= Enum.PreferredInput.Touch then
+		partialTooltipPopover.Visible = true
+	end
 end)
 partiallyDefeatedBanner.MouseLeave:Connect(function()
 	partialTooltipPopover.Visible = false
@@ -2573,7 +2598,82 @@ do
 	gearIcon.ZIndex = 16
 	gearIcon.Parent = settingsButton
 
-	-- Keep Settings button aligned directly beside Roblox's CoreGui topbar (tracks Unibar/chat/mic changes live)
+	-- Topbar People toggle button (sits directly beside Settings; collapses CoreGui PlayerList in
+	-- solo sessions and compact viewports, and gives touch/gamepad/desktop players a 44px toggle).
+	local peopleButton = Instance.new("TextButton")
+	peopleButton.Name = "PeopleToggleButton"
+	peopleButton:SetAttribute("NoFeel", true)
+	peopleButton.AnchorPoint = Vector2.new(0, 0)
+	peopleButton.Position = UDim2.fromOffset(260, 12)
+	peopleButton.Size = UDim2.fromOffset(50, 44)
+	peopleButton.BackgroundColor3 = Color3.fromRGB(18, 18, 21)
+	peopleButton.BackgroundTransparency = 0.08
+	peopleButton.AutoButtonColor = false
+	peopleButton.Text = ""
+	peopleButton.Selectable = true
+	peopleButton.ZIndex = 15
+	peopleButton.Visible = true
+	peopleButton.Parent = topBarRightGui
+
+	local peopleCorner = Instance.new("UICorner")
+	peopleCorner.CornerRadius = UDim.new(1, 0)
+	peopleCorner.Parent = peopleButton
+
+	local peopleStroke = Instance.new("UIStroke")
+	peopleStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	peopleStroke.Thickness = 1.2
+	peopleStroke.Color = Color3.fromRGB(45, 45, 52)
+	peopleStroke.Transparency = 0.5
+	peopleStroke.Parent = peopleButton
+
+	local peopleLabel = Instance.new("TextLabel")
+	peopleLabel.Name = "CountLabel"
+	peopleLabel.Size = UDim2.fromScale(1, 1)
+	peopleLabel.BackgroundTransparency = 1
+	peopleLabel.Font = Enum.Font.FredokaOne
+	peopleLabel.TextSize = 15
+	peopleLabel.TextColor3 = Color3.fromRGB(238, 244, 251)
+	peopleLabel.Text = "1"
+	peopleLabel.ZIndex = 16
+	peopleLabel.Parent = peopleButton
+
+	local StarterGuiService = game:GetService("StarterGui")
+	local peopleUserOverride: boolean? = nil
+	local peopleListShown = false
+	local function applyPlayerListState(show: boolean)
+		peopleListShown = show
+		pcall(function()
+			StarterGuiService:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, show)
+		end)
+		peopleStroke.Color = if show then Color3.fromRGB(229, 196, 112) else Color3.fromRGB(45, 45, 52)
+		peopleStroke.Transparency = if show then 0.1 else 0.55
+		peopleLabel.TextColor3 = if show then Color3.fromRGB(245, 216, 138) else Color3.fromRGB(215, 224, 236)
+	end
+
+	local function refreshPeopleAuto()
+		local count = #Players:GetPlayers()
+		peopleLabel.Text = string.format("%dP", count)
+		if peopleUserOverride ~= nil then
+			applyPlayerListState(peopleUserOverride)
+			return
+		end
+		local cam = Workspace.CurrentCamera
+		local vpX = if cam then cam.ViewportSize.X else 1280
+		local autoShow = count > 1 and vpX >= 700
+		applyPlayerListState(autoShow)
+	end
+
+	peopleButton.Activated:Connect(function()
+		local nextState = not peopleListShown
+		peopleUserOverride = nextState
+		applyPlayerListState(nextState)
+	end)
+	Players.PlayerAdded:Connect(refreshPeopleAuto)
+	Players.PlayerRemoving:Connect(function()
+		task.defer(refreshPeopleAuto)
+	end)
+
+	-- Keep Settings and People buttons aligned directly beside Roblox's CoreGui topbar (tracks Unibar/chat/mic changes live)
 	local TOPBAR_LEFT_GAP = 8 -- Matches the 8 px gap between the Roblox menu circle and the Unibar pill
 	local function layoutSettingsButton()
 		local bar = GuiService.TopbarInset
@@ -2590,8 +2690,15 @@ do
 		settingsButton.Size = UDim2.fromOffset(btnSize, btnSize)
 		settingsButton.Position = UDim2.fromOffset(x, y)
 		gearIcon.Size = UDim2.fromOffset(iconSize, iconSize)
+		local peopleW = math.max(44, btnSize + 6)
+		peopleButton.Size = UDim2.fromOffset(peopleW, btnSize)
+		peopleButton.Position = UDim2.fromOffset(x + btnSize + TOPBAR_LEFT_GAP, y)
+		if peopleUserOverride == nil then
+			refreshPeopleAuto()
+		end
 	end
 	layoutSettingsButton()
+	refreshPeopleAuto()
 	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(layoutSettingsButton)
 
 	-- Highlight overlay (matching Roblox TopBar StateOverlayRound: lightens the circle on hover/press with no animations)
@@ -2655,7 +2762,9 @@ do
 		end
 		-- Backspace / gamepad B: WindowManager closes only the topmost window (or steps back inside it).
 		if input.KeyCode == Enum.KeyCode.B then
-			if _G.ToggleShop then
+			local shopOpen = _G.IsHeroIndexOpen and _G.IsHeroIndexOpen()
+			local anyOtherModal = WindowManager.IsAnyOpen() and not shopOpen
+			if not anyOtherModal and _G.ToggleShop then
 				_G.ToggleShop()
 			end
 		end
