@@ -125,6 +125,10 @@ SettingsConfig.FONTS = table.freeze({
 SettingsConfig.CLICK_SOUND_ID = "rbxassetid://139403951941162"
 SettingsConfig.GEAR_ICON_ID = "rbxassetid://127188165192727"
 
+local function isFiniteNumber(v: any): boolean
+	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
 -- Pure validator: sanitizes and ensures all settings fields conform to schema
 function SettingsConfig.Sanitize(raw: any): SettingsState
 	local out = table.clone(SettingsConfig.DEFAULTS)
@@ -132,9 +136,9 @@ function SettingsConfig.Sanitize(raw: any): SettingsState
 		return out
 	end
 
-	if type(raw.Sound) == "number" then out.Sound = math.clamp(raw.Sound, 0, 1) end
-	if type(raw.Music) == "number" then out.Music = math.clamp(raw.Music, 0, 1) end
-	if type(raw.Ambience) == "number" then out.Ambience = math.clamp(raw.Ambience, 0, 1) end
+	if isFiniteNumber(raw.Sound) then out.Sound = math.clamp(raw.Sound, 0, 1) end
+	if isFiniteNumber(raw.Music) then out.Music = math.clamp(raw.Music, 0, 1) end
+	if isFiniteNumber(raw.Ambience) then out.Ambience = math.clamp(raw.Ambience, 0, 1) end
 
 	if type(raw.MuteSFX) == "boolean" then out.MuteSFX = raw.MuteSFX end
 	if type(raw.MuteMusic) == "boolean" then out.MuteMusic = raw.MuteMusic end
@@ -144,8 +148,8 @@ function SettingsConfig.Sanitize(raw: any): SettingsState
 		out.Quality = raw.Quality
 	end
 
-	if type(raw.Brightness) == "number" then out.Brightness = math.clamp(raw.Brightness, 0, 1) end
-	if type(raw.FOV) == "number" then out.FOV = math.clamp(raw.FOV, 50, 100) end
+	if isFiniteNumber(raw.Brightness) then out.Brightness = math.clamp(raw.Brightness, 0, 1) end
+	if isFiniteNumber(raw.FOV) then out.FOV = math.clamp(raw.FOV, 50, 100) end
 
 	if type(raw.GlobalShadows) == "boolean" then out.GlobalShadows = raw.GlobalShadows end
 	if type(raw.Bloom) == "boolean" then out.Bloom = raw.Bloom end
@@ -160,7 +164,7 @@ function SettingsConfig.Sanitize(raw: any): SettingsState
 	if type(raw.HighContrast) == "boolean" then out.HighContrast = raw.HighContrast end
 	if type(raw.LivePreview) == "boolean" then out.LivePreview = raw.LivePreview end
 
-	if type(raw.Scale) == "number" then out.Scale = math.clamp(raw.Scale, 0.75, 1.25) end
+	if isFiniteNumber(raw.Scale) then out.Scale = math.clamp(raw.Scale, 0.75, 1.25) end
 
 	if raw.Theme and SettingsConfig.THEMES[raw.Theme] then
 		out.Theme = raw.Theme

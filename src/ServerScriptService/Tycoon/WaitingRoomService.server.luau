@@ -94,7 +94,8 @@ task.spawn(function()
 				-- A hero leaving a coma changes the squad, so it takes the full sync. Stamina and passive
 				-- Gold only move numbers: they go out as a light delta every 3 s, with a full sync every
 				-- 30 s as a safety net.
-				if comaCleared or (tickCount % 30 == 0) then
+				-- The 30 s safety sync is staggered by UserId so players do not all rebuild on one tick.
+				if comaCleared or ((tickCount + player.UserId) % 30 == 0) then
 					dm.SyncProfile(player)
 				elseif dirty or (tickCount % 3 == 0) then
 					dm.SyncLight(player)

@@ -763,10 +763,16 @@ function Runtime.new(api: any): any
 			if room and room.Status == "READY" and self:Enabled() then
 				ledger.Slots = ledger.Slots or {}
 				ledger.EncountersEnabled = true
-				room.Model:SetAttribute("EncountersEnabled", true)
-				local sign = room.Model:FindFirstChildWhichIsA("SurfaceGui", true)
+				-- Once per room build: this runs at 10 Hz, and both the attribute write and the
+				-- recursive sign search were repeated every tick for every ready room.
+				if not room.CombatLabeled then
+					room.Model:SetAttribute("EncountersEnabled", true)
+					room.CombatLabeled = true
+				end
+				local sign = if room.CombatSignDone then nil else room.Model:FindFirstChildWhichIsA("SurfaceGui", true)
+				room.CombatSignDone = true
 				local label = sign and sign:FindFirstChildWhichIsA("TextLabel")
-				if label and not room.CombatLabeled then
+				if label then
 					local floorSpec = TowerFloorConfig.Get(floor)
 					if floorSpec then
 						label.Text = string.format(
@@ -777,7 +783,6 @@ function Runtime.new(api: any): any
 							string.gsub(floorSpec.VariantKind, "_", " ")
 						)
 					end
-					room.CombatLabeled = true
 				end
 				local effective = self:EffectivePlacements(floor, placements)
 				local roster = self:Roster(floor, room, ledger)
@@ -1005,6 +1010,7 @@ function Runtime.new(api: any): any
 				if room and room.Model then
 					room.Model:SetAttribute("EncountersEnabled", false)
 					room.CombatLabeled = false
+					room.CombatSignDone = false
 				end
 				for _, m in pairs(ledger.Slots) do
 					if api.Mobs[m.NetId] then

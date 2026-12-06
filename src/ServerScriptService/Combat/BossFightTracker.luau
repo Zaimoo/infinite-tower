@@ -362,7 +362,10 @@ function Tracker:Sweep(now: number, floorOf: (Player) -> number?)
 	end
 	for _, player in stale do
 		self:Close(player, "abandon", now)
-		if player.Parent == nil then
+	end
+	-- Attempts outlive fights (a cleared or wiped fight leaves its counters), so prune leavers here.
+	for player in self.Attempts do
+		if player.Parent == nil and not self.Fights[player] then
 			self.Attempts[player] = nil
 		end
 	end

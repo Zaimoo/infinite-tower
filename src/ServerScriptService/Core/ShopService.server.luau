@@ -51,49 +51,55 @@ local function grantPass(player: Player, pass: ShopConfig.PassOffer, notify: boo
 	end
 end
 
+-- One pass. Each is checked in its own thread, so a slow or retrying ownership call no longer
+-- holds up the passes after it.
+local function verifyPass(player: Player, pass: any)
+	if player.Parent ~= Players then
+		return
+	end
+	if player:GetAttribute(pass.Attribute) == true then
+		return
+	end
+
+	local owns = false
+	if RunService:IsStudio() then
+		owns = workspace:GetAttribute("StudioGrantAutoRoll") == true
+			or player:GetAttribute("StudioGrantAutoRoll") == true
+	end
+
+	if not owns and pass.GamePassId ~= 0 then
+		local lastErr: any = nil
+		for attempt = 1, #PASS_CHECK_RETRY_DELAYS + 1 do
+			if player.Parent ~= Players then
+				return
+			end
+			local ok, res = pcall(function()
+				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, pass.GamePassId)
+			end)
+			if ok then
+				owns = res == true
+				lastErr = nil
+				break
+			end
+			lastErr = res
+			local delaySec = PASS_CHECK_RETRY_DELAYS[attempt]
+			if delaySec then
+				task.wait(delaySec)
+			end
+		end
+		if lastErr ~= nil then
+			warn(string.format("[ShopService] UserOwnsGamePassAsync failed for %s (%d): %s", player.Name, pass.GamePassId, tostring(lastErr)))
+		end
+	end
+
+	if owns then
+		grantPass(player, pass, false)
+	end
+end
+
 local function verifyPlayerPasses(player: Player)
 	for _, pass in pairs(ShopConfig.Passes) do
-		if player.Parent ~= Players then
-			return
-		end
-		if player:GetAttribute(pass.Attribute) == true then
-			continue
-		end
-
-		local owns = false
-		if RunService:IsStudio() then
-			owns = workspace:GetAttribute("StudioGrantAutoRoll") == true
-				or player:GetAttribute("StudioGrantAutoRoll") == true
-		end
-
-		if not owns and pass.GamePassId ~= 0 then
-			local lastErr: any = nil
-			for attempt = 1, #PASS_CHECK_RETRY_DELAYS + 1 do
-				if player.Parent ~= Players then
-					return
-				end
-				local ok, res = pcall(function()
-					return MarketplaceService:UserOwnsGamePassAsync(player.UserId, pass.GamePassId)
-				end)
-				if ok then
-					owns = res == true
-					lastErr = nil
-					break
-				end
-				lastErr = res
-				local delaySec = PASS_CHECK_RETRY_DELAYS[attempt]
-				if delaySec then
-					task.wait(delaySec)
-				end
-			end
-			if lastErr ~= nil then
-				warn(string.format("[ShopService] UserOwnsGamePassAsync failed for %s (%d): %s", player.Name, pass.GamePassId, tostring(lastErr)))
-			end
-		end
-
-		if owns then
-			grantPass(player, pass, false)
-		end
+		task.spawn(verifyPass, player, pass)
 	end
 end
 
@@ -166,7 +172,10 @@ local function grant(player: Player, offer: ShopConfig.Offer): (string, boolean?
 	local dm = dataManager()
 	local profile = dm.GetProfile(player)
 	assert(profile, "profile not loaded")
-	local g = ShopConfig.SafeGrant(offer.Grant, paidRandomRestricted(player))
+	-- PolicyService lookup may yield; re-verify the player and profile are still active afterward.
+	local restricted = paidRandomRestricted(player)
+	assert(player.Parent == Players and dm.GetProfile(player) == profile, "player left during policy check")
+	local g = ShopConfig.SafeGrant(offer.Grant, restricted)
 	if g.Kind == "Gems" then
 		profile.Currencies.Gems += g.Amount
 		dm.SyncProfile(player)
@@ -212,10 +221,8 @@ local function grant(player: Player, offer: ShopConfig.Offer): (string, boolean?
 		return message, false
 	else
 		if AnvilBanner.IsBanner(g.Banner) then
-			local cap = InventoryCapacity.ArtifactCap(profile.FortressTree)
-			assert(InventoryCapacity.ArtifactCount(profile) + g.Amount <= cap, "Artifact inventory full")
 			local ownedBefore = SummonCutsceneRules.CollectOwnedTemplates(profile.Artifacts)
-			local summoned, ok, err = dm.RollAnvilSummons(player, g.Amount)
+			local summoned, ok, err = dm.RollAnvilSummons(player, g.Amount, true)
 			assert(ok, err or "Gilded Anvil roll failed")
 			local newUUIDs = SummonCutsceneRules.StampNewMap(ownedBefore, summoned)
 			local focusType = if type(profile.AnvilSpark) == "table" then profile.AnvilSpark.Focus else AnvilBanner.DEFAULT_FOCUS
@@ -310,6 +317,10 @@ MarketplaceService.ProcessReceipt = function(receipt: any): Enum.ProductPurchase
 	if inFlight[purchaseId] then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
+	local newlyGranted = false
+	local robuxSpent = if type(receipt.CurrencySpent) == "number" and receipt.CurrencySpent > 0
+		then receipt.CurrencySpent
+		else (offer.RobuxPrice or 0)
 	if not table.find(purchaseIds, purchaseId) then
 		inFlight[purchaseId] = true
 		local ok, result, suppressToast = pcall(grant, player, offer)
@@ -322,15 +333,10 @@ MarketplaceService.ProcessReceipt = function(receipt: any): Enum.ProductPurchase
 		while #purchaseIds > MAX_PURCHASE_IDS do
 			table.remove(purchaseIds, 1)
 		end
-		local robuxSpent = if type(receipt.CurrencySpent) == "number" and receipt.CurrencySpent > 0
-			then receipt.CurrencySpent
-			else (offer.RobuxPrice or 0)
 		if robuxSpent > 0 then
 			profile.TotalRobuxDonated = (if type(profile.TotalRobuxDonated) == "number" then profile.TotalRobuxDonated else 0) + robuxSpent
-			if (_G :: any).DonatedLeaderboard and (_G :: any).DonatedLeaderboard.AddDonated then
-				(_G :: any).DonatedLeaderboard.AddDonated(player.UserId, robuxSpent)
-			end
 		end
+		newlyGranted = true
 		if not suppressToast and type(result) == "string" and result ~= "" then
 			dm.SendToast(player, result, "SUCCESS")
 		end
@@ -338,11 +344,17 @@ MarketplaceService.ProcessReceipt = function(receipt: any): Enum.ProductPurchase
 
 	-- Studio without API access saves nothing, so there is nothing to wait for.
 	if not dm.IsPersistent(player) then
+		if newlyGranted and robuxSpent > 0 and (_G :: any).DonatedLeaderboard and (_G :: any).DonatedLeaderboard.AddDonated then
+			(_G :: any).DonatedLeaderboard.AddDonated(player.UserId, robuxSpent)
+		end
 		return Enum.ProductPurchaseDecision.PurchaseGranted
 	end
 	-- Confirm only once the grant is saved. On failure the grant stays in this session and Roblox
 	-- retries the receipt; the PurchaseId above stops it being granted twice.
 	if dm.SaveProfile(player) then
+		if robuxSpent > 0 and (_G :: any).DonatedLeaderboard and (_G :: any).DonatedLeaderboard.SyncFromProfile then
+			(_G :: any).DonatedLeaderboard.SyncFromProfile(player.UserId, profile.TotalRobuxDonated or robuxSpent)
+		end
 		return Enum.ProductPurchaseDecision.PurchaseGranted
 	end
 	return Enum.ProductPurchaseDecision.NotProcessedYet

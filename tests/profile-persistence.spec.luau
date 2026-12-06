@@ -61,5 +61,9 @@ test("persistence: a Studio session reclaims a lock left by a killed Studio sess
 	check(Codec.Claim({ Lock = { JobId = "guid-live", Time = 995 } }, "studio-200", 1000) == nil, "studio stole a live lock")
 end)
 
+test("persistence: sanitize handles nil data safely for brand-new lock release", function()
+	check(Codec.Sanitize(nil) == nil, "nil data stays nil")
+end)
+
 print(("profile-persistence: %d passed, %d failed"):format(passed, failed))
 if failed > 0 then error("profile-persistence tests failed") end

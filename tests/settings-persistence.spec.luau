@@ -86,4 +86,22 @@ test("profile migrations: ensures profile.Settings is populated and sanitized", 
 	assert(profile.Settings.Quality == "High", "default quality set")
 end)
 
+test("sanitize: rejects NaN and infinite numbers", function()
+	local bad = {
+		Sound = 0 / 0,
+		Music = math.huge,
+		Ambience = -math.huge,
+		Brightness = 0 / 0,
+		FOV = 0 / 0,
+		Scale = math.huge,
+	}
+	local clean = SettingsConfig.Sanitize(bad)
+	assert(clean.Sound == SettingsConfig.DEFAULTS.Sound, "NaN sound reverted")
+	assert(clean.Music == SettingsConfig.DEFAULTS.Music, "inf music reverted")
+	assert(clean.Ambience == SettingsConfig.DEFAULTS.Ambience, "-inf ambience reverted")
+	assert(clean.Brightness == SettingsConfig.DEFAULTS.Brightness, "NaN brightness reverted")
+	assert(clean.FOV == SettingsConfig.DEFAULTS.FOV, "NaN FOV reverted")
+	assert(clean.Scale == SettingsConfig.DEFAULTS.Scale, "inf scale reverted")
+end)
+
 print(string.format("settings-persistence: %d tests passed", passed))

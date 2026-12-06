@@ -102,8 +102,25 @@ if not SprintStateRemote then
 	SprintStateRemote.Name = "SprintState"
 	SprintStateRemote.Parent = CombatRemotes
 end
+-- Per-player minimum spacing for chatty remotes (weak keys: leavers are not held).
+local RemoteLastAt: { [string]: { [Player]: number } } = {}
+local function remoteThrottled(name: string, player: Player, minInterval: number): boolean
+	local byPlayer = RemoteLastAt[name]
+	if not byPlayer then
+		byPlayer = setmetatable({}, { __mode = "k" }) :: any
+		RemoteLastAt[name] = byPlayer
+	end
+	local now = os.clock()
+	if now - (byPlayer[player] or -math.huge) < minInterval then return true end
+	byPlayer[player] = now
+	return false
+end
+
 SprintStateRemote.OnServerEvent:Connect(function(player: Player, isSprinting: any)
 	local sprinting = isSprinting == true
+	-- A repeat of the current state does nothing; only real toggles are rate limited, and only hard.
+	if player:GetAttribute("IsSprinting") == sprinting then return end
+	if remoteThrottled("Sprint", player, 0.05) then return end
 	player:SetAttribute("IsSprinting", sprinting)
 	if player.Character then
 		player.Character:SetAttribute("IsSprinting", sprinting)
@@ -626,6 +643,7 @@ function CombatSimulation.RebuildPlayerSquad(player: Player)
 	end
 
 	local rosterChanged=false
+	local metadataChanged=false
 	-- Remove heroes no longer deployed
 	for uuid, simHero in pairs(masterState.DeployedHeroes) do
 		if not desiredUUIDs[uuid] then
@@ -647,6 +665,15 @@ function CombatSimulation.RebuildPlayerSquad(player: Player)
 		local existing = masterState.DeployedHeroes[uuid]
 		if existing then
 			rosterChanged=rosterChanged or existing.SlotIndex~=slotIndex
+			-- Fields the bootstrap metadata carries: a change re-sends the roster even when the
+			-- squad itself did not change (stamina-only syncs no longer broadcast).
+			if existing.Stars ~= heroData.Stars or existing.Level ~= heroData.Level or existing.BaseMaxHP ~= effHP
+				or existing.EquippedArtifactId ~= (artifact and artifact.TemplateId)
+				or existing.EquippedArtifactStar ~= (artifact and artifact.Star)
+				or existing.EquippedArtifactRarity ~= (artifact and artifact.Rarity)
+				or existing.TemplateId ~= heroData.TemplateId then
+				metadataChanged = true
+			end
 			existing.Stars = heroData.Stars
 			existing.Level = heroData.Level
 			existing.EffectiveATK = effATK
@@ -737,7 +764,12 @@ function CombatSimulation.RebuildPlayerSquad(player: Player)
  local size=0;for _ in pairs(masterState.DeployedHeroes) do size+=1 end
  if rosterChanged or Tower.GetState(player).SquadSize~=size then Tower.RosterChanged(player,size) end
  syncSquadStatus(player)
- broadcastMetadata(nil)
+ -- Only the floor this squad stands on needs a fresh roster, and only when something it shows
+ -- changed. The 30 s upkeep sync used to bootstrap every player on every floor, for every player.
+ if rosterChanged or metadataChanged then
+  queueFloorBootstrap(towerState.SquadFloorId)
+  queueFloorBootstrap(Tower.Context(player).FloorId)
+ end
 end
 
 local registerPickup: (player: Player, dropId: number, killerUserId: number, killerName: string, label: string) -> boolean
@@ -1990,6 +2022,7 @@ challengeThief = function(hunter: Player, thief: Player)
 end
 
 FocusTargetRemote.OnServerEvent:Connect(function(player: Player, targetNetId: any, optThiefUserId: any)
+ if remoteThrottled("FocusTarget", player, 0.1) then return end
  if Tower.IsTransitioning(player) then return end
  local towerState=Tower.GetState(player)
  if towerState.SquadAssignment and towerState.FloorId~=towerState.SquadFloorId then return end
@@ -2083,7 +2116,7 @@ WhistleCommandRemote.OnServerEvent:Connect(function(player: Player, commandCode:
 			end
 		end
 		Tower.BroadcastAt(CombatVFXRemote,Tower.GetState(player),"WHISTLE_Q",masterPos)
-		dm.SyncProfile(player)
+		dm.SyncLight(player) -- stamina only: no squad rebuild
 
 	elseif commandCode == 2 then
 		-- [E] EMERGENCY RECALL WHISTLE (RecallCooldown, active tactical dodge / reposition, DOES NOT HEAL)
@@ -2170,12 +2203,13 @@ WhistleCommandRemote.OnServerEvent:Connect(function(player: Player, commandCode:
 		end
 
 		Tower.BroadcastAt(CombatVFXRemote, Tower.GetState(player), if perfectHeroes > 0 then "WHISTLE_E_PERFECT" else "WHISTLE_E", masterPos)
-		if perfectHeroes > 0 then dm.SyncProfile(player) end
+		if perfectHeroes > 0 then dm.SyncLight(player) end -- gauge/stamina only
 	end
 end)
 
 if FloorProgressRemote then
 	FloorProgressRemote.OnServerEvent:Connect(function(player: Player)
+		if remoteThrottled("FloorProgress", player, 0.25) then return end
 		local progress = ActivePlayerProgress[player]
 		if progress then
 			FloorProgressRemote:FireClient(player, progress)
@@ -2942,7 +2976,11 @@ local function stepHeroSimulation(simHero: SimHero, dt: number, now: number)
 			else nil,
 	}
 	local assist: { number }? = nil
-	if assignedRoom and masterState then
+	-- A pacified hero (Hub, sanctuary, recall) selects nothing, so its assist list would be discarded:
+	-- building it scanned every active tower mob for every idle Hub hero at sim rate.
+	if isPacified then
+		-- nothing
+	elseif assignedRoom and masterState then
 		assist = SquadMovement.BuildAssignedAssistList(simHero.Owner, simHero, masterState.DeployedHeroes)
 	elseif not assignedRoom and masterState and squadAnchorPos then
 		assist = buildFreeSquadAssistList(simHero.Owner, simHero, masterState, squadAnchorPos, now, maxLeash)
@@ -3222,7 +3260,8 @@ local function spawnFloorAscensionPortal(floorId: number, _position: Vector3?)
 	holder.Name = "FloorAscensionPortal"
 	holder.Parent = room.Model
 
-	local debounce: { [Player]: number } = {}
+	-- Weak keys: a Player who leaves is not held alive by this per-room table.
+	local debounce: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
 	local function travelRequest(state: any): any
 		return {
 			ContractVersion = 1,
@@ -3273,6 +3312,9 @@ local function spawnFloorAscensionPortal(floorId: number, _position: Vector3?)
 		prompt:SetAttribute("TowerPortalDestination", if spotName == "Rerun" then floorId elseif isMaxFloor then 0 else nextFloorId)
 		prompt.Parent = trigger
 		prompt.Triggered:Connect(function(player: Player)
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if not hrp or (hrp.Position - trigger.Position).Magnitude > 28 then return end
 			local state = allowed(player)
 			if state then onUse(player, state) end
 		end)
@@ -3281,9 +3323,9 @@ local function spawnFloorAscensionPortal(floorId: number, _position: Vector3?)
 	portal("Ascend", theme.LightColor, if isMaxFloor then "Return to Hub" else string.format("Ascend to Floor %d", nextFloorId), "Floor Portal",
 		function(player, state)
 			if isMaxFloor then
-				Tower.ReturnToHub(player, travelRequest(state))
+				Tower.ReturnToHub(player, travelRequest(state), true)
 			else
-				Tower.VisitFloor(player, nextFloorId, travelRequest(state))
+				Tower.VisitFloor(player, nextFloorId, travelRequest(state), true)
 			end
 		end)
 
@@ -3300,12 +3342,13 @@ local function spawnFloorAscensionPortal(floorId: number, _position: Vector3?)
 				for netId, m in pairs(ledger.Surge) do
 					if m.SummonedByUserId == player.UserId then
 						ActiveMobsByNetId[netId] = nil
+						ProgressionHits[netId] = nil
 						ledger.Surge[netId] = nil
 					end
 				end
 			end
 			getDataManager().SendToast(player, string.format("Floor %d again|Kill counter reset", floorId), "INFO")
-			Tower.VisitFloor(player, floorId, travelRequest(state))
+			Tower.VisitFloor(player, floorId, travelRequest(state), true)
 		end)
 
 	for _, p in Players:GetPlayers() do
@@ -3323,6 +3366,9 @@ local function squadCount(player: Player): number
 end
 Tower.RegisterAdapter("Combat",{
  Count=squadCount,
+ IsInDuel=function(player)
+  return isPlayerInDuel(player)
+ end,
  -- Phase 6 boss lock: true while a summoned boss this Master has damaged is alive and the squad has not wiped.
  BossLocked=function(player,floorId)
   local boss=Encounters and Encounters:GetActiveBoss(floorId)
@@ -3367,7 +3413,7 @@ Tower.RegisterAdapter("Combat",{
     h.Position=HeroNavigation.PlaceNear(spawnBase,getFormationOffset(h.SlotIndex))
     h.TargetNetId=nil;h.TargetId=nil;h.IsFocusTarget=false;h.RecallOverride=true
     h.RespawnAt = nil
-    if recall then
+    if recall and room.FloorId == 0 then
      h.CurrentHP = h.MaxHP
      h.State = "FOLLOW_MASTER"
     elseif h.CurrentHP > 0 and h.State ~= "COMA" then
@@ -3378,7 +3424,7 @@ Tower.RegisterAdapter("Combat",{
     h.PacifiedUntil=os.clock()+2;h.ActionSequence=0;HeroNavigation.Clear(h)
     for _,other in pairs(ActiveHeroesByNetId) do if other.TargetNetId==h.NetId then other.TargetNetId=nil;if other.CurrentHP > 0 and other.State ~= "COMA" then other.State="FOLLOW_MASTER" end end end
    end
-   if recall then
+   if recall and room.FloorId == 0 then
     m.IsSquadWiped = false
     m.CanCollectLoot = true
     if player.Character then
@@ -3399,7 +3445,7 @@ Tower.RegisterAdapter("Combat",{
    else
     -- Moving between floors revives downed heroes at a fraction of their HP; it no longer heals anyone
     -- (same-floor recalls do nothing). The tower sanctuary is where standing heroes recover.
-    if changedFloor and not recall then
+    if changedFloor then
      reviveDownedOnTransition(player)
     end
     local existing = ActivePlayerProgress[player]
@@ -3746,6 +3792,19 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	CarryCooldownUntil[player] = nil
 	ProgressionActivity[player] = nil
 	LastMetadataRequestByPlayer[player] = nil
+	-- Pair cooldowns are keyed by both UserIds; drop the leaver's and any that already expired.
+	do
+		local now = os.clock()
+		local uid = tostring(player.UserId)
+		for key, untilAt in pairs(CarryPairUntil) do
+			local a, b = string.match(key, "^(%d+):(%d+)$")
+			if untilAt <= now or a == uid or b == uid then CarryPairUntil[key] = nil end
+		end
+		-- Hit ledgers for mobs that despawned without a confirmed death.
+		for netId in pairs(ProgressionHits) do
+			if not ActiveMobsByNetId[netId] then ProgressionHits[netId] = nil end
+		end
+	end
 	local masterState = ActiveMasters[player]
 	if masterState then
 		for _, simHero in pairs(masterState.DeployedHeroes) do
@@ -4110,6 +4169,7 @@ CombatSimulation.ClearRaidMobs = function(floorId: number)
 			mob.State = "DEAD"
 			HeroNavigation.Clear(mob)
 			ActiveMobsByNetId[netId] = nil
+			ProgressionHits[netId] = nil
 			changed = true
 		end
 	end

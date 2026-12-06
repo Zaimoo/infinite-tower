@@ -33,7 +33,7 @@ local SCOPE = if RunService:IsStudio() then "STUDIO" else "global"
 
 local function storeFor(board: string, week: string): OrderedDataStore?
 	local ok, store = pcall(function()
-		return DataStoreService:GetOrderedDataStore(`Notoriety{board}_{week}`, SCOPE)
+		return DataStoreService:GetOrderedDataStore(`Notoriety{board}_v2_{week}`, SCOPE)
 	end)
 	return if ok then store else nil
 end

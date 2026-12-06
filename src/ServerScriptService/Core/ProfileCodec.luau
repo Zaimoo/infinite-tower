@@ -38,7 +38,9 @@ end
 -- Deep copy safe for DataStore JSON; the live profile is never mutated.
 function ProfileCodec.Sanitize(profile: any): any
 	local out = copyValue(profile)
-	for _, field in ProfileCodec.DerivedFields do out[field] = nil end
+	if type(out) == "table" then
+		for _, field in ProfileCodec.DerivedFields do out[field] = nil end
+	end
 	return out
 end
 

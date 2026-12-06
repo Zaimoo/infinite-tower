@@ -119,13 +119,20 @@ local function scheduleNext(t: number)
 end
 
 -- Portal -----------------------------------------------------------------------------------------
+local lastGlowKey: string? = nil
 local function refreshPortal()
 	if not portal then return end
 	local open = phase == "WARNING" or (phase == "ACTIVE" and Rules.CanEnter(now(), startAt, timings))
 	portal.Prompt.Enabled = open
-	PortalKit.SetGlow(portal, if phase == "CALM" or phase == "RESULTS" then boss.Accent:Lerp(Color3.fromRGB(60, 40, 80), 0.6) else boss.Accent, open)
-	portal.Title.Text = string.upper(Config.FullName(boss))
-	portal.Title.TextColor3 = boss.Accent:Lerp(Color3.new(1, 1, 1), 0.35)
+	local glow = if phase == "CALM" or phase == "RESULTS" then boss.Accent:Lerp(Color3.fromRGB(60, 40, 80), 0.6) else boss.Accent
+	-- SetGlow walks the whole portal model; it only needs to run when the look actually changes.
+	local glowKey = string.format("%s|%s|%s", glow:ToHex(), tostring(open), Config.FullName(boss))
+	if glowKey ~= lastGlowKey then
+		lastGlowKey = glowKey
+		PortalKit.SetGlow(portal, glow, open)
+		portal.Title.Text = string.upper(Config.FullName(boss))
+		portal.Title.TextColor3 = boss.Accent:Lerp(Color3.new(1, 1, 1), 0.35)
+	end
 	local t = now()
 	if phase == "CALM" then
 		portal.Status.Text = "Next raid in " .. Rules.Clock(startAt - t)

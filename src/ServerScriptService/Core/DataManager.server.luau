@@ -5,8 +5,9 @@
 print("[DataManager] SCRIPT STARTED EXECUTING")
 local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
+local PolicyService = game:GetService("PolicyService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local PhysicsService = game:GetService("PhysicsService")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local HeroCatalog = require(Shared:WaitForChild("Config"):WaitForChild("HeroCatalog"))
@@ -96,6 +97,29 @@ if not SaveUserSettingsFunc then
 end
 
 local lastSettingsSave: { [Player]: number } = {}
+local lastSettingsPersist: { [Player]: number } = {}
+local SETTINGS_PERSIST_COOLDOWN = 30
+local lastSummonRequest: { [Player]: number } = {}
+local lastRoleAssign: { [Player]: number } = {}
+local paidRandomRestrictedCache: { [Player]: boolean } = {}
+
+local function isPaidRandomRestricted(player: Player): boolean
+	if RunService:IsStudio() and workspace:GetAttribute("StudioAllowPaidRandom") == true then
+		return false
+	end
+	local cached = paidRandomRestrictedCache[player]
+	if cached ~= nil then
+		return cached
+	end
+	local ok, info = pcall(function()
+		return PolicyService:GetPolicyInfoForPlayerAsync(player)
+	end)
+	local restricted = not ok or (info :: any).ArePaidRandomItemsRestricted == true
+	if player.Parent == Players then
+		paidRandomRestrictedCache[player] = restricted
+	end
+	return restricted
+end
 
 local function applySettingsAttributes(player: Player, s: SettingsConfig.SettingsState?)
 	local clean = s or SettingsConfig.DEFAULTS
@@ -341,9 +365,14 @@ SaveUserSettingsFunc.OnServerInvoke = function(player: Player, rawSettings: any)
 	profile.Settings = clean
 	applySettingsAttributes(player, clean)
 
-	task.spawn(function()
-		DataManager.SaveProfile(player)
-	end)
+	-- Debounce immediate DataStore checkpoints so slider drags/spammers cannot saturate UpdateAsync;
+	-- autosave and PlayerRemoving always persist the latest settings.
+	if now - (lastSettingsPersist[player] or -math.huge) >= SETTINGS_PERSIST_COOLDOWN then
+		lastSettingsPersist[player] = now
+		task.spawn(function()
+			DataManager.SaveProfile(player)
+		end)
+	end
 
 	return { Success = true, Settings = clean }
 end
@@ -999,8 +1028,9 @@ function DataManager.RollMirrorSummons(player: Player, count: number): ({ HeroIn
 end
 
 -- The Gilded Anvil (Robux only, granted by ShopService): no luck and no pity; custom Focus (40% / 12%),
--- 10-pull Focus guarantee, and 60-pull Spark come from AnvilBanner. Enforces artifact inventory cap.
-function DataManager.RollAnvilSummons(player: Player, count: number): ({ ArtifactInstance }, boolean, string?)
+-- 10-pull Focus guarantee, and 60-pull Spark come from AnvilBanner. Paid Robux receipts pass
+-- allowOverCap = true so a paying customer never stalls with an ungranted receipt when full.
+function DataManager.RollAnvilSummons(player: Player, count: number, allowOverCap: boolean?): ({ ArtifactInstance }, boolean, string?)
 	local profile = ActiveProfiles[player] :: PlayerProfile
 	if not profile then
 		return {}, false, "Profile not loaded"
@@ -1010,7 +1040,7 @@ function DataManager.RollAnvilSummons(player: Player, count: number): ({ Artifac
 	end
 	local safeCount = if count == 10 then 10 else 1
 	local cap = InventoryCapacity.ArtifactCap(profile.FortressTree)
-	if InventoryCapacity.ArtifactCount(profile) + safeCount > cap then
+	if not allowOverCap and InventoryCapacity.ArtifactCount(profile) + safeCount > cap then
 		DataManager.SendToast(player, string.format("Artifacts full|%d max · Promote or free space", cap), "WARN")
 		return {}, false, "Artifact inventory full"
 	end
@@ -1161,6 +1191,20 @@ RequestSummonFunc.OnServerInvoke = function(player: Player, arg1: any, arg2: any
 
 	if not validateCallerPlotOwnership(player, targetPlot) then
 		return { Success = false, Message = "Plot ownership validation failed" }
+	end
+	local nowSummon = os.clock()
+	if nowSummon - (lastSummonRequest[player] or -math.huge) < 0.4 then
+		return { Success = false, Message = "Slow down." }
+	end
+	lastSummonRequest[player] = nowSummon
+	-- Roblox Paid Random Items Policy: Gems are purchasable for Robux, so accounts with
+	-- ArePaidRandomItemsRestricted cannot spend them on randomized gacha banners.
+	if isPaidRandomRestricted(player) then
+		DataManager.SendToast(player, "Summons unavailable|Paid random items are restricted for your account", "WARN")
+		return { Success = false, Message = "Random summons are restricted for your account." }
+	end
+	if player.Parent ~= Players then
+		return { Success = false, Message = "Player left" }
 	end
 	local profile = ActiveProfiles[player]
 	if not profile then
@@ -1753,6 +1797,11 @@ local function squadLockReason(player: Player): (string?, string?)
 end
 
 AssignHeroRoleFunc.OnServerInvoke = function(player: Player, heroUUID: any, targetAssignment: any, targetPlot: any?)
+	local nowAssign = os.clock()
+	if nowAssign - (lastRoleAssign[player] or -math.huge) < 0.15 then
+		return false, "Slow down."
+	end
+	lastRoleAssign[player] = nowAssign
 	if not validateCallerPlotOwnership(player, targetPlot) then
 		return false, "Plot ownership validation failed"
 	end
@@ -1912,18 +1961,19 @@ AssignHeroRoleFunc.OnServerInvoke = function(player: Player, heroUUID: any, targ
 	if targetAssignment == "BENCHED" then
 		hero.Assignment = "BENCHED"
 	elseif string.find(targetAssignment, "^SQUAD_SLOT_") then
-		local slotNum = tonumber(string.match(targetAssignment, "%d+"))
+		local slotNum = tonumber(string.match(targetAssignment, "^SQUAD_SLOT_(%d+)$") or "")
 		local maxSlots = DataManager.MaxSquadSlots(profile)
 		if not slotNum or slotNum < 1 or slotNum > maxSlots then
 			return false, "Invalid squad slot"
 		end
+		local canonicalSlot = ("SQUAD_SLOT_" .. tostring(slotNum)) :: HeroAssignment
 		local oldAssignment = hero.Assignment
 		for _, h in pairs(profile.Heroes) do
-			if h.Assignment == targetAssignment and h.UUID ~= heroUUID then
+			if h.Assignment == canonicalSlot and h.UUID ~= heroUUID then
 				h.Assignment = (string.find(oldAssignment, "^SQUAD_SLOT_") and oldAssignment) or "BENCHED"
 			end
 		end
-		hero.Assignment = targetAssignment :: HeroAssignment
+		hero.Assignment = canonicalSlot
 	elseif targetAssignment == "SQUAD_AUTO" then
 		local maxSlots = DataManager.MaxSquadSlots(profile)
 		local placed = false
@@ -2529,10 +2579,25 @@ end
 
 -- Checkpoint save for purchases and other high-value grants. Keeps the session lock. Returns
 -- whether the profile was written. Does nothing once the player's session is released.
+-- One save per player at a time. Overlapping saves of one key pile into the DataStore's same-key
+-- write queue (6 s throttle); a save requested while another runs waits for it, then writes the
+-- latest profile itself, so callers that need a confirmed save (receipts) still get one.
+local saveInProgress: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+local SAVE_WAIT_LIMIT = 30
 function DataManager.SaveProfile(player: Player): boolean
+	local waitedFrom = os.clock()
+	while saveInProgress[player] and os.clock() - waitedFrom < SAVE_WAIT_LIMIT do
+		task.wait(0.1)
+	end
 	local profile = ActiveProfiles[player]
 	if not profile or not persistentPlayers[player] or releasedPlayers[player] then return false end
-	local saved, lockLost = ProfilePersistence.Save(player.UserId, profile, false)
+	saveInProgress[player] = true
+	local ok, saved, lockLost = pcall(ProfilePersistence.Save, player.UserId, profile, false)
+	saveInProgress[player] = nil
+	if not ok then
+		warn("[DataManager] SaveProfile error:", saved)
+		saved, lockLost = false, false
+	end
 	if lockLost then onLockLost(player) end
 	return saved
 end
@@ -2560,8 +2625,13 @@ local function onPlayerAdded(player: Player)
 		return
 	end
 	if player.Parent ~= Players then
-		-- Left while loading: hand the lock back untouched.
-		if loaded.Persistent and loaded.Data then ProfilePersistence.Save(player.UserId, loaded.Data, true) end
+		-- Left while loading: release the claimed session lock (even for a brand-new nil profile) so
+		-- the player is not locked out for LockTimeoutSeconds if they rejoin immediately.
+		if loaded.Persistent then
+			savesInFlight += 1
+			ProfilePersistence.Save(player.UserId, loaded.Data, true)
+			savesInFlight -= 1
+		end
 		return
 	end
 
@@ -2604,14 +2674,17 @@ local function onPlayerAdded(player: Player)
 		end)
 	end
 
+	local characterSynced = false
 	player.CharacterAdded:Connect(function(char)
 		task.wait(0.2)
+		characterSynced = true
 		DataManager.ResyncProfile(player) -- a respawn resends the whole profile
 		DataManager.SyncProfile(player)
 	end)
 
+	-- Only when no CharacterAdded sync covered the join: both used to send a full profile back to back.
 	task.delay(0.5, function()
-		if ActiveProfiles[player] then
+		if ActiveProfiles[player] == profile and not characterSynced then
 			DataManager.SyncProfile(player)
 		end
 	end)
@@ -2637,6 +2710,10 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	lastLeaderstatsWrite[player] = nil
 	pendingCombatSync[player] = nil
 	lastSettingsSave[player] = nil
+	lastSettingsPersist[player] = nil
+	lastSummonRequest[player] = nil
+	lastRoleAssign[player] = nil
+	paidRandomRestrictedCache[player] = nil
 	lastProfileResync[player] = nil
 	SentProfiles[player] = nil
 	ActiveProfiles[player] = nil
