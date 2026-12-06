@@ -3787,6 +3787,8 @@ local function createGildedMeshPart(cacheKey: string, spec: GildedAnvilMeshData.
 	end
 
 	-- Fallback: no uploaded MeshId (or it failed to load), so rebuild the sculpt from the packed shard geometry.
+	-- The geometry lives in ServerStorage.MeshBake, so this only succeeds on the server or in Studio; on a client
+	-- GetGeometry returns empty buffers and the plain Part below stands in.
 	local ok, resultPart = pcall(function(): any
 		local verts, tris = GildedAnvilMeshData.GetGeometry(spec)
 		local em = AssetService:CreateEditableMesh()
@@ -3904,13 +3906,6 @@ local function prefetchGildedMeshes(templateId: string)
 	local deadline = os.clock() + 20
 	while pending > 0 and os.clock() < deadline do
 		task.wait()
-	end
-end
-
--- Warms the mesh cache for all six Gildforged weapons in parallel (call once from a client or server bootstrap).
-function WeaponModelBuilder.PreloadGildedMeshes()
-	for templateId in pairs(GildedAnvilMeshData.Weapons) do
-		task.spawn(prefetchGildedMeshes, templateId)
 	end
 end
 

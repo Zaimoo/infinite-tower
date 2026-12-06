@@ -12,8 +12,8 @@ Generates and exports the remodeled Runesmith's Anvil sanctuary for Roblox Studi
   2. `assets/models/runesmith_sanctuary/runesmith_sanctuary.blend`
   3. `assets/models/runesmith_sanctuary/manifest.json`
   4. Packed BMesh geometry shards:
-     - `src/ReplicatedStorage/Assets/RunesmithMeshData.luau`
-     - `src/ReplicatedStorage/Assets/RunesmithMeshes/runesmith_sanctuary.luau`
+     - (`src/ReplicatedStorage/Assets/RunesmithMeshData.luau`, the loader, is hand-maintained)
+     - `src/ReplicatedStorage/Assets/RunesmithMeshes/runesmith_sanctuary.luau` (slim) + `src/ServerStorage/MeshBake/RunesmithMeshes/runesmith_sanctuary.luau` (bake)
 
 Coordinate Convention (1 Blender meter = 1 Roblox stud):
   - Authored in Roblox Y-up space: +X east, +Y up, -Z forward toward Wayfinder Dais,
@@ -44,13 +44,15 @@ import bmesh
 import bpy
 from mathutils import Euler, Matrix, Vector
 
+# Shards are split into slim runtime metadata (ReplicatedStorage) and full bake data (ServerStorage.MeshBake).
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from mesh_bake_split import write_split_shard  # noqa: E402
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 OUT_DIR = REPO_ROOT / "assets" / "models" / "runesmith_sanctuary"
 FBX_PATH = OUT_DIR / "RunesmithSanctuary.fbx"
 MANIFEST_PATH = OUT_DIR / "manifest.json"
 MESH_IDS_PATH = OUT_DIR / "mesh_ids.json"
-LUAU_DATA_PATH = REPO_ROOT / "src" / "ReplicatedStorage" / "Assets" / "RunesmithMeshData.luau"
-SHARDS_DIR = REPO_ROOT / "src" / "ReplicatedStorage" / "Assets" / "RunesmithMeshes"
 PREVIEW_DIR = Path(
     r"C:\Users\enter\.gemini\antigravity\brain\c9997dc4-7e41-4640-81ca-9aab0b72471e"
 )
@@ -1455,8 +1457,6 @@ def export_sanctuary(root_col: bpy.types.Collection) -> None:
     print(f"[Runesmith] Wrote manifest -> {MANIFEST_PATH} (total tris={tri_total}, parts={len(parts_full)})")
 
     # Write Luau geometry shards + loader module
-    SHARDS_DIR.mkdir(parents=True, exist_ok=True)
-    shard_path = SHARDS_DIR / "runesmith_sanctuary.luau"
     lines = [
         "--!nocheck",
         "-- ReplicatedStorage/Assets/RunesmithMeshes/runesmith_sanctuary.luau",
@@ -1480,133 +1480,11 @@ def export_sanctuary(root_col: bpy.types.Collection) -> None:
             "\t},",
         ])
     lines.append("}")
-    shard_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"[Runesmith] Wrote shard -> {shard_path} ({shard_path.stat().st_size} bytes)")
+    slim_bytes, bake_bytes = write_split_shard("RunesmithMeshes", "runesmith_sanctuary", "\n".join(lines) + "\n")
+    print(f"[Runesmith] Wrote shard -> runtime {slim_bytes} bytes (ReplicatedStorage), bake {bake_bytes} bytes (ServerStorage.MeshBake)")
 
-    loader_src = """--!strict
--- ReplicatedStorage/Assets/RunesmithMeshData.luau
--- Decodes Blender-authored Runesmith Sanctuary geometry shards from ReplicatedStorage.Assets.RunesmithMeshes.
-
-local RunesmithMeshData = {}
-
-export type PartMeshSpec = {
-	Name: string,
-	SubCollection: string,
-	Offset: Vector3,
-	Size: Vector3,
-	Material: Enum.Material,
-	Color: Color3,
-	Collidable: boolean,
-	MeshId: string,
-	VB: string?,
-	TB: string?,
-	Verts: { number }?,
-	Tris: { number }?,
-}
-
-local B64_LOOKUP = table.create(256, -1)
-do
-	local alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-	for i = 1, #alphabet do
-		B64_LOOKUP[string.byte(alphabet, i)] = i - 1
-	end
-end
-
-local function decodeBase64(str: string): buffer
-	local len = #str
-	local pad = if len >= 2 and string.sub(str, len - 1, len) == "==" then 2 elseif len >= 1 and string.sub(str, len, len) == "=" then 1 else 0
-	local outLen = (len // 4) * 3 - pad
-	local buf = buffer.create(outLen)
-	local outPos = 0
-	for i = 1, len, 4 do
-		local a = B64_LOOKUP[string.byte(str, i)] or 0
-		local b = B64_LOOKUP[string.byte(str, i + 1)] or 0
-		local c = B64_LOOKUP[string.byte(str, i + 2)]
-		local d = B64_LOOKUP[string.byte(str, i + 3)]
-		local bits = bit32.lshift(a, 18) + bit32.lshift(b, 12) + bit32.lshift(if c and c >= 0 then c else 0, 6) + (if d and d >= 0 then d else 0)
-		if outPos < outLen then
-			buffer.writeu8(buf, outPos, bit32.band(bit32.rshift(bits, 16), 255))
-			outPos += 1
-		end
-		if outPos < outLen then
-			buffer.writeu8(buf, outPos, bit32.band(bit32.rshift(bits, 8), 255))
-			outPos += 1
-		end
-		if outPos < outLen then
-			buffer.writeu8(buf, outPos, bit32.band(bits, 255))
-			outPos += 1
-		end
-	end
-	return buf
-end
-
-local function unpackVerts(vb: string, size: Vector3): { number }
-	local buf = decodeBase64(vb)
-	local nBytes = buffer.len(buf)
-	local verts = table.create(nBytes // 2)
-	local hx = math.max(1e-5, size.X * 0.5) / 32767
-	local hy = math.max(1e-5, size.Y * 0.5) / 32767
-	local hz = math.max(1e-5, size.Z * 0.5) / 32767
-	for off = 0, nBytes - 6, 6 do
-		verts[#verts + 1] = buffer.readi16(buf, off) * hx
-		verts[#verts + 1] = buffer.readi16(buf, off + 2) * hy
-		verts[#verts + 1] = buffer.readi16(buf, off + 4) * hz
-	end
-	return verts
-end
-
-local function unpackTris(tb: string): { number }
-	local buf = decodeBase64(tb)
-	local nBytes = buffer.len(buf)
-	local tris = table.create(nBytes // 2)
-	for off = 0, nBytes - 2, 2 do
-		tris[#tris + 1] = buffer.readu16(buf, off)
-	end
-	return tris
-end
-
-local function unpackModel(shardModule: Instance): { PartMeshSpec }
-	local rawList = require(shardModule :: ModuleScript) :: { any }
-	local unpacked = table.create(#rawList)
-	for _, raw in ipairs(rawList) do
-		unpacked[#unpacked + 1] = {
-			Name = raw.Name,
-			SubCollection = raw.SubCollection,
-			Offset = raw.Offset,
-			Size = raw.Size,
-			Material = raw.Material,
-			Color = raw.Color,
-			Collidable = raw.Collidable,
-			MeshId = raw.MeshId or "",
-			VB = raw.VB,
-			TB = raw.TB,
-			Verts = raw.Verts,
-			Tris = raw.Tris,
-		}
-	end
-	return unpacked
-end
-
-function RunesmithMeshData.GetGeometry(spec: PartMeshSpec): ({ number }, { number })
-	if not spec.Verts then
-		spec.Verts = if spec.VB then unpackVerts(spec.VB, spec.Size) else {}
-	end
-	if not spec.Tris then
-		spec.Tris = if spec.TB then unpackTris(spec.TB) else {}
-	end
-	return spec.Verts :: { number }, spec.Tris :: { number }
-end
-
-local MeshesFolder = (script.Parent :: Instance):WaitForChild("RunesmithMeshes")
-
-RunesmithMeshData.Models = {
-	runesmith_sanctuary = unpackModel(MeshesFolder:WaitForChild("runesmith_sanctuary")),
-} :: { [string]: { PartMeshSpec } }
-
-return RunesmithMeshData
-"""
-    LUAU_DATA_PATH.write_text(loader_src, encoding="utf-8")
-    print(f"[Runesmith] Wrote Luau mesh data loader -> {LUAU_DATA_PATH}")
+    # RunesmithMeshData.luau (the loader) is hand-maintained: it reads the slim shard and pulls the buffers
+    # from ServerStorage.MeshBake through MeshBakeSource only when a Studio rebake needs them.
 
 
 # ---------------------------------------------------------------------------

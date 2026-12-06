@@ -48,7 +48,23 @@ for _, name in ipairs(expectedNames) do
 end
 check("HubPathMeshData exposes all 15 packed path and fantasy castle bridge meshes", allPresent)
 
--- 2. Valid vertex, normal, UV, and triangle buffers + material palette per part
+-- 2. The replicated shard is slim (no buffers) and the ServerStorage bake shard matches it part for part
+local slimOk = true
+local bakeOk = true
+for i, shard in ipairs(HubPathMeshData.Shards) do
+	local raw = shard :: any
+	if raw.vb ~= nil or raw.nb ~= nil or raw.ub ~= nil or raw.tb ~= nil or raw.ntb ~= nil or raw.uvtb ~= nil then
+		slimOk = false
+	end
+	local bake = HubPathMeshData.GetBakeShard(shard.partName)
+	if not bake or bake.name ~= shard.name or bake.material ~= shard.material or bake.size[1] ~= shard.size[1] or bake.center[3] ~= shard.center[3] then
+		bakeOk = false
+	end
+end
+check("Replicated Hub path shard carries runtime metadata only (no vertex buffers)", slimOk)
+check("ServerStorage bake shard matches the replicated metadata for every Hub path part", bakeOk)
+
+-- 3. Valid vertex, normal, UV, and triangle buffers + material palette per part
 local buffersOk = true
 local uvOk = true
 local styleOk = true
@@ -58,7 +74,8 @@ local validMaterials = {
 	Slate = true,
 }
 
-for _, shard in ipairs(HubPathMeshData.Shards) do
+for _, slim in ipairs(HubPathMeshData.Shards) do
+	local shard = assert(HubPathMeshData.GetBakeShard(slim.partName), "missing bake shard " .. slim.partName)
 	local nVerts = #shard.vb // 3
 	local nNorms = #shard.nb // 3
 	local nUVs = #shard.ub // 2
@@ -102,7 +119,7 @@ check("Every Hub path & fantasy bridge shard decodes valid vertices and triangle
 check("Every Hub shard includes per-corner face normals and box UVs", uvOk, badDetail)
 check("Materials & colors match Runesmith bridge cobble, Gothic slate parapets, and dark cliff spires", styleOk)
 
--- 3. Fantasy castle bridge meshes still match the 6 circular-hub 18x58 plot bridges
+-- 4. Fantasy castle bridge meshes still match the 6 circular-hub 18x58 plot bridges
 local boundsOk = true
 local pb = HubPathMeshData.ByPartName["Hub_PlotBridgeDeck"]
 local pp = HubPathMeshData.ByPartName["Hub_PlotBridgeParapets"]

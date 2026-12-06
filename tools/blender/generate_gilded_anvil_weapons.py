@@ -42,6 +42,11 @@ import bmesh
 import bpy
 from mathutils import Euler, Matrix, Vector
 
+import sys
+# Shards are split into slim runtime metadata (ReplicatedStorage) and full bake data (ServerStorage.MeshBake).
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from mesh_bake_split import write_split_shard  # noqa: E402
+
 REPO = (
     os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     if "__file__" in globals()
@@ -1471,9 +1476,6 @@ def export_weapon(name, col):
     )
 
 
-LUAU_SHARDS_DIR = os.path.join(REPO, "src", "ReplicatedStorage", "Assets", "GildedAnvilMeshes")
-
-
 def _encode_part_buffers(p):
     verts = p["Verts"]
     tris = p["Tris"]
@@ -1494,9 +1496,7 @@ def _encode_part_buffers(p):
 
 
 def write_luau_mesh_module(all_parts_by_id):
-    os.makedirs(LUAU_SHARDS_DIR, exist_ok=True)
     for tid, parts in all_parts_by_id.items():
-        shard_path = os.path.join(LUAU_SHARDS_DIR, f"{tid}.luau")
         s_lines = [
             "--!nocheck",
             f"-- ReplicatedStorage/Assets/GildedAnvilMeshes/{tid}.luau",
@@ -1522,164 +1522,16 @@ def write_luau_mesh_module(all_parts_by_id):
                 "\t},",
             ])
         s_lines.append("}")
-        with open(shard_path, "w", encoding="utf-8") as f:
-            f.write("\n".join(s_lines) + "\n")
-        print(f"Wrote Gilded Anvil shard: {shard_path} ({os.path.getsize(shard_path)} bytes)")
+        slim_bytes, bake_bytes = write_split_shard("GildedAnvilMeshes", tid, "\n".join(s_lines) + "\n")
+        print(f"Wrote Gilded Anvil shard {tid}: runtime {slim_bytes} bytes, bake {bake_bytes} bytes (ServerStorage.MeshBake)")
 
-    weapon_keys = ",\n".join(f'\t{tid} = unpackWeapon(MeshesFolder:WaitForChild("{tid}"))' for tid in all_parts_by_id.keys())
-    loader_src = f"""--!strict
--- ReplicatedStorage/Assets/GildedAnvilMeshData.luau
--- Decodes Blender FBX geometry shards from ReplicatedStorage.Assets.GildedAnvilMeshes.
-
-local GildedAnvilMeshData = {{}}
-
-export type PartMeshSpec = {{
-\tName: string,
-\tSubCollection: string,
-\tOffset: Vector3,
-\tRotDeg: Vector3,
-\tSize: Vector3,
-\tPivotOffset: Vector3,
-\tMaterial: Enum.Material,
-\tColor: Color3,
-\tTransparency: number,
-\tAnimRole: string?,
-\tDoubleSided: boolean,
-\tMeshId: string,
-\t-- Packed fallback geometry, decoded on demand by GetGeometry (only needed when MeshId is empty or fails to load).
-\tVB: string?,
-\tTB: string?,
-\tVerts: {{ number }}?,
-\tTris: {{ number }}?,
-}}
-
-local B64_LOOKUP = table.create(256, -1)
-do
-\tlocal alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-\tfor i = 1, #alphabet do
-\t\tB64_LOOKUP[string.byte(alphabet, i)] = i - 1
-\tend
-end
-
-local function decodeBase64(b64: string): buffer
-\tlocal len = #b64
-\tif len == 0 then
-\t\treturn buffer.create(0)
-\tend
-\tlocal pad = 0
-\tif string.byte(b64, len) == 61 then
-\t\tpad += 1
-\t\tif len >= 2 and string.byte(b64, len - 1) == 61 then
-\t\t\tpad += 1
-\t\tend
-\tend
-\tlocal outLen = (len // 4) * 3 - pad
-\tlocal buf = buffer.create(outLen)
-\tlocal outPos = 0
-\tfor i = 1, len, 4 do
-\t\tlocal c0 = B64_LOOKUP[string.byte(b64, i)]
-\t\tlocal c1 = B64_LOOKUP[string.byte(b64, i + 1)]
-\t\tlocal b2 = string.byte(b64, i + 2)
-\t\tlocal b3 = string.byte(b64, i + 3)
-\t\tlocal c2 = if b2 == 61 then 0 else B64_LOOKUP[b2]
-\t\tlocal c3 = if b3 == 61 then 0 else B64_LOOKUP[b3]
-\t\tlocal bits = bit32.bor(
-\t\t\tbit32.lshift(c0, 18),
-\t\t\tbit32.lshift(c1, 12),
-\t\t\tbit32.lshift(c2, 6),
-\t\t\tc3
-\t\t)
-\t\tif outPos < outLen then
-\t\t\tbuffer.writeu8(buf, outPos, bit32.rshift(bits, 16))
-\t\t\toutPos += 1
-\t\tend
-\t\tif outPos < outLen then
-\t\t\tbuffer.writeu8(buf, outPos, bit32.band(bit32.rshift(bits, 8), 255))
-\t\t\toutPos += 1
-\t\tend
-\t\tif outPos < outLen then
-\t\t\tbuffer.writeu8(buf, outPos, bit32.band(bits, 255))
-\t\t\toutPos += 1
-\t\tend
-\tend
-\treturn buf
-end
-
-local function unpackVerts(vb: string, size: Vector3): {{ number }}
-\tlocal buf = decodeBase64(vb)
-\tlocal nBytes = buffer.len(buf)
-\tlocal verts = table.create(nBytes // 2)
-\tlocal hx = math.max(1e-5, size.X * 0.5) / 32767
-\tlocal hy = math.max(1e-5, size.Y * 0.5) / 32767
-\tlocal hz = math.max(1e-5, size.Z * 0.5) / 32767
-\tfor off = 0, nBytes - 6, 6 do
-\t\tverts[#verts + 1] = buffer.readi16(buf, off) * hx
-\t\tverts[#verts + 1] = buffer.readi16(buf, off + 2) * hy
-\t\tverts[#verts + 1] = buffer.readi16(buf, off + 4) * hz
-\tend
-\treturn verts
-end
-
-local function unpackTris(tb: string): {{ number }}
-\tlocal buf = decodeBase64(tb)
-\tlocal nBytes = buffer.len(buf)
-\tlocal tris = table.create(nBytes // 2)
-\tfor off = 0, nBytes - 2, 2 do
-\t\ttris[#tris + 1] = buffer.readu16(buf, off)
-\tend
-\treturn tris
-end
-
-local function unpackWeapon(shardModule: Instance): {{ PartMeshSpec }}
-\tlocal rawList = require(shardModule :: ModuleScript) :: {{ any }}
-\tlocal unpacked = table.create(#rawList)
-\tfor _, raw in ipairs(rawList) do
-\t\tunpacked[#unpacked + 1] = {{
-\t\t\tName = raw.Name,
-\t\t\tSubCollection = raw.SubCollection,
-\t\t\tOffset = raw.Offset,
-\t\t\tRotDeg = raw.RotDeg,
-\t\t\tSize = raw.Size,
-\t\t\tPivotOffset = raw.PivotOffset,
-\t\t\tMaterial = raw.Material,
-\t\t\tColor = raw.Color,
-\t\t\tTransparency = raw.Transparency,
-\t\t\tAnimRole = raw.AnimRole,
-\t\t\tDoubleSided = raw.DoubleSided,
-\t\t\tMeshId = raw.MeshId or "",
-\t\t\tVB = raw.VB,
-\t\t\tTB = raw.TB,
-\t\t\tVerts = raw.Verts,
-\t\t\tTris = raw.Tris,
-\t\t}}
-\tend
-\treturn unpacked
-end
-
--- Returns the part's vertex and triangle lists, decoding the packed shard data the first time.
--- Parts with an uploaded MeshId never need this, so the decode cost is only paid on the fallback path.
-function GildedAnvilMeshData.GetGeometry(spec: PartMeshSpec): ({{ number }}, {{ number }})
-\tif not spec.Verts then
-\t\tspec.Verts = if spec.VB then unpackVerts(spec.VB, spec.Size) else {{}}
-\tend
-\tif not spec.Tris then
-\t\tspec.Tris = if spec.TB then unpackTris(spec.TB) else {{}}
-\tend
-\treturn spec.Verts :: {{ number }}, spec.Tris :: {{ number }}
-end
-
-local MeshesFolder = (script.Parent :: Instance):WaitForChild("GildedAnvilMeshes")
-
-GildedAnvilMeshData.Weapons = {{
-{weapon_keys}
-}} :: {{ [string]: {{ PartMeshSpec }} }}
-
-return GildedAnvilMeshData
-"""
-    os.makedirs(os.path.dirname(LUAU_DATA_PATH), exist_ok=True)
-    with open(LUAU_DATA_PATH, "w", encoding="utf-8") as f:
-        f.write(loader_src)
-    print(f"Wrote Luau mesh data loader: {LUAU_DATA_PATH}")
+    # The loader (LUAU_DATA_PATH) is hand-maintained: it reads the slim shards and pulls the buffers from
+    # ServerStorage.MeshBake through MeshBakeSource only when a rebake or fallback needs them. Flag new shards.
+    with open(LUAU_DATA_PATH, encoding="utf-8") as f:
+        loader = f.read()
+    for tid in all_parts_by_id:
+        if f'WaitForChild("{tid}")' not in loader:
+            print(f"WARNING: add {tid} to GildedAnvilMeshData.Weapons in {LUAU_DATA_PATH}")
 
 
 def setup_preview_studio(weapon_cols):

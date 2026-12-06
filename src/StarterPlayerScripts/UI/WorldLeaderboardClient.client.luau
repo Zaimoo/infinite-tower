@@ -3,14 +3,10 @@
 -- 1. Enables interactive mouse-wheel and touch/drag scrolling on the three world
 --    leaderboard SurfaceGuis (ScreenDonated, ScreenPower, ScreenPlaytime) while keeping
 --    each SurfaceGui parented on its Workspace BasePart so server replication stays native.
--- 2. Hydrates any EditableMesh Blender monument parts locally on the client if Roblox
---    MeshIds have not been uploaded via File > Import 3D yet.
+-- (The monument meshes are uploaded MeshIds built on the server; there is nothing to hydrate here.)
 
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
-
-local LeaderboardMeshHydrator = require(ReplicatedStorage:WaitForChild("Assets"):WaitForChild("LeaderboardMeshHydrator"))
 
 local SCREEN_NAMES = {
 	ScreenDonated = true,
@@ -97,17 +93,9 @@ local function bindPavilion(pavilion: Instance)
 	for _, desc in ipairs(pavilion:GetDescendants()) do
 		registerScreen(desc)
 	end
-	LeaderboardMeshHydrator.HydratePendingClientParts(pavilion)
 
 	pavilion.DescendantAdded:Connect(function(desc)
 		registerScreen(desc)
-		if desc:IsA("BasePart") and desc:GetAttribute("PendingBlenderMesh") == true then
-			task.defer(function()
-				if desc.Parent then
-					LeaderboardMeshHydrator.HydratePendingClientParts(pavilion)
-				end
-			end)
-		end
 	end)
 end
 

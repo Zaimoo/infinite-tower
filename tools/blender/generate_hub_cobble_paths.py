@@ -5,13 +5,17 @@ import math
 import os
 from mathutils import Vector, Matrix, geometry
 
+import sys
+# Shards are split into slim runtime metadata (ReplicatedStorage) and full bake data (ServerStorage.MeshBake).
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from mesh_bake_split import write_split_shard  # noqa: E402
+
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
 FBX_OUT_DIR = os.path.join(REPO_ROOT, "assets", "models", "environment")
 FBX_OUT_PATH = os.path.join(FBX_OUT_DIR, "HubCobblePaths.fbx")
 MANIFEST_OUT_PATH = os.path.join(FBX_OUT_DIR, "hub_cobble_paths_manifest.json")
 LUAU_DATA_PATH = os.path.join(REPO_ROOT, "src", "ReplicatedStorage", "Assets", "HubPathMeshData.luau")
-LUAU_SHARD_PATH = os.path.join(REPO_ROOT, "src", "ReplicatedStorage", "Assets", "HubPathMeshes", "hub_cobble_paths.luau")
 RENDER_DIR = os.path.join("C:", os.sep, "Users", "enter", ".gemini", "antigravity", "brain", "86c00e23-61e2-4a48-8e33-1a7f16f8ecb6")
 
 # Hub layout constants matching src/ReplicatedStorage/Shared/Config/HubLayout.luau (origin = HubCentre (0, 12, -796))
@@ -1074,7 +1078,6 @@ def pack_luau_mesh_data(objects):
 
 
 def write_luau_files(shards, manifest_parts):
-    os.makedirs(os.path.dirname(LUAU_SHARD_PATH), exist_ok=True)
     os.makedirs(FBX_OUT_DIR, exist_ok=True)
 
     lines = [
@@ -1102,8 +1105,8 @@ def write_luau_files(shards, manifest_parts):
         lines.append("\t},")
     lines.append("}")
 
-    with open(LUAU_SHARD_PATH, "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(lines) + "\n")
+    # Slim metadata shard in ReplicatedStorage, full buffers in ServerStorage.MeshBake (never replicated).
+    write_split_shard("HubPathMeshes", "hub_cobble_paths", "\n".join(lines) + "\n")
 
     mesh_ids_path = os.path.join(FBX_OUT_DIR, "mesh_ids.json")
     mesh_ids = {}
@@ -1115,9 +1118,12 @@ def write_luau_files(shards, manifest_parts):
 
     data_luau = f"""--!strict
 -- HubPathMeshData.luau
--- Aggregator for packed Blender cobblestone path & fantasy castle bridge geometry.
+-- Aggregator for the Blender cobblestone path & fantasy castle bridge pieces.
+-- The replicated shard holds runtime metadata only; the packed geometry for the Studio rebake path lives in
+-- ServerStorage.MeshBake (see MeshBakeSource / tools/mesh_bake_split.py).
 
 local HubPathMeshesFolder = script.Parent:WaitForChild("HubPathMeshes")
+local MeshBakeSource = require(script.Parent:WaitForChild("MeshBakeSource"))
 
 export type HubPathShard = {{
 \tname: string,
@@ -1126,6 +1132,10 @@ export type HubPathShard = {{
 \tcolor: {{ number }},
 \tcenter: {{ number }},
 \tsize: {{ number }},
+}}
+
+-- The full bake shard (ServerStorage.MeshBake.HubPathMeshes.hub_cobble_paths) adds the packed buffers.
+export type HubPathBakeShard = HubPathShard & {{
 \tvb: {{ number }},
 \tnb: {{ number }},
 \tub: {{ number }},
@@ -1145,7 +1155,22 @@ local meshIds: {{ [string]: string }} = {{
 {mesh_id_block}
 }}
 
+-- The shard with its packed buffers, from ServerStorage (server and Studio edit mode only; nil on clients).
+local function getBakeShard(partName: string): HubPathBakeShard?
+\tlocal list = MeshBakeSource.Load("HubPathMeshes", "hub_cobble_paths")
+\tif type(list) ~= "table" then
+\t\treturn nil
+\tend
+\tfor _, shard in ipairs(list) do
+\t\tif shard.partName == partName then
+\t\t\treturn shard :: HubPathBakeShard
+\t\tend
+\tend
+\treturn nil
+end
+
 return {{
+\tGetBakeShard = getBakeShard,
 \tPartCount = #shards,
 \tShards = shards,
 \tByPartName = byPartName,
