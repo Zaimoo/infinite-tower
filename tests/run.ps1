@@ -139,6 +139,7 @@ $modulePaths = @(
     'ReplicatedStorage/Shared/Util/RewardRules.luau',
     'ReplicatedStorage/Shared/Util/NotorietyRules.luau',
     'ServerScriptService/Core/RewardCodes.luau',
+    'ServerScriptService/Core/RewardCodeRules.luau',
     'ServerScriptService/Core/ProfileMigrations.luau',
     'ServerScriptService/Core/ProfileCodec.luau',
     'ReplicatedStorage/Shared/Util/PitMath.luau',
