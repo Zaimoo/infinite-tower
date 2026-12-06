@@ -27,11 +27,10 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local WeaponVfx = require(Assets:WaitForChild("CombatVfx"):WaitForChild("WeaponVfx"))
 local HeroSockets = require(Assets:WaitForChild("HeroRig"):WaitForChild("HeroSockets"))
 local WeaponVfxConfig = require(Shared:WaitForChild("Config"):WaitForChild("WeaponVfxConfig"))
-local WeaponModelBuilder = require(Assets:WaitForChild("WeaponModelBuilder"))
 local AudioManager = require(script.Parent.Parent:WaitForChild("Audio"):WaitForChild("AudioManager"))
 
--- Fetch the six weapons' uploaded meshes up front so the first equip or preview does not wait on them.
-task.spawn(WeaponModelBuilder.PreloadGildedMeshes)
+-- No up-front mesh preload: most players never see a Gildforged weapon, and WeaponModelBuilder loads a
+-- weapon's uploaded meshes in parallel (prefetchGildedMeshes) the first time that weapon is built.
 
 local LocalPlayer = Players.LocalPlayer
 local TAG = "GildforgedWeapon"

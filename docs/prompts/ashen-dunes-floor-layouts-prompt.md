@@ -21,7 +21,7 @@ Neither of you breaks the runtime contracts described below.
 1. Follow `CLAUDE.md` and `AGENTS.md`. Use the `roblox-world-building`, `roblox-luau`, `roblox-npc-ai` and `roblox-performance` skills.
 2. Read `docs/GAME_DESIGN.MD` §3.3 (tower rooms, biomes, hand-authored floors) and the lighting section, `docs/TOWER_NAVIGATION.md`, and `reference/infinite_towers_biomes.md` §3.
 3. Read `docs/prompts/verdant-ruins-floor-layouts-prompt.md`, especially its status note and §4.3 (Scenery, Terrain & Headless Blender Pipeline). The Verdant floors are the worked example for everything here.
-4. Read all of `src/ReplicatedStorage/Shared/Config/TowerLayout.luau` (the `AUTHORED` table, `build`, `Validate`, `PatrolRoutes`, `Lanes`). Then read how the Verdant floors are built:
+4. Read all of `src/ServerScriptService/Core/TowerLayout.luau` (the `AUTHORED` table, `build`, `Validate`, `PatrolRoutes`, `Lanes`). Then read how the Verdant floors are built:
    - `TowerRoomBuilder.luau`: `DECK_PLATFORMS`, `SUSPENDED_LINKS`, `isDirectTerrainLayout`, `isFortressStone` and the Solmere path style.
    - `TowerTerrain.luau`: the per-floor deck and suspended maps, `liquidLevel`, and the per-floor wet and moat shaping.
    - `TowerBiomeAssets.luau`: the `layout.Authored == "verdant:N"` set pieces.

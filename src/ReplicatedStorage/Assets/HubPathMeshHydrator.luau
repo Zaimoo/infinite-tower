@@ -7,7 +7,9 @@
 -- Resolution order per piece:
 -- 1. Pre-imported MeshPart inside ReplicatedStorage.Assets.Environment.HubCobblePaths (or Assets.HubCobblePaths)
 -- 2. Published rbxassetid:// mesh map in HubPathMeshData (when set)
--- 3. Procedural EditableMesh rebuilt from packed Blender shards (with normals + box UVs)
+-- 3. Procedural EditableMesh rebuilt from the packed Blender bake shard (with normals + box UVs). Studio edit
+--    mode only: the bake shard lives in ServerStorage.MeshBake (HubPathMeshData.GetBakeShard), so clients
+--    never download the ~0.9 MB of vertex data.
 
 local AssetService = game:GetService("AssetService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -18,6 +20,7 @@ local HubPathMeshData = require(script.Parent:WaitForChild("HubPathMeshData"))
 local HubLayout = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("HubLayout"))
 
 export type HubPathShard = HubPathMeshData.HubPathShard
+type HubPathBakeShard = HubPathMeshData.HubPathBakeShard
 
 local HubPathMeshHydrator = {}
 
@@ -116,6 +119,10 @@ local function buildEditableMeshFromShard(shard: HubPathShard): any?
 	if not isEditMode() then
 		return nil
 	end
+	local bake: HubPathBakeShard? = HubPathMeshData.GetBakeShard(shard.partName)
+	if not bake then
+		return nil
+	end
 
 	local ok, em = pcall(function()
 		return AssetService:CreateEditableMesh()
@@ -124,27 +131,27 @@ local function buildEditableMeshFromShard(shard: HubPathShard): any?
 		return nil
 	end
 
-	local vb = shard.vb
+	local vb = bake.vb
 	local vertIds = table.create(#vb // 3)
 	for i = 1, #vb, 3 do
 		vertIds[#vertIds + 1] = em:AddVertex(Vector3.new(vb[i], vb[i + 1], vb[i + 2]))
 	end
 
-	local nb = shard.nb
+	local nb = bake.nb
 	local normIds = table.create(#nb // 3)
 	for i = 1, #nb, 3 do
 		normIds[#normIds + 1] = em:AddNormal(Vector3.new(nb[i], nb[i + 1], nb[i + 2]))
 	end
 
-	local ub = shard.ub
+	local ub = bake.ub
 	local uvIds = table.create(#ub // 2)
 	for i = 1, #ub, 2 do
 		uvIds[#uvIds + 1] = em:AddUV(Vector2.new(ub[i], ub[i + 1]))
 	end
 
-	local tb = shard.tb
-	local ntb = shard.ntb
-	local uvtb = shard.uvtb
+	local tb = bake.tb
+	local ntb = bake.ntb
+	local uvtb = bake.uvtb
 	for i = 1, #tb, 3 do
 		local v0 = vertIds[tb[i]]
 		local v1 = vertIds[tb[i + 1]]
@@ -203,23 +210,56 @@ local function createHydratedMeshPartFromShard(shard: HubPathShard, worldCF: CFr
 	return meshPart
 end
 
-local function clonePublishedMeshPart(shard: HubPathShard, worldCF: CFrame, displayName: string?, parent: Instance): MeshPart?
-	local meshIds = HubPathMeshData.MeshIds
-	local meshId = if meshIds then meshIds[shard.partName] else nil
+local publishedLoading: { [string]: boolean } = {}
+
+-- Loads (once) the uploaded mesh for one shard into publishedTemplateCache. Yields.
+local function loadPublishedTemplate(partName: string): MeshPart?
+	local cached = publishedTemplateCache[partName]
+	if cached then
+		return cached
+	end
+	local meshId = HubPathMeshData.MeshIds[partName]
 	if not meshId or meshId == "" then
 		return nil
 	end
+	while publishedLoading[partName] do
+		task.wait()
+	end
+	if publishedTemplateCache[partName] then
+		return publishedTemplateCache[partName]
+	end
+	publishedLoading[partName] = true
+	local ok, created = pcall(function()
+		return AssetService:CreateMeshPartAsync(Content.fromUri(meshId))
+	end)
+	publishedLoading[partName] = nil
+	if ok and created and created:IsA("MeshPart") then
+		publishedTemplateCache[partName] = created
+		return created
+	end
+	return nil
+end
 
-	local cached = publishedTemplateCache[shard.partName]
-	if not cached then
-		local ok, created = pcall(function()
-			return AssetService:CreateMeshPartAsync(Content.fromUri(meshId))
-		end)
-		if ok and created and created:IsA("MeshPart") then
-			cached = created
-			publishedTemplateCache[shard.partName] = cached
+-- CreateMeshPartAsync yields per call, so load every uploaded mesh at once (as RaidMeshCache.LoadAll does)
+-- instead of one after another. Yields until all of them have answered.
+local function prefetchPublished(partNames: { string })
+	local left = 0
+	for _, partName in partNames do
+		if not publishedTemplateCache[partName] then
+			left += 1
+			task.spawn(function()
+				loadPublishedTemplate(partName)
+				left -= 1
+			end)
 		end
 	end
+	while left > 0 do
+		task.wait()
+	end
+end
+
+local function clonePublishedMeshPart(shard: HubPathShard, worldCF: CFrame, displayName: string?, parent: Instance): MeshPart?
+	local cached = loadPublishedTemplate(shard.partName)
 	if not cached then
 		return nil
 	end
@@ -246,52 +286,6 @@ local function cloneImportedTemplatePart(template: Instance, partName: string, s
 	return clone
 end
 
-function HubPathMeshHydrator.HydratePendingClientParts(root: Instance): number
-	local hydrated = 0
-	local template = getStudioImportTemplate()
-	for _, desc in root:GetDescendants() do
-		if desc:IsA("MeshPart") then
-			local shardName = desc:GetAttribute("HubPathShard")
-			if typeof(shardName) == "string" and shardName ~= "" then
-				local shard = HubPathMeshData.ByPartName[shardName]
-				-- Skip if already serialized with valid mesh geometry (Edit-mode bake or published asset)
-				if desc.MeshSize.Magnitude > 0.05 then
-					activeEditableMeshes[desc] = true
-					applyBridgeSurfaceStyle(desc, shard)
-					continue
-				end
-				if template then
-					local found = template:FindFirstChild(shardName, true)
-					if found and found:IsA("MeshPart") then
-						desc:ApplyMesh(found)
-						applyBridgeSurfaceStyle(desc, shard)
-						hydrated += 1
-						continue
-					end
-				end
-				if shard and isEditMode() then
-					local em = buildEditableMeshFromShard(shard)
-					if em then
-						local ok = pcall(function()
-							local replacement = AssetService:CreateMeshPartAsync(Content.fromObject(em))
-							if replacement and replacement:IsA("MeshPart") then
-								desc:ApplyMesh(replacement)
-								replacement:Destroy()
-							end
-						end)
-						if ok then
-							activeEditableMeshes[desc] = em
-							applyBridgeSurfaceStyle(desc, shard)
-							hydrated += 1
-						end
-					end
-				end
-			end
-		end
-	end
-	return hydrated
-end
-
 function HubPathMeshHydrator.BuildHubPaths(parent: Instance, originCF: CFrame): Model
 	local existing = parent:FindFirstChild("HubCobblePaths")
 	if existing then
@@ -306,6 +300,17 @@ function HubPathMeshHydrator.BuildHubPaths(parent: Instance, originCF: CFrame): 
 	local templatePivot = if template and template:IsA("Model") then template:GetPivot() else CFrame.identity
 
 	local isCircularHub = (HubLayout :: any).IsCircular == true
+	-- The circular hub builds its own paving (CloisterBuilder), so only the legacy layout prefetches.
+	if not template and not isCircularHub then
+		local wanted: { string } = {}
+		for _, shard in ipairs(HubPathMeshData.Shards) do
+			if not PLOT_BRIDGE_SHARD_SET[shard.partName] then
+				table.insert(wanted, shard.partName)
+			end
+		end
+		prefetchPublished(wanted)
+	end
+
 	for _, shard in ipairs(HubPathMeshData.Shards) do
 		if PLOT_BRIDGE_SHARD_SET[shard.partName] then
 			-- Cache invisible baked bridge templates inside HubCobblePaths in Edit mode
@@ -364,6 +369,14 @@ function HubPathMeshHydrator.BuildPlotBridgeDeck(parent: Instance, bridgeCF: CFr
 
 	local primaryDeck: BasePart? = nil
 	local hasParapets = false
+
+	if not template then
+		local wanted: { string } = {}
+		for _, entry in ipairs(PLOT_BRIDGE_PARTS) do
+			table.insert(wanted, entry.shard)
+		end
+		prefetchPublished(wanted)
+	end
 
 	for _, entry in ipairs(PLOT_BRIDGE_PARTS) do
 		local shard = HubPathMeshData.ByPartName[entry.shard]

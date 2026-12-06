@@ -1,7 +1,7 @@
 local Graph=require(nodes["ServerScriptService.Core.TowerNavigationGraph"])
 local Recovery=require(nodes["ServerScriptService.Core.NavigationRecovery"])
 local Queue=require(nodes["ServerScriptService.Core.NavigationQueue"])
-local Layout=require(nodes["ReplicatedStorage.Shared.Config.TowerLayout"])
+local Layout=require(nodes["ServerScriptService.Core.TowerLayout"])
 local Traversal=require(nodes["ServerScriptService.Core.TowerTraversal"])
 local passed=0
 local function test(name,fn)fn();passed+=1;print("PASS "..name)end

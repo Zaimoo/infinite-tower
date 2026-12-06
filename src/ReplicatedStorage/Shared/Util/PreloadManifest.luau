@@ -200,7 +200,6 @@ function PreloadManifest.Collect(): Manifest
 	-- Critical IDs: UI art and sounds, settings and nav icons. Hero faces and hair meshes are
 	-- already covered by the hero templates above.
 	local criticalIds: { Asset } = {}
-	scanModule(ReplicatedStorage, { "Shared", "Util", "OrnateFrameButton" }, criticalIds, seen)
 	scanModule(ReplicatedStorage, { "Shared", "Util", "GothicVectorIcons" }, criticalIds, seen)
 	local playerScripts = player:WaitForChild("PlayerScripts", MODULE_WAIT)
 	if playerScripts then

@@ -4,7 +4,7 @@
 return function(room: any, speed: number?, slots: number?, options: any?)
 	options = options or {}
 	local Navigation = options.Navigation or require(game.ServerScriptService.Core.HeroNavigation)
-	local Layout = options.Layout or require(game.ReplicatedStorage.Shared.Config.TowerLayout)
+	local Layout = options.Layout or require(game.ServerScriptService.Core.TowerLayout)
 	local Policy = if options.Policy ~= nil then options.Policy else (game.ServerScriptService.Combat:FindFirstChild("SquadMovement") and require(game.ServerScriptService.Combat.SquadMovement))
 	local layout = Layout.ForFloor(room.FloorId)
 	local results = {}

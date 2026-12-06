@@ -3,7 +3,7 @@
 local Workspace=game:GetService("Workspace")
 local Players=game:GetService("Players")
 local PathfindingService=game:GetService("PathfindingService")
-local Layout=require(game.ReplicatedStorage.Shared.Config.TowerLayout)
+local Layout=require(script.Parent.TowerLayout)
 local Graph=require(script.Parent.TowerNavigationGraph)
 local Recovery=require(script.Parent.NavigationRecovery)
 local Queue=require(script.Parent.NavigationQueue)

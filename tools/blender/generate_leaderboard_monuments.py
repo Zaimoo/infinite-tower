@@ -45,6 +45,10 @@ import math
 import os
 import re
 import struct
+import sys
+# Shards are split into slim runtime metadata (ReplicatedStorage) and full bake data (ServerStorage.MeshBake).
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from mesh_bake_split import write_split_shard  # noqa: E402
 
 import bmesh
 import bpy
@@ -53,7 +57,6 @@ from mathutils import Euler, Matrix, Vector
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 OUT_DIR = os.path.join(REPO, "assets", "models", "leaderboards")
 LUAU_DATA_PATH = os.path.join(REPO, "src", "ReplicatedStorage", "Assets", "LeaderboardMeshData.luau")
-SHARDS_DIR = os.path.join(REPO, "src", "ReplicatedStorage", "Assets", "LeaderboardMeshes")
 
 
 # ---------------------------------------------------------------------------
@@ -647,9 +650,7 @@ def _encode_part_buffers(p):
 
 
 def write_luau_mesh_modules(all_parts_by_id):
-    os.makedirs(SHARDS_DIR, exist_ok=True)
     for tid, parts in all_parts_by_id.items():
-        shard_path = os.path.join(SHARDS_DIR, f"{tid}.luau")
         lines = [
             "--!nocheck",
             f"-- ReplicatedStorage/Assets/LeaderboardMeshes/{tid}.luau",
@@ -673,137 +674,16 @@ def write_luau_mesh_modules(all_parts_by_id):
                 "\t},",
             ])
         lines.append("}")
-        with open(shard_path, "w", encoding="utf-8") as f:
-            f.write("\n".join(lines) + "\n")
-        print(f"Wrote leaderboard shard: {shard_path} ({os.path.getsize(shard_path)} bytes)")
+        slim_bytes, bake_bytes = write_split_shard("LeaderboardMeshes", tid, "\n".join(lines) + "\n")
+        print(f"Wrote leaderboard shard {tid}: runtime {slim_bytes} bytes, bake {bake_bytes} bytes (ServerStorage.MeshBake)")
 
-    model_keys = ",\n".join(f'\t{tid} = unpackModel(MeshesFolder:WaitForChild("{tid}"))' for tid in all_parts_by_id.keys())
-    loader_src = f"""--!strict
--- ReplicatedStorage/Assets/LeaderboardMeshData.luau
--- Decodes Blender-authored monument geometry shards from ReplicatedStorage.Assets.LeaderboardMeshes.
-
-local LeaderboardMeshData = {{}}
-
-export type PartMeshSpec = {{
-\tName: string,
-\tSubCollection: string,
-\tOffset: Vector3,
-\tSize: Vector3,
-\tMaterial: Enum.Material,
-\tColor: Color3,
-\tCollidable: boolean,
-\tMeshId: string,
-\tVB: string?,
-\tTB: string?,
-\tVerts: {{ number }}?,
-\tTris: {{ number }}?,
-}}
-
-local B64_LOOKUP = table.create(256, -1)
-do
-\tlocal alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-\tfor i = 1, #alphabet do
-\t\tB64_LOOKUP[string.byte(alphabet, i)] = i - 1
-\tend
-end
-
-local function decodeBase64(str: string): buffer
-\tlocal len = #str
-\tlocal pad = if len >= 2 and string.sub(str, len - 1, len) == "==" then 2 elseif len >= 1 and string.sub(str, len, len) == "=" then 1 else 0
-\tlocal outLen = (len // 4) * 3 - pad
-\tlocal buf = buffer.create(outLen)
-\tlocal outPos = 0
-\tfor i = 1, len, 4 do
-\t\tlocal a = B64_LOOKUP[string.byte(str, i)] or 0
-\t\tlocal b = B64_LOOKUP[string.byte(str, i + 1)] or 0
-\t\tlocal c = B64_LOOKUP[string.byte(str, i + 2)]
-\t\tlocal d = B64_LOOKUP[string.byte(str, i + 3)]
-\t\tlocal bits = bit32.lshift(a, 18) + bit32.lshift(b, 12) + bit32.lshift(if c and c >= 0 then c else 0, 6) + (if d and d >= 0 then d else 0)
-\t\tif outPos < outLen then
-\t\t\tbuffer.writeu8(buf, outPos, bit32.band(bit32.rshift(bits, 16), 255))
-\t\t\toutPos += 1
-\t\tend
-\t\tif outPos < outLen then
-\t\t\tbuffer.writeu8(buf, outPos, bit32.band(bit32.rshift(bits, 8), 255))
-\t\t\toutPos += 1
-\t\tend
-\t\tif outPos < outLen then
-\t\t\tbuffer.writeu8(buf, outPos, bit32.band(bits, 255))
-\t\t\toutPos += 1
-\t\tend
-\tend
-\treturn buf
-end
-
-local function unpackVerts(vb: string, size: Vector3): {{ number }}
-\tlocal buf = decodeBase64(vb)
-\tlocal nBytes = buffer.len(buf)
-\tlocal verts = table.create(nBytes // 2)
-\tlocal hx = math.max(1e-5, size.X * 0.5) / 32767
-\tlocal hy = math.max(1e-5, size.Y * 0.5) / 32767
-\tlocal hz = math.max(1e-5, size.Z * 0.5) / 32767
-\tfor off = 0, nBytes - 6, 6 do
-\t\tverts[#verts + 1] = buffer.readi16(buf, off) * hx
-\t\tverts[#verts + 1] = buffer.readi16(buf, off + 2) * hy
-\t\tverts[#verts + 1] = buffer.readi16(buf, off + 4) * hz
-\tend
-\treturn verts
-end
-
-local function unpackTris(tb: string): {{ number }}
-\tlocal buf = decodeBase64(tb)
-\tlocal nBytes = buffer.len(buf)
-\tlocal tris = table.create(nBytes // 2)
-\tfor off = 0, nBytes - 2, 2 do
-\t\ttris[#tris + 1] = buffer.readu16(buf, off)
-\tend
-\treturn tris
-end
-
-local function unpackModel(shardModule: Instance): {{ PartMeshSpec }}
-\tlocal rawList = require(shardModule :: ModuleScript) :: {{ any }}
-\tlocal unpacked = table.create(#rawList)
-\tfor _, raw in ipairs(rawList) do
-\t\tunpacked[#unpacked + 1] = {{
-\t\t\tName = raw.Name,
-\t\t\tSubCollection = raw.SubCollection,
-\t\t\tOffset = raw.Offset,
-\t\t\tSize = raw.Size,
-\t\t\tMaterial = raw.Material,
-\t\t\tColor = raw.Color,
-\t\t\tCollidable = raw.Collidable,
-\t\t\tMeshId = raw.MeshId or "",
-\t\t\tVB = raw.VB,
-\t\t\tTB = raw.TB,
-\t\t\tVerts = raw.Verts,
-\t\t\tTris = raw.Tris,
-\t\t}}
-\tend
-\treturn unpacked
-end
-
-function LeaderboardMeshData.GetGeometry(spec: PartMeshSpec): ({{ number }}, {{ number }})
-\tif not spec.Verts then
-\t\tspec.Verts = if spec.VB then unpackVerts(spec.VB, spec.Size) else {{}}
-\tend
-\tif not spec.Tris then
-\t\tspec.Tris = if spec.TB then unpackTris(spec.TB) else {{}}
-\tend
-\treturn spec.Verts :: {{ number }}, spec.Tris :: {{ number }}
-end
-
-local MeshesFolder = (script.Parent :: Instance):WaitForChild("LeaderboardMeshes")
-
-LeaderboardMeshData.Models = {{
-{model_keys}
-}} :: {{ [string]: {{ PartMeshSpec }} }}
-
-return LeaderboardMeshData
-"""
-    os.makedirs(os.path.dirname(LUAU_DATA_PATH), exist_ok=True)
-    with open(LUAU_DATA_PATH, "w", encoding="utf-8") as f:
-        f.write(loader_src)
-    print(f"Wrote Luau mesh data loader: {LUAU_DATA_PATH}")
+    # The loader (LUAU_DATA_PATH) is hand-maintained: it reads the slim shards and pulls the buffers from
+    # ServerStorage.MeshBake through MeshBakeSource only when a rebake or fallback needs them. Flag new shards.
+    with open(LUAU_DATA_PATH, encoding="utf-8") as f:
+        loader = f.read()
+    for tid in all_parts_by_id:
+        if f'WaitForChild("{tid}")' not in loader:
+            print(f"WARNING: add {tid} to LeaderboardMeshData.Models in {LUAU_DATA_PATH}")
 
 
 def setup_preview_and_save(ped_col, mono_col):

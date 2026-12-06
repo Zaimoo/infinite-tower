@@ -3,7 +3,7 @@
 -- ServerScriptService/Combat/SquadMovement.luau
 -- Destination policy for active floor-run following (Phase 3) and assigned squads (Phase 4).
 
-local Layout = require(game.ReplicatedStorage.Shared.Config.TowerLayout)
+local Layout = require(script.Parent.Parent.Core.TowerLayout)
 local Graph = require(script.Parent.Parent.Core.TowerNavigationGraph)
 
 local SquadMovement = {}

@@ -49,6 +49,16 @@ test("RunesmithMeshData exposes all 21 sanctuary sub-meshes across all 5 collect
 	end
 end)
 
+test("The replicated Runesmith shard carries metadata only; the buffers live in ServerStorage.MeshBake", function()
+	local slim = require(nodes["ReplicatedStorage.Assets.RunesmithMeshes.runesmith_sanctuary"]) :: { any }
+	local bake = require(nodes["ServerStorage.MeshBake.RunesmithMeshes.runesmith_sanctuary"]) :: { any }
+	assert(#slim == #bake, "slim and bake shards list different part counts")
+	for i, part in slim do
+		assert(part.VB == nil and part.TB == nil, part.Name .. " still ships packed buffers to clients")
+		assert(bake[i].Name == part.Name and type(bake[i].VB) == "string", part.Name .. " bake part out of order or missing")
+	end
+end)
+
 test("Every Runesmith sanctuary shard decodes valid vertex & triangle buffers within Roblox MeshPart limits", function()
 	local specs = RunesmithMeshData.Models.runesmith_sanctuary
 	for _, spec in specs do

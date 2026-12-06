@@ -1,6 +1,6 @@
 -- Phase C camp roster specs. Bundled by run.ps1 after the module list; `nodes`, `register` and `require` come from the shim.
 local CampRoster = require(nodes["ReplicatedStorage.Shared.Util.CampRoster"])
-local Layout = require(nodes["ReplicatedStorage.Shared.Config.TowerLayout"])
+local Layout = require(nodes["ServerScriptService.Core.TowerLayout"])
 local Mobs = require(nodes["ReplicatedStorage.Shared.Config.MobCatalog"])
 local passed = 0
 local function test(name: string, fn: () -> ())

@@ -4,7 +4,7 @@ Fungal Hollow Floor 6 (Sporelit Entry) sculpted assets, generated in Blender.
 Reuses the mesh helpers and role conventions of `tools/blender/generate_tower_biome_kit.py`
 (1 Blender unit = 1 stud, standing on z = 0, front facing -Y in Blender / +Z in Roblox,
 one mesh object per colour role named "<Template>__<ROLE>"). Roles are tinted in Roblox by
-TowerKitProps (biome palette in Shared/Config/TowerBiomeKit.luau, per-placement overrides in
+TowerKitProps (biome palette in ServerScriptService/Core/TowerBiomeKit.luau, per-placement overrides in
 TowerBiomeAssets). Fungal adds two roles: BULB (violet spore-bulbs) and CANDLE (Chanter flames).
 
 The Velmari lamp-masons' motif is the gill-wheel: a disc carved with radiating gill lines round a

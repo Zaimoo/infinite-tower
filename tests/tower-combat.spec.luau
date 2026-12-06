@@ -2,7 +2,7 @@ local A=require(nodes["ReplicatedStorage.Shared.Util.AttackTimeline"])
 local S=require(nodes["ReplicatedStorage.Shared.Util.EnemyActionState"])
 local C=require(nodes["ReplicatedStorage.Shared.Config.FirstBiomeCombat"])
 local Clips=require(nodes["ReplicatedStorage.Assets.TowerEnemyClips"])
-local Layout=require(nodes["ReplicatedStorage.Shared.Config.TowerLayout"])
+local Layout=require(nodes["ServerScriptService.Core.TowerLayout"])
 local passed,failed=0,0
 local function test(name,fn)
 	local ok,err=pcall(fn);if ok then passed+=1;print("PASS "..name) else failed+=1;print("FAIL "..name..": "..tostring(err)) end

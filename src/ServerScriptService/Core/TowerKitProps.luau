@@ -1,6 +1,6 @@
 --!strict
 -- ServerScriptService/Core/TowerKitProps.luau
--- Places Tower Biome Kit meshes (Shared/Config/TowerBiomeKit) for TowerBiomeAssets: clones a template from
+-- Places Tower Biome Kit meshes (Core/TowerBiomeKit) for TowerBiomeAssets: clones a template from
 -- ServerStorage.TowerBiomeKit, scales it (per axis, so an arch pier or a cliff can be fitted to a box) and
 -- tints every MeshPart by its Role from the floor's theme and the biome palette.
 --
@@ -11,7 +11,7 @@
 
 local ServerStorage = game:GetService("ServerStorage")
 
-local Kit = require(game.ReplicatedStorage.Shared.Config.TowerBiomeKit)
+local Kit = require(script.Parent.TowerBiomeKit)
 
 local TowerKitProps = {}
 

@@ -2,7 +2,6 @@
 -- Executable Part 3/4 Tower Combat registry covering all 10 biomes, 40 enemies, and 50 floors.
 -- Native articulated parts and authored pose clips; no uploaded Roblox asset IDs are implied.
 local MobCatalog = require(script.Parent.MobCatalog)
-local Layout = require(script.Parent.TowerLayout)
 local TowerFloorConfig = require(script.Parent.TowerFloorConfig)
 local SupportRules = require(script.Parent.Parent.Util.SupportRules)
 local RaidConfig = require(script.Parent.RaidConfig)
@@ -241,9 +240,20 @@ for _, boss in RaidConfig.Bosses do
 	}
 end
 
-for floorId = 1, TowerFloorConfig.FloorCount do
-	local floor = assert(TowerFloorConfig.Get(floorId))
-	C.Floors[floorId] = Layout.Placements(MobCatalog.Biomes[floor.BiomeIndex], floor.IndexInBiome, floorId)
+-- Per-floor placements come from TowerLayout, which lives in ServerScriptService.Core so its ~250 KB of layout data
+-- never replicates. Floors is filled wherever that module is reachable (the server, Studio, the specs) and stays
+-- empty on clients, which only need enemy kits; per-floor enemy counts for the UI are TowerFloorConfig.FloorEnemyCounts.
+do
+	local serverScripts = game:GetService("ServerScriptService")
+	local core = serverScripts and serverScripts:FindFirstChild("Core")
+	local layoutModule = core and core:FindFirstChild("TowerLayout")
+	if layoutModule then
+		local Layout = require(layoutModule :: any)
+		for floorId = 1, TowerFloorConfig.FloorCount do
+			local floor = assert(TowerFloorConfig.Get(floorId))
+			C.Floors[floorId] = Layout.Placements(MobCatalog.Biomes[floor.BiomeIndex], floor.IndexInBiome, floorId)
+		end
+	end
 end
 function C.Get(id: string)
 	return C.Entries[id]

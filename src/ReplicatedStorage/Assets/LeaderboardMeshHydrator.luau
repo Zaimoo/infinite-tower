@@ -2,12 +2,14 @@
 -- ReplicatedStorage/Assets/LeaderboardMeshHydrator.luau
 -- Shared loader/hydrator for Blender-authored leaderboard monuments.
 -- Resolves Studio-imported models under ReplicatedStorage.Assets.CustomFacilityMeshes first,
--- then uploaded MeshIds in LeaderboardMeshData, and falls back to building the exact
--- Blender BMesh geometry via AssetService:CreateEditableMesh().
+-- then uploaded MeshIds in LeaderboardMeshData (loaded in parallel), and in Studio edit mode
+-- falls back to building the exact Blender BMesh geometry via AssetService:CreateEditableMesh()
+-- from the ServerStorage.MeshBake shard.
 
 local AssetService = game:GetService("AssetService")
 local InsertService = game:GetService("InsertService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local LeaderboardMeshData = require(script.Parent:WaitForChild("LeaderboardMeshData"))
 
@@ -17,34 +19,69 @@ local IMPORTER_FIX = CFrame.Angles(0, math.pi, 0)
 local uploadedMeshCache: { [string]: MeshPart } = {}
 local editableMeshCache: { [string]: MeshPart } = {}
 
-local function createFromUploadedId(meshId: string): MeshPart?
+local uploadLoading: { [string]: boolean } = {}
+
+-- Loads (once) the uploaded mesh `meshId` into uploadedMeshCache. Yields.
+local function loadUploadedId(meshId: string): MeshPart?
 	local cached = uploadedMeshCache[meshId]
 	if cached then
-		return cached:Clone()
+		return cached
 	end
-
+	while uploadLoading[meshId] do
+		task.wait()
+	end
+	if uploadedMeshCache[meshId] then
+		return uploadedMeshCache[meshId]
+	end
+	uploadLoading[meshId] = true
 	local ok, mp = pcall(function()
 		return AssetService:CreateMeshPartAsync(Content.fromUri(meshId))
 	end)
+	if not (ok and mp and mp:IsA("MeshPart")) then
+		ok, mp = pcall(function()
+			return InsertService:CreateMeshPartAsync(meshId, Enum.CollisionFidelity.Default, Enum.RenderFidelity.Automatic)
+		end)
+	end
+	uploadLoading[meshId] = nil
 	if ok and mp and mp:IsA("MeshPart") then
 		uploadedMeshCache[meshId] = mp
-		return mp:Clone()
-	end
-
-	local ok2, mp2 = pcall(function()
-		return InsertService:CreateMeshPartAsync(meshId, Enum.CollisionFidelity.Default, Enum.RenderFidelity.Automatic)
-	end)
-	if ok2 and mp2 and mp2:IsA("MeshPart") then
-		uploadedMeshCache[meshId] = mp2
-		return mp2:Clone()
+		return mp
 	end
 	return nil
+end
+
+local function createFromUploadedId(meshId: string): MeshPart?
+	local template = loadUploadedId(meshId)
+	return if template then template:Clone() else nil
+end
+
+-- CreateMeshPartAsync yields per call, so load every uploaded mesh at once (as RaidMeshCache.LoadAll does)
+-- instead of one after another. Yields until all of them have answered.
+local function prefetchUploaded(meshIds: { string })
+	local left = 0
+	for _, meshId in meshIds do
+		if not uploadedMeshCache[meshId] then
+			left += 1
+			task.spawn(function()
+				loadUploadedId(meshId)
+				left -= 1
+			end)
+		end
+	end
+	while left > 0 do
+		task.wait()
+	end
 end
 
 local function createFromEditableMesh(cacheKey: string, spec: LeaderboardMeshData.PartMeshSpec): BasePart?
 	local cached = editableMeshCache[cacheKey]
 	if cached then
 		return cached:Clone()
+	end
+	-- Studio edit mode only (the rebake path): the packed geometry lives in ServerStorage.MeshBake, and an
+	-- EditableMesh built on a running server would not replicate to clients anyway.
+	if not (RunService:IsStudio() and not RunService:IsRunning()) then
+		return nil
 	end
 
 	local ok, built = pcall(function(): MeshPart
@@ -155,9 +192,17 @@ function LeaderboardMeshHydrator.BuildMonument(parent: Instance, modelKey: strin
 		end
 	end
 
-	for idx, spec in ipairs(specs) do
+	-- Load the uploaded meshes the Studio template does not cover, all at once.
+	local wantedIds: { string } = {}
+	for _, spec in ipairs(specs) do
+		if not byName[spec.Name] and type(spec.MeshId) == "string" and spec.MeshId ~= "" then
+			table.insert(wantedIds, spec.MeshId)
+		end
+	end
+	prefetchUploaded(wantedIds)
+
+	for _, spec in ipairs(specs) do
 		local part: BasePart? = nil
-		local usedEditable = false
 		local needsImporterFlip = false
 
 		local studioPart = byName[spec.Name]
@@ -171,57 +216,20 @@ function LeaderboardMeshHydrator.BuildMonument(parent: Instance, modelKey: strin
 
 		if not part then
 			part = createFromEditableMesh(modelKey .. ":" .. spec.Name, spec)
-			usedEditable = part ~= nil
 		end
 
 		if not part then
 			part = Instance.new("Part")
-			usedEditable = true
 		end
 
 		local p = part :: BasePart
 		configurePartProps(p, spec, 1)
 		p.CFrame = if needsImporterFlip then CFrame.new(spec.Offset) * IMPORTER_FIX else CFrame.new(spec.Offset)
-		if usedEditable then
-			-- Marks EditableMesh parts so clients hydrate client-local MeshContent when MeshId is not yet uploaded.
-			p:SetAttribute("PendingBlenderMesh", true)
-			p:SetAttribute("BlenderModelKey", modelKey)
-			p:SetAttribute("BlenderPartIndex", idx)
-		end
 		p.Parent = parent
 		table.insert(created, p)
 	end
 
 	return created
-end
-
--- Client-side hydration for any EditableMesh part that does not carry a replicated Roblox MeshId yet.
-function LeaderboardMeshHydrator.HydratePendingClientParts(root: Instance)
-	for _, desc in root:GetDescendants() do
-		if desc:IsA("BasePart") and desc:GetAttribute("PendingBlenderMesh") == true then
-			local modelKey = desc:GetAttribute("BlenderModelKey")
-			local partIdx = desc:GetAttribute("BlenderPartIndex")
-			if type(modelKey) == "string" and type(partIdx) == "number" then
-				local specs = LeaderboardMeshData.Models[modelKey]
-				local spec = specs and specs[partIdx]
-				if spec then
-					local scaleFactor = if spec.Size.Y > 0.001 then desc.Size.Y / spec.Size.Y else 1
-					local localMesh = createFromEditableMesh(modelKey .. ":" .. spec.Name, spec)
-					if localMesh and localMesh:IsA("MeshPart") then
-						configurePartProps(localMesh, spec, scaleFactor)
-						localMesh.CFrame = desc.CFrame
-						for _, child in desc:GetChildren() do
-							child:Clone().Parent = localMesh
-						end
-						localMesh.Parent = desc.Parent
-						desc.Transparency = 1
-						desc.CanCollide = false
-						desc:SetAttribute("PendingBlenderMesh", false)
-					end
-				end
-			end
-		end
-	end
 end
 
 return LeaderboardMeshHydrator

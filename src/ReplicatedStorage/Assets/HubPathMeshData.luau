@@ -1,8 +1,11 @@
 --!strict
 -- HubPathMeshData.luau
--- Aggregator for packed Blender cobblestone path & fantasy castle bridge geometry.
+-- Aggregator for the Blender cobblestone path & fantasy castle bridge pieces.
+-- The replicated shard holds runtime metadata only; the packed geometry for the Studio rebake path lives in
+-- ServerStorage.MeshBake (see MeshBakeSource / tools/mesh_bake_split.py).
 
 local HubPathMeshesFolder = script.Parent:WaitForChild("HubPathMeshes")
+local MeshBakeSource = require(script.Parent:WaitForChild("MeshBakeSource"))
 
 export type HubPathShard = {
 	name: string,
@@ -11,6 +14,10 @@ export type HubPathShard = {
 	color: { number },
 	center: { number },
 	size: { number },
+}
+
+-- The full bake shard (ServerStorage.MeshBake.HubPathMeshes.hub_cobble_paths) adds the packed buffers.
+export type HubPathBakeShard = HubPathShard & {
 	vb: { number },
 	nb: { number },
 	ub: { number },
@@ -44,7 +51,22 @@ local meshIds: { [string]: string } = {
 		["Hub_SpurPath"] = "rbxassetid://133305419184203",
 }
 
+-- The shard with its packed buffers, from ServerStorage (server and Studio edit mode only; nil on clients).
+local function getBakeShard(partName: string): HubPathBakeShard?
+	local list = MeshBakeSource.Load("HubPathMeshes", "hub_cobble_paths")
+	if type(list) ~= "table" then
+		return nil
+	end
+	for _, shard in ipairs(list) do
+		if shard.partName == partName then
+			return shard :: HubPathBakeShard
+		end
+	end
+	return nil
+end
+
 return {
+	GetBakeShard = getBakeShard,
 	PartCount = #shards,
 	Shards = shards,
 	ByPartName = byPartName,

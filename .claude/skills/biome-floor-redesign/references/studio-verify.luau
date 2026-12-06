@@ -22,11 +22,12 @@ for _, d in core:GetDescendants() do
 end
 core.Name = "_CoreProbe"
 core.Parent = game.ServerStorage
--- Only these three: other configs require siblings through script.Parent and break when moved.
+-- TowerLayout and TowerBiomeKit live in Core, so the clone above already has fresh copies. HubLighting is the one
+-- shared config to refresh: other configs require siblings through script.Parent and break when moved.
 local holder = Instance.new("Folder")
 holder.Name = "_FreshConfig"
 holder.Parent = game.ServerStorage
-for _, n in { "TowerLayout", "HubLighting", "TowerBiomeKit" } do
+for _, n in { "HubLighting" } do
 	game.ReplicatedStorage.Shared.Config[n]:Clone().Parent = holder
 end
 local function patch(m: ModuleScript)
@@ -47,7 +48,7 @@ for _, n in { "TowerTerrain", "TowerBiomeAssets", "TowerKitProps", "TowerPropCle
 	if not pcall(require, core:FindFirstChild(n)) then table.insert(bad, n) end
 end
 if #bad > 0 then return "require errors (read get_console_output for the line): " .. table.concat(bad, ", ") end
-local Layout = require(holder.TowerLayout)
+local Layout = require(core.TowerLayout)
 local index = (FLOOR - 1) % 5 + 1
 local allowed = {}
 for _, p in Layout.Validate(Layout.Get(index)) do allowed[p] = true end
@@ -78,7 +79,7 @@ local origin = Vector3.new(12000 + (FLOOR - 1) * 2400, 1000, 12000)
 local index = (FLOOR - 1) % 5 + 1
 local m = workspace.TowerRooms:FindFirstChild(string.format("Floor_%02d", FLOOR))
 local Navigation = require(game.ServerStorage._CoreProbe.HeroNavigation)
-local Layout = require(game.ServerStorage._FreshConfig.TowerLayout)
+local Layout = require(game.ServerStorage._CoreProbe.TowerLayout)
 local layout = Layout.ForFloor(FLOOR)
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Include

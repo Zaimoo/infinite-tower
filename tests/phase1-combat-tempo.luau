@@ -7,7 +7,7 @@ local StatFormulas = require(nodes["ReplicatedStorage.Shared.Util.StatFormulas"]
 local TowerFloorConfig = require(nodes["ReplicatedStorage.Shared.Config.TowerFloorConfig"])
 local MobCatalog = require(nodes["ReplicatedStorage.Shared.Config.MobCatalog"])
 local TowerProgress = require(nodes["ReplicatedStorage.Shared.Util.TowerProgress"])
-local TowerLayout = require(nodes["ReplicatedStorage.Shared.Config.TowerLayout"])
+local TowerLayout = require(nodes["ServerScriptService.Core.TowerLayout"])
 
 local function assertTest(name: string, condition: boolean, msg: string?)
 	if condition then

@@ -4,7 +4,7 @@ return function()
 	assert(game:GetService("RunService"):IsStudio())
 	local nav=require(game.ServerScriptService.Core.HeroNavigation)
 	local tower=require(game.ServerScriptService.Core.TowerFloorService)
-	local layouts=require(game.ReplicatedStorage.Shared.Config.TowerLayout)
+	local layouts=require(game.ServerScriptService.Core.TowerLayout)
 	local rooms={}
 	for floor=43,48 do table.insert(rooms,tower.EnsureRoom(floor));task.wait()end
 	local results={}

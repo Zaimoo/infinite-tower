@@ -1,7 +1,7 @@
 -- Snapshot parity spec for the §4.1 data-driven TowerLayout refactor:
 -- proves Verdant authored floors 1-5 and generic floors 6-50 emit identical geometry, links,
 -- lanes, camps, and patrol routes after moving special cases into TowerLayout.AUTHORED.
-local Layout = require(nodes["ReplicatedStorage.Shared.Config.TowerLayout"])
+local Layout = require(nodes["ServerScriptService.Core.TowerLayout"])
 local passed = 0
 local function test(name: string, fn: () -> ())
 	fn()

@@ -47,7 +47,7 @@ Neither of you breaks the runtime contracts described below.
    - the Corrupted status log (kit clearance boxes, `OnTerrain` pinning, `wallFoot`);
    - the Sunken status log (`Sheer` aprons, `Pools[i].Round`, bridge styles).
 
-   Then run `git log --oneline -- src/ServerScriptService/Core/Tower*.luau src/ReplicatedStorage/Shared/Config/TowerLayout.luau` and read the `fix(...)` commits.
+   Then run `git log --oneline -- src/ServerScriptService/Core/Tower*.luau src/ServerScriptService/Core/TowerLayout.luau` and read the `fix(...)` commits.
 5. Read the authored-floor code end to end:
    - **`TowerLayout.luau`:** `AUTHORED[36..45]`, which use the Fungal-style `Terrain = {...}` system this biome uses; `build`, `Validate`, `PatrolRoutes`, `Lanes` and `PortalSpots`.
    - **`TowerTerrain.luau`:**
@@ -1386,7 +1386,7 @@ No Studio needed: `TowerLayout` and `PatrolPath` are pure modules.
 1. Export them from the commit you're checking:
 
    ```bash
-   git show origin/main:src/ReplicatedStorage/Shared/Config/TowerLayout.luau > TowerLayout.luau
+   git show origin/main:src/ServerScriptService/Core/TowerLayout.luau > TowerLayout.luau
    git show origin/main:src/ReplicatedStorage/Shared/Util/PatrolPath.luau > PatrolPath.luau
    ```
 

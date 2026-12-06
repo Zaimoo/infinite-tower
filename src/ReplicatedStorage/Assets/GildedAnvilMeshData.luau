@@ -3,6 +3,10 @@
 -- Decodes Blender FBX geometry shards from ReplicatedStorage.Assets.GildedAnvilMeshes.
 
 local GildedAnvilMeshData = {}
+local MeshBakeSource = require(script.Parent:WaitForChild("MeshBakeSource"))
+
+-- Where each spec's packed buffers live in ServerStorage.MeshBake (the slim shards carry none).
+local bakeRefs: { [any]: { Shard: string, Index: number } } = {}
 
 export type PartMeshSpec = {
 	Name: string,
@@ -104,8 +108,8 @@ end
 local function unpackWeapon(shardModule: Instance): { PartMeshSpec }
 	local rawList = require(shardModule :: ModuleScript) :: { any }
 	local unpacked = table.create(#rawList)
-	for _, raw in ipairs(rawList) do
-		unpacked[#unpacked + 1] = {
+	for index, raw in ipairs(rawList) do
+		local spec: PartMeshSpec = {
 			Name = raw.Name,
 			SubCollection = raw.SubCollection,
 			Offset = raw.Offset,
@@ -123,6 +127,8 @@ local function unpackWeapon(shardModule: Instance): { PartMeshSpec }
 			Verts = raw.Verts,
 			Tris = raw.Tris,
 		}
+		bakeRefs[spec] = { Shard = shardModule.Name, Index = index }
+		unpacked[#unpacked + 1] = spec
 	end
 	return unpacked
 end
@@ -130,6 +136,15 @@ end
 -- Returns the part's vertex and triangle lists, decoding the packed shard data the first time.
 -- Parts with an uploaded MeshId never need this, so the decode cost is only paid on the fallback path.
 function GildedAnvilMeshData.GetGeometry(spec: PartMeshSpec): ({ number }, { number })
+	if not spec.VB and not spec.Verts then
+		-- Slim shard: pull the buffers from ServerStorage.MeshBake (server and Studio only; nil on clients).
+		local ref = bakeRefs[spec]
+		local raw = if ref then MeshBakeSource.Part("GildedAnvilMeshes", ref.Shard, ref.Index) else nil
+		if raw and raw.Name == spec.Name then
+			spec.VB = raw.VB
+			spec.TB = raw.TB
+		end
+	end
 	if not spec.Verts then
 		spec.Verts = if spec.VB then unpackVerts(spec.VB, spec.Size) else {}
 	end

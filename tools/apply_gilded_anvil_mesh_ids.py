@@ -22,6 +22,8 @@ ART_DIR = os.path.join(REPO, "assets", "artifacts", "gilded_anvil")
 IDS_PATH = os.path.join(ART_DIR, "mesh_ids.json")
 MANIFEST_PATH = os.path.join(ART_DIR, "manifest.json")
 SHARDS_DIR = os.path.join(REPO, "src", "ReplicatedStorage", "Assets", "GildedAnvilMeshes")
+# Full bake copy of each shard (tools/mesh_bake_split.py); patched alongside the slim runtime shard.
+BAKE_DIR = os.path.join(REPO, "src", "ServerStorage", "MeshBake", "GildedAnvilMeshes")
 
 ID_RE = re.compile(r"^rbxassetid://\d+$")
 NAME_RE = re.compile(r'Name = "([^"]+)", SubCollection')
@@ -45,7 +47,14 @@ def load_ids(path):
 
 
 def patch_shard(tid, part_ids):
-    path = os.path.join(SHARDS_DIR, f"{tid}.luau")
+    seen, written = patch_shard_file(os.path.join(SHARDS_DIR, f"{tid}.luau"), part_ids)
+    bake_path = os.path.join(BAKE_DIR, f"{tid}.luau")
+    if os.path.exists(bake_path):
+        patch_shard_file(bake_path, part_ids)
+    return seen, written
+
+
+def patch_shard_file(path, part_ids):
     with open(path, encoding="utf-8") as f:
         lines = f.read().split("\n")
     current, seen, written = None, set(), 0

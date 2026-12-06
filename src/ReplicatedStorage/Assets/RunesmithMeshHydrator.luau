@@ -2,12 +2,13 @@
 -- ReplicatedStorage/Assets/RunesmithMeshHydrator.luau
 -- Shared loader/hydrator for the Blender-authored Runesmith's Anvil Sanctuary.
 -- Resolves Studio-imported MeshParts under ReplicatedStorage.Assets.CustomFacilityMeshes.RunesmithSanctuary first,
--- then uploaded MeshIds in RunesmithMeshData, and falls back to building the exact Blender BMesh geometry via
--- AssetService:CreateEditableMesh() with client-side hydration.
+-- then uploaded MeshIds in RunesmithMeshData (loaded in parallel), and in Studio edit mode falls back to building
+-- the exact Blender BMesh geometry via AssetService:CreateEditableMesh() from the ServerStorage.MeshBake shard.
 
 local AssetService = game:GetService("AssetService")
 local InsertService = game:GetService("InsertService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local RunesmithMeshData = require(script.Parent:WaitForChild("RunesmithMeshData"))
 
@@ -17,34 +18,69 @@ local uploadedMeshCache: { [string]: MeshPart } = {}
 local editableMeshCache: { [string]: MeshPart } = {}
 local editableMeshObjects: { [string]: EditableMesh } = {}
 
-local function createFromUploadedId(meshId: string): MeshPart?
+local uploadLoading: { [string]: boolean } = {}
+
+-- Loads (once) the uploaded mesh `meshId` into uploadedMeshCache. Yields.
+local function loadUploadedId(meshId: string): MeshPart?
 	local cached = uploadedMeshCache[meshId]
 	if cached then
-		return cached:Clone()
+		return cached
 	end
-
+	while uploadLoading[meshId] do
+		task.wait()
+	end
+	if uploadedMeshCache[meshId] then
+		return uploadedMeshCache[meshId]
+	end
+	uploadLoading[meshId] = true
 	local ok, mp = pcall(function()
 		return AssetService:CreateMeshPartAsync(Content.fromUri(meshId))
 	end)
+	if not (ok and mp and mp:IsA("MeshPart")) then
+		ok, mp = pcall(function()
+			return InsertService:CreateMeshPartAsync(meshId, Enum.CollisionFidelity.Default, Enum.RenderFidelity.Automatic)
+		end)
+	end
+	uploadLoading[meshId] = nil
 	if ok and mp and mp:IsA("MeshPart") then
 		uploadedMeshCache[meshId] = mp
-		return mp:Clone()
-	end
-
-	local ok2, mp2 = pcall(function()
-		return InsertService:CreateMeshPartAsync(meshId, Enum.CollisionFidelity.Default, Enum.RenderFidelity.Automatic)
-	end)
-	if ok2 and mp2 and mp2:IsA("MeshPart") then
-		uploadedMeshCache[meshId] = mp2
-		return mp2:Clone()
+		return mp
 	end
 	return nil
+end
+
+local function createFromUploadedId(meshId: string): MeshPart?
+	local template = loadUploadedId(meshId)
+	return if template then template:Clone() else nil
+end
+
+-- CreateMeshPartAsync yields per call, so load every uploaded mesh at once (as RaidMeshCache.LoadAll does)
+-- instead of one after another. Yields until all of them have answered.
+local function prefetchUploaded(meshIds: { string })
+	local left = 0
+	for _, meshId in meshIds do
+		if not uploadedMeshCache[meshId] then
+			left += 1
+			task.spawn(function()
+				loadUploadedId(meshId)
+				left -= 1
+			end)
+		end
+	end
+	while left > 0 do
+		task.wait()
+	end
 end
 
 local function createFromEditableMesh(cacheKey: string, spec: RunesmithMeshData.PartMeshSpec): BasePart?
 	local cached = editableMeshCache[cacheKey]
 	if cached then
 		return cached:Clone()
+	end
+	-- Studio edit mode only (the rebake path): the packed geometry lives in ServerStorage.MeshBake, and an
+	-- EditableMesh built on a running server would not replicate to clients anyway.
+	if not (RunService:IsStudio() and not RunService:IsRunning()) then
+		return nil
 	end
 
 	local ok, built = pcall(function(): MeshPart
@@ -168,9 +204,17 @@ function RunesmithMeshHydrator.BuildSanctuary(parent: Instance, origin: CFrame, 
 	end
 	local studioRotFix = studioImporterRotationFix(byName)
 
-	for idx, spec in ipairs(specs) do
+	-- Load the uploaded meshes the Studio template does not cover, all at once.
+	local wantedIds: { string } = {}
+	for _, spec in ipairs(specs) do
+		if not byName[spec.Name] and type(spec.MeshId) == "string" and spec.MeshId ~= "" then
+			table.insert(wantedIds, spec.MeshId)
+		end
+	end
+	prefetchUploaded(wantedIds)
+
+	for _, spec in ipairs(specs) do
 		local part: BasePart? = nil
-		local usedEditable = false
 		local localRot = CFrame.identity
 
 		local studioPart = byName[spec.Name]
@@ -186,55 +230,20 @@ function RunesmithMeshHydrator.BuildSanctuary(parent: Instance, origin: CFrame, 
 
 		if not part then
 			part = createFromEditableMesh("runesmith_sanctuary:" .. spec.Name, spec)
-			usedEditable = part ~= nil
 		end
 
 		if not part then
 			part = Instance.new("Part")
-			usedEditable = true
 		end
 
 		local p = part :: BasePart
 		configureVisualPart(p, spec, s)
 		p.CFrame = origin * CFrame.new(spec.Offset * s) * localRot
-		if usedEditable then
-			p:SetAttribute("PendingBlenderRunesmithMesh", true)
-			p:SetAttribute("RunesmithPartIndex", idx)
-		end
 		p.Parent = parent
 		table.insert(created, p)
 	end
 
 	return created
-end
-
--- Client-side hydration for any EditableMesh part that does not carry a replicated Roblox MeshId yet.
-function RunesmithMeshHydrator.HydratePendingClientParts(root: Instance)
-	local specs = RunesmithMeshData.Models.runesmith_sanctuary
-	if not specs then
-		return
-	end
-	for _, desc in root:GetDescendants() do
-		if desc:IsA("BasePart") and desc:GetAttribute("PendingBlenderRunesmithMesh") == true then
-			local partIdx = desc:GetAttribute("RunesmithPartIndex")
-			local spec = if type(partIdx) == "number" then specs[partIdx] else nil
-			if spec then
-				local scaleFactor = if spec.Size.Y > 0.001 then desc.Size.Y / spec.Size.Y else 1
-				local localMesh = createFromEditableMesh("runesmith_sanctuary:" .. spec.Name, spec)
-				if localMesh and localMesh:IsA("MeshPart") then
-					configureVisualPart(localMesh, spec, scaleFactor)
-					localMesh.CFrame = desc.CFrame
-					for _, child in desc:GetChildren() do
-						child:Clone().Parent = localMesh
-					end
-					localMesh.Parent = desc.Parent
-					desc.Transparency = 1
-					desc.CanCollide = false
-					desc:SetAttribute("PendingBlenderRunesmithMesh", false)
-				end
-			end
-		end
-	end
 end
 
 return RunesmithMeshHydrator

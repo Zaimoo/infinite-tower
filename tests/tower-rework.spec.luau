@@ -1,4 +1,4 @@
-local Layout=require(nodes["ReplicatedStorage.Shared.Config.TowerLayout"])
+local Layout=require(nodes["ServerScriptService.Core.TowerLayout"])
 local Floors=require(nodes["ReplicatedStorage.Shared.Config.TowerFloorConfig"])
 local Mobs=require(nodes["ReplicatedStorage.Shared.Config.MobCatalog"])
 local Combat=require(nodes["ReplicatedStorage.Shared.Config.FirstBiomeCombat"])

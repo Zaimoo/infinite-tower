@@ -1,8 +1,10 @@
 --!strict
 -- ServerScriptService/Core/PlotFacilityArchitecture.luau
 -- Waiting Room Plot Island Redesign (Phase 2):
--- Builds high-detail gothic fortress courtyard facilities & registers standardized prefabs under
--- ReplicatedStorage.Assets.PlotFacilities with ground-level PrimaryPart and PromptAnchor attachments:
+-- Builds high-detail gothic fortress courtyard facilities & registers standardized prefabs with ground-level
+-- PrimaryPart and PromptAnchor attachments. Only SummoningPortal goes to ReplicatedStorage.Assets.PlotFacilities
+-- (the client's summon cutscene clones it); the server-only prefabs go to ServerStorage.PlotFacilities so clients
+-- do not download them on join:
 --   1. SummoningPortal    (Monumental Circular Stone Stargate with #22D3EE cyan runes & light beam)
 --   2. LeaderboardBoard   (Recessed #0D0912 Obsidian Wall Board with #FACC15 gold neon trim)
 --   3. MarketCluster      (3-Stall Curved Merchant Bazaar with Striped/Draped Awnings, Flagstones, Clutter & Lanterns)
@@ -15,6 +17,7 @@
 local AssetService = game:GetService("AssetService")
 local InsertService = game:GetService("InsertService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 local SynthesisChamberBuilder = require(script.Parent:WaitForChild("SynthesisChamberBuilder"))
 
 local Arch = {}
@@ -303,7 +306,12 @@ local function resolveBundledMeshTemplate(templateName: string, specs: { Bundled
 			end
 			return imported
 		end
-		local plotFacs = assetsFolder and assetsFolder:FindFirstChild("PlotFacilities")
+		local serverCache = ServerStorage:FindFirstChild("CustomFacilityMeshes")
+		local cached = serverCache and serverCache:FindFirstChild(templateName)
+		if cached and cached:IsA("Model") and cached:FindFirstChildWhichIsA("MeshPart", true) then
+			return cached
+		end
+		local plotFacs = ServerStorage:FindFirstChild("PlotFacilities")
 		local candidate = plotFacs and plotFacs:FindFirstChild(templateName)
 		if candidate and candidate:IsA("Model") and candidate:FindFirstChildWhichIsA("MeshPart", true) then
 			if isFacilityPrefabAligned(candidate, specs) then
@@ -373,18 +381,12 @@ local function resolveBundledMeshTemplate(templateName: string, specs: { Bundled
 			return nil
 		end
 
-		local assetsFolder = ReplicatedStorage:FindFirstChild("Assets")
-		if not assetsFolder then
-			local newAssets = Instance.new("Folder")
-			newAssets.Name = "Assets"
-			newAssets.Parent = ReplicatedStorage
-			assetsFolder = newAssets
-		end
-		local customMeshes = assetsFolder:FindFirstChild("CustomFacilityMeshes")
+		-- Cache server-side: only the server clones these templates, so they need not replicate.
+		local customMeshes = ServerStorage:FindFirstChild("CustomFacilityMeshes")
 		if not customMeshes then
 			local newCustom = Instance.new("Folder")
 			newCustom.Name = "CustomFacilityMeshes"
-			newCustom.Parent = assetsFolder
+			newCustom.Parent = ServerStorage
 			customMeshes = newCustom
 		end
 		templateModel.Parent = customMeshes
@@ -1818,18 +1820,32 @@ function Arch.EnsureFacilityPrefabs(): Folder
 		assetsFolder = f
 	end
 
+	-- 33: only SummoningPortal replicates; the other prefabs live in ServerStorage.PlotFacilities.
+	local PREFAB_VERSION = 33
 	local existing = assetsFolder:FindFirstChild("PlotFacilities")
-	if existing and existing:GetAttribute("PrefabVersion") == 32 then
+	local existingServer = ServerStorage:FindFirstChild("PlotFacilities")
+	if existing and existing:GetAttribute("PrefabVersion") == PREFAB_VERSION
+		and existingServer and existingServer:GetAttribute("PrefabVersion") == PREFAB_VERSION then
 		return existing :: Folder
 	end
 	if existing then
 		existing:Destroy()
 	end
+	if existingServer then
+		existingServer:Destroy()
+	end
 
+	-- Replicated: the client's summon cutscene clones SummoningPortal.
 	local prefabs = Instance.new("Folder")
 	prefabs.Name = "PlotFacilities"
-	prefabs:SetAttribute("PrefabVersion", 32)
+	prefabs:SetAttribute("PrefabVersion", PREFAB_VERSION)
 	prefabs.Parent = assetsFolder
+
+	-- Server-only: the market, chamber, forge, training and guard-post prefabs (bundled-mesh templates).
+	local serverPrefabs = Instance.new("Folder")
+	serverPrefabs.Name = "PlotFacilities"
+	serverPrefabs:SetAttribute("PrefabVersion", PREFAB_VERSION)
+	serverPrefabs.Parent = ServerStorage
 
 	local tempHolder = Instance.new("Folder")
 
@@ -1844,35 +1860,35 @@ function Arch.EnsureFacilityPrefabs(): Folder
 	local marketModel = tempHolder:FindFirstChild("Building_Market")
 	if marketModel then
 		marketModel.Name = "MarketCluster"
-		marketModel.Parent = prefabs
+		marketModel.Parent = serverPrefabs
 	end
 
 	Arch.BuildThePit(tempHolder, CFrame.identity)
 	local pitModel = tempHolder:FindFirstChild("Building_ThePit")
 	if pitModel then
 		pitModel.Name = "SynthesisChamber"
-		pitModel.Parent = prefabs
+		pitModel.Parent = serverPrefabs
 	end
 
 	Arch.BuildBlacksmith(tempHolder, CFrame.identity)
 	local forgeModel = tempHolder:FindFirstChild("Building_Blacksmith")
 	if forgeModel then
 		forgeModel.Name = "BlacksmithForge"
-		forgeModel.Parent = prefabs
+		forgeModel.Parent = serverPrefabs
 	end
 
 	Arch.BuildTrainingGrounds(tempHolder, CFrame.identity)
 	local trainingModel = tempHolder:FindFirstChild("Building_TrainingGrounds")
 	if trainingModel then
 		trainingModel.Name = "TrainingArea"
-		trainingModel.Parent = prefabs
+		trainingModel.Parent = serverPrefabs
 	end
 
 	Arch.BuildGuardPost(tempHolder, CFrame.identity)
 	local gpModel = tempHolder:FindFirstChild("Building_GuardPost")
 	if gpModel then
 		gpModel.Name = "GuardpostOutskirts"
-		gpModel.Parent = prefabs
+		gpModel.Parent = serverPrefabs
 	end
 
 	tempHolder:Destroy()

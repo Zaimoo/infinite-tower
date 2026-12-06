@@ -18,7 +18,7 @@
 -- The field is analytic (TowerTerrain.Field), so the ecosystem scatter (TowerBiomeAssets) can ask for the
 -- ground height, slope and kind of any spot without raycasting.
 
-local Layout = require(game.ReplicatedStorage.Shared.Config.TowerLayout)
+local Layout = require(script.Parent.TowerLayout)
 
 local TowerTerrain = {}
 

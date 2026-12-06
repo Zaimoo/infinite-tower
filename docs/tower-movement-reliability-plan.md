@@ -160,7 +160,7 @@ Paths below are relative to the repository root. New filenames are proposed impl
 
 | File | Work |
 | --- | --- |
-| `src/ReplicatedStorage/Shared/Config/TowerLayout.luau` | Connector IDs, physical landings, usable corridors, shared clearance data; preserve/adapt patrol consumers. |
+| `src/ServerScriptService/Core/TowerLayout.luau` | Connector IDs, physical landings, usable corridors, shared clearance data; preserve/adapt patrol consumers. |
 | `src/ServerScriptService/Core/TowerRoomBuilder.luau` | Construct flush full-width joins, flat landings and flares; taper curbs; audit stairs and return ramps. |
 | `src/ServerScriptService/Core/TowerPropClearance.luau` | Adapt only where needed for new landing/approach footprints and structural exclusions. |
 | `src/ServerScriptService/Core/TowerNavigationGraph.luau` (new) | Pure connector membership, routing, directed progress, and remaining-distance calculations. |

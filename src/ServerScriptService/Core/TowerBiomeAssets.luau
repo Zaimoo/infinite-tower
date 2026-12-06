@@ -7,8 +7,8 @@
 -- part-built versions below stay as the fallback. Solid pieces keep their part as an invisible collider.
 local PropClearance = require(script.Parent.TowerPropClearance)
 local KitProps = require(script.Parent.TowerKitProps)
-local TowerLayout = require(game.ReplicatedStorage.Shared.Config.TowerLayout)
-local Kit = require(game.ReplicatedStorage.Shared.Config.TowerBiomeKit)
+local TowerLayout = require(script.Parent.TowerLayout)
+local Kit = require(script.Parent.TowerBiomeKit)
 local InfernalSetPieces = require(script.Parent.TowerSetPieces.InfernalFoundry)
 local ThunderSetPieces = require(script.Parent.TowerSetPieces.ThunderHighlands)
 local ThunderFloor27 = require(script.Parent.TowerSetPieces.ThunderFloor27)

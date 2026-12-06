@@ -1,10 +1,11 @@
 --!strict
--- Pure camp rules for the tower encounter runtime (Phase 6 M1). No Roblox services, so specs can run it directly.
+-- Pure camp rules for the tower encounter runtime (Phase 6 M1). Server-only; no Roblox services beyond requires,
+-- so specs can run it directly.
 -- 1. A camp respawns as one wave once every member is dead (or a lone survivor has held it back too long).
 -- 2. Extra Masters on a floor scale each camp up, within a per-floor live-mob budget.
 local RS = game:GetService("ReplicatedStorage")
 local Config = require(RS.Shared.Config.FirstBiomeCombat)
-local TowerLayout = require(RS.Shared.Config.TowerLayout)
+local TowerLayout = require(script.Parent.Parent.Core.TowerLayout)
 
 local CampWaves = {}
 
