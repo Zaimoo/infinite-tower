@@ -751,7 +751,10 @@ local function project(target: Vector3, root: BasePart, bounce: number)
 	local half = caption.AbsoluteSize.X / 2
 	caption.Position = UDim2.fromOffset(math.clamp(pos.X, half + 8, math.max(half + 8, size.X - half - 8)),
 		math.clamp(pos.Y + (if offscreen then 34 else -4), 24, size.Y - 24))
-	caption.Visible = caption.Text ~= ""
+	-- Once a prompt card (ActionPrompt) is up it is the cue, and the caption would sit right on top of it
+	local cards = playerGui:FindFirstChild("ActionPrompts")
+	local cardUp = not offscreen and cards ~= nil and #cards:GetChildren() > 0
+	caption.Visible = caption.Text ~= "" and not cardUp
 	local metres = math.floor((target - root.Position).Magnitude / 3.5 + 0.5)
 	local title = caption:GetAttribute("Title")
 	if type(title) == "string" then caption.Text = if metres > 3 then `{title}  ·  {metres}m` else title end

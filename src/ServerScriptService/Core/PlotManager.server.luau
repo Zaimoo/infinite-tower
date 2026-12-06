@@ -426,13 +426,14 @@ function PlotManager.TeleportPlayerToTower(player: Player)
 
 	if portalTrigger and arrivalPart then
 		local gateZ = portalTrigger.Position.Z
-		basePos = Vector3.new(portalTrigger.Position.X, arrivalPart.Position.Y + arrivalPart.Size.Y * 0.5, gateZ - 10)
+		-- At the foot of the gate stairs (they run from Z -339 out to about -352)
+		basePos = Vector3.new(portalTrigger.Position.X, arrivalPart.Position.Y + arrivalPart.Size.Y * 0.5, gateZ - 28)
 		lookTarget = Vector3.new(portalTrigger.Position.X, basePos.Y, gateZ)
 	elseif arrivalPart then
 		basePos = Vector3.new(arrivalPart.Position.X, arrivalPart.Position.Y + arrivalPart.Size.Y * 0.5, arrivalPart.Position.Z - 15)
 		lookTarget = Vector3.new(arrivalPart.Position.X, basePos.Y, arrivalPart.Position.Z)
 	else
-		basePos = Vector3.new(0, 16.2, -342)
+		basePos = Vector3.new(0, 16.2, -360)
 		lookTarget = Vector3.new(0, 16.2, -332)
 	end
 

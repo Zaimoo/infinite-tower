@@ -28,7 +28,7 @@ local GothicTowerShell = require(script.Parent:WaitForChild("GothicTowerShell"))
 local TowerBuilder = {}
 
 -- Bump when the tower's build output changes; a baked hub then rebuilds just the tower (HubOverhaul)
-TowerBuilder.ArchitectureVersion = 4
+TowerBuilder.ArchitectureVersion = 5
 
 --============================================================================
 -- CONFIGURATION TABLE
@@ -74,6 +74,11 @@ TowerBuilder.Config = {
 	EntrancePortalZ = -332,
 	EntranceWidth = 36,
 	EntranceHeight = 46,
+	-- Gate stairs from the threshold apron up to the first plinth step (`BasePlinthTier1`, 10 studs), where the
+	-- portal stands. They run out from the plinth face toward the bridge, between the porch walls.
+	GateStairsSteps = 8,
+	GateStairsRun = 1.6, -- depth of each tread
+	GateStairsWidth = 38,
 
 	-- 4 Material Zones (Step 2 Specification)
 	Zone1MasonryMaterial = Enum.Material.Slate,
@@ -773,6 +778,102 @@ function TowerBuilder.Build(parent: Instance?, customConfig: { [string]: any }?)
 			Zone = "Zone3_WroughtIron",
 			Parent = baseSegmentModel,
 		})
+	end
+
+	-- `GateStairs`: treads climbing from the apron to the top of `BasePlinthTier1`, where the portal stands.
+	-- Each tread is a solid block down to the apron, tucked a little into the plinth so no seam shows.
+	do
+		local stairs = Instance.new("Model")
+		stairs.Name = "GateStairs"
+		stairs.Parent = baseSegmentModel
+
+		local plinthFrontZ = origin.Z - (cfg.TowerDiameter + 28) * 0.5 -- BasePlinthTier1 face, Z = -339
+		local bottomY = origin.Y + 0.4 -- top of BridgeThresholdApron
+		local topY = origin.Y + 10 -- top of BasePlinthTier1
+		local steps: number = cfg.GateStairsSteps
+		local run: number = cfg.GateStairsRun
+		local width: number = cfg.GateStairsWidth
+		local rise = (topY - bottomY) / steps
+		local tuck = 2
+		local footZ = plinthFrontZ - steps * run
+		for step = 1, steps do
+			local frontZ = footZ + (step - 1) * run
+			local backZ = plinthFrontZ + tuck
+			local treadTopY = bottomY + step * rise
+			local height = treadTopY - (bottomY - 0.6)
+			makePart({
+				Name = string.format("GateStair_%02d", step),
+				Size = Vector3.new(width, height, backZ - frontZ),
+				CFrame = CFrame.new(origin.X, treadTopY - height * 0.5, (frontZ + backZ) * 0.5),
+				Material = cfg.Zone1MasonryMaterial,
+				Color = if step % 2 == 1 then cfg.Zone1AshlarColor else cfg.Zone1MasonryColor,
+				Decorative = false,
+				Zone = "Zone1_Masonry",
+				Parent = stairs,
+			})
+			-- Iron nosing along each tread's front edge
+			makePart({
+				Name = string.format("GateStairNosing_%02d", step),
+				Size = Vector3.new(width, 0.3, 0.5),
+				CFrame = CFrame.new(origin.X, treadTopY + 0.05, frontZ + 0.25),
+				Material = cfg.Zone3IronMaterial,
+				Color = cfg.Zone3IronColor,
+				Decorative = true,
+				Zone = "Zone3_WroughtIron",
+				Parent = stairs,
+			})
+		end
+
+		-- Crimson runner up the middle, matching the arrival terrace's carpet
+		local runLen = plinthFrontZ - footZ
+		local slope = math.atan2(topY - bottomY, runLen)
+		makePart({
+			Name = "GateStairRunner",
+			Size = Vector3.new(12, 0.2, math.sqrt(runLen * runLen + (topY - bottomY) ^ 2)),
+			CFrame = CFrame.new(origin.X, (bottomY + topY) * 0.5 + 0.35, (footZ + plinthFrontZ) * 0.5) * CFrame.Angles(-slope, 0, 0),
+			Material = Enum.Material.Granite,
+			Color = Color3.fromRGB(145, 28, 38),
+			Decorative = true,
+			Parent = stairs,
+		})
+
+		-- Sloped stone cheek walls on both sides, capped by an iron handrail
+		local cheekW = 2.4
+		for _, side in ipairs({ -1, 1 }) do
+			local cheekX = origin.X + side * (width * 0.5 + cheekW * 0.5)
+			local sideName = if side < 0 then "L" else "R"
+			makeWedge({
+				Name = "GateStairCheek_" .. sideName,
+				Size = Vector3.new(cheekW, topY - bottomY + 1.6, runLen),
+				-- A wedge is full height at local +Z, so it rises toward the plinth
+				CFrame = CFrame.new(cheekX, (bottomY + topY + 1.6) * 0.5, (footZ + plinthFrontZ) * 0.5),
+				Material = cfg.Zone1MasonryMaterial,
+				Color = cfg.Zone1AshlarColor,
+				Decorative = false,
+				Zone = "Zone1_Masonry",
+				Parent = stairs,
+			})
+			makePart({
+				Name = "GateStairPier_" .. sideName,
+				Size = Vector3.new(cheekW + 0.8, 4.4, cheekW + 0.8),
+				CFrame = CFrame.new(cheekX, bottomY + 2.2, footZ + cheekW * 0.5),
+				Material = cfg.Zone1MasonryMaterial,
+				Color = cfg.Zone1MasonryColor,
+				Decorative = false,
+				Zone = "Zone1_Masonry",
+				Parent = stairs,
+			})
+			makePart({
+				Name = "GateStairRail_" .. sideName,
+				Size = Vector3.new(0.7, 0.7, math.sqrt(runLen * runLen + (topY - bottomY) ^ 2)),
+				CFrame = CFrame.new(cheekX, (bottomY + topY) * 0.5 + 3.4, (footZ + plinthFrontZ) * 0.5) * CFrame.Angles(-slope, 0, 0),
+				Material = cfg.Zone3IronMaterial,
+				Color = cfg.Zone3IronColor,
+				Decorative = true,
+				Zone = "Zone3_WroughtIron",
+				Parent = stairs,
+			})
+		end
 	end
 
 	-- Perimeter Gothic Windows & Buttresses on `Tower_Base_Entrance` (skipping Bay 1 where the gatehouse stands)

@@ -50,7 +50,9 @@ local function apply(model: Instance)
 				p.CanCollide = false
 				local a = p:FindFirstChild("PromptAttachment") or Instance.new("Attachment")
 				a.Name = "PromptAttachment"
-				a.Position = Vector3.new(0, -p.Size.Y / 2 + 5, 0)
+				-- At the head of the gate stairs: 4 studs above the first plinth step (10 studs up) and 9 studs out
+				-- in front of the portal (local -Z faces the bridge). Lower or deeper, the tower mesh hides the card.
+				a.Position = Vector3.new(0, -p.Size.Y / 2 + 14, -9)
 				a.Parent = p
 
 				local prompt = a:FindFirstChild("TowerSelectorPrompt") or Instance.new("ProximityPrompt")
