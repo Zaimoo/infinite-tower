@@ -54,6 +54,9 @@ local OutskirtsVfxPool = VfxPool.new(EntitiesFolder)
 local FULL_RATE_DIST = 240
 local THROTTLE_DIST = 480
 local THROTTLE_STEP = 1 / 15
+-- Set by the frame loop before each director steps: beyond HIGHLIGHT_DIST outlines stay off, and the
+-- step code below must not turn them back on (it used to, every frame, after the loop culled them).
+local highlightsCulled = false
 -- Highlights are costly and capped per client: only plots inside the full-rate radius keep outlines.
 local HIGHLIGHT_DIST = FULL_RATE_DIST
 
@@ -731,12 +734,10 @@ local function stepMobAnimation(
 	anim:Step(now, input)
 
 	if mob.Highlight then
-		if mob.HitAt and now - mob.HitAt < 0.15 and not mob.DeathAt then
-			mob.Highlight.FillTransparency = 0.35
-			mob.Highlight.Enabled = true
-		else
-			mob.Highlight.FillTransparency = 1
-			mob.Highlight.Enabled = false
+		local flashing = not highlightsCulled and mob.HitAt ~= nil and now - mob.HitAt < 0.15 and not mob.DeathAt
+		if mob.Highlight.Enabled ~= flashing then
+			mob.Highlight.FillTransparency = if flashing then 0.35 else 1
+			mob.Highlight.Enabled = flashing
 		end
 	end
 
@@ -1476,9 +1477,11 @@ local function stepDirector(director: PlotDirector, origin: CFrame, dt: number, 
 			hero.Animator:SetLocomotion(desiredLoco)
 			hero.Animator:Step(dt, speedScale)
 		end
-		local flashing = now < hero.HitFlashUntil
-		hero.Highlight.FillTransparency = if flashing then 0.55 else 1
-		hero.Highlight.Enabled = flashing
+		local flashing = not highlightsCulled and now < hero.HitFlashUntil
+		if hero.Highlight.Enabled ~= flashing then
+			hero.Highlight.FillTransparency = if flashing then 0.55 else 1
+			hero.Highlight.Enabled = flashing
+		end
 	end
 
 	local heroCount = 0
@@ -1685,7 +1688,8 @@ local function stepAdventurerPatrol(dt: number)
 
 		setDirectorParked(director, false)
 
-		if camDist > HIGHLIGHT_DIST then
+		highlightsCulled = camDist > HIGHLIGHT_DIST
+		if highlightsCulled then
 			for _, hero in pairs(director.Heroes) do
 				if hero.Highlight.Enabled then
 					hero.Highlight.Enabled = false

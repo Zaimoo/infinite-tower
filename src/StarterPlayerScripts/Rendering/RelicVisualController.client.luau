@@ -6,14 +6,17 @@ debug.setmemorycategory("RelicVisuals")
 -- and adds the outline glow, a vertical loot beam, a pulsing ground ring, idle bob and spin, and a
 -- spawn burst. While a relic is carried overhead the beam, ring and bob are hidden.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local RelicModelBuilder = require(ReplicatedStorage:WaitForChild("Assets"):WaitForChild("RelicModelBuilder"))
 local RelicConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("RelicConfig"))
 local AudioManager = require(script.Parent.Parent:WaitForChild("Audio"):WaitForChild("AudioManager"))
 
+local LocalPlayer = Players.LocalPlayer
 local PhysicalRelics = Workspace:WaitForChild("PhysicalRelics")
 
 local FX_CULL_DISTANCE = 300 -- beyond this the beam and particles switch off
@@ -153,13 +156,13 @@ local function stepRelicVisuals()
 		visual.Beam.Enabled = grounded and near
 		if visual.Motes then visual.Motes.Enabled = near end
 
-		-- Ground ring: grows and fades out every RING_PERIOD seconds.
+		-- Ground ring: grows and fades out every RING_PERIOD seconds (culled past FX_CULL_DISTANCE).
 		local cycle = (t % RING_PERIOD) / RING_PERIOD
 		local groundY = pos.Y - root.Size.Y / 2 + 0.05
 		local diameter = 2.5 + cycle * 4.5
 		visual.Ring.Size = Vector3.new(0.08, diameter, diameter)
 		visual.Ring.CFrame = CFrame.new(pos.X, groundY, pos.Z) * CFrame.Angles(0, 0, math.rad(90))
-		visual.Ring.Transparency = if grounded then 0.35 + cycle * 0.65 else 1
+		visual.Ring.Transparency = if grounded and near then 0.35 + cycle * 0.65 else 1
 
 		local light = visual.Light
 		if light then
@@ -181,4 +184,81 @@ RunService.RenderStepped:Connect(function()
 	debug.profilebegin("RelicVisuals")
 	stepRelicVisuals()
 	debug.profileend()
+end)
+
+-- Banking payoff: ascending golden burst + SFX when a relic is extracted at a sanctuary or home pad.
+local function playBankBurst(position: Vector3, color: Color3)
+	local anchor = Instance.new("Part")
+	anchor.Name = "RelicBankBurst"
+	anchor.Size = Vector3.new(2.2, 2.2, 2.2)
+	anchor.Shape = Enum.PartType.Ball
+	anchor.Material = Enum.Material.Neon
+	anchor.Color = color
+	anchor.Transparency = 0.2
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CanTouch = false
+	anchor.CanQuery = false
+	anchor.CastShadow = false
+	anchor.CFrame = CFrame.new(position)
+	anchor.Parent = Workspace:FindFirstChild("ClientVisualEntities") or Workspace
+
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Range = 22
+	light.Brightness = 3.2
+	light.Shadows = false
+	light.Parent = anchor
+
+	local ring = Instance.new("Part")
+	ring.Name = "RelicBankRing"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Material = Enum.Material.Neon
+	ring.Color = color
+	ring.Transparency = 0.25
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanTouch = false
+	ring.CanQuery = false
+	ring.CastShadow = false
+	ring.Size = Vector3.new(0.18, 3, 3)
+	ring.CFrame = CFrame.new(position - Vector3.new(0, 2.5, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	ring.Parent = anchor
+
+	TweenService:Create(anchor, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		CFrame = CFrame.new(position + Vector3.new(0, 9, 0)),
+		Size = Vector3.new(0.4, 0.4, 0.4),
+		Transparency = 1,
+	}):Play()
+	TweenService:Create(light, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Brightness = 0,
+	}):Play()
+	TweenService:Create(ring, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.12, 13, 13),
+		Transparency = 1,
+	}):Play()
+	task.delay(0.6, function()
+		if anchor.Parent then anchor:Destroy() end
+	end)
+end
+
+task.spawn(function()
+	local remotes = ReplicatedStorage:WaitForChild("Remotes", 30)
+	local folder = remotes and remotes:WaitForChild("RelicPactRemotes", 30)
+	local stateRemote = folder and folder:WaitForChild("RelicStateChanged", 30)
+	if not (stateRemote and stateRemote:IsA("RemoteEvent")) then return end
+	stateRemote.OnClientEvent:Connect(function(_relicId: any, tierId: any, action: any, userId: any)
+		if action ~= "EXTRACT_PRIVATE" and action ~= "EXTRACT_SAFE_ZONE" then return end
+		local spec = if type(tierId) == "string" then (RelicConfig :: any)[tierId] else nil
+		local color = if spec and typeof(spec.Color) == "Color3" then spec.Color else Color3.fromRGB(255, 216, 119)
+		local targetPlayer = if type(userId) == "number" then Players:GetPlayerByUserId(userId) else nil
+		local char = targetPlayer and targetPlayer.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root then
+			playBankBurst(root.Position + Vector3.new(0, 3.5, 0), color)
+		end
+		if targetPlayer == LocalPlayer then
+			AudioManager.Play2D("Reward")
+		end
+	end)
 end)

@@ -388,11 +388,21 @@ function TowerAtmosphereController.AssembleFromImportedKit(
 	return assembled
 end
 
+local UnderIslandFogEmitters: { ParticleEmitter } = {}
+local lastInTowerFogState: boolean? = nil
+
 -- Spawns a vast sea of rolling fog beneath the floating islands and hub at Y = -55,
 -- so when looking over the edge, players see the rocky bottom of the islands dipping into a rolling sea of clouds.
 local function ensureUnderIslandFogSea()
 	local container = Workspace:FindFirstChild("ClientVisualEntities") or Workspace
-	if container:FindFirstChild("UnderIslandCloudSea") then
+	local existing = container:FindFirstChild("UnderIslandCloudSea")
+	if existing then
+		table.clear(UnderIslandFogEmitters)
+		for _, desc in existing:GetDescendants() do
+			if desc:IsA("ParticleEmitter") then
+				table.insert(UnderIslandFogEmitters, desc)
+			end
+		end
 		return
 	end
 
@@ -454,6 +464,7 @@ local function ensureUnderIslandFogSea()
 		fog.Rotation = NumberRange.new(0, 360)
 		fog.RotSpeed = NumberRange.new(-6, 6)
 		fog.Parent = anchor
+		table.insert(UnderIslandFogEmitters, fog)
 	end
 end
 
@@ -519,7 +530,19 @@ function TowerAtmosphereController.Start()
 	-- Subtle 60 FPS atmospheric crimson window glow pulse (paused when player is inside a tower floor).
 	-- Heartbeat, not RenderStepped: nothing here tracks the camera or a moving character, so it need not hold up the frame
 	RunService.Heartbeat:Connect(function()
-		if HubPresence.InTower() or #WindowLights == 0 then
+		local inTower = HubPresence.InTower()
+		if inTower ~= lastInTowerFogState then
+			lastInTowerFogState = inTower
+			for i = #UnderIslandFogEmitters, 1, -1 do
+				local em = UnderIslandFogEmitters[i]
+				if not em.Parent then
+					table.remove(UnderIslandFogEmitters, i)
+				else
+					em.Enabled = not inTower
+				end
+			end
+		end
+		if inTower or #WindowLights == 0 then
 			return
 		end
 		debug.profilebegin("TowerAtmosphereWindowGlow")

@@ -20,6 +20,7 @@ local ArtifactCatalog = require(Shared:WaitForChild("Config"):WaitForChild("Arti
 local BillboardThemes = require(Shared:WaitForChild("Config"):WaitForChild("BillboardThemes"))
 local StatBalance = require(Shared:WaitForChild("Config"):WaitForChild("StatBalance"))
 local AudioManager = require(script.Parent.Parent:WaitForChild("Audio"):WaitForChild("AudioManager"))
+local HubPresence = require(script.Parent:WaitForChild("HubPresence"))
 local UIFeel = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("UIFeel"))
 local Kit = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Kit"))
 
@@ -1061,7 +1062,9 @@ task.spawn(function()
 	plots.DescendantAdded:Connect(considerDescendant)
 end)
 
+-- Hub-only: parked while the local player is on a tower floor (HubPresence).
 RunService.RenderStepped:Connect(function()
+	if HubPresence.InTower() then return end
 	debug.profilebegin("ForgePedestals")
 	local now = os.clock()
 	local camera = Workspace.CurrentCamera

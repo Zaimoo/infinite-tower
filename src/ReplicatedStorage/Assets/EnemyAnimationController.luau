@@ -34,7 +34,19 @@ function Controller.SetTargetResolver(fn: ((netId: number) -> Vector3?)?)
 	targetResolver = fn
 end
 
+-- Memoised per enemy id: the classifier is string matching and is asked every frame per mob.
+local audioKindCache: { [string]: any } = {}
+local classifyAudioUncached: (enemyId: string?) -> any
 function Controller.ClassifyAudio(enemyId: string?): "CONSTRUCT" | "COLOSSUS" | "SLIME" | "BEAST" | "BOSS" | "BIPED"
+	local key = enemyId or ""
+	local cached = audioKindCache[key]
+	if cached then return cached end
+	local kind = classifyAudioUncached(enemyId)
+	audioKindCache[key] = kind
+	return kind
+end
+
+function classifyAudioUncached(enemyId: string?): "CONSTRUCT" | "COLOSSUS" | "SLIME" | "BEAST" | "BOSS" | "BIPED"
 	local spec: any = if enemyId then Config.Get(enemyId) else nil
 	local fam = string.upper(tostring((spec and (spec.RigFamily or spec.CatalogFamily)) or ""))
 	local idLower = string.lower(tostring(enemyId or ""))
@@ -361,12 +373,13 @@ local function supportGlow(node: any, rig: any)
 		glow.Parent = bubble
 		bubble.Parent = rig.Model
 		rig.SupportBubble = bubble
+		rig.SupportBubbleLight = glow
 	end
 	local bubble = rig.SupportBubble
 	if bubble then
 		bubble.Transparency = if shielded or roused then .35 else 1
 		bubble.Color = if shielded then KIT_COLORS.WARD else KIT_COLORS.ROUSE
-		local light = bubble:FindFirstChildWhichIsA("PointLight")
+		local light = rig.SupportBubbleLight
 		if light then
 			light.Enabled = shielded or roused
 			light.Color = bubble.Color
@@ -396,10 +409,11 @@ local function affixGlow(node: any, rig: any, now: number)
 		light.Parent = ring
 		ring.Parent = rig.Model
 		rig.AffixRing = ring
+		rig.AffixRingLight = light
 	end
 	if rig.AffixRing then
 		rig.AffixRing.Transparency = if affixed then 0.55 + 0.2 * math.sin(now * 3) else 1
-		local light = rig.AffixRing:FindFirstChildWhichIsA("PointLight")
+		local light = rig.AffixRingLight
 		if light then light.Enabled = affixed end
 	end
 end
@@ -462,15 +476,18 @@ function Controller.Step(node: any, dt: number, now: number)
 			end
 		end
 	end
-	if node.HitAt and now - node.HitAt < .15 then
-		if node.Highlight then
+	-- Written on transitions only: property writes every frame per mob added up.
+	local flashing = node.HitAt ~= nil and now - node.HitAt < .15
+	if node.Highlight and node.HitFlashShown ~= flashing then
+		node.HitFlashShown = flashing
+		if flashing then
 			node.Highlight.FillColor = Color3.fromRGB(235, 255, 190)
 			node.Highlight.FillTransparency = .45
 			node.Highlight.Enabled = true
+		else
+			node.Highlight.FillTransparency = 1
+			node.Highlight.Enabled = false
 		end
-	elseif node.Highlight then
-		node.Highlight.FillTransparency = 1
-		node.Highlight.Enabled = false
 	end
 	if node.DeathAt then
 		local alpha = math.clamp((now - node.DeathAt - 1.1) / .5, 0, 1)

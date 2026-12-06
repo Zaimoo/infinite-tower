@@ -514,6 +514,27 @@ end
 -- Poses a rig whose parts are all anchored, such as a clone in a ViewportFrame where joints
 -- are never simulated: writes part CFrames down the joint chain, then moves every part held
 -- by a Weld (costume pieces, socketed weapon handles) after its Part0.
+-- Welds per rig, in descendant order, cached so per-frame callers (FacilityPanel dioramas) do not
+-- walk the whole rig every frame. Any descendant added or removed drops the cache.
+local staticPoseWelds: { [Model]: { Weld } } = setmetatable({}, { __mode = "k" }) :: any
+local function weldsOf(rig: Model): { Weld }
+	local cached = staticPoseWelds[rig]
+	if cached then return cached end
+	local list: { Weld } = {}
+	for _, weld in rig:GetDescendants() do
+		if weld:IsA("Weld") then table.insert(list, weld) end
+	end
+	staticPoseWelds[rig] = list
+	local connections: { RBXScriptConnection } = {}
+	local function invalidate()
+		staticPoseWelds[rig] = nil
+		for _, c in connections do c:Disconnect() end
+	end
+	table.insert(connections, rig.DescendantAdded:Connect(invalidate))
+	table.insert(connections, rig.DescendantRemoving:Connect(invalidate))
+	return list
+end
+
 function HeroAnimator.ApplyStaticPose(rig: Model, pose: { [string]: CFrame })
 	local joints = HeroRigBuilder.GetJoints(rig)
 	for _, spec in HeroRigSpec.JOINTS do
@@ -522,8 +543,8 @@ function HeroAnimator.ApplyStaticPose(rig: Model, pose: { [string]: CFrame })
 			motor.Part1.CFrame = motor.Part0.CFrame * motor.C0 * (pose[spec.Name] or CFrame.identity) * motor.C1:Inverse()
 		end
 	end
-	for _, weld in rig:GetDescendants() do
-		if weld:IsA("Weld") and weld.Part0 and weld.Part1 then
+	for _, weld in weldsOf(rig) do
+		if weld.Part0 and weld.Part1 then
 			weld.Part1.CFrame = weld.Part0.CFrame * weld.C0 * weld.C1:Inverse()
 		end
 	end

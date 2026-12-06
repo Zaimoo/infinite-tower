@@ -24,33 +24,86 @@ local FacilityInteractEvent = TycoonRemotes:WaitForChild("FacilityInteract") :: 
 local AssignHeroRoleFunc = TycoonRemotes:WaitForChild("AssignHeroRole") :: RemoteFunction
 
 local SPRINT_MULTIPLIER = 3.0
-local baseWalkSpeed = 16.0
-local lastAppliedSprint = false
+local SPRINT_RAMP_RATE = 14.0
+local BASE_WALKSPEED = 16.0
+local lastAppliedSpeed: number? = nil
 local lastReplicatedSprint: boolean? = nil
 local lastReplicatedCharacter: Model? = nil
+local gamepadSprintToggle = false
+local wasMovingWithPadSprint = false
 
-local function stepSprint()
+local function isGameplayBlocked(): boolean
+	return UserInputService:GetFocusedTextBox() ~= nil
+		or (_G.IsAnyMasterModalOpen ~= nil and _G.IsAnyMasterModalOpen() == true)
+		or (_G.IsTowerSelectorOpen ~= nil and _G.IsTowerSelectorOpen() == true)
+end
+
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+	if UserInputService.PreferredInput ~= Enum.PreferredInput.Gamepad then
+		gamepadSprintToggle = false
+		wasMovingWithPadSprint = false
+	end
+end)
+
+LocalPlayer.CharacterRemoving:Connect(function()
+	gamepadSprintToggle = false
+	wasMovingWithPadSprint = false
+	lastAppliedSpeed = nil
+	lastReplicatedSprint = nil
+	lastReplicatedCharacter = nil
+end)
+
+local function stepSprint(dt: number)
 	local char = LocalPlayer.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not char or not hum then
 		return
 	end
 
-	local shiftDown = not UserInputService:GetFocusedTextBox()
+	local stunned = char:GetAttribute("IsRelicStunned") == true
+	local blocked = stunned or isGameplayBlocked()
+	if blocked then
+		gamepadSprintToggle = false
+		wasMovingWithPadSprint = false
+	elseif gamepadSprintToggle then
+		local moving = hum.MoveDirection.Magnitude > 0.1
+		if moving then
+			wasMovingWithPadSprint = true
+		elseif wasMovingWithPadSprint then
+			gamepadSprintToggle = false
+			wasMovingWithPadSprint = false
+		end
+	end
+
+	local shiftDown = not blocked
 		and (
 			UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
 			or UserInputService:IsKeyDown(Enum.KeyCode.RightShift)
+			or gamepadSprintToggle
 		)
 
-	local expectedSpeed = if lastAppliedSprint then baseWalkSpeed * SPRINT_MULTIPLIER else baseWalkSpeed
-	if math.abs(hum.WalkSpeed - expectedSpeed) > 0.05 then
-		baseWalkSpeed = hum.WalkSpeed
-	end
-
-	lastAppliedSprint = shiftDown
-	local targetSpeed = if shiftDown then baseWalkSpeed * SPRINT_MULTIPLIER else baseWalkSpeed
-	if math.abs(hum.WalkSpeed - targetSpeed) > 0.05 then
-		hum.WalkSpeed = targetSpeed
+	if stunned then
+		if hum.WalkSpeed ~= 0 then
+			hum.WalkSpeed = 0
+		end
+		lastAppliedSpeed = 0
+	else
+		local relicMultAttr = char:GetAttribute("RelicSpeedMultiplier")
+		local relicMult = if type(relicMultAttr) == "number" then math.clamp(relicMultAttr, 0.35, 1.0) else 1.0
+		local effectiveBase = BASE_WALKSPEED * relicMult
+		local targetSpeed = if shiftDown then effectiveBase * SPRINT_MULTIPLIER else effectiveBase
+		local currentSpeed = if lastAppliedSpeed ~= nil and math.abs(hum.WalkSpeed - lastAppliedSpeed) < 0.25
+			then lastAppliedSpeed
+			else hum.WalkSpeed
+		local alpha = 1 - math.exp(-SPRINT_RAMP_RATE * math.clamp(dt, 0, 0.1))
+		local nextSpeed = currentSpeed + (targetSpeed - currentSpeed) * alpha
+		if math.abs(nextSpeed - targetSpeed) < 0.15 then
+			nextSpeed = targetSpeed
+		end
+		if math.abs(hum.WalkSpeed - nextSpeed) > 0.05 then
+			hum.WalkSpeed = nextSpeed
+		end
+		lastAppliedSpeed = nextSpeed
 	end
 
 	if shiftDown ~= lastReplicatedSprint or char ~= lastReplicatedCharacter then
@@ -66,9 +119,9 @@ local function stepSprint()
 		end
 	end
 end
-RunService.RenderStepped:Connect(function()
+RunService.RenderStepped:Connect(function(dt: number)
 	debug.profilebegin("MasterController.Sprint")
-	stepSprint()
+	stepSprint(dt)
 	debug.profileend()
 end)
 
@@ -103,6 +156,9 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 			end
 		end
 		Whistles.Fire("Recall")
+	elseif input.KeyCode == Enum.KeyCode.ButtonL3 then
+		gamepadSprintToggle = not gamepadSprintToggle
+		wasMovingWithPadSprint = false
 	elseif input.KeyCode == Enum.KeyCode.R then
 		local char = LocalPlayer.Character
 		if char and char:GetAttribute("CarryingRelic") ~= nil then
@@ -125,8 +181,8 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		return
 	end
 
-	local mousePos = UserInputService:GetMouseLocation()
-	local unitRay = cam:ViewportPointToRay(mousePos.X, mousePos.Y)
+	local tapPos = input.Position
+	local unitRay = cam:ScreenPointToRay(tapPos.X, tapPos.Y)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
 

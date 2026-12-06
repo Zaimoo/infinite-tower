@@ -19,6 +19,7 @@
 
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
+local HubPresence = require(script.Parent:WaitForChild("HubPresence"))
 
 export type ManagedWaterTexture = {
 	Texture: Texture,
@@ -356,6 +357,7 @@ function FountainVFXController.Start()
 	-- Heartbeat, not RenderStepped: nothing here tracks the camera or a moving character, so it need not hold up the frame
 	RunService.Heartbeat:Connect(function(dt: number)
 		elapsed += dt
+		if HubPresence.InTower() then return end -- hub-only effect
 		debug.profilebegin("FountainVFX")
 		FountainVFXController.Step(dt, elapsed)
 		debug.profileend()

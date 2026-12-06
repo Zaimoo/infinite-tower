@@ -18,6 +18,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FacilityConfig = require(Shared:WaitForChild("Config"):WaitForChild("FacilityConfig"))
 local AudioManager = require(script.Parent.Parent:WaitForChild("Audio"):WaitForChild("AudioManager"))
+local HubPresence = require(script.Parent:WaitForChild("HubPresence"))
 
 export type PortalState = "Closed" | "Active"
 
@@ -403,6 +404,7 @@ function PortalEffectController.Start()
 	-- 60 FPS Vortex Swirl, Lightning Flicker & Proximity Door Trigger Loop.
 	-- Heartbeat, not RenderStepped: nothing here tracks the camera or a moving character, so it need not hold up the frame
 	RunService.Heartbeat:Connect(function(_dt: number)
+		if HubPresence.InTower() then return end -- hub-only effect
 		local now = os.clock()
 		local char = localPlayer and localPlayer.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?

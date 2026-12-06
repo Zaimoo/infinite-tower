@@ -241,19 +241,11 @@ function SettingsAudioEngine.updateVolumes(
 		oldAmb.Volume = if currentMuteAmbience then 0 else currentAmbienceVolume * CHANNEL_TRIM.Ambience
 	end
 
-	-- Dual enforcement: directly re-apply to all tracked sounds. Unparented ones (pooled SFX between
-	-- plays) stay registered: dropping them here left their Volume listener connected, and the next play
-	-- registered a second one on top. Destroyed sounds unregister themselves.
+	-- Dual enforcement: directly re-apply to all tracked sounds (Workspace, SoundService and PlayerGui
+	-- sounds are tracked via init() scan + DescendantAdded, avoiding expensive full-world scans on every update).
 	for sound, _ in pairs(trackedSounds) do
 		if sound.Parent then
 			applyVolumeToSound(sound)
-		end
-	end
-
-	-- Scan workspace sounds to ensure 100% coverage of dynamic 3D sounds
-	for _, desc in ipairs(workspace:GetDescendants()) do
-		if desc:IsA("Sound") then
-			applyVolumeToSound(desc)
 		end
 	end
 end

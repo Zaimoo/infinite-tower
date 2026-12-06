@@ -15,6 +15,8 @@ local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 local Workspace = game:GetService("Workspace")
 
+local HubPresence = require(script.Parent:WaitForChild("HubPresence"))
+
 local FoggyWindController = {}
 
 export type WeatherConfig = {
@@ -132,7 +134,11 @@ end
 -- AMBIENT SOUND SETUP
 --============================================================================
 local function ensureAudio(): Sound
+	local ambGroup = SoundService:FindFirstChild("SG_Ambience")
 	if windSound and windSound.Parent then
+		if ambGroup and ambGroup:IsA("SoundGroup") and windSound.SoundGroup ~= ambGroup then
+			windSound.SoundGroup = ambGroup
+		end
 		return windSound
 	end
 	local s = Instance.new("Sound")
@@ -141,6 +147,10 @@ local function ensureAudio(): Sound
 	s.Looped = true
 	s.Volume = 0
 	s.RollOffMode = Enum.RollOffMode.Linear
+	s:SetAttribute("AudioCategory", "Ambience")
+	if ambGroup and ambGroup:IsA("SoundGroup") then
+		s.SoundGroup = ambGroup
+	end
 	s.Parent = SoundService
 	windSound = s
 	return s
@@ -166,7 +176,7 @@ end
 -- FRAME UPDATE
 --============================================================================
 local function onHeartbeat(dt: number)
-	local targetWeight = if State.Enabled then 1 else 0
+	local targetWeight = if State.Enabled and not HubPresence.InTower() then 1 else 0
 	local k = 1 - math.exp(-BLEND_SPEED * dt)
 	currentWeight += (targetWeight - currentWeight) * k
 

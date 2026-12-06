@@ -22,6 +22,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FacilityConfig = require(Shared:WaitForChild("Config"):WaitForChild("FacilityConfig"))
 local AudioManager = require(script.Parent.Parent:WaitForChild("Audio"):WaitForChild("AudioManager"))
+local HubPresence = require(script.Parent:WaitForChild("HubPresence"))
 
 local SynthesisDoorController = {}
 
@@ -285,6 +286,7 @@ function SynthesisDoorController.Init()
 
 	local elapsed = 0
 	RunService.Heartbeat:Connect(function(dt: number)
+		if HubPresence.InTower() then return end -- hub-only effect
 		local now = os.clock()
 		for _, state in pairs(registeredChambers) do
 			if state.CoreBall and state.CoreBaseCF and state.CoreBall.Parent then

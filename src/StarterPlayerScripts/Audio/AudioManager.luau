@@ -66,10 +66,6 @@ local function isClientReady(): boolean
 		bootClock = os.clock()
 		return false
 	end
-	if player and player:GetAttribute("PlotAssignState") == "QUEUED" then
-		bootClock = os.clock()
-		return false
-	end
 	if (player and player:GetAttribute("ClientLoaded") == true) or os.clock() - bootClock > READY_FALLBACK_SECONDS then
 		clientReady = true
 	end

@@ -2,8 +2,17 @@
 -- Cosmetic server-hit feedback. Never computes damage or changes combat state.
 local TweenService=game:GetService("TweenService")
 local Debris=game:GetService("Debris")
+local GuiService=game:GetService("GuiService")
+local Players=game:GetService("Players")
 local RunService=game:GetService("RunService")
 local Format=require(game:GetService("ReplicatedStorage").Shared.Config.StatBalance).Format
+
+local function isReducedMotion(): boolean
+	local ok, on = pcall(function() return (GuiService :: any).ReducedMotionEnabled end)
+	if ok and on == true then return true end
+	local lp = Players.LocalPlayer
+	return lp ~= nil and lp:GetAttribute("Settings_ReduceMotion") == true
+end
 local Feedback={}
 Feedback.MaxNumbers=32
 Feedback.Lifetime=.8
@@ -40,6 +49,9 @@ function Feedback.new(parent: Instance): any
 	}
 
 	function self:ScreenShake(magnitude: number?, duration: number?)
+		if isReducedMotion() then
+			return
+		end
 		local mag = math.clamp(magnitude or 0.25, 0.15, 0.40)
 		local dur = duration or 0.20
 		self.ScreenShakeMag = mag

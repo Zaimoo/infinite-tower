@@ -115,6 +115,10 @@ local function watchRoot(root: Instance)
 	end
 	-- Plot buildings are rebuilt and stream in after join; pick their effects up as they arrive.
 	root.DescendantAdded:Connect(function(d)
+		-- Only effects are deferred: every streamed scenery part used to schedule its own thread.
+		if not (d:IsA("Light") or d:IsA("Beam") or d:IsA("ParticleEmitter")) then
+			return
+		end
 		-- Let the builder finish setting the effect up (Enabled, Size, parent) before it is classified.
 		task.defer(function()
 			if d.Parent then
