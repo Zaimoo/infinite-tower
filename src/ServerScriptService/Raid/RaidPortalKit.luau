@@ -6,6 +6,7 @@
 local RS = game:GetService("ReplicatedStorage")
 local Assets = require(RS.Shared.Config.RaidPortalAssets)
 local HubLayout = require(RS.Shared.Config.HubLayout)
+local WorldSignStyle = require(RS.Shared.Util.WorldSignStyle)
 local MeshCache = require(RS.Assets.RaidMeshCache)
 
 local Kit = {}
@@ -183,41 +184,34 @@ function Kit.Build(parent: Instance): Portal
 
 	local anchor = Instance.new("Attachment")
 	anchor.Name = "BillboardAnchor"
-	anchor.Position = Vector3.new(0, (Assets.Apex + 9) * s - Assets.TriggerOffset.Y * s, 0)
+	anchor.Position = Vector3.new(0, (Assets.Apex + 5.5) * s - Assets.TriggerOffset.Y * s, 0)
 	anchor.Parent = trigger
-	local board = Instance.new("BillboardGui")
-	board.Name = "RaidBoard"
-	board.Size = UDim2.fromOffset(460, 112)
-	board.LightInfluence = 0
-	board.MaxDistance = 900
-	board.Adornee = anchor
-	board.AlwaysOnTop = false
-	board.Parent = trigger
-	local function label(name: string, y: number, h: number, size: number, color: Color3): TextLabel
-		local l = Instance.new("TextLabel")
-		l.Name = name
-		l.BackgroundTransparency = 1
-		l.Position = UDim2.fromOffset(0, y)
-		l.Size = UDim2.new(1, 0, 0, h)
-		l.Font = Enum.Font.FredokaOne
-		l.TextSize = size
-		l.TextColor3 = color
-		l.TextStrokeTransparency = 0.35
-		l.Parent = board
-		return l
+
+	local plaque = WorldSignStyle.BuildBillboardPlaque({
+		Name = "RaidBoard",
+		Adornee = anchor,
+		Parent = trigger,
+		Theme = "Raid",
+		Kicker = "",
+		Title = "RAID PORTAL",
+		Subtitle = "Every 30 Minutes",
+		StudsWidth = 26 * s,
+		StudsHeight = 7.4 * s,
+		MaxDistance = WorldSignStyle.Budgets.RaidOpen.MaxDistance,
+		TitleName = "Title",
+		SubtitleName = "Status",
+	})
+	-- Keep Title gradient neutral light-ivory so RaidService's boss accent color tints cleanly.
+	local titleGrad = plaque.TitleLabel:FindFirstChild("TitleGradient")
+	if titleGrad and titleGrad:IsA("UIGradient") then
+		titleGrad.Color = ColorSequence.new(Color3.fromRGB(255, 252, 244), Color3.fromRGB(232, 224, 210))
 	end
-	-- Long names ("OZRITH, THE THOUSAND-EYED") wrap to two lines and shrink to fit rather than clip.
-	local title = label("Title", 0, 66, 26, Color3.fromRGB(255, 225, 160))
-	title.TextWrapped = true
-	title.TextScaled = true
-	local fit = Instance.new("UITextSizeConstraint")
-	fit.MaxTextSize = 26
-	fit.MinTextSize = 14
-	fit.Parent = title
-	local status = label("Status", 70, 38, 22, Color3.new(1, 1, 1))
-	-- Neutral text until RaidService writes the scheduled boss and countdown (also what a baked preview shows)
-	title.Text = "RAID PORTAL"
-	status.Text = ""
+	local title = plaque.TitleLabel
+	local status = plaque.SubtitleLabel
+	plaque.StatusBand.Visible = status.Text ~= ""
+	status:GetPropertyChangedSignal("Text"):Connect(function()
+		plaque.StatusBand.Visible = status.Text ~= ""
+	end)
 	model.Parent = parent
 	return { Model = model, Trigger = trigger, Prompt = prompt, Title = title, Status = status }
 end
@@ -235,6 +229,7 @@ function Kit.SetGlow(portal: Portal, color: Color3, open: boolean)
 			end
 		end
 	end
+	WorldSignStyle.SetAccent(portal.Model, color)
 	portal.Model:SetAttribute("RaidOpen", open)
 	portal.Model:SetAttribute("RaidAccent", color)
 end

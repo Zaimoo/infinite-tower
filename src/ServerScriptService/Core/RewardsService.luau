@@ -26,6 +26,7 @@ local GroupChestMeshHydrator = require(ReplicatedStorage.Assets.GroupChestMeshHy
 local RewardRules = require(ReplicatedStorage.Shared.Util.RewardRules)
 local RewardCodes = require(script.Parent.RewardCodes)
 local FrontierIncome = require(ReplicatedStorage.Shared.Util.FrontierIncome)
+local WorldSignStyle = require(ReplicatedStorage.Shared.Util.WorldSignStyle)
 
 export type Dependencies = {
 	GetProfile: (Player) -> any,
@@ -410,32 +411,23 @@ local function buildGroupChestModel(parent: Instance, name: string, origin: CFra
 
 	local anchor = Instance.new("Attachment")
 	anchor.Name = "SignAnchor"
-	anchor.Position = Vector3.new(0, 4.4 * scale, 0)
+	anchor.Position = Vector3.new(0, 3.8 * scale, 0)
 	anchor.Parent = trigger
 
-	local board = Instance.new("BillboardGui")
-	board.Name = "GroupChestSign"
-	board.Size = UDim2.fromOffset(320, 68)
-	board.LightInfluence = 0
-	board.MaxDistance = 260
-	board.Adornee = anchor
-	board.Parent = trigger
-
-	local function addSignLabel(labelName: string, y: number, h: number, textSize: number, text: string, color: Color3)
-		local label = Instance.new("TextLabel")
-		label.Name = labelName
-		label.BackgroundTransparency = 1
-		label.Position = UDim2.fromOffset(0, y)
-		label.Size = UDim2.new(1, 0, 0, h)
-		label.Font = Enum.Font.FredokaOne
-		label.TextSize = textSize
-		label.TextColor3 = color
-		label.TextStrokeTransparency = 0.35
-		label.Text = text
-		label.Parent = board
-	end
-	addSignLabel("Title", 0, 38, 28, "GROUP CHEST", Color3.fromRGB(130, 220, 255))
-	addSignLabel("Subtitle", 40, 26, 16, "+50,000 GOLD · +2,000 GEMS", Color3.fromRGB(255, 225, 130))
+	WorldSignStyle.BuildBillboardPlaque({
+		Name = "GroupChestSign",
+		Adornee = anchor,
+		Parent = trigger,
+		Theme = "GroupChest",
+		Kicker = "",
+		Title = "GROUP CHEST",
+		Subtitle = "+50,000 GOLD · +2,000 GEMS",
+		StudsWidth = 13.8 * scale,
+		StudsHeight = 4.4 * scale,
+		MaxDistance = WorldSignStyle.Budgets.GroupChest.MaxDistance,
+		TitleName = "Title",
+		SubtitleName = "Subtitle",
+	})
 
 	CollectionService:AddTag(model, "GroupChestStation")
 	model.Parent = parent
@@ -526,7 +518,8 @@ function RewardsService.Init(dependencies: Dependencies)
 		end
 	end)
 
-	RewardsService.BuildGroupChestStation(Workspace)
+	-- Async: the chest's mesh builds yield, and Init runs before DataManager connects PlayerAdded.
+	task.spawn(RewardsService.BuildGroupChestStation, Workspace)
 end
 
 return RewardsService

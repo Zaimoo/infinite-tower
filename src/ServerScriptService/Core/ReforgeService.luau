@@ -16,6 +16,7 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage.Shared.Config.ReforgeConfig)
 local HubLayout = require(ReplicatedStorage.Shared.Config.HubLayout)
 local Rules = require(ReplicatedStorage.Shared.Util.ReforgeRules)
+local WorldSignStyle = require(ReplicatedStorage.Shared.Util.WorldSignStyle)
 local RunesmithMeshHydrator = require(ReplicatedStorage.Assets.RunesmithMeshHydrator)
 
 export type Dependencies = {
@@ -236,30 +237,23 @@ function ReforgeService.BuildStation(parent: Instance): (Model, ProximityPrompt)
 
 	local anchor = Instance.new("Attachment")
 	anchor.Name = "SignAnchor"
-	anchor.Position = Vector3.new(0, 6.2 * s, 0)
+	anchor.Position = Vector3.new(0, 35.5 * s, 0)
 	anchor.Parent = trigger
-	local board = Instance.new("BillboardGui")
-	board.Name = "ReforgeSign"
-	board.Size = UDim2.fromOffset(320, 64)
-	board.LightInfluence = 0
-	board.MaxDistance = 260
-	board.Adornee = anchor
-	board.Parent = trigger
-	local function label(name: string, y: number, h: number, size: number, text: string, color: Color3)
-		local l = Instance.new("TextLabel")
-		l.Name = name
-		l.BackgroundTransparency = 1
-		l.Position = UDim2.fromOffset(0, y)
-		l.Size = UDim2.new(1, 0, 0, h)
-		l.Font = Enum.Font.FredokaOne
-		l.TextSize = size
-		l.TextColor3 = color
-		l.TextStrokeTransparency = 0.35
-		l.Text = text
-		l.Parent = board
-	end
-	label("Title", 0, 36, 28, "RUNESMITH'S ANVIL", Color3.fromRGB(255, 214, 120))
-	label("Subtitle", 36, 24, 16, "Weapon Reforge", Color3.fromRGB(255, 240, 210))
+
+	WorldSignStyle.BuildBillboardPlaque({
+		Name = "ReforgeSign",
+		Adornee = anchor,
+		Parent = trigger,
+		Theme = "Reforge",
+		Kicker = "",
+		Title = "RUNESMITH'S ANVIL",
+		Subtitle = "Reforge & Enchant",
+		StudsWidth = 22.0 * s,
+		StudsHeight = 6.0 * s,
+		MaxDistance = WorldSignStyle.Budgets.Reforge.MaxDistance,
+		TitleName = "Title",
+		SubtitleName = "Subtitle",
+	})
 
 	model.PrimaryPart = trigger
 	model.Parent = parent
@@ -289,7 +283,8 @@ function ReforgeService.Init(dependencies: Dependencies)
 	;(request :: RemoteFunction).OnServerInvoke = handle
 
 	Players.PlayerRemoving:Connect(ReforgeService.Forget)
-	ReforgeService.BuildStation(Workspace)
+	-- Async: the station's mesh loads yield, and Init runs before DataManager connects PlayerAdded.
+	task.spawn(ReforgeService.BuildStation, Workspace)
 end
 
 return ReforgeService

@@ -14,7 +14,10 @@ local LocalPlayer = Players.LocalPlayer
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local HeroCatalog = require(Shared:WaitForChild("Config"):WaitForChild("HeroCatalog"))
 local GildedGrimoire = require(Shared:WaitForChild("Util"):WaitForChild("GildedGrimoire"))
+local BillboardBudgetRules = require(Shared:WaitForChild("Util"):WaitForChild("BillboardBudgetRules"))
 local BillboardThemes = require(Shared.Config:WaitForChild("BillboardThemes"))
+local HubPresence = require(script.Parent:WaitForChild("HubPresence"))
+local HudStore = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Hud"):WaitForChild("Store"))
 
 local CombatRemotes = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("CombatRemotes")
 local ReplicationTickRemote = CombatRemotes:WaitForChild("ReplicationTick") :: UnreliableRemoteEvent
@@ -1000,6 +1003,8 @@ local function createEntityModel(netId: number, meta: any, initPos: Vector3): Vi
 		CurrentYaw = 0,
 		HPBarFill = hpFill,
 		StamBarFill = stamFill,
+		Billboard = bb,
+		DuelSide = if meta then meta.DuelSide else nil,
 		TitleLabel = title,
 		StarsLabel = starsLabel,
 		StateLabel = nil,
@@ -1388,7 +1393,7 @@ local function stepRender(dt: number)
 				-- StateEnum 5: a duel's winner posing through the outro (CombatSimulation VICTORY).
 				local cheering = node.StateEnum == 5 and not isKnockedOut
 				animator:SetLocomotion(if isKnockedOut then "Coma" elseif cheering then "Victory" elseif walking then "Move" else "Idle")
-				moveSpeedScale = if walking then math.clamp((n.SegSpeed or 20.0) / 20.0, 1.0, 2.2) else 1.0
+				moveSpeedScale = if walking then math.clamp((n.SegSpeed or 20.0) / 20.0, 0.55, 2.2) else 1.0
 			end
 			-- A Skill opens with its wind-up; its own clip starts once the wind-up's time is up.
 			local pendingSkill = (node :: any).PendingSkillCue
@@ -1402,7 +1407,7 @@ local function stepRender(dt: number)
 			animator:Step(stepDt, moveSpeedScale)
 			debug.profileend()
 		else
-			n.AnimSpeedScale = math.clamp((n.SegSpeed or 20.0) / 20.0, 1.0, 2.2)
+			n.AnimSpeedScale = math.clamp((n.SegSpeed or 20.0) / 20.0, 0.55, 2.2)
 			ArtPackVisuals.Animate(node, stepDt, os.clock())
 		end
 		if highlight then
@@ -1430,6 +1435,24 @@ local function stepRender(dt: number)
 					(node :: any).WasKnockedOut = false
 					removeKOVFX(node)
 					node.Model:SetAttribute("HeroDown", false)
+				end
+			end
+			-- Quiet safe-area nameplates: hide overhead HP/stars for healthy idle companions in Home/Hub
+			-- (the bottom squad strip shows party status); restore immediately in Tower, duels, combat or injury.
+			local bb = (node :: any).Billboard :: BillboardGui?
+			if bb then
+				local inTower = HubPresence.InTower() or (View ~= nil and (View.FloorId or 0) > 0)
+				local hpFrac = if node.HpPermille ~= nil then node.HpPermille / 1000 else 1
+				local showPlate = BillboardBudgetRules.ShouldShowHeroNameplate({
+					InTower = inTower,
+					HpFraction = hpFrac,
+					IsDown = isKnockedOut,
+					IsFighting = node.StateEnum == 3 or (override ~= nil and override.PendingAttack ~= nil),
+					IsDueling = (node :: any).DuelSide ~= nil or (_G.IsDuelActive ~= nil and _G.IsDuelActive() == true),
+				})
+				local wantEnabled = showPlate and not (HudStore.ModalFocus == true)
+				if bb.Enabled ~= wantEnabled then
+					bb.Enabled = wantEnabled
 				end
 			end
 		end
@@ -1471,19 +1494,40 @@ BossTelegraphRemote.OnClientEvent:Connect(function(context: any, telegraphType: 
 	end
 
 	if telegraphType == 1 or telegraphType == 3 then
+		local tint = if telegraphType == 1 then Color3.fromRGB(255, 25, 55) else Color3.fromRGB(255, 95, 40)
+		local goalDiameter = radius * 2
+
+		-- Static outer boundary disc so players immediately read the full safe-edge radius.
+		local outerPart = Instance.new("Part")
+		outerPart.Name = "AoETelegraphBoundary"
+		outerPart.Shape = Enum.PartType.Cylinder
+		outerPart.Size = Vector3.new(0.16, goalDiameter, goalDiameter)
+		outerPart.CFrame = CFrame.new(ox, oy - 0.06, oz) * CFrame.Angles(0, 0, math.rad(90))
+		outerPart.Color = tint
+		outerPart.Material = Enum.Material.Neon
+		outerPart.Transparency = 0.78
+		outerPart.Anchored = true
+		outerPart.CanCollide = false
+		outerPart.CanQuery = false
+		outerPart.CanTouch = false
+		outerPart.CastShadow = false
+		outerPart.Parent = VisualFolder
+
 		local ringPart = Instance.new("Part")
 		ringPart.Name = "AoETelegraphDisk"
 		ringPart.Shape = Enum.PartType.Cylinder
 		ringPart.Size = Vector3.new(0.3, 2, 2)
 		ringPart.CFrame = CFrame.new(ox, oy, oz) * CFrame.Angles(0, 0, math.rad(90))
-		ringPart.Color = (telegraphType == 1) and Color3.fromRGB(255, 25, 55) or Color3.fromRGB(255, 95, 40)
+		ringPart.Color = tint
 		ringPart.Material = Enum.Material.Neon
 		ringPart.Transparency = 0.45
 		ringPart.Anchored = true
 		ringPart.CanCollide = false
+		ringPart.CanQuery = false
+		ringPart.CanTouch = false
+		ringPart.CastShadow = false
 		ringPart.Parent = VisualFolder
 
-		local goalDiameter = radius * 2
 		local tween = TweenService:Create(
 			ringPart,
 			TweenInfo.new(durationSec, Enum.EasingStyle.Linear),
@@ -1492,6 +1536,7 @@ BossTelegraphRemote.OnClientEvent:Connect(function(context: any, telegraphType: 
 		tween:Play()
 		task.delay(durationSec + 0.15, function()
 			ringPart:Destroy()
+			outerPart:Destroy()
 		end)
 	end
 end)
