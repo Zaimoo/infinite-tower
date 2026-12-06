@@ -23,6 +23,7 @@ export type Dependencies = {
 	GetProfile: (Player) -> any,
 	-- Sync that refreshes the deployed heroes' stats (an enchantment changes ATK, HP or attack speed).
 	SyncProfile: (Player) -> (),
+	ReportOnboarding: ((Player, string) -> ())?, -- the guide's Reforge lesson
 }
 
 local ReforgeService = {}
@@ -56,7 +57,10 @@ local function handle(player: Player, action: any, uuid: any, choice: any): any
 
 	if action == "ROLL" then
 		local ok, message, enchantment = Rules.Roll(profile, uuid, rng:NextNumber(), rng:NextNumber())
-		if ok then d.SyncProfile(player) end
+		if ok then
+			d.SyncProfile(player)
+			if d.ReportOnboarding then d.ReportOnboarding(player, "ArtifactReforged") end
+		end
 		return { Ok = ok, Message = message, Enchantment = enchantment }
 	elseif action == "CHOOSE" then
 		if choice ~= "NEW" and choice ~= "OLD" then return { Ok = false, Message = "Invalid choice." } end

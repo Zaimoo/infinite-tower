@@ -28,6 +28,7 @@ local lastRequest: { [Player]: number } = {}
 local sessionStarted: { [Player]: number } = {}
 local offered: { [Player]: { [string]: boolean } } = {}
 local armPending: { [Player]: boolean } = {}
+local ARM_LOOKUP_ATTEMPTS = 3
 
 -- Analytics never reach Creator Hub from Studio. Set the Workspace attribute
 -- DebugOnboardingTelemetry to print them to Output instead (playtest timing checks).
@@ -75,7 +76,9 @@ function OnboardingService.ClaimMoment(player: Player, fact: string): boolean
 	local guide = profile and profile.Onboarding and profile.Onboarding.Guide
 	if not guide or not guide.Enabled or guide.Facts[fact] then return false end
 	if (profile.HighestClearedFloor or 0) >= 1 then return false end
-	if not GuideConfig.Arms[OnboardingService.ArmOf(profile)].FrameUltimate then return false end
+	-- The Overdrive hint teaches a control every Master needs; only framing the first Ultimate is an
+	-- experiment (FrameUltimate).
+	if fact ~= "WhistleHint" and not GuideConfig.Arms[OnboardingService.ArmOf(profile)].FrameUltimate then return false end
 	guide.Facts[fact] = true
 	return true
 end
@@ -132,20 +135,33 @@ local function assignArm(player: Player, profile: any)
 	armPending[player] = true
 	task.spawn(function()
 		local arm: any = if RunService:IsStudio() then workspace:GetAttribute("OnboardingArmForce") else nil
-		if arm == nil then
+		local source = if arm ~= nil then "force" else "fallback"
+		-- A failed lookup is retried: saving the default on one hiccup would put every failure in one arm.
+		local attempt = 0
+		while arm == nil and attempt < ARM_LOOKUP_ATTEMPTS and player.Parent == Players do
+			attempt += 1
 			local ok, config = pcall(function()
 				return (game:GetService("ConfigService") :: any):GetConfigForPlayerAsync(player)
 			end)
 			if ok and config then
 				local got, value = pcall(function() return config:GetValue("OnboardingArm") end)
-				if got then arm = value end
+				if got then arm, source = value, "config" end
+				break
 			end
+			if attempt < ARM_LOOKUP_ATTEMPTS then task.wait(2 * attempt) end
 		end
 		armPending[player] = nil
 		local d = deps
 		if player.Parent ~= Players or d == nil or d.GetProfile(player) ~= profile or state.Arm ~= nil then return end
-		state.Arm = if type(arm) == "string" and GuideConfig.Arms[arm] then arm else GuideConfig.DefaultArm
-		telemetry(player, "OnboardingArm", state.Arm, "v4")
+		local picked = if type(arm) == "string" and GuideConfig.Arms[arm] then arm else GuideConfig.DefaultArm
+		-- Until the lookup answers, the player plays the default arm. Once they have summoned under it
+		-- (the showcase ten-pull is arm-specific), moving them would change arms mid-onboarding: keep it.
+		local guide = state.Guide
+		if picked ~= GuideConfig.DefaultArm and guide and guide.Facts.Summon then
+			picked, source = GuideConfig.DefaultArm, "late"
+		end
+		state.Arm = picked
+		telemetry(player, "OnboardingArm", state.Arm, source)
 		OnboardingService.Push(player, true)
 	end)
 end
@@ -226,8 +242,13 @@ function OnboardingService.EnsureState(profile: any)
 	-- Profiles from before the first-session funnel have no first-join time: 0 keeps them out of it.
 	if type(profile.Onboarding.FirstJoinAt) ~= "number" then profile.Onboarding.FirstJoinAt = 0 end
 	local guide = Onboarding.EnsureGuide(profile.Onboarding)
-	if guide.Enabled == nil then
-		guide.Enabled = workspace:GetAttribute("OnboardingV2") ~= false
+	-- Profiles saved before `Seeded` existed ran the seeding below when Enabled was first set.
+	if guide.Seeded == nil then guide.Seeded = guide.Enabled ~= nil end
+	-- OnboardingV2 = false is an emergency switch, so it is read on every load rather than saved:
+	-- a profile created while it was off used to stay on the old quest chain for good.
+	guide.Enabled = workspace:GetAttribute("OnboardingV2") ~= false
+	if not guide.Seeded then
+		guide.Seeded = true
 		-- Progress from an older build is evidence for access and lesson placement, not a payout.
 		if (profile.HighestClearedFloor or 0) >= 1 or (profile.MaxFloorReached or 0) >= 2 then
 			guide.Facts.Ready = true
@@ -346,6 +367,32 @@ local function mark(player: Player, facts: { [string]: boolean }, id: string, ve
 	return true
 end
 
+-- Another Master on `floor` carries a public bounty (CombatSimulation puts the Claim Bounty prompt on
+-- their root only then: a Rival lesson's training theft has none).
+local function bountyOnFloor(player: Player, floor: number): boolean
+	for _, other in Players:GetPlayers() do
+		local char = other ~= player and other.Character
+		if char and char:GetAttribute("TowerFloorId") == floor and char:GetAttribute("IsLootThief") == true then
+			local root = char:FindFirstChild("HumanoidRootPart")
+			if root and root:FindFirstChild("BountyPrompt") then return true end
+		end
+	end
+	return false
+end
+
+-- v5: the Duel step needs the Rival lesson's duel. With "Steal" done and no lesson running (the player
+-- left mid-lesson, or stole from a real Master instead), nothing can ever complete it: credit it, so its
+-- reward is not lost and the step is not open for good.
+local function settleDuelStep(player: Player, profile: any)
+	local guide = profile.Onboarding.Guide
+	if not guide.Enabled or not guide.Facts.Steal or guide.Facts.Duel then return end
+	if not GuideConfig.Arms[OnboardingService.ArmOf(profile)].Rival then return end
+	local rivalLesson, combat = _G.RivalLesson, _G.CombatSimulation
+	if rivalLesson and rivalLesson.Active and rivalLesson.Active(player) then return end
+	if combat and combat.IsInDuel and combat.IsInDuel(player) then return end
+	task.defer(OnboardingService.Report, player, "DuelLesson")
+end
+
 function OnboardingService.Push(player: Player, force: boolean?)
 	local d = deps
 	local profile = d and d.GetProfile(player)
@@ -361,6 +408,7 @@ function OnboardingService.Push(player: Player, force: boolean?)
 	local ready = Onboarding.HasReadySquad(profile, now)
 	mark(player, guide.Facts, "Bootstrap", version)
 	if ready then mark(player, guide.Facts, "Ready", version) end
+	settleDuelStep(player, profile)
 	local step: any
 	if guide.Enabled then
 		local character = player.Character
@@ -375,8 +423,12 @@ function OnboardingService.Push(player: Player, force: boolean?)
 			OwnRelic = floor > 0 and not carrying and relics ~= nil and relics.HasOwnRelicOnFloor ~= nil and relics.HasOwnRelicOnFloor(player),
 			RivalRelic = rivalLesson ~= nil and rivalLesson.RelicWaiting(player),
 			RivalActive = rivalLesson ~= nil and rivalLesson.Hunting(player),
+			RivalPhase = if rivalLesson and rivalLesson.Phase then rivalLesson.Phase(player) else nil,
+			RivalSoon = if rivalLesson and rivalLesson.CanStart then rivalLesson.CanStart(player) else nil,
 			Floor = floor,
 			Carrying = carrying,
+			Wiped = floor > 0 and character ~= nil and character:GetAttribute("SquadWiped") == true,
+			BountyNearby = floor > 0 and floor <= 50 and bountyOnFloor(player, floor),
 			TravelSealed = carrying and floor > 0 and combat ~= nil and combat.IsBossLocked ~= nil and combat.IsBossLocked(player, floor),
 			Ready = ready,
 			CanRaid = raid ~= nil and raid.CanGuide ~= nil and not guide.Facts.Raid and raid.CanGuide(player),
@@ -418,10 +470,11 @@ local GUIDE_EVENTS: { [string]: string } = {
 	HeroSummoned = "Summon", LimitedSummoned = "Limited", SquadDeployed = "Squad",
 	RelicStolen = "Steal", DuelWon = "Duel", DuelLesson = "Duel", ArtifactSummoned = "Roll", ArtifactUpgraded = "Upgrade",
 	ArtifactEquipped = "Equip", TreeNodeUnlocked = "Tree", RelicBanked = "Bank", RaidEntered = "Raid",
+	BountyChallenged = "Hunt", ArtifactsSold = "Sell", ArtifactReforged = "Reforge",
 }
 local PIT_EVENTS: { [string]: string } = { SYNTHESIS = "Synthesis", PROMOTION = "Promotion" }
 -- Fortress Tree branches whose node completes an Open Forge lesson (once the core Tree step is done).
-local FORGE_TREE_LESSONS: { [string]: string } = { ForgePedestals = "Pedestal", ForgeLuck = "RollLuck" }
+local FORGE_TREE_LESSONS: { [string]: string } = { ForgePedestals = "Pedestal", ForgeLuck = "RollLuck", Squad = "Banner" }
 local WORKERS: { [string]: boolean } = { GuardPost = true, Market = true, TrainingGrounds = true, GodsBlessing = true }
 -- Rewards are paid once per lesson. Lessons that replaced a step of the old quest chain share its
 -- CompletedSteps key, so a reward paid under the old chain is not paid again.
@@ -443,6 +496,9 @@ function OnboardingService.Report(player: Player, eventName: string, detail: (st
 	local id = GUIDE_EVENTS[eventName]
 	if eventName == "FloorCleared" and detail == 1 then id = "Clear" end
 	if eventName == "FloorVisited" and detail == 1 then id = "Visit" end
+	-- Reaching Floor 2 is what "Climb to Floor 2" asks (it was never marked, so it came back on every Floor 1 visit).
+	if eventName == "FloorVisited" and type(detail) == "number" and detail >= 2 and detail <= 50 then id = "Climb" end
+	if eventName == "FloorCleared" and type(detail) == "number" and detail >= 5 and detail <= 50 then id = "Ascend" end
 	if eventName == "TowerReturned" and guide.Facts.Clear then id = "Return" end
 	if eventName == "PitUsed" and type(detail) == "string" then id = PIT_EVENTS[detail] end
 	if eventName == "TreeNodeUnlocked" and guide.Facts.Tree and type(detail) == "string" and FORGE_TREE_LESSONS[detail] then

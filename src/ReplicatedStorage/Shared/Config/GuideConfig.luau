@@ -16,7 +16,9 @@ export type Lesson = {
 	Title: string,
 	Description: string,
 	Action: string?,
-	Target: string?, -- where the cue points: a plot building, "Squad", "Tower", "Hub", "Bank", "Upgrades", "Raid"
+	Target: string?, -- where the cue points: a plot building, "Squad", "Tower", "Hub", "Bank", "Upgrades", "Raid",
+	-- "Thief" (the nearest Loot Thief with a public bounty), "Runesmith" (the hub's Reforge station),
+	-- "NextFloor" (this floor's Next Floor portal), "RivalRelic" and "Rival" (the Rival lesson's relic and Rival)
 	Control: string?, -- a specific control or node, filled in by GuideLessons
 	Core: boolean?,
 	Index: number?, -- position in the core chain (1-based)
@@ -33,15 +35,16 @@ local Lessons: { [string]: Lesson } = {
 	Summon = lesson("Summon", "Summon a hero", "Go to the Summoning Altar.", "Summon here", "Summoning", { Gems = 200 }),
 	Limited = lesson("Limited", "Try the limited banner", "Pull once on A Star's Arrival.", "Summon once", "Summoning", { Gems = 200 }),
 	-- The Rival Master lesson (v5, first-session-and-social-plan.md A7).
-	Steal = lesson("Steal", "Steal a relic", "Take the Rival's relic.", nil, nil),
-	Duel = lesson("Duel", "Win the duel", "The Rival wants it back.", nil, nil, { Gems = 100 }),
+	-- Targets: the Rival lesson's relic on the ground, and the Rival itself (both tagged for their player).
+	Steal = lesson("Steal", "Steal a relic", "Grab the relic the Rival dropped.", nil, "RivalRelic"),
+	Duel = lesson("Duel", "Win the duel", "The Rival is coming to take it back.", nil, "Rival", { Gems = 100 }),
 	Squad = lesson("Squad", "Set your squad", "Open Squad and place a hero.", "Pick a hero", "Squad"),
 	Visit = lesson("Visit", "Enter the Tower", "Go to Floor 1.", "Choose Floor 1", "Tower"),
 	Clear = lesson("Clear", "Clear Floor 1", "Beat the enemies, then the boss.", nil, nil, { Gold = 5000 }),
 	Return = lesson("Return", "Return to the Hub", "Take the portal or press Hub.", "Go back", "Hub"),
 	Roll = lesson("Roll", "Buy a forged weapon", "Buy a weapon on a Forge pedestal.", "Buy weapon", "Blacksmith"),
 	Equip = lesson("Equip", "Equip the weapon", "Open the Forge Smelter and equip it.", "Equip it", "Blacksmith", { Gems = 200 }),
-	GuardPost = lesson("GuardPost", "Post a guard", "Go to the Guard Post.", "Assign a hero", "GuardPost", { Gold = 750 }),
+	GuardPost = lesson("GuardPost", "Post a guard", "Guards earn Gold, even offline.", "Assign a hero", "GuardPost", { Gold = 750 }),
 	Tree = lesson("Tree", "Upgrade your fortress", "Open Upgrades.", "Build this", "Upgrades", { Gold = 1000 }),
 	Synthesis = lesson("Synthesis", "Level up a hero", "Go to The Pit.", "Feed a spare hero", "ThePit", { Gems = 250 }),
 
@@ -59,8 +62,16 @@ local Lessons: { [string]: Lesson } = {
 	GodsBlessing = lesson("GodsBlessing", "Staff God's Blessing", "Better summon luck.", "Assign a hero", "GodsBlessing"),
 	Raid = lesson("Raid", "Join the raid", "Enter the Raid Portal.", nil, "Raid"),
 	-- v5: after Floor 1, before the Rival lesson; and the stolen relic, after the duel.
-	Climb = lesson("Climb", "Climb to Floor 2", "A rival waits there.", nil, nil),
+	Climb = lesson("Climb", "Climb to Floor 2", "Take the Next Floor portal.", nil, "NextFloor"),
 	Haul = lesson("Haul", "Bank the stolen relic", "Carry it to a sanctuary.", nil, "Bank"),
+	-- The rest of the game's loop (GDD §4.7, "Teaching the whole loop"): recovering from a wipe, climbing to
+	-- the first Biome Boss, claiming someone else's bounty, squad slots, room in the backpack, the Reforge.
+	Regroup = lesson("Regroup", "Regroup your squad", "Travel to revive your heroes.", "Go back", "Hub"),
+	Ascend = lesson("Ascend", "Climb the Tower", "Clear the next floor.", "Choose a floor", "Tower"),
+	Hunt = lesson("Hunt", "Claim a bounty", "Press F beside the Loot Thief.", nil, "Thief", { Gems = 100 }),
+	Banner = lesson("Banner", "Open a squad slot", "Two heroes fight at once.", "Build this", "Upgrades"),
+	Sell = lesson("Sell", "Make room", "Sell weapons you don't need.", "Sell weapons", "Blacksmith"),
+	Reforge = lesson("Reforge", "Reforge a weapon", "Visit the Runesmith's Anvil.", nil, "Runesmith"),
 }
 
 -- The linear chains, first to last. v3 is the control arm. v4 (docs/first-session-and-social-plan.md
@@ -112,7 +123,8 @@ local ordered: { Lesson } = {}
 for _, id in Chains.v5 do
 	if id ~= "Bank" then table.insert(ordered, Lessons[id]) end
 end
-for _, id in { "Bank", "Climb", "Haul", "Upgrade", "Pedestal", "RollLuck", "Promotion", "Market", "TrainingGrounds", "GodsBlessing", "Raid" } do table.insert(ordered, Lessons[id]) end
+for _, id in { "Bank", "Climb", "Haul", "Regroup", "Ascend", "Hunt", "Banner", "Upgrade", "Pedestal", "RollLuck", "Promotion",
+	"Market", "TrainingGrounds", "GodsBlessing", "Raid", "Sell", "Reforge" } do table.insert(ordered, Lessons[id]) end
 GuideConfig.Ordered = table.freeze(ordered)
 
 -- Onboarding experiment arms (docs/first-session-and-social-plan.md, A1). A new profile's arm is

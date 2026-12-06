@@ -325,6 +325,14 @@ local function forgeRoot(): Instance?
 	return (host and host:FindFirstChild("ForgeWorkbench")) or playerGui:FindFirstChild("ForgeWorkbench", true)
 end
 
+-- Selling at the Forge: enter sell mode, then the player picks what to sell (their choice: no spotlight).
+local function sellControl(): (GuiObject?, boolean, string?)
+	local root = forgeRoot()
+	local enter = control(root, "EnterSellHammer")
+	if enter then return enter, true, "Sell weapons" end
+	return control(root, "ReviewSaleButton") or control(root, "CommitSellButton"), shown(root), "Pick weapons to sell"
+end
+
 -- The control to press inside the open window, whether that lesson's window is the open one, and
 -- (when the control is a step on the way rather than the lesson's own action) what to call it.
 local function modalControl(goal: any): (GuiObject?, boolean, string?)
@@ -332,8 +340,17 @@ local function modalControl(goal: any): (GuiObject?, boolean, string?)
 	local root: Instance?
 	local button: GuiObject?
 	local label: string? = nil
+	-- A lesson that sends the player up the Tower (Climb the Tower; earning Gold for the Forge): which
+	-- floor is their call, so the floor selector gets a caption, not a lock or a "Close this".
+	if goal.Target == "Tower" and id ~= "Visit" then
+		root = playerGui:FindFirstChild("FloorSelector", true)
+		return nil, shown(root), goal.Action
+	end
+	if id == "Sell" or (id == "Roll" and goal.Action == "Sell weapons") then return sellControl() end
 	if id == "Visit" then
 		root = playerGui:FindFirstChild("FloorSelector", true)
+		-- The trip is on its way (TowerController): nothing to press, so nothing to hold the player to.
+		if root and root:GetAttribute("TowerPending") == true then return nil, shown(root), "On the way..." end
 		button = control(root, "GuideVisitFloor1") or control(root, "GuideFloor1")
 	elseif id == "Ready" or id == "Squad" then
 		root = playerGui:FindFirstChild("SquadDeployModal", true)
@@ -390,7 +407,7 @@ local function modalControl(goal: any): (GuiObject?, boolean, string?)
 				end
 			end
 		end
-	elseif id == "Tree" or id == "Pedestal" or id == "RollLuck" then
+	elseif id == "Tree" or id == "Pedestal" or id == "RollLuck" or id == "Banner" then
 		root = playerGui:FindFirstChild("FortressTreeOverlay", true)
 		local node = root and goal.Control and root:FindFirstChild(goal.Control, true)
 		button = control(node, "Hit")
@@ -463,6 +480,9 @@ local LESSON_HUD_BUTTONS: { [string]: { string } } = {
 	Pedestal = { "ForgeHudUpgradesBtn", "FortressRailButton" },
 }
 
+-- Targets that live on a tower floor (the rest are on the plot or in the hub).
+local FLOOR_TARGETS: { [string]: boolean } = { Bank = true, Hub = true, Thief = true, NextFloor = true, RivalRelic = true, Rival = true }
+
 local function ownPlot(): Instance?
 	local folder = workspace:FindFirstChild("WaitingRoomPlots")
 	if folder then
@@ -521,6 +541,43 @@ local function worldTarget(target: string, root: BasePart): (Vector3?, Instance?
 	elseif target == "Raid" then
 		local raid = workspace:FindFirstChild("RaidPortal")
 		return promptPosition(raid and raid:FindFirstChild("EnterRaid", true)), raid
+	elseif target == "Thief" then
+		-- The nearest other Master on this floor whose bounty can be claimed (their Claim Bounty prompt).
+		local best: BasePart?, bestDistance = nil, math.huge
+		for _, other in Players:GetPlayers() do
+			local char = other ~= player and other.Character
+			local otherRoot = char and char:FindFirstChild("HumanoidRootPart")
+			if otherRoot and otherRoot:IsA("BasePart") and otherRoot:FindFirstChild("BountyPrompt")
+				and char:GetAttribute("TowerFloorId") == Store.PlayerFloorId then
+				local distance = (otherRoot.Position - root.Position).Magnitude
+				if distance < bestDistance then best, bestDistance = otherRoot, distance end
+			end
+		end
+		return if best then best.Position else nil, if best then best.Parent else nil
+	elseif target == "NextFloor" and Store.PlayerFloorId > 0 then
+		local room = floorRoom()
+		local portal = room and room:FindFirstChild("TravelPortal_NEXT")
+		return promptPosition(portal and portal:FindFirstChildWhichIsA("ProximityPrompt", true)), portal
+	elseif target == "RivalRelic" then
+		-- The relic the Rival dropped for this player (RivalLesson tags it), while it lies on the ground.
+		local folder = workspace:FindFirstChild("PhysicalRelics")
+		for _, relic in if folder then folder:GetChildren() else {} do
+			if relic:IsA("BasePart") and relic:GetAttribute("TrainingFor") == player.UserId and relic:GetAttribute("RelicCarried") ~= true then
+				return relic.Position, relic
+			end
+		end
+		return nil, nil
+	elseif target == "Rival" then
+		for _, model in workspace:GetChildren() do
+			if model.Name == "RivalMaster" and model:GetAttribute("RivalFor") == player.UserId then
+				local rivalRoot = model:FindFirstChild("HumanoidRootPart")
+				if rivalRoot and rivalRoot:IsA("BasePart") then return rivalRoot.Position, model end
+			end
+		end
+		return nil, nil
+	elseif target == "Runesmith" then
+		local station = workspace:FindFirstChild("ReforgeStation", true)
+		return promptPosition(station and station:FindFirstChild("ReforgeStationPrompt", true)), station
 	elseif (target == "Hub" or target == "Bank") and Store.PlayerFloorId > 0 then
 		local room = floorRoom()
 		local portal = room and room:FindFirstChild("TravelPortal_HUB")
@@ -540,7 +597,7 @@ local function worldTarget(target: string, root: BasePart): (Vector3?, Instance?
 	if not building then return nil, nil end
 	local prompt: Instance? = nil
 	if target == "Blacksmith" then
-		if Store.Goal and Store.Goal.Id == "Roll" then
+		if Store.Goal and Store.Goal.Id == "Roll" and Store.Goal.Action ~= "Sell weapons" then
 			-- A pedestal with a weapon the player can afford; otherwise the Anvil, for a free reroll.
 			prompt = affordablePedestalPrompt(building) or building:FindFirstChild("AnvilRollPrompt", true)
 		else
@@ -823,11 +880,11 @@ local function refresh()
 			if visual and visual.RootPart and visual.RootPart.Parent and (visual.RootPart.Position - root.Position).Magnitude > 35 then
 				position = visual.RootPart.Position + Vector3.new(0, 8, 0)
 			end
-		elseif goal.Id == "Roll" and Store.PlayerFloorId == 0 and control(playerGui, "ForgeHudRerollBtn")
+		elseif goal.Id == "Roll" and goal.Target == "Blacksmith" and goal.Action ~= "Sell weapons" and Store.PlayerFloorId == 0 and control(playerGui, "ForgeHudRerollBtn")
 			and not affordablePedestalPrompt(ownForge()) then
 			-- At the Forge with nothing affordable on the pedestals: the dock's free reroll.
 			object, stepLabel = control(playerGui, "ForgeHudRerollBtn"), "Reroll (free)"
-		elseif target and (Store.PlayerFloorId == 0 or target == "Bank" or target == "Hub") then
+		elseif target and (Store.PlayerFloorId == 0 or FLOOR_TARGETS[target]) then
 			position, model = worldTarget(target, root)
 			if target == "Tower" and position and (position - root.Position).Magnitude > 80 then position, model = nil, nil end
 			if BUILDINGS[target] and position and (position - root.Position).Magnitude > 300 then
@@ -874,7 +931,7 @@ local function refresh()
 		-- The lesson's window is open but the next press is the player's choice: say what to do.
 		caption.Visible = inWindow
 		if inWindow then
-			caption.Text = tostring(goal.Action or goal.Description)
+			caption.Text = stepLabel or tostring(goal.Action or goal.Description)
 			caption:SetAttribute("Title", nil)
 			caption.Position = UDim2.new(0.5, 0, 0, 28)
 		end

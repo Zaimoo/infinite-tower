@@ -2018,6 +2018,9 @@ challengeThief = function(hunter: Player, thief: Player)
 	local ok, reason = startDuel(hunter, chosen)
 	if not ok then
 		getDataManager().SendToast(hunter, reason or "Duel unavailable", "WARN")
+	else
+		local dm = getDataManager()
+		if dm.ReportProgress then dm.ReportProgress(hunter, "BountyChallenged") end -- the guide's Hunt lesson
 	end
 end
 

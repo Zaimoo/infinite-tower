@@ -6,7 +6,9 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Steps = require(ReplicatedStorage.Shared.Config.OnboardingConfig)
 
-export type Guide = { Enabled: boolean?, Facts: { [string]: boolean }, Snoozed: { [string]: number } }
+-- Enabled mirrors the OnboardingV2 switch on every load; Seeded records that the one-time credit of an
+-- older build's progress has run.
+export type Guide = { Enabled: boolean?, Seeded: boolean?, Facts: { [string]: boolean }, Snoozed: { [string]: number } }
 export type State = {
 	StepIndex: number,
 	StepProgress: number,

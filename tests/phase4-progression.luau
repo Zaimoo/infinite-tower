@@ -299,6 +299,17 @@ test("Guide: recovery, cargo, and affordable actions drive the next cue", functi
 	assert(GuideLessons.Select(profile, context).Id == "Return")
 	guide.Facts.Return = true
 	context.Floor, context.Carrying = 0, false
+	-- The Forge step opens Facilities, the Tree and The Pit, so it is never passed over in silence:
+	-- without the Gold it says where the Gold comes from.
+	local earn = GuideLessons.Select(profile, context)
+	assert(earn.Id == "Roll" and earn.Target == "Tower" and earn.Core, "unaffordable Forge step points up the Tower")
+	guide.Facts.Roll = true
+	-- With nothing else to do, the guide points at the next floor up to the first Biome Boss.
+	local climb = GuideLessons.Select(profile, context)
+	assert(climb.Id == "Ascend" and climb.Description == "Clear Floor 1." and not climb.Core)
+	profile.HighestClearedFloor = 4
+	assert(GuideLessons.Select(profile, context).Description == "Beat the Biome Boss on Floor 5.")
+	profile.HighestClearedFloor = 5
 	assert(GuideLessons.Select(profile, context) == nil, "do not recommend unaffordable transactions")
 	context.CanRaid = true
 	assert(GuideLessons.Select(profile, context).Id == "Raid")
@@ -366,8 +377,10 @@ test("Guide: the core chain plays in order, skips what is not possible yet and e
 	done("Clear")
 	assert(nextId() == "Return"); done("Return")
 	context.Floor = 0
-	-- No Gold for a roll yet: the step is passed over rather than shown as a dead end.
-	assert(nextId() == nil and not profile.Unlocks.Facilities)
+	-- No Gold for a roll yet: the step says where the Gold comes from (the Tower) rather than going
+	-- silent, since Facilities, the Tree and The Pit wait on it.
+	assert(nextId() == "Roll" and not profile.Unlocks.Facilities)
+	assert(GuideLessons.Select(profile, context).Target == "Tower")
 	profile.Currencies.Gold = ArtifactCatalog.RarityStandardPedestalCost[1]
 	assert(nextId() == "Roll")
 	assert(GuideLessons.StarterWeaponType(profile) == weapon, "the first roll suits a squad hero")
@@ -388,6 +401,8 @@ test("Guide: the core chain plays in order, skips what is not possible yet and e
 	-- Nothing affordable in the tree and nobody to feed: a spare hero is the way forward.
 	assert(nextId() == "Recruit")
 	profile.Currencies.Gems = 0
+	-- Nothing else to do: the guide points up the Tower, toward the first Biome Boss.
+	assert(nextId() == "Ascend"); done("Ascend")
 	assert(nextId() == nil)
 	pit = "Synthesis"
 	assert(nextId() == "Synthesis"); done("Synthesis")
