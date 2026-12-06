@@ -8,6 +8,7 @@ local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local HubPresence = require(script.Parent:WaitForChild("HubPresence"))
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
@@ -22,7 +23,7 @@ local PlotsFolder = Workspace:WaitForChild("WaitingRoomPlots")
 -- TUNABLE RANGE CONSTANTS
 --------------------------------------------------------------------------------
 -- Beacons are visible across the whole hub from any island.
--- The 8 plots ring the Cloister Commons (HubLayout): plot to plot is at most ~1100 studs,
+-- The 6 plots ring the circular Cloister Commons (HubLayout): plot to plot is at most ~800 studs,
 -- and the far side of the tower walkway is ~2400 studs from the farthest plot.
 -- Range of 3500 studs ensures all players' beacons are fully visible from anywhere in the lobby.
 local OTHER_BEACON_MAX_DISTANCE = 3500
@@ -305,7 +306,24 @@ local function syncPlotAccess(plotModel: Model)
 	end
 end
 
+local function isLocalOwner(plotModel: Model): boolean
+	local ownerUserId = plotModel:GetAttribute("OwnerUserId") :: number?
+	return ownerUserId ~= nil and ownerUserId > 0 and ownerUserId == LocalPlayer.UserId
+end
+
 local function hookPlot(plotModel: Model)
+	-- Prompts and the gate barrier that stream in later are fixed as they arrive, so the
+	-- periodic loop no longer walks every plot's descendants.
+	plotModel.DescendantAdded:Connect(function(desc)
+		if desc:IsA("ProximityPrompt") then
+			desc.Enabled = isLocalOwner(plotModel)
+		elseif desc.Name == "GateBarrier" and desc:IsA("BasePart") then
+			desc.CanCollide = false
+			desc.CanTouch = false
+			desc.Transparency = 1
+		end
+	end)
+
 	local function onAttributeChanged()
 		buildBeacon(plotModel)
 		syncPlotAccess(plotModel)
@@ -356,8 +374,11 @@ end)
 
 -- Single Heartbeat loop: smooth camera fade (beacon position is fixed in the sky)
 local lastPeriodicSync = 0
+local PERIODIC_SYNC_SECONDS = 2.0
 local function stepPlotBeacons()
 	local now = os.clock()
+	-- Hub beacons are not visible from a tower floor: park.
+	if HubPresence.InTower() then return end
 
 	local char = LocalPlayer.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -382,11 +403,11 @@ local function stepPlotBeacons()
 	end
 
 	-- Low frequency check (every 1 second) to keep barriers, prompts, and beacons synced
-	if now - lastPeriodicSync > 1.0 then
+	-- Safety net for missed ownership changes only; access is event-driven (hookPlot).
+	if now - lastPeriodicSync > PERIODIC_SYNC_SECONDS then
 		lastPeriodicSync = now
 		for _, plot in ipairs(PlotsFolder:GetChildren()) do
 			if plot:IsA("Model") then
-				syncPlotAccess(plot)
 				local uid = plot:GetAttribute("OwnerUserId") :: number?
 				if not uid or uid <= 0 then
 					local anchor = plot:FindFirstChild("PlotBeaconAnchor")

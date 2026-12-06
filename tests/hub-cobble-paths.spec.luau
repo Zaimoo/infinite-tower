@@ -1,6 +1,8 @@
 --!strict
 -- hub-cobble-paths.spec.luau
--- Verifies Hub cobble path & fantasy floating castle bridge packed mesh data, UVs, materials, tri budgets, and bounds.
+-- Verifies packed Blender fantasy floating castle bridge & path mesh data, UVs, materials, tri budgets,
+-- and circular-hub bridge dimensions (on circular hubs, BridgeBuilder uses the 3 Gothic castle bridge meshes
+-- while CloisterBuilder builds clean procedural circular/radial paving).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local HubLayout = require(ReplicatedStorage.Shared.Config.HubLayout)
@@ -19,7 +21,7 @@ local function check(name: string, cond: boolean, detail: string?)
 	end
 end
 
--- 1. All 15 expected path, apron, terrace, and multi-material fantasy bridge parts present
+-- 1. All 15 packed shards remain intact (including the 3 active fantasy castle bridge meshes)
 local expectedNames = {
 	"Hub_GateSpoke_1",
 	"Hub_GateSpoke_2",
@@ -44,7 +46,7 @@ for _, name in ipairs(expectedNames) do
 		allPresent = false
 	end
 end
-check("HubPathMeshData exposes all 15 Hub path, apron, terrace, and fantasy castle bridge meshes", allPresent)
+check("HubPathMeshData exposes all 15 packed path and fantasy castle bridge meshes", allPresent)
 
 -- 2. Valid vertex, normal, UV, and triangle buffers + material palette per part
 local buffersOk = true
@@ -100,21 +102,8 @@ check("Every Hub path & fantasy bridge shard decodes valid vertices and triangle
 check("Every Hub shard includes per-corner face normals and box UVs", uvOk, badDetail)
 check("Materials & colors match Runesmith bridge cobble, Gothic slate parapets, and dark cliff spires", styleOk)
 
--- 3. Curved spoke paths stay inside their Hub quadrants & outside WayfinderDais, and bridge spans 18x58
+-- 3. Fantasy castle bridge meshes still match the 6 circular-hub 18x58 plot bridges
 local boundsOk = true
-for i = 1, 8 do
-	local shard = HubPathMeshData.ByPartName["Hub_GateSpoke_" .. tostring(i)]
-	local cx, cz = shard.center[1], shard.center[3]
-	local hx, hz = shard.size[1] * 0.5, shard.size[3] * 0.5
-	if math.abs(cx) + hx > HubLayout.HubHalfX + 0.05 or math.abs(cz) + hz > HubLayout.HubHalfZ + 0.05 then
-		boundsOk = false
-		badDetail = string.format("GateSpoke_%d exceeds hub rim: X=%.2f Z=%.2f", i, math.abs(cx) + hx, math.abs(cz) + hz)
-	end
-end
-local pw = HubPathMeshData.ByPartName["Hub_PilgrimsWay"]
-if pw and (math.abs(pw.center[3]) + pw.size[3] * 0.5 > HubLayout.HubHalfZ + 0.05) then
-	boundsOk = false
-end
 local pb = HubPathMeshData.ByPartName["Hub_PlotBridgeDeck"]
 local pp = HubPathMeshData.ByPartName["Hub_PlotBridgeParapets"]
 local ps = HubPathMeshData.ByPartName["Hub_PlotBridgeSpires"]
@@ -126,7 +115,18 @@ if not pp or pp.size[2] < 15 or not ps or ps.size[2] < 15 then
 	boundsOk = false
 	badDetail = "Fantasy castle bridge Gothic parapet/spire heights too small"
 end
-check("All curved Hub spoke paths stay strictly inside Hub rim and fantasy castle bridge geometry matches 18x58 chasm", boundsOk, badDetail)
+if not HubLayout.IsCircular then
+	for i = 1, HubLayout.PlotCount do
+		local shard = HubPathMeshData.ByPartName["Hub_GateSpoke_" .. tostring(i)]
+		local cx, cz = shard.center[1], shard.center[3]
+		local hx, hz = shard.size[1] * 0.5, shard.size[3] * 0.5
+		if math.abs(cx) + hx > HubLayout.HubHalfX + 0.05 or math.abs(cz) + hz > HubLayout.HubHalfZ + 0.05 then
+			boundsOk = false
+			badDetail = string.format("GateSpoke_%d exceeds hub rim: X=%.2f Z=%.2f", i, math.abs(cx) + hx, math.abs(cz) + hz)
+		end
+	end
+end
+check("Fantasy castle bridge geometry matches 18x58 chasm and circular hub gates off legacy rectangular cobble ground shards", boundsOk, badDetail)
 
 print(string.format("hub-cobble-paths: %d passed, %d failed", passed, failed))
 if failed > 0 then

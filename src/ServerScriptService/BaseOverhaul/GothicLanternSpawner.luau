@@ -121,7 +121,7 @@ local function attachLightingAndEmbers(root: Instance)
 		light.Color = LIGHT_COLOR
 		light.Brightness = 1.8
 		light.Range = 22
-		-- Kept false so StaticGeometry / Future lighting renders stay at 60 FPS across 8 plots
+		-- Kept false so StaticGeometry / Future lighting renders stay at 60 FPS across 6 plots
 		light.Shadows = false
 		light.Parent = vfxTarget
 	end

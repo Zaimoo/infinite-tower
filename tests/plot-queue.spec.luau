@@ -1,4 +1,4 @@
--- Tests for PlotQueue: FIFO plot assignment, server-full overflow queue, promotion, and tower crown guard.
+-- Tests for PlotQueue: FIFO plot assignment (6 players / 6 plots), server-full overflow queue, promotion, and tower crown guard.
 local Hub = require(nodes["ReplicatedStorage.Shared.Config.HubLayout"])
 local PlotQueue = require(nodes["ReplicatedStorage.Shared.Util.PlotQueue"])
 
@@ -14,10 +14,13 @@ local function test(name, callback)
 	end
 end
 
-test("First 8 players claim plots in HubLayout.AssignmentOrder, 9..11 queue FIFO", function()
+local N = Hub.PlotCount
+
+test("First 6 players claim plots in HubLayout.AssignmentOrder, 7..9 queue FIFO", function()
+	assert(N == 6, "expected 6 plots max")
 	local connected = {}
 	local q = PlotQueue.new(Hub.AssignmentOrder, nil, function(p) return connected[p] == true end)
-	for i = 1, 8 do
+	for i = 1, N do
 		local p = "p" .. i
 		connected[p] = true
 		local res = q:Join(p)
@@ -27,7 +30,7 @@ test("First 8 players claim plots in HubLayout.AssignmentOrder, 9..11 queue FIFO
 	end
 
 	for k = 1, 3 do
-		local p = "p" .. (8 + k)
+		local p = "p" .. (N + k)
 		connected[p] = true
 		local res = q:Join(p)
 		assert(res.State == "QUEUED", "overflow player should queue")
@@ -39,55 +42,62 @@ end)
 
 test("Duplicate Join is idempotent for both assigned and queued players", function()
 	local q = PlotQueue.new(Hub.AssignmentOrder)
-	for i = 1, 9 do q:Join("p" .. i) end
+	for i = 1, N + 1 do q:Join("p" .. i) end
 	local r1 = q:Join("p1")
 	assert(r1.AlreadyTracked and r1.State == "ASSIGNED" and r1.PlotIndex == Hub.AssignmentOrder[1])
-	local r9 = q:Join("p9")
-	assert(r9.AlreadyTracked and r9.State == "QUEUED" and r9.Position == 1 and r9.Total == 1)
+	local rOverflow = q:Join("p" .. (N + 1))
+	assert(rOverflow.AlreadyTracked and rOverflow.State == "QUEUED" and rOverflow.Position == 1 and rOverflow.Total == 1)
 	assert(q:QueueLength() == 1)
 end)
 
 test("Queued player leaving shifts later positions; assigned player leaving promotes FIFO head", function()
 	local connected = {}
 	local q = PlotQueue.new(Hub.AssignmentOrder, nil, function(p) return connected[p] == true end)
-	for i = 1, 11 do
+	for i = 1, N + 3 do
 		local p = "p" .. i
 		connected[p] = true
 		q:Join(p)
 	end
 
-	-- p10 (queue #2) leaves
-	connected["p10"] = false
-	local freed, wasQueued = q:Release("p10")
-	assert(freed == nil and wasQueued)
-	assert(q:QueuePosition("p9") == 1 and q:QueuePosition("p11") == 2 and q:QueueLength() == 2)
+	local q1 = "p" .. (N + 1)
+	local q2 = "p" .. (N + 2)
+	local q3 = "p" .. (N + 3)
 
-	-- p1 (plot 1) leaves -> p9 takes plot 1, p11 becomes #1 of 1
+	-- queue #2 leaves
+	connected[q2] = false
+	local freed, wasQueued = q:Release(q2)
+	assert(freed == nil and wasQueued)
+	assert(q:QueuePosition(q1) == 1 and q:QueuePosition(q3) == 2 and q:QueueLength() == 2)
+
+	-- p1 (plot 1) leaves -> q1 takes plot 1, q3 becomes #1 of 1
 	connected["p1"] = false
 	local freedPlot, ownerQueued = q:Release("p1")
 	assert(freedPlot == Hub.AssignmentOrder[1] and not ownerQueued)
 	local promoted = q:Promote()
-	assert(#promoted == 1 and promoted[1].Player == "p9" and promoted[1].PlotIndex == Hub.AssignmentOrder[1])
-	assert(q.PlayerToPlot["p9"] == Hub.AssignmentOrder[1])
-	assert(q:QueuePosition("p9") == nil)
-	assert(q:QueuePosition("p11") == 1 and q:QueueLength() == 1)
+	assert(#promoted == 1 and promoted[1].Player == q1 and promoted[1].PlotIndex == Hub.AssignmentOrder[1])
+	assert(q.PlayerToPlot[q1] == Hub.AssignmentOrder[1])
+	assert(q:QueuePosition(q1) == nil)
+	assert(q:QueuePosition(q3) == 1 and q:QueueLength() == 1)
 end)
 
 test("Disconnected queued players are pruned before promoting", function()
 	local connected = {}
 	local q = PlotQueue.new(Hub.AssignmentOrder, nil, function(p) return connected[p] == true end)
-	for i = 1, 10 do
+	for i = 1, N + 2 do
 		local p = "p" .. i
 		connected[p] = true
 		q:Join(p)
 	end
 
-	-- p9 drops without Release; p10 should take the freed plot when p2 leaves
-	connected["p9"] = false
+	local q1 = "p" .. (N + 1)
+	local q2 = "p" .. (N + 2)
+
+	-- q1 drops without Release; q2 should take the freed plot when p2 leaves
+	connected[q1] = false
 	connected["p2"] = false
 	q:Release("p2")
 	local promoted = q:Promote()
-	assert(#promoted == 1 and promoted[1].Player == "p10" and promoted[1].PlotIndex == Hub.AssignmentOrder[2])
+	assert(#promoted == 1 and promoted[1].Player == q2 and promoted[1].PlotIndex == Hub.AssignmentOrder[2])
 	assert(q:QueueLength() == 0)
 end)
 

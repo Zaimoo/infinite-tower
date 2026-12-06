@@ -29,7 +29,6 @@ local RewardsStore = require(script.Parent.Parent:WaitForChild("UI"):WaitForChil
 local localPlayer = Players.LocalPlayer
 
 local STATION_TAG = "GroupChestStation"
-local STATION_NAME = "GroupChestStation"
 local HINGE_LOCAL_OFFSET = Vector3.new(0, 2.85, 2.15)
 
 -- Positive rotation around +X swings the -Z chest front upward and backward from the +Z rear hinge.
@@ -1281,7 +1280,7 @@ local function stepStationIdle(state: StationState, now: number)
 	end
 end
 
--- Tag-based binding + fallback Workspace scan for GroupChestStation models.
+-- Tag-based binding for GroupChestStation models.
 for _, inst in CollectionService:GetTagged(STATION_TAG) do
 	bindStation(inst)
 end
@@ -1292,16 +1291,8 @@ CollectionService:GetInstanceRemovedSignal(STATION_TAG):Connect(function(inst: I
 	end
 end)
 
-for _, desc in Workspace:GetDescendants() do
-	if desc:IsA("Model") and (desc.Name == STATION_NAME or desc:HasTag(STATION_TAG)) then
-		bindStation(desc)
-	end
-end
-Workspace.DescendantAdded:Connect(function(desc: Instance)
-	if desc:IsA("Model") and (desc.Name == STATION_NAME or desc:HasTag(STATION_TAG)) then
-		task.defer(bindStation, desc)
-	end
-end)
+-- No Workspace-wide scan: RewardsService tags every station it builds, and tags replicate, so the
+-- tag signals above see them all (the scan walked every descendant in the place on join).
 
 RewardsStore.Changed:Connect(function()
 	local storeState = RewardsStore.State

@@ -291,7 +291,7 @@ function EnvironmentSpawner.ApplyGroundMaterials(targetRoots: { Instance }): boo
 				-- Neutralize strong vertex color tint so PBR ground albedo reads crisply
 				desc.Color = Color3.fromRGB(232, 238, 224)
 			elseif hasCobble and mat == Enum.Material.Cobblestone then
-				if n == "GardenPath" or n == "Boulevard" or n == "Apron" or n == "PlazaApronDeck" or n == "TerraceTop" or string.sub(n, 1, 13) == "IslandBridge_" then
+				if (not HubLayout.IsCircular and (n == "GardenPath" or n == "Boulevard" or n == "Apron" or n == "PlazaApronDeck" or n == "TerraceTop")) or string.sub(n, 1, 13) == "IslandBridge_" then
 					desc.MaterialVariant = ""
 					desc.Color = Color3.fromRGB(116, 112, 98)
 				else
@@ -494,29 +494,9 @@ export type PondPlacementSpec = {
 	modelName: string,
 }
 
-local HUB_POND_SPECS: { PondPlacementSpec } = {
-	{
-		template = "WaterfallBoulderPond",
-		offset = Vector3.new(116, 0, -176),
-		yaw = math.rad(147),
-		scale = 1.0,
-		modelName = "WaterfallBoulderPond",
-	},
-	{
-		template = "RockeryKoiPond",
-		offset = Vector3.new(-52, 0, 234),
-		yaw = math.rad(-35),
-		scale = 1.0,
-		modelName = "RockeryKoiPond",
-	},
-	{
-		template = "SteppingStreamPond",
-		offset = Vector3.new(157, 0, 43),
-		yaw = math.rad(-24),
-		scale = 1.0,
-		modelName = "SteppingStreamPond",
-	},
-}
+-- Compact circular hub hosts HeroBridgePond as the sole north Reflecting Pool centerpiece;
+-- legacy rectangular outer ponds are omitted to keep circular meadow sightlines uncluttered.
+local HUB_POND_SPECS: { PondPlacementSpec } = {}
 
 function EnvironmentSpawner.GetHubPondSpecs(): { PondPlacementSpec }
 	return HUB_POND_SPECS
@@ -988,12 +968,12 @@ local function pruneDeadEndNorthPath(commons: Instance, hubBase: Vector3): numbe
 	end
 	local scatter = commons:FindFirstChild("CloisterTurfScatter")
 	if scatter then
-		local poolPos = Vector3.new(hubBase.X, 0, hubBase.Z - 160)
+		local poolPos = Vector3.new(hubBase.X + HubLayout.ReflectingPool.X, 0, hubBase.Z + HubLayout.ReflectingPool.Z)
 		for _, child in ipairs(scatter:GetChildren()) do
 			local pos = if child:IsA("Model") then child:GetPivot().Position
 				elseif child:IsA("BasePart") then child.Position
 				else nil
-			if pos and ((Vector3.new(pos.X, 0, pos.Z) - poolPos).Magnitude < 42) then
+			if pos and ((Vector3.new(pos.X, 0, pos.Z) - poolPos).Magnitude < 34) then
 				child:Destroy()
 				removed += 1
 			end
@@ -1298,7 +1278,7 @@ function EnvironmentSpawner.UpgradeExistingScene(roots: { Instance }): number
 						if waterPart and waterPart:IsA("BasePart") then
 							centerPos = Vector3.new(waterPart.Position.X, surfTopY, waterPart.Position.Z)
 						else
-							centerPos = Vector3.new(hubBase.X, surfTopY, hubBase.Z - 160)
+							centerPos = Vector3.new(hubBase.X + HubLayout.ReflectingPool.X, surfTopY, hubBase.Z + HubLayout.ReflectingPool.Z)
 						end
 						-- Destroy only primitive pool/bridge pieces, preserving upgraded WeepingWillowTrees
 						for _, ch in poolFolder:GetChildren() do
@@ -1309,7 +1289,8 @@ function EnvironmentSpawner.UpgradeExistingScene(roots: { Instance }): number
 							end
 						end
 						if centerPos then
-							EnvironmentSpawner.SpawnPond("HeroBridgePond", poolFolder, CFrame.new(centerPos), 1.0, 0, "HeroBridgePond")
+							local pondScale = if HubLayout.IsCircular then 0.78 else 1.0
+							EnvironmentSpawner.SpawnPond("HeroBridgePond", poolFolder, CFrame.new(centerPos), pondScale, 0, "HeroBridgePond")
 							upgraded += 1
 						end
 					end
@@ -1388,7 +1369,21 @@ function EnvironmentSpawner.UpgradeExistingScene(roots: { Instance }): number
 
 	EnvironmentSpawner.ApplyGroundMaterials(roots)
 
-	if EnvironmentSpawner.HasTemplate("HubCommons_Ground") then
+	if HubLayout.IsCircular then
+		-- Legacy rectangular HubCommons_Ground mesh exceeds the circular hub rim; remove any stale copy.
+		for _, root in ipairs(roots) do
+			local commons = if root.Name == "MastersCommons"
+				then root
+				else root:FindFirstChild("MastersCommons", true)
+			if commons then
+				local staleGround = commons:FindFirstChild("HubCommons_Ground")
+				if staleGround then
+					staleGround:Destroy()
+					upgraded += 1
+				end
+			end
+		end
+	elseif EnvironmentSpawner.HasTemplate("HubCommons_Ground") then
 		for _, root in ipairs(roots) do
 			local commons = if root.Name == "MastersCommons"
 				then root

@@ -50,7 +50,11 @@ local ok, err = pcall(function()
 	RaidPortalKit.Build(workspace)
 	local ReforgeService = fresh(SSS.Core.ReforgeService)
 	ReforgeService.BuildStation(workspace)
-	print("[Rebake] Bridges, causeway, arrival terrace, Raid Portal and Reforge Station baked")
+	local RewardsService = fresh(SSS.Core.RewardsService)
+	if RewardsService.BuildGroupChestStation then
+		RewardsService.BuildGroupChestStation(workspace)
+	end
+	print("[Rebake] Bridges, causeway, arrival terrace, Raid Portal, Reforge Station and Group Chest baked")
 end)
 
 sharedFresh:Destroy()

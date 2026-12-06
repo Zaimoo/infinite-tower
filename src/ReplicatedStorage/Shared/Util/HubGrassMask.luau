@@ -1,7 +1,7 @@
 --!strict
 -- ReplicatedStorage/Shared/Util/HubGrassMask.luau
 -- Pure math bounds, Hub path/landmark exclusions, and deterministic grid sampling for
--- client-only proximity 3D grass on the Cloister Commons (MastersCommons).
+-- client-only proximity 3D grass on the circular Cloister Commons (MastersCommons).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -15,7 +15,7 @@ HubGrassMask.Config = table.freeze({
 	FadeStartRadius = 34,
 	MaxPoolSize = 280,
 	EdgeMargin = 5,
-	DaisClearRadius = 58.0,
+	DaisClearRadius = HubLayout.DaisRadius + 2.0,
 	SurfaceOffsetY = 0.025,
 	DensityThreshold = 0.44,
 })
@@ -41,13 +41,15 @@ export type RectExclusion = {
 	maxZ: number,
 }
 
--- Precompute Hub-local path segments matching CloisterBuilder.gardenPaths()
+-- Precompute Hub-local path segments matching CloisterBuilder & CloisterDistrictsBuilder
 local function buildPathSegments(): { PathSegment }
 	local list: { PathSegment } = {}
 	local c = HubLayout.HubCentre
-	local daisEdge = 56
-	local pathHalf = 8 + 2.4 -- PathWidth * 0.5 + shoulder margin
+	local daisEdge = HubLayout.DaisRadius
+	local ringR = HubLayout.RingPromenadeRadius
+	local spokeHalf = 7 + 2.2 -- PathWidth (14) * 0.5 + kerb & shoulder margin
 
+	-- 6 straight radial plot spokes
 	for i = 1, HubLayout.PlotCount do
 		local land = HubLayout.HubLandingPoint(i)
 		local lx, lz = land.X - c.X, land.Z - c.Z
@@ -57,38 +59,95 @@ local function buildPathSegments(): { PathSegment }
 			az = lz,
 			bx = lx / len * daisEdge,
 			bz = lz / len * daisEdge,
-			clearRadius = pathHalf,
+			clearRadius = spokeHalf,
 		})
 	end
-	-- Leaderboard Pavilion cobblestone spur
+
+	-- Runesmith Forge-Way (NW radial spoke)
+	local ref = HubLayout.ReforgeStation
+	local refDist = math.sqrt(ref.X * ref.X + ref.Z * ref.Z)
+	local rux, ruz = ref.X / refDist, ref.Z / refDist
+	local refBridgeDist = refDist + ((ref :: any).BridgeHubZ or -42.5)
 	table.insert(list, {
-		ax = 6,
-		az = 116,
-		bx = 86,
-		bz = 156,
-		clearRadius = pathHalf,
+		ax = rux * daisEdge,
+		az = ruz * daisEdge,
+		bx = rux * (refBridgeDist + 2),
+		bz = ruz * (refBridgeDist + 2),
+		clearRadius = 7.4,
 	})
-	-- Pilgrim's Way Boulevard
+
+	-- Raid Rift-Way (NE radial spoke)
+	local rp = HubLayout.RaidPortal
+	local rpDist = math.sqrt(rp.X * rp.X + rp.Z * rp.Z)
+	local pux, puz = rp.X / rpDist, rp.Z / rpDist
+	local forecourtR = rpDist - 28
+	table.insert(list, {
+		ax = pux * daisEdge,
+		az = puz * daisEdge,
+		bx = pux * (forecourtR + 10),
+		bz = puz * (forecourtR + 10),
+		clearRadius = 7.4,
+	})
+
+	-- North Moonbridge Reflecting Garden Walk
 	table.insert(list, {
 		ax = 0,
-		az = HubLayout.HubHalfZ,
+		az = -daisEdge,
+		bx = 0,
+		bz = -98,
+		clearRadius = 6.6,
+	})
+
+	-- Hall of Masters Leaderboard Spoke (SE radial spoke from Ring Promenade)
+	local lp = HubLayout.LeaderboardPlaza
+	local lpDist = math.sqrt(lp.X * lp.X + lp.Z * lp.Z)
+	local lux, luz = lp.X / lpDist, lp.Z / lpDist
+	table.insert(list, {
+		ax = lux * ringR,
+		az = luz * ringR,
+		bx = lux * (lpDist - 10),
+		bz = luz * (lpDist - 10),
+		clearRadius = 7.8,
+	})
+
+	-- Sanctuary Pavilion Spoke (SW radial spoke from Ring Promenade)
+	local pv = HubLayout.SanctuaryPavilion
+	local pvDist = math.sqrt(pv.X * pv.X + pv.Z * pv.Z)
+	local vux, vuz = pv.X / pvDist, pv.Z / pvDist
+	table.insert(list, {
+		ax = vux * ringR,
+		az = vuz * ringR,
+		bx = vux * (pvDist - 14),
+		bz = vuz * (pvDist - 14),
+		clearRadius = 7.4,
+	})
+
+	-- Pilgrim's Way Boulevard (South Gate -> Wayfinder Dais)
+	table.insert(list, {
+		ax = 0,
+		az = HubLayout.HubRadius,
 		bx = 0,
 		bz = daisEdge,
-		clearRadius = HubLayout.BoulevardWidth * 0.5 + 2.8,
+		clearRadius = HubLayout.BoulevardWidth * 0.5 + 2.6,
 	})
+
 	return list
 end
 
 local function buildCircleExclusions(): { CircleExclusion }
+	local rp = HubLayout.RaidPortal
+	local rpDist = math.sqrt(rp.X * rp.X + rp.Z * rp.Z)
+	local pux, puz = rp.X / rpDist, rp.Z / rpDist
+	local forecourtR = rpDist - 28
+
 	local list: { CircleExclusion } = {
 		{ x = 0, z = 0, r = HubGrassMask.Config.DaisClearRadius },
-		{ x = -90, z = 165, r = 23 }, -- Gazebo
-		{ x = 150, z = 275, r = 24 }, -- BiomeStones
-		{ x = 117.5, z = -173, r = 21 }, -- WaterfallBoulderPond
-		{ x = -52.1, z = 233.1, r = 20 }, -- RockeryKoiPond
-		{ x = 157, z = 43.4, r = 18 }, -- SteppingStreamPond
-		{ x = HubLayout.RaidPortal.X, z = HubLayout.RaidPortal.Z, r = 20 },
+		{ x = HubLayout.SanctuaryPavilion.X, z = HubLayout.SanctuaryPavilion.Z, r = 19.5 }, -- Sanctuary Pavilion & Overlook
+		{ x = HubLayout.ReflectingPool.X, z = HubLayout.ReflectingPool.Z, r = 27.5 }, -- North Reflecting Pool
+		{ x = pux * forecourtR, z = puz * forecourtR, r = 17.5 }, -- Raid Staging Forecourt
+		{ x = rp.X, z = rp.Z, r = 20.0 }, -- Raid Portal
 		{ x = HubLayout.ReforgeStation.X, z = HubLayout.ReforgeStation.Z, r = ((HubLayout.ReforgeStation :: any).ClearRadius or 44) + 1.5 },
+		{ x = 124, z = 22, r = 21.0 }, -- East Ten-Biomes Sanctum Henge
 	}
 	local c = HubLayout.HubCentre
 	for i = 1, HubLayout.PlotCount do
@@ -97,7 +156,7 @@ local function buildCircleExclusions(): { CircleExclusion }
 		table.insert(list, {
 			x = land.X - c.X - slot.DX * 8,
 			z = land.Z - c.Z - slot.DZ * 8,
-			r = 19,
+			r = 17.5,
 		})
 	end
 	return list
@@ -106,21 +165,23 @@ end
 local PATH_SEGMENTS = buildPathSegments()
 local CIRCLE_EXCLUSIONS = buildCircleExclusions()
 local RECT_EXCLUSIONS: { RectExclusion } = {
-	{ minX = -43, maxX = 43, minZ = -216, maxZ = -114 }, -- ReflectingPool (HeroBridgePond + willows)
-	{ minX = -198, maxX = -102, minZ = 260, maxZ = 302 }, -- OverlookTerrace
-	{ minX = -30, maxX = 30, minZ = 295, maxZ = 325 }, -- SouthGate & braziers
+	{ minX = -30, maxX = 30, minZ = HubLayout.HubRadius - 24, maxZ = HubLayout.HubRadius + 5 }, -- SouthGate & braziers
 }
 
--- LeaderboardPavilion oriented footprint: centered at (86, 156) facing (0, 61)
-local PAV_X, PAV_Z = 86, 156
+-- Hall of Masters Leaderboard Plaza oriented footprint (centered at HubLayout.LeaderboardPlaza facing HubArrival)
+local PAV_X = HubLayout.LeaderboardPlaza.X
+local PAV_Z = HubLayout.LeaderboardPlaza.Z
+local ARRIVAL_LOCAL_Z = HubLayout.HubArrival.Z - HubLayout.HubCentre.Z
 local PAV_COS, PAV_SIN = (function(): (number, number)
-	local dx, dz = -PAV_X, 61 - PAV_Z
+	local dx, dz = -PAV_X, ARRIVAL_LOCAL_Z - PAV_Z
 	local len = math.sqrt(dx * dx + dz * dz)
-	-- Local -Z looks along (dx, dz)/len
 	local fx, fz = dx / len, dz / len
 	local rx, rz = -fz, fx
 	return rx, rz
 end)()
+
+local RING_MIN_R = HubLayout.RingPromenadeRadius - (HubLayout.RingPromenadeWidth * 0.5 + 1.5)
+local RING_MAX_R = HubLayout.RingPromenadeRadius + (HubLayout.RingPromenadeWidth * 0.5 + 1.5)
 
 local function segmentDistSq(px: number, pz: number, seg: PathSegment): number
 	local dx = seg.bx - seg.ax
@@ -135,27 +196,21 @@ local function segmentDistSq(px: number, pz: number, seg: PathSegment): number
 	return qx * qx + qz * qz
 end
 
--- True when Hub-local (lx, lz) lies inside the rounded-rectangle Cloister Commons inset by `margin`.
+-- True when Hub-local (lx, lz) lies inside the circular Cloister Commons inset by `margin`.
 function HubGrassMask.InsideHubBounds(lx: number, lz: number, margin: number?): boolean
 	local m = margin or HubGrassMask.Config.EdgeMargin
-	local hx = HubLayout.HubHalfX - m
-	local hz = HubLayout.HubHalfZ - m
-	if math.abs(lx) > hx or math.abs(lz) > hz then
-		return false
-	end
-	local r = math.max(0, HubLayout.OuterCornerRadius - m)
-	local cx = HubLayout.HubHalfX - HubLayout.OuterCornerRadius
-	local cz = HubLayout.HubHalfZ - HubLayout.OuterCornerRadius
-	local ax = math.abs(lx) - cx
-	local az = math.abs(lz) - cz
-	if ax > 0 and az > 0 then
-		return (ax * ax + az * az) <= (r * r)
-	end
-	return true
+	local r = math.max(0, HubLayout.HubRadius - m)
+	return (lx * lx + lz * lz) <= (r * r)
 end
 
--- True when Hub-local (lx, lz) overlaps any cobblestone path, plaza, pond, or Hub landmark.
+-- True when Hub-local (lx, lz) overlaps any cobblestone path, Ring Promenade, plaza, pond, or Hub landmark.
 function HubGrassMask.IsOnPathOrLandmark(lx: number, lz: number): boolean
+	-- Concentric Cloister Ring Promenade
+	local rSq = lx * lx + lz * lz
+	if rSq >= (RING_MIN_R * RING_MIN_R) and rSq <= (RING_MAX_R * RING_MAX_R) then
+		return true
+	end
+
 	for _, c in CIRCLE_EXCLUSIONS do
 		local dx = lx - c.x
 		local dz = lz - c.z
@@ -170,11 +225,11 @@ function HubGrassMask.IsOnPathOrLandmark(lx: number, lz: number): boolean
 		end
 	end
 
-	-- Leaderboard Pavilion oriented apron
+	-- Hall of Masters Leaderboard Plaza oriented apron (68 x 26 + margin)
 	local pdx, pdz = lx - PAV_X, lz - PAV_Z
 	local localRight = pdx * PAV_COS + pdz * PAV_SIN
 	local localBack = pdx * (-PAV_SIN) + pdz * PAV_COS
-	if math.abs(localRight) <= 42 and math.abs(localBack) <= 18 then
+	if math.abs(localRight) <= 36.5 and math.abs(localBack) <= 16.0 then
 		return true
 	end
 
@@ -220,7 +275,6 @@ function HubGrassMask.SampleCell(cellX: number, cellZ: number): (boolean, number
 		return false, 0, 0, 0, 0
 	end
 
-	-- Macro FBM-like patchiness creates lush grassy clusters separated by open textured ground clearings
 	local patch = 0.5
 		+ 0.36 * math.noise(lx * 0.040, lz * 0.040, 713)
 		+ 0.14 * math.noise(lx * 0.11, lz * 0.11, 919)

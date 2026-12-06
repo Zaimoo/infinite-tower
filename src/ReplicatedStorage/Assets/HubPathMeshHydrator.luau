@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local HubPathMeshData = require(script.Parent:WaitForChild("HubPathMeshData"))
+local HubLayout = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("HubLayout"))
 
 export type HubPathShard = HubPathMeshData.HubPathShard
 
@@ -304,6 +305,7 @@ function HubPathMeshHydrator.BuildHubPaths(parent: Instance, originCF: CFrame): 
 	local corrCF = if template then computeTemplateCorrectionCF(template) else CFrame.identity
 	local templatePivot = if template and template:IsA("Model") then template:GetPivot() else CFrame.identity
 
+	local isCircularHub = (HubLayout :: any).IsCircular == true
 	for _, shard in ipairs(HubPathMeshData.Shards) do
 		if PLOT_BRIDGE_SHARD_SET[shard.partName] then
 			-- Cache invisible baked bridge templates inside HubCobblePaths in Edit mode
@@ -315,6 +317,12 @@ function HubPathMeshHydrator.BuildHubPaths(parent: Instance, originCF: CFrame): 
 					bakedBridge.CastShadow = false
 				end
 			end
+			continue
+		end
+
+		-- Legacy rectangular 8-plot cobble ground shards do not match the compact circular 6-plot hub;
+		-- CloisterBuilder builds clean procedural circular/radial paving directly instead.
+		if isCircularHub then
 			continue
 		end
 

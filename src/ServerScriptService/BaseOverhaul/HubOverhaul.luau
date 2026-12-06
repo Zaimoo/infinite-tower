@@ -3,10 +3,10 @@
 -- ModuleScript: builds the whole Central Hub. Build() runs both at server start (from
 -- PlaceIslandsInRing.server.luau) and from Studio's Edit mode to bake the geometry into the place.
 -- 1. Builds the centerpiece Black & Red Tower and applies Storm Lighting/Effects.
--- 2. Builds the Cloister Commons, the solid rounded-rectangle garden hub in front of the tower gate (CloisterBuilder).
+-- 2. Builds the Cloister Commons, the compact circular garden hub in front of the tower gate (CloisterBuilder).
 -- 3. Builds one reusable Floating Island template (Island + Fortress Walls + Default Plaza Fountain) and clones it once per plot.
--- 4. Places the 8 islands around the Commons' outer edge (HubLayout.PlotSlots), each facing into the hub.
--- 5. Moves Plot_1 .. Plot_8 onto their islands while preserving existing ownership, PlotSpawn, PrivateExtractionPad,
+-- 4. Places the 6 islands around the Commons' circular perimeter (HubLayout.PlotSlots), each facing into the hub.
+-- 5. Moves Plot_1 .. Plot_6 onto their islands while preserving existing ownership, PlotSpawn, PrivateExtractionPad,
 --    and facility objects so PlotManager, RelicService, CombatSimulation, and MasterController keep working untouched.
 -- 6. Creates a Kill/Respawn Zone below the hub that safely returns anyone who falls to their PlotSpawn.
 
@@ -30,7 +30,7 @@ local GothicLanternSpawner = require(BaseOverhaulFolder:WaitForChild("GothicLant
 local EnvironmentSpawner = require(BaseOverhaulFolder:WaitForChild("EnvironmentSpawner"))
 
 local HubOverhaul = {}
-HubOverhaul.Version = 48 -- Bump to force a rebuild of baked geometry (48: Rebake Hub with HubCobblePaths curved roads and Gothic bridges)
+HubOverhaul.Version = 50 -- Bump to force a rebuild of baked geometry (50: Compact Circular 6-Plot Hub Redesign — R=185 circle, 6 plots, clean radial+ring paths, rearranged facilities)
 
 -- Runtime cleanup sweep to destroy pre-baked light shaft beams, god-ray attachments, and SunRays
 function HubOverhaul.CleanupLightShaftsAndRays()
@@ -87,7 +87,7 @@ end
 -- CONFIGURATION TABLE
 --============================================================================
 local Config = {
-	-- Eight plots around the Cloister Commons (positions live in HubLayout, GDD Section 3.2)
+	-- Six plots around the circular Cloister Commons (positions live in HubLayout, GDD Section 3.2)
 	IslandCount = HubLayout.PlotCount,
 
 
@@ -306,7 +306,7 @@ local function buildDistantBackgroundIslets(container: Instance)
 end
 
 local function connectKillZoneTouch(killZone: BasePart)
-	local debounce: { [Player]: number } = {}
+	local debounce: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any -- weak: leavers are not kept alive
 	StaticGeometry.MarkNeedsTouch(killZone)
 	killZone.Touched:Connect(function(hit: BasePart)
 		local char = hit.Parent
@@ -412,7 +412,7 @@ function HubOverhaul.Build(forceRebuild: boolean?): (Instance, boolean)
 		and existingContainer:FindFirstChild("CentralCrimsonTower") ~= nil
 		and existingContainer:FindFirstChild("BackgroundFloatingIslets") ~= nil
 		and existingCommons ~= nil
-		and (not hasCobbleHydrator or existingCommons:FindFirstChild("HubCobblePaths") ~= nil)
+		and (HubLayout.IsCircular or not hasCobbleHydrator or existingCommons:FindFirstChild("HubCobblePaths") ~= nil)
 		and plot1 ~= nil
 		and plot1:FindFirstChild("FloatingFortressIsland") ~= nil
 		and plotsFolder:FindFirstChild("Plot_" .. Config.IslandCount) ~= nil

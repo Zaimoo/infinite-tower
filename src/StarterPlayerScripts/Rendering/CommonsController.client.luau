@@ -19,9 +19,11 @@ local PULSE_DEPTH = 0.45 -- extra transparency at the dim point of the pulse
 local PULSE_WAVELENGTH = 0.06 -- radians of phase per stud along Z, so the glow travels toward the tower
 
 type Spinner = { Part: BasePart, Base: CFrame }
+type OrreryRing = { Model: Model, Base: CFrame, Speed: number }
 type Pulser = { Part: BasePart, Base: number, Phase: number }
 type TorchLight = { Light: PointLight, Seed: number }
 local spinners: { [BasePart]: Spinner } = {}
+local orreryRings: { [Model]: OrreryRing } = {}
 local pulsers: { [BasePart]: Pulser } = {}
 local torchLights: { [PointLight]: TorchLight } = {}
 local torchSeedCounter = 0
@@ -29,6 +31,17 @@ local torchSeedCounter = 0
 local function addSpinner(inst: Instance)
 	if inst:IsA("BasePart") and not spinners[inst] then
 		spinners[inst] = { Part = inst, Base = inst.CFrame }
+	end
+end
+
+local function addOrreryRing(inst: Instance)
+	if inst:IsA("Model") and not orreryRings[inst] then
+		local speed = inst:GetAttribute("SpinSpeed")
+		orreryRings[inst] = {
+			Model = inst,
+			Base = inst:GetPivot(),
+			Speed = if type(speed) == "number" then speed else 0.4,
+		}
 	end
 end
 
@@ -63,6 +76,7 @@ local function track(tag: string, add: (Instance) -> (), list: { [any]: any })
 end
 
 track("CommonsSpinner", addSpinner, spinners)
+track("CommonsOrreryRing", addOrreryRing, orreryRings)
 track("CausewayPulse", addPulser, pulsers)
 track("WallTorchFlicker", addTorchLight, torchLights)
 
@@ -77,6 +91,13 @@ local function stepCommons()
 			if part.Parent then
 				local base = s.Base
 				part.CFrame = CFrame.new(base.Position + Vector3.new(0, bob, 0)) * CFrame.Angles(0, t * SPIN_SPEED, 0) * base.Rotation
+			end
+		end
+	end
+	if next(orreryRings) ~= nil then
+		for model, ring in orreryRings do
+			if model.Parent then
+				model:PivotTo(ring.Base * CFrame.Angles(0, t * ring.Speed, 0))
 			end
 		end
 	end

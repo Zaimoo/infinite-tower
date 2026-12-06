@@ -248,7 +248,8 @@ local function updateProximityGrass()
 	local fx = focus.X - HUB_CENTRE.X
 	local fz = focus.Z - HUB_CENTRE.Z
 	local reach = cfg.ActiveRadius
-	if math.abs(fx) > (HubLayout.HubHalfX + reach) or math.abs(fz) > (HubLayout.HubHalfZ + reach) then
+	local maxR = HubLayout.HubRadius + reach
+	if (fx * fx + fz * fz) > (maxR * maxR) then
 		parkAll()
 		return
 	end
