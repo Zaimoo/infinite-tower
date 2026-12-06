@@ -273,6 +273,19 @@ type TrackedWeapon = {
 	LastRootPos: Vector3?,
 	StepDistance: number,
 	SkullFire: Fire?,
+	Conns: { RBXScriptConnection },
+	-- Looked up when the weapon moves (new parent, or in/out of the world), not every frame.
+	CacheParent: Instance?,
+	CacheWorld: boolean,
+	Rig: Model?,
+	Root: BasePart?,
+	OwnerId: number?,
+	Viewport: ViewportFrame?,
+	Shown: boolean,
+	NextShownCheck: number,
+	-- Named parts used by the idle extras; a missing one is searched for again at most once a second.
+	Parts: { [string]: BasePart },
+	PartScanAt: { [string]: number },
 }
 
 local tracked: { [Model]: TrackedWeapon } = {}
@@ -417,7 +430,27 @@ local function trackWeapon(instance: Instance)
 		LastRootPos = nil,
 		StepDistance = 0,
 		SkullFire = nil,
+		Conns = {},
+		CacheParent = nil,
+		CacheWorld = false,
+		Rig = nil,
+		Root = nil,
+		OwnerId = nil,
+		Viewport = nil,
+		Shown = false,
+		NextShownCheck = 0,
+		Parts = {},
+		PartScanAt = {},
 	}
+	-- HeroSockets rewrites BaseC0 after rescaling a weapon; follow it here instead of reading it per frame.
+	for _, aw in entry.AnimWelds do
+		table.insert(entry.Conns, aw.Weld:GetAttributeChangedSignal("BaseC0"):Connect(function()
+			local base = aw.Weld:GetAttribute("BaseC0")
+			if typeof(base) == "CFrame" then
+				aw.BaseC0 = base
+			end
+		end))
+	end
 	tracked[instance] = entry
 	emitEquipFlourish(entry)
 end
@@ -426,6 +459,9 @@ local function untrackWeapon(instance: Instance)
 	local entry = tracked[instance :: Model]
 	if entry then
 		destroySigil(entry)
+		for _, conn in entry.Conns do
+			conn:Disconnect()
+		end
 		if entry.SkullFire then
 			entry.SkullFire:Destroy()
 		end
@@ -443,9 +479,41 @@ CollectionService:GetInstanceRemovedSignal(TAG):Connect(untrackWeapon)
 -- Per-weapon idle extras (world copies near the camera only)
 --============================================================================
 
-local function partNamed(model: Model, name: string): BasePart?
-	local p = model:FindFirstChild(name, true)
-	return if p and p:IsA("BasePart") then p else nil
+local PART_RESCAN = 1.0
+
+-- A named part inside the weapon. Found parts are kept until they leave the model; a missing one
+-- (meshes still loading, or a weapon without that piece) is searched for at most once a second.
+local function partNamed(entry: TrackedWeapon, name: string, now: number): BasePart?
+	local cached = entry.Parts[name]
+	if cached and cached:IsDescendantOf(entry.Model) then
+		return cached
+	end
+	entry.Parts[name] = nil
+	if now < (entry.PartScanAt[name] or 0) then
+		return nil
+	end
+	entry.PartScanAt[name] = now + PART_RESCAN
+	local p = entry.Model:FindFirstChild(name, true)
+	if p and p:IsA("BasePart") then
+		entry.Parts[name] = p
+		return p
+	end
+	return nil
+end
+
+-- Whether a UI copy's ViewportFrame is actually on screen (every ancestor visible, its gui enabled).
+local function viewportShown(viewport: ViewportFrame?): boolean
+	local node: Instance? = viewport
+	while node do
+		if node:IsA("GuiObject") and not node.Visible then
+			return false
+		end
+		if node:IsA("LayerCollector") then
+			return node.Enabled
+		end
+		node = node.Parent
+	end
+	return false
 end
 
 local function spawnFootstepFlower(pos: Vector3)
@@ -459,12 +527,11 @@ local function spawnFootstepFlower(pos: Vector3)
 end
 
 local function updateIdleExtras(entry: TrackedWeapon, now: number, rig: Model?, root: BasePart?, near: boolean, reduce: boolean)
-	local model = entry.Model
 	local id = entry.TemplateId
 
 	if id == WYRM then
 		-- Heartbeat every 1.2 s: a pulse of light, a ring of heat and a few embers. Molten gold drips.
-		local heart = partNamed(model, "WyrmHeart")
+		local heart = partNamed(entry, "WyrmHeart", now)
 		if heart and near and now - entry.LastBeat >= 1.2 then
 			entry.LastBeat = now
 			AudioManager.Play3D("WyrmheartPulse", heart.Position, nil, 0.55)
@@ -473,7 +540,7 @@ local function updateIdleExtras(entry: TrackedWeapon, now: number, rig: Model?, 
 				burst(heart.Position, { EMBER, GOLD }, 3, Vector3.new(0.07, 0.07, 0.07), 0.9, 0.5, 0.5, Enum.PartType.Ball)
 			end
 		end
-		local edge = partNamed(model, "BladeEdge")
+		local edge = partNamed(entry, "BladeEdge", now)
 		if edge and near and not reduce and now >= entry.NextDrip then
 			entry.NextDrip = now + 0.7 + math.random() * 0.6
 			local drop = edge.CFrame * CFrame.new(0, (math.random() - 0.5) * edge.Size.Y * 0.8, 0)
@@ -486,7 +553,7 @@ local function updateIdleExtras(entry: TrackedWeapon, now: number, rig: Model?, 
 			end)
 		end
 		-- Low health: the skull burns (flame wings flicker from the axe head).
-		local skull = partNamed(model, "DragonSkull")
+		local skull = partNamed(entry, "DragonSkull", now)
 		local hp = rig and rig:GetAttribute("HpPermille")
 		local burning = skull ~= nil and type(hp) == "number" and hp > 0 and hp < LOW_HEALTH_PERMILLE and near
 		if burning and not entry.SkullFire and skull then
@@ -530,35 +597,76 @@ end
 -- Per-frame update
 --============================================================================
 
+-- Reused every frame (cleared, not reallocated) for the sigils' BulkMoveTo.
+local bulkParts: { BasePart } = {}
+local bulkCFrames: { CFrame } = {}
+local SHOWN_CHECK = 0.25
+
 RunService.RenderStepped:Connect(function(dt: number)
 	local now = os.clock()
 	local cam = Workspace.CurrentCamera
 	local camPos = cam and cam.CFrame.Position
 	local reduce = reducedMotion()
-	local bulkParts: { BasePart } = {}
-	local bulkCFrames: { CFrame } = {}
+	table.clear(bulkParts)
+	table.clear(bulkCFrames)
 
 	for model, entry in tracked do
-		if not model.Parent then
+		local parent = model.Parent
+		if not parent then
 			untrackWeapon(model)
 			continue
 		end
 
 		local isWorld = model:IsDescendantOf(Workspace)
+		-- Rig, root, owner and viewport only change when the weapon moves, so look them up then.
+		if parent ~= entry.CacheParent or isWorld ~= entry.CacheWorld or (entry.Root ~= nil and entry.Root.Parent == nil) then
+			entry.CacheParent = parent
+			entry.CacheWorld = isWorld
+			if isWorld then
+				entry.Rig, entry.Root = findHeroRig(model)
+				entry.OwnerId = findOwnerUserId(model)
+				entry.Viewport = nil
+			else
+				entry.Rig, entry.Root, entry.OwnerId = nil, nil, nil
+				entry.Viewport = model:FindFirstAncestorWhichIsA("ViewportFrame")
+			end
+			entry.NextShownCheck = 0
+		elseif isWorld then
+			-- The root part and owner attribute can arrive after the weapon is parented; keep looking until they do.
+			if entry.Root == nil then
+				entry.Rig, entry.Root = findHeroRig(model)
+			end
+			if entry.OwnerId == nil then
+				entry.OwnerId = findOwnerUserId(model)
+			end
+		end
+
+		-- UI copies in a closed window or hidden tab don't animate. Visibility is an ancestor walk,
+		-- so it is sampled a few times a second.
+		if not isWorld then
+			if entry.Sigil then
+				destroySigil(entry)
+			end
+			if now >= entry.NextShownCheck then
+				entry.NextShownCheck = now + SHOWN_CHECK
+				entry.Shown = viewportShown(entry.Viewport)
+			end
+			if not entry.Shown then
+				continue
+			end
+		end
+
 		local primary = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart")
 		local dist = if isWorld and camPos and primary then (primary.Position - camPos).Magnitude else 0
 		local isFar = dist > FAR_LOD_STUDS
-		local rig, root = nil, nil
-		if isWorld then
-			rig, root = findHeroRig(model)
-		end
+		local rig, root = entry.Rig, entry.Root
 
 		-- Ambient particle scale: off past 60 studs, Band 5 on other Masters' heroes, full on yours and in UI.
 		local targetScale = 1.0
 		if isFar then
 			targetScale = 0
 		elseif isWorld then
-			local ownerId = findOwnerUserId(model)
+			local ownerId = entry.OwnerId
 			if ownerId and ownerId ~= LocalPlayer.UserId then
 				targetScale = OTHER_PLAYER_RATE_SCALE
 			end
@@ -575,10 +683,6 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local animate = not reduce and not isFar
 		for _, aw in entry.AnimWelds do
 			if aw.Weld.Parent then
-				local liveBase = aw.Weld:GetAttribute("BaseC0")
-				if typeof(liveBase) == "CFrame" then
-					aw.BaseC0 = liveBase
-				end
 				aw.Weld.C0 = if animate then aw.BaseC0 * roleMotion(aw.Role, entry.Phase) else aw.BaseC0
 			end
 		end
