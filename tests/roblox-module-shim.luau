@@ -168,6 +168,7 @@ function Vector3.new(x, y, z) return setmetatable({X=x or 0,Y=y or 0,Z=z or 0},v
 Vector3.zero = Vector3.new(0, 0, 0)
 Vector3.one = Vector3.new(1, 1, 1)
 vectorMeta.__add=function(a,b) return Vector3.new(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end
+vectorMeta.__eq=function(a,b) return a.X==b.X and a.Y==b.Y and a.Z==b.Z end
 vectorMeta.__sub=function(a,b) return Vector3.new(a.X-b.X,a.Y-b.Y,a.Z-b.Z) end
 vectorMeta.__unm=function(a) return Vector3.new(-a.X,-a.Y,-a.Z) end
 vectorMeta.__div=function(a,b)
