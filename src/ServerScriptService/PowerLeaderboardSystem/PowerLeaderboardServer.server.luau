@@ -26,11 +26,22 @@ local RE_RequestPowerRefresh = getOrCreate("RemoteEvent", "RE_RequestPowerRefres
 local RE_PowerNotify         = getOrCreate("RemoteEvent", "RE_PowerNotify") :: RemoteEvent
 
 local function isAdmin(player: Player): boolean
-	return Config.Admin.AdminUserIds[player.UserId] == true or player.UserId == game.CreatorId
+	if Config.Admin.AdminUserIds[player.UserId] == true then
+		return true
+	end
+	if game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId then
+		return true
+	end
+	return false
 end
 
+local refreshCooldown: { [number]: number } = {}
+
 Players.PlayerAdded:Connect(DataStoreModule.OnPlayerAdded)
-Players.PlayerRemoving:Connect(DataStoreModule.OnPlayerRemoving)
+Players.PlayerRemoving:Connect(function(player: Player)
+	refreshCooldown[player.UserId] = nil
+	DataStoreModule.OnPlayerRemoving(player)
+end)
 for _, player in ipairs(Players:GetPlayers()) do
 	DataStoreModule.OnPlayerAdded(player)
 end
@@ -43,16 +54,14 @@ DataStoreModule.StartAutoSaveLoop()
 DataStoreModule.SyncHistoricalProfiles()
 Renderer.Start()
 
-local refreshCooldown: { [number]: number } = {}
-
 RE_RequestPowerRefresh.OnServerEvent:Connect(function(player: Player)
 	if not isAdmin(player) then return end
 	local last = refreshCooldown[player.UserId] or 0
 	if os.clock() - last < Config.Admin.RefreshCooldown then
-		RE_PowerNotify:FireClient(player, "Tunggu Sebentar", "Refresh masih cooldown", false)
+		RE_PowerNotify:FireClient(player, "Please Wait", "Refresh is still on cooldown", false)
 		return
 	end
 	refreshCooldown[player.UserId] = os.clock()
 	Renderer.FullRender()
-	RE_PowerNotify:FireClient(player, "Leaderboard Diperbarui", "Power leaderboard berhasil di-refresh", true)
+	RE_PowerNotify:FireClient(player, "Leaderboard Updated", "Power leaderboard refreshed", true)
 end)

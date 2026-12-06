@@ -11,10 +11,23 @@ if not remotesFolder then
 	return
 end
 
+local RF_IsAdmin          = remotesFolder:WaitForChild("RF_IsAdmin", 10) :: RemoteFunction?
 local RF_GetOnlinePlayers = remotesFolder:WaitForChild("RF_GetOnlinePlayers") :: RemoteFunction
 local RE_AddPlaytime      = remotesFolder:WaitForChild("RE_AddPlaytime") :: RemoteEvent
 local RE_RequestRefresh   = remotesFolder:WaitForChild("RE_RequestRefresh") :: RemoteEvent
 local RE_Notify           = remotesFolder:WaitForChild("RE_Notify") :: RemoteEvent
+
+-- Only initialize admin panel UI/keybinds for verified admins; non-admins never see or trigger it.
+local okAdmin, isAdmin = pcall(function()
+	return RF_IsAdmin ~= nil and RF_IsAdmin:InvokeServer() == true
+end)
+if not (okAdmin and isAdmin) then
+	local staleGui = playerGui:FindFirstChild("PanelPlaytimeLeaderBoardGui")
+	if staleGui then
+		staleGui:Destroy()
+	end
+	return
+end
 
 local gui = playerGui:WaitForChild("PanelPlaytimeLeaderBoardGui", 5)
 if not gui then
@@ -171,8 +184,8 @@ end
 addButton.MouseButton1Click:Connect(function()
 	if not selectedUserId then
 		StarterGui:SetCore("SendNotification", {
-			Title = "Pilih Player",
-			Text = "Pilih salah satu player dari list dulu",
+			Title = "Select Player",
+			Text = "Select a player from the list first",
 			Duration = 3,
 		})
 		return
@@ -182,8 +195,8 @@ addButton.MouseButton1Click:Connect(function()
 	local minutes = tonumber(inputMenit.Text) or 0
 	if hours <= 0 and minutes <= 0 then
 		StarterGui:SetCore("SendNotification", {
-			Title = "Input Kosong",
-			Text = "Isi jumlah jam atau menit dulu",
+			Title = "Empty Input",
+			Text = "Enter hours or minutes first",
 			Duration = 3,
 		})
 		return

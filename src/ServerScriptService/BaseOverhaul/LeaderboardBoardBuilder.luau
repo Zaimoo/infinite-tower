@@ -2,7 +2,7 @@
 -- LeaderboardBoardBuilder.luau
 -- Builds each Gothic Medieval Fantasy world leaderboard monument (Top Robux Donated,
 -- Top Power, Top Playtime) using Blender-authored geometry via LeaderboardMeshHydrator
--- and a uniform Cinzel / CinzelDecorative SurfaceGui with left-of-avatar rank numbers.
+-- and a uniform FredokaOne SurfaceGui with left-of-avatar rank numbers.
 -- Built at 1x base scale around origin with the screen facing -Z; SharedLeaderboards seats and scales it.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,7 +13,7 @@ local PartKit = require(script.Parent:WaitForChild("PartKit"))
 
 local LeaderboardBoardBuilder = {}
 
-LeaderboardBoardBuilder.DesignVersion = 2
+LeaderboardBoardBuilder.DesignVersion = 3
 
 export type Kind = LeaderboardRules.LeaderboardKind
 

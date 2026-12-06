@@ -1,5 +1,4 @@
 --!strict
-local TweenService = game:GetService("TweenService")
 local Workspace    = game:GetService("Workspace")
 
 local Config = require(script.Parent:WaitForChild("PowerConfig"))
@@ -186,17 +185,8 @@ local function buildStandDisplay(part: BasePart, rank: number, userId: number, u
 
 	-- Pulse border buat rank 1
 	if rank == 1 then
-		task.spawn(function()
-			while border and border.Parent do
-				local t1 = TweenService:Create(border, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { Transparency = 0.6 })
-				t1:Play()
-				task.wait(1.2)
-				if not (border and border.Parent) then break end
-				local t2 = TweenService:Create(border, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { Transparency = 0 })
-				t2:Play()
-				task.wait(1.2)
-			end
-		end)
+		-- Pulsed on clients (RankPulseBorder.client.luau): a server tween replicates every frame.
+		border:AddTag("RankPulseBorder")
 	end
 end
 

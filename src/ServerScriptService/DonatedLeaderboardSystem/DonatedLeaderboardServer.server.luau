@@ -26,8 +26,16 @@ local RE_RequestDonatedRefresh = getOrCreate("RemoteEvent", "RE_RequestDonatedRe
 local RE_DonatedNotify         = getOrCreate("RemoteEvent", "RE_DonatedNotify") :: RemoteEvent
 
 local function isAdmin(player: Player): boolean
-	return Config.Admin.AdminUserIds[player.UserId] == true or player.UserId == game.CreatorId
+	if Config.Admin.AdminUserIds[player.UserId] == true then
+		return true
+	end
+	if game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId then
+		return true
+	end
+	return false
 end
+
+local refreshCooldown: { [number]: number } = {}
 
 (_G :: any).DonatedLeaderboard = {
 	AddDonated = DataStoreModule.AddDonated,
@@ -36,7 +44,10 @@ end
 }
 
 Players.PlayerAdded:Connect(DataStoreModule.OnPlayerAdded)
-Players.PlayerRemoving:Connect(DataStoreModule.OnPlayerRemoving)
+Players.PlayerRemoving:Connect(function(player: Player)
+	refreshCooldown[player.UserId] = nil
+	DataStoreModule.OnPlayerRemoving(player)
+end)
 for _, player in ipairs(Players:GetPlayers()) do
 	DataStoreModule.OnPlayerAdded(player)
 end
@@ -47,8 +58,6 @@ end)
 
 DataStoreModule.StartAutoSaveLoop()
 Renderer.Start()
-
-local refreshCooldown: { [number]: number } = {}
 
 RE_RequestDonatedRefresh.OnServerEvent:Connect(function(player: Player)
 	if not isAdmin(player) then return end

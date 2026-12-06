@@ -4,10 +4,10 @@ local RunService = game:GetService("RunService")
 local Config = {}
 
 Config.IS_STUDIO = RunService:IsStudio()
-Config.DS_SCOPE  = "PROD" -- Unified with PlayerProfiles_v5 so Studio and Production share accurate power leaderboards
+Config.DS_SCOPE  = if Config.IS_STUDIO then "STUDIO" else "PROD"
 
-Config.DS_ORDERED_NAME = "SquadPowerTotals_V1"
-Config.DS_MAIN_NAME    = "SquadPowerData_V1"
+Config.DS_ORDERED_NAME = "SquadPowerTotals_V2"
+Config.DS_MAIN_NAME    = "SquadPowerData_V2"
 
 Config.SAVE_INTERVAL = 60 -- auto-save per player ke DataStore
 Config.BOARD_REFRESH = 30
@@ -23,7 +23,6 @@ Config.Paths = {
 
 Config.Admin = {
 	AdminUserIds = {
-		[8789609975] = true,
 		[118832016] = true, -- AwesomePunkbro (Owner)
 	},
 	RefreshCooldown = 5,
