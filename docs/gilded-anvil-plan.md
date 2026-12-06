@@ -163,7 +163,7 @@ Each entry gives the catalog `Description` (one line, the same style as `Artifac
 
 ## 5a. Mesh upload (Blender to Roblox)
 
-The models are authored in `tools/blender/generate_gilded_anvil_weapons.py`, which exports one FBX per weapon to `assets/artifacts/gilded_anvil/`, plus `manifest.json` and the packed geometry shards in `ReplicatedStorage/Assets/GildedAnvilMeshes/`.
+The models are authored in `tools/blender/generate_gilded_anvil_weapons.py`, which exports one FBX per weapon to `assets/artifacts/gilded_anvil/`, plus `manifest.json` and the geometry shards: slim runtime metadata in `ReplicatedStorage/Assets/GildedAnvilMeshes/` and the packed buffers in `ServerStorage/MeshBake/GildedAnvilMeshes/` (GDD §8.6).
 
 `WeaponModelBuilder` builds each part from its uploaded `MeshId` (`AssetService:CreateMeshPartAsync`). A part with no MeshId falls back to rebuilding the sculpt from its shard through `EditableMesh` (`GildedAnvilMeshData.GetGeometry`, decoded only on that path). The fallback is a stopgap: it doesn't save with the place, server-built copies don't replicate, and it depends on the EditableMesh memory budget. Ship with every MeshId filled in.
 

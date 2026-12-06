@@ -2,7 +2,8 @@
 -- ServerScriptService/Core/PlotBuildings.luau
 -- Waiting Room Plot Island Redesign (Phase 2 & 3):
 -- Builds all redesigned gothic fortress courtyard facilities & Outskirts Guardpost,
--- populates ReplicatedStorage.Assets.PlotFacilities prefabs, and removes legacy Infirmary instances.
+-- populates the facility prefabs (SummoningPortal in ReplicatedStorage.Assets.PlotFacilities, the rest in
+-- ServerStorage.PlotFacilities), and removes legacy Infirmary instances.
 -- The world leaderboards live in the Masters' Commons pavilion (BaseOverhaul/SharedLeaderboards).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -70,7 +71,7 @@ local function sameOrigin(a: any, b: CFrame): boolean
 end
 
 function Buildings.Build(plot: Instance)
-	-- Ensure standardized facility prefabs exist under ReplicatedStorage.Assets.PlotFacilities
+	-- Ensure standardized facility prefabs exist (ReplicatedStorage.Assets / ServerStorage .PlotFacilities)
 	Architecture.EnsureFacilityPrefabs()
 
 	-- Always purge removed Infirmary and legacy CommandPost/ArchitectTable anchors from plot
