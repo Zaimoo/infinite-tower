@@ -14,6 +14,8 @@ Service.SessionId=Http:GenerateGUID(false):gsub("-",""):lower()
 Service.Encounters={} -- retained across geometry retirement; Part 3 owns combat/reward contents
 local states: {[Player]:any}={}
 local rooms: {[number]:any}={}
+local ROOM_BUILD_SECONDS=30 -- longest a floor build may run before a request waiting on it is refused
+local READY_SECONDS=8 -- after the room exists, how long the client has to stream it in and answer READY
 local generations: {[number]:number}={}
 local adapters: {[string]:any}={}
 local roomBuilders: {[number]:(number,number)->any}={} -- off-grid rooms (the raid arena, floor 60)
@@ -52,6 +54,16 @@ function Service.RegisterAdapter(name: string,adapter: any) adapters[name]=adapt
 function Service.RegisterRoomBuilder(id: number,build: (number,number)->any) roomBuilders[id]=build end
 function Service.EnsureRoom(id: number): any
 	if rooms[id] and rooms[id].Status=="READY" then return rooms[id] end
+	-- A build already running (another player, or a raid) is waited for, not started again: a second build
+	-- replaced the first room's generation, so the first requester's commit failed ROOM_NOT_READY.
+	local building=rooms[id]
+	if building and building.Status=="BUILDING" then
+		local waitUntil=os.clock()+ROOM_BUILD_SECONDS
+		while rooms[id]==building and building.Status=="BUILDING" and os.clock()<waitUntil do task.wait(0.1) end
+		local room=rooms[id]
+		if room and room.Status=="READY" then return room end
+		error("Room build did not finish: "..tostring(room and room.Error or "timed out"))
+	end
 	assert(Protocol.Integer(id,1,50) or roomBuilders[id]~=nil,"Invalid room")
 	local gen=(generations[id] or 0)+1;generations[id]=gen
 	rooms[id]={FloorId=id,RoomGeneration=gen,Status="BUILDING",Reservations=0}
@@ -285,7 +297,7 @@ local function take(s: any,control: boolean): boolean
 	local now=os.clock();s[tk]=math.min(4,s[tk]+(now-s[at])*2);s[at]=now
 	if s[tk]<1 then return false end;s[tk]-=1;return true
 end
-function Service.Request(player: Player,r: any,serverInitiated: boolean?)
+local function handleRequest(player: Player,r: any,serverInitiated: boolean?)
 	local s=createState(player)
 	local trusted = serverInitiated == true
 	local ok,err=Policy.Validate(r)
@@ -424,11 +436,15 @@ function Service.Request(player: Player,r: any,serverInitiated: boolean?)
 	end
 	if r.Action=="ASSIGN" and s.SquadAssignment==id and s.SquadSize>0 then saveResult(s,r.RequestId,fp,reply(player,r.RequestId,"COMMITTED"));return end
 	local p={RequestId=r.RequestId,Fingerprint=fp,Action=r.Action,View=r.Action=="VISIT" or r.Action=="HUB",ServerInitiated=trusted,Character=char,
-		CharacterGeneration=s.CharacterGeneration,LocationRevision=s.LocationRevision,SquadRevision=s.SquadRevision,Deadline=os.clock()+8,ViewEpoch=s.ViewEpoch+1}
+		CharacterGeneration=s.CharacterGeneration,LocationRevision=s.LocationRevision,SquadRevision=s.SquadRevision,Deadline=os.clock()+READY_SECONDS,ViewEpoch=s.ViewEpoch+1}
 	s.Pending=p;reply(player,r.RequestId,"PENDING");publish()
+	-- A build that never returns must not leave the request pending for ever (the client waits on it).
+	task.delay(ROOM_BUILD_SECONDS,function() if states[player] and states[player].Pending==p and not p.Room then finish(player,"REJECTED","ROOM_NOT_READY") end end)
 	local success,room=pcall(function() return id==0 and rooms[0] or Service.EnsureRoom(id) end)
+	if states[player]==nil or states[player].Pending~=p then return end -- finished meanwhile (timeout, cancel, leave)
 	if not success then warn("Tower room build: "..tostring(room));finish(player,"REJECTED","ROOM_NOT_READY");return end
 	p.Room=room;room.Reservations+=1
+	p.Deadline=os.clock()+READY_SECONDS -- the ready window starts once the room exists, not before the build
 	if not p.View then commit(player);return end
 	p.Token=Http:GenerateGUID(false)
 	local c={ContractVersion=1,RequestId=p.RequestId,Stage="PREPARE",ServerSessionId=Service.SessionId,FloorId=id,RoomGeneration=room.RoomGeneration,
@@ -437,6 +453,17 @@ function Service.Request(player: Player,r: any,serverInitiated: boolean?)
 	local rem = getRemotes()
 	if rem and rem:FindFirstChild("Context") then rem.Context:FireClient(player,c) end
 	task.delay(math.max(0,p.Deadline-os.clock()),function() if states[player] and states[player].Pending==p then finish(player,"REJECTED","READY_TIMEOUT") end end)
+end
+-- Every request gets an answer: an error in a handler (a system it calls threw) rejects it instead of
+-- leaving the client on "Pending" with travel blocked (the onboarding Floor 1 hang).
+function Service.Request(player: Player,r: any,serverInitiated: boolean?)
+	local ok,err=pcall(handleRequest,player,r,serverInitiated)
+	if ok then return end
+	warn("[TowerFloorService] request failed: "..tostring(err))
+	local s=states[player]
+	local id=type(r)=="table" and type(r.RequestId)=="string" and r.RequestId:sub(1,64) or nil
+	if s and s.Pending and s.Pending.RequestId==id then finish(player,"REJECTED","SERVER_ERROR")
+	elseif id then reply(player,id,"REJECTED","SERVER_ERROR") end
 end
 function Service.Ready(player: Player,r: any)
 	local s=states[player];if not s or not take(s,true) or type(r)~="table" then return end

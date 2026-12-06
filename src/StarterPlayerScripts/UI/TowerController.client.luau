@@ -31,6 +31,7 @@ local WindowManager = require(script.Parent:WaitForChild("WindowManager"))
 local selfState: any = nil
 local context: any = nil
 local pending: any = nil
+local PENDING_TIMEOUT = 45 -- seconds; longer than the server's own build + ready limits
 local pendingActionName: string? = nil
 local lastFeedback: string? = nil
 local selected = 1
@@ -753,6 +754,17 @@ local function request(action: string, id: number?)
 	lastFeedback = nil
 	render()
 	remotes.Request:FireServer(r)
+	-- The server answers every request (a floor build is capped at 30 s, the ready window at 8 s). If the
+	-- answer is lost anyway, let go so the selector, and the onboarding spotlight on it, never stay stuck.
+	local requestId = r.RequestId
+	task.delay(PENDING_TIMEOUT, function()
+		if pending ~= requestId then return end
+		lastFeedback = string.format("%s timed out · Try again", pendingActionName or "Request")
+		pending = nil
+		pendingActionName = nil
+		Kit.Notify.Push("warn", lastFeedback :: string)
+		render()
+	end)
 end
 
 local function getMaxAllowedFloor(): number
@@ -1030,6 +1042,8 @@ render = function()
 	end
 	-- 4. Dynamic Action Button Text & Mode Adaptation (explicit subject + floor number)
 	visitBtn.Name = if selected == 1 and not isSelectedLocked and visitingFloor ~= 1 and not pendingActionName then "GuideVisitFloor1" else "VisitFloorBtn"
+	-- The onboarding guide reads this: while a trip is on its way it stops holding the player to a control.
+	panel:SetAttribute("TowerPending", pending ~= nil)
 	local goFloorText = string.format("GO TO FLOOR %d", selected)
 	local sendSquadText = string.format("SEND SQUAD · F%d", selected)
 	local stationedHereText = string.format("SQUAD ON F%d", selected)

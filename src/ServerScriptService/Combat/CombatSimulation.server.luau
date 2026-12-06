@@ -3366,8 +3366,10 @@ local function squadCount(player: Player): number
 end
 Tower.RegisterAdapter("Combat",{
  Count=squadCount,
+ -- isPlayerInDuel is a local declared further down; reaching it from here read a nil global and threw on
+ -- every VISIT/HUB/ASSIGN/RECALL (the request never got a reply). CombatSimulation.IsInDuel is set by then.
  IsInDuel=function(player)
-  return isPlayerInDuel(player)
+  return CombatSimulation.IsInDuel ~= nil and CombatSimulation.IsInDuel(player)
  end,
  -- Phase 6 boss lock: true while a summoned boss this Master has damaged is alive and the squad has not wiped.
  BossLocked=function(player,floorId)
