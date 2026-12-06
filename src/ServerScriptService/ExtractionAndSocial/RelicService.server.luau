@@ -97,21 +97,35 @@ end
 
 local function updateMasterMovementAttributes(player: Player, now: number)
 	local hum, hrp = getCharacterParts(player)
-	if not hum or not hrp then
+	local char = player.Character
+	if not hum or not hrp or not char then
 		return
 	end
 
 	local stunnedUntil = PlayerStunnedUntil[player] or 0
 	if now < stunnedUntil then
-		hum.WalkSpeed = 0
-		hum.JumpPower = 0
+		if char:GetAttribute("IsRelicStunned") ~= true then
+			char:SetAttribute("IsRelicStunned", true)
+		end
+		if char:GetAttribute("RelicSpeedMultiplier") ~= 0 then
+			char:SetAttribute("RelicSpeedMultiplier", 0)
+		end
+		if hum.WalkSpeed ~= 0 then hum.WalkSpeed = 0 end
+		if hum.JumpPower ~= 0 then hum.JumpPower = 0 end
 		return
+	end
+	if char:GetAttribute("IsRelicStunned") == true then
+		char:SetAttribute("IsRelicStunned", false)
 	end
 
 	local relic = CarrierToRelic[player]
 	if not relic then
-		hum.WalkSpeed = BASE_WALKSPEED
-		hum.JumpPower = BASE_JUMPPOWER
+		local prevMult = char:GetAttribute("RelicSpeedMultiplier")
+		if prevMult ~= nil then
+			char:SetAttribute("RelicSpeedMultiplier", nil)
+			hum.WalkSpeed = BASE_WALKSPEED
+			hum.JumpPower = BASE_JUMPPOWER
+		end
 		return
 	end
 
@@ -119,8 +133,14 @@ local function updateMasterMovementAttributes(player: Player, now: number)
 	local penalty = spec.WalkSpeedPenalty
 
 	local multiplier = math.clamp(1.0 - penalty, 0.35, 1.0)
-	hum.WalkSpeed = BASE_WALKSPEED * multiplier
-	hum.JumpPower = spec.DisableJump and 0 or BASE_JUMPPOWER
+	local targetJump = if spec.DisableJump then 0 else BASE_JUMPPOWER
+	if char:GetAttribute("RelicSpeedMultiplier") ~= multiplier then
+		char:SetAttribute("RelicSpeedMultiplier", multiplier)
+		hum.WalkSpeed = BASE_WALKSPEED * multiplier
+	end
+	if hum.JumpPower ~= targetJump then
+		hum.JumpPower = targetJump
+	end
 end
 
 function RelicService.SpawnRelic(tierId: RelicTierId, worldPos: Vector3, initialOwnerUserId: number?, protected: boolean?): ActiveRelic
@@ -280,6 +300,7 @@ function RelicService.TryPickupRelic(player: Player, relic: ActiveRelic): boolea
 	Tower.GetState(player).BankArmed = true
 	if player.Character then
 		player.Character:SetAttribute("CarryingRelic", relic.TierId)
+		player.Character:SetAttribute("CarryingRelicId", relic.RelicId)
 	end
 
 	local dm = getDataManager()
@@ -299,6 +320,20 @@ end
 -- The relic this player is carrying, if any (carry challenges, GDD 6.1).
 function RelicService.GetCarriedRelic(player: Player): ActiveRelic?
 	return CarrierToRelic[player]
+end
+
+-- Lightweight authoritative summary of the carried relic for guarded fast travel (hub-polish Step 1B).
+function RelicService.GetCarriedRelicInfo(player: Player): { RelicId: number, TierId: string, DisplayName: string }?
+	local relic = CarrierToRelic[player]
+	if not relic then
+		return nil
+	end
+	local spec = RelicConfig[relic.TierId]
+	return {
+		RelicId = relic.RelicId,
+		TierId = relic.TierId,
+		DisplayName = if spec and type(spec.DisplayName) == "string" then spec.DisplayName else relic.TierId,
+	}
 end
 
 -- A relic this player owns lies on the ground on their floor (the guide's Bank step points at it).
@@ -356,7 +391,10 @@ function RelicService.DropCarriedRelic(carrier: Player): boolean
 	relic.LockExpiresAt = 0
 	relic.PickupBlockedUserId = carrier.UserId
 	relic.PickupBlockedUntil = os.clock() + 1.5
-	if carrier.Character then carrier.Character:SetAttribute("CarryingRelic", nil) end
+	if carrier.Character then
+		carrier.Character:SetAttribute("CarryingRelic", nil)
+		carrier.Character:SetAttribute("CarryingRelicId", nil)
+	end
 	updateMasterMovementAttributes(carrier, os.clock())
 	Tower.BroadcastAt(RelicStateRemote,relic,relic.RelicId, relic.TierId, "DROP", carrier.UserId, 0)
 	return true
@@ -383,6 +421,7 @@ function RelicService.FumbleRelicOnAoEHit(carrier: Player)
 	CarrierToRelic[carrier] = nil
 	if carrier.Character then
 		carrier.Character:SetAttribute("CarryingRelic", nil)
+		carrier.Character:SetAttribute("CarryingRelicId", nil)
 	end
 
 	relic.Part.Anchored = true
@@ -637,7 +676,14 @@ local function stepRelics()
 		end
 	end
 end
-RunService.Heartbeat:Connect(function()
+-- 10 Hz is plenty for timers (whole seconds), prompt gating and pad detection; 60 Hz cost the
+-- server a full relic pass every frame.
+local RELIC_STEP_INTERVAL = 0.1
+local relicAccumulator = 0
+RunService.Heartbeat:Connect(function(dt: number)
+	relicAccumulator += dt
+	if relicAccumulator < RELIC_STEP_INTERVAL then return end
+	relicAccumulator = 0
 	debug.profilebegin("RelicService")
 	stepRelics()
 	debug.profileend()

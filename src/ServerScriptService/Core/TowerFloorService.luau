@@ -89,11 +89,14 @@ function Service.ContextAt(position: Vector3): any?
 	end
 	return nil
 end
+-- Shared read-only "no zone" answer: GetSafety runs per hero per sim tick, and a fresh {} each miss
+-- was pure garbage. Callers only read flags from it (zones themselves are shared room data too).
+local NO_ZONE=table.freeze({})
 function Service.GetSafety(context: any,position: Vector3): any
 	local r=context and rooms[context.FloorId]
-	if not r or r.RoomGeneration~=context.RoomGeneration then return {} end
+	if not r or r.RoomGeneration~=context.RoomGeneration then return NO_ZONE end
 	for _,z in r.Zones do if Protocol.InZone(position,r.Origin,z) then return z end end
-	return {}
+	return NO_ZONE
 end
 function Service.GroundDrop(context: any,position: Vector3,halfHeight: number): Vector3
 	local r=assert(rooms[context.FloorId],"Drop room absent")
@@ -214,8 +217,12 @@ local function commit(player: Player)
 			char:PivotTo(r.Arrival)
 			root.AssemblyLinearVelocity=Vector3.zero;root.AssemblyAngularVelocity=Vector3.zero
 			if arrivalSafe and #records > 0 then
-				storeCargo(player, r)
-				records = {}
+				if p.ServerInitiated then
+					storeCargo(player, r)
+					records = {}
+				else
+					error("CARRYING_RELIC")
+				end
 			else
 				for _,entry in records do
 					local item=entry.Ref;item.Part.CFrame=r.Arrival*(source:ToObjectSpace(entry.Position))
@@ -278,8 +285,9 @@ local function take(s: any,control: boolean): boolean
 	local now=os.clock();s[tk]=math.min(4,s[tk]+(now-s[at])*2);s[at]=now
 	if s[tk]<1 then return false end;s[tk]-=1;return true
 end
-function Service.Request(player: Player,r: any)
+function Service.Request(player: Player,r: any,serverInitiated: boolean?)
 	local s=createState(player)
+	local trusted = serverInitiated == true
 	local ok,err=Policy.Validate(r)
 	if not ok then if take(s,true) then reply(player,type(r)=="table" and type(r.RequestId)=="string" and r.RequestId:sub(1,64) or "INVALID","REJECTED",err) end;return end
 	local fp=Policy.Fingerprint(r)
@@ -366,10 +374,32 @@ function Service.Request(player: Player,r: any)
 		if s.RaidPass~=id then reject('INVALID_FLOOR');return end
 		s.RaidPass=nil
 	end
-	-- Phase 6 boss lock: once you have hurt this floor's summoned boss, travel stays sealed until it dies or your squad wipes.
-	if (r.Action=='VISIT' or r.Action=='HUB') and s.FloorId>0 and id~=s.FloorId and adapters.Combat and adapters.Combat.BossLocked and adapters.Combat.BossLocked(player,s.FloorId) then
-		if _G.DataManager and _G.DataManager.SendToast then _G.DataManager.SendToast(player,'Travel sealed|Defeat the boss first','WARN') end
-		reject('BOSS_LOCKED');return
+	-- Active bounty duel: block all tower travel, squad assignment, and recall until the duel resolves.
+	if (r.Action=='VISIT' or r.Action=='HUB' or r.Action=='ASSIGN' or r.Action=='RECALL') and adapters.Combat and adapters.Combat.IsInDuel and adapters.Combat.IsInDuel(player) then
+		if _G.DataManager and _G.DataManager.SendToast then _G.DataManager.SendToast(player,'Travel sealed|Finish your duel first','WARN') end
+		reject('IN_DUEL');return
+	end
+	-- Phase 6 boss lock: once you have hurt a summoned boss, travel and squad reassignment stay sealed until it dies or your squad wipes.
+	if (r.Action=='VISIT' or r.Action=='HUB' or r.Action=='ASSIGN' or r.Action=='RECALL') and adapters.Combat and adapters.Combat.BossLocked then
+		local lockedHere = s.FloorId > 0 and adapters.Combat.BossLocked(player, s.FloorId)
+		local lockedSquad = (r.Action=='ASSIGN' or r.Action=='RECALL') and s.SquadFloorId > 0 and adapters.Combat.BossLocked(player, s.SquadFloorId)
+		if lockedHere or lockedSquad then
+			if _G.DataManager and _G.DataManager.SendToast then _G.DataManager.SendToast(player,'Travel sealed|Defeat the boss first','WARN') end
+			reject('BOSS_LOCKED');return
+		end
+	end
+	-- Carried relics cannot be remotely teleport-banked via client TowerRemotes.Request; players must extract at the Sanctuary, a Boss Portal, or drop cargo first.
+	if (r.Action=='VISIT' or r.Action=='HUB') and not trusted then
+		local carrying = char:GetAttribute('CarryingRelic') ~= nil
+		if not carrying then
+			for _,a in pairs(adapters) do
+				if a.CaptureCargo and a.CaptureCargo(player) ~= nil then carrying = true; break end
+			end
+		end
+		if carrying then
+			if _G.DataManager and _G.DataManager.SendToast then _G.DataManager.SendToast(player,'Carrying relic|Bank at the Sanctuary or drop it first','WARN') end
+			reject('CARRYING_RELIC');return
+		end
 	end
 	if (r.Action=='VISIT' or r.Action=='ASSIGN') and id > 0 and not raidEntry then
 		local bypass = TowerFloorConfig.UnlockAllFloorsForTesting == true
@@ -393,7 +423,7 @@ function Service.Request(player: Player,r: any)
 		end
 	end
 	if r.Action=="ASSIGN" and s.SquadAssignment==id and s.SquadSize>0 then saveResult(s,r.RequestId,fp,reply(player,r.RequestId,"COMMITTED"));return end
-	local p={RequestId=r.RequestId,Fingerprint=fp,Action=r.Action,View=r.Action=="VISIT" or r.Action=="HUB",Character=char,
+	local p={RequestId=r.RequestId,Fingerprint=fp,Action=r.Action,View=r.Action=="VISIT" or r.Action=="HUB",ServerInitiated=trusted,Character=char,
 		CharacterGeneration=s.CharacterGeneration,LocationRevision=s.LocationRevision,SquadRevision=s.SquadRevision,Deadline=os.clock()+8,ViewEpoch=s.ViewEpoch+1}
 	s.Pending=p;reply(player,r.RequestId,"PENDING");publish()
 	local success,room=pcall(function() return id==0 and rooms[0] or Service.EnsureRoom(id) end)
@@ -415,15 +445,15 @@ function Service.Ready(player: Player,r: any)
 	if not p or not p.View or r.ContractVersion~=1 or r.RequestId~=p.RequestId or r.ReadyToken~=p.Token or r.ViewEpoch~=p.ViewEpoch or r.CharacterGeneration~=p.CharacterGeneration then return end
 	if r.Result=="READY" then commit(player) elseif r.Result=="FAILED" then finish(player,"REJECTED","STREAMING_FAILED") end
 end
-function Service.VisitFloor(player: Player,id: number,request: any?)
+function Service.VisitFloor(player: Player,id: number,request: any?,allowCargoBank: boolean?)
 	local s=createState(player)
 	local req = request or {ContractVersion=1,RequestId=Http:GenerateGUID(false),Action="VISIT",FloorId=id,CharacterGeneration=s.CharacterGeneration,ExpectedLocationRevision=s.LocationRevision,ExpectedSquadRevision=s.SquadRevision}
-	req.Action="VISIT";req.FloorId=id;Service.Request(player,req)
+	req.Action="VISIT";req.FloorId=id;Service.Request(player,req,allowCargoBank == true)
 end
-function Service.ReturnToHub(player: Player,request: any?)
+function Service.ReturnToHub(player: Player,request: any?,allowCargoBank: boolean?)
 	local s=createState(player)
 	local req = request or {ContractVersion=1,RequestId=Http:GenerateGUID(false),Action="HUB",CharacterGeneration=s.CharacterGeneration,ExpectedLocationRevision=s.LocationRevision,ExpectedSquadRevision=s.SquadRevision}
-	req.Action="HUB";Service.Request(player,req)
+	req.Action="HUB";Service.Request(player,req,allowCargoBank == true)
 end
 function Service.AssignSquad(player: Player,id: number,request: any?)
 	local s=createState(player)
@@ -561,7 +591,7 @@ function Service.Init()
 	for _,plot in plots:GetChildren() do local spawn=plot:FindFirstChild("PlotSpawn");if spawn and spawn:IsA("BasePart") then
 		local p=spawn.Position;table.insert(zones,{ZoneId=plot.Name,FloorId=0,RoomGeneration=1,LocalPolygonXZ={Vector2.new(p.X-60,p.Z-60),Vector2.new(p.X+60,p.Z-60),Vector2.new(p.X+60,p.Z+60),Vector2.new(p.X-60,p.Z+60)},MinY=p.Y-15,MaxY=p.Y+60,CombatSafe=true,CanBankCargo=true,CanRecoverWipe=true})
 	end end
-	remotes.Request.OnServerEvent:Connect(Service.Request);remotes.Ready.OnServerEvent:Connect(Service.Ready)
+	remotes.Request.OnServerEvent:Connect(function(player: Player, r: any) Service.Request(player, r, false) end);remotes.Ready.OnServerEvent:Connect(Service.Ready)
 	local function playerAdded(player: Player)
 		createState(player)
 		local function added(char: Model)

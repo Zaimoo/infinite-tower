@@ -12,6 +12,7 @@ local HubLayout = require(Shared:WaitForChild("Config"):WaitForChild("HubLayout"
 local HeroCatalog = require(Shared:WaitForChild("Config"):WaitForChild("HeroCatalog"))
 local OutskirtsRules = require(Shared:WaitForChild("Util"):WaitForChild("OutskirtsRules"))
 local PlotQueue = require(Shared:WaitForChild("Util"):WaitForChild("PlotQueue"))
+local TravelGuard = require(Shared:WaitForChild("Util"):WaitForChild("TravelGuard"))
 
 local PlotsFolder = Workspace:WaitForChild("WaitingRoomPlots")
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -23,6 +24,7 @@ if not TeleportRequest then
 end
 
 local LastTeleportAt: { [Player]: number } = {}
+local travelGuard = TravelGuard.new()
 
 local FacilityPresence = require(script.Parent:WaitForChild("FacilityPresence"))
 local PlotManager = {}
@@ -349,7 +351,7 @@ function PlotManager.TeleportPlayerToPlot(player: Player)
 		end
 		local target = (targetCFrame :: CFrame).Position
 		local watchedChar = player.Character
-		for _, seconds in PLACE_EARLY_DELAYS do
+		for i, seconds in PLACE_EARLY_DELAYS do
 			task.wait(seconds)
 			if placeGeneration[player] ~= generation or player.Character ~= watchedChar or player.Parent ~= Players then
 				return
@@ -358,9 +360,11 @@ function PlotManager.TeleportPlayerToPlot(player: Player)
 			if hrp and (hrp.Position - target).Magnitude > PLACE_TOLERANCE then
 				placeOnPlot(player, plotModel)
 			end
-		end
-		if placeGeneration[player] == generation and player.Parent == Players then
-			player:SetAttribute("PlotTeleported", true)
+			-- The loading screen waits on this: mark it after the first settled check instead of
+			-- after every early check (the later checks still correct a late engine overwrite).
+			if i == 1 then
+				player:SetAttribute("PlotTeleported", true)
+			end
 		end
 		task.wait(PLACE_LATE_DELAY)
 		if placeGeneration[player] ~= generation or player.Character ~= watchedChar or player.Parent ~= Players then
@@ -446,8 +450,21 @@ function PlotManager.TeleportPlayerToTower(player: Player)
 end
 
 if TeleportRequest then
-	TeleportRequest.OnServerEvent:Connect(function(player: Player, destination: any)
-		if destination ~= "Island" and destination ~= "Hub" and destination ~= "Tower" and destination ~= "TowerGate" then
+	local function replyTeleport(player: Player, payload: { [string]: any })
+		if TeleportRequest then
+			TeleportRequest:FireClient(player, payload)
+		end
+	end
+
+	TeleportRequest.OnServerEvent:Connect(function(player: Player, destination: any, rawOpts: any)
+		local opts = TravelGuard.ParseRequestOptions(rawOpts)
+		local normDest = TravelGuard.NormalizeDestination(destination)
+		if not normDest then
+			replyTeleport(player, {
+				RequestId = opts.RequestId,
+				Status = "DENIED",
+				Reason = "INVALID_DESTINATION",
+			})
 			return
 		end
 
@@ -455,10 +472,34 @@ if TeleportRequest then
 		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 		local humanoid = char and char:FindFirstChildOfClass("Humanoid")
 		if not char or not hrp or not humanoid or humanoid.Health <= 0 then
+			replyTeleport(player, {
+				RequestId = opts.RequestId,
+				Destination = destination,
+				Status = "DENIED",
+				Reason = "NOT_ALIVE",
+				Message = "Can't travel right now.",
+			})
 			return
 		end
 		-- Queued (server full) players wait behind the loading screen until they have a plot.
 		if not plotQueue.PlayerToPlot[player] then
+			replyTeleport(player, {
+				RequestId = opts.RequestId,
+				Destination = destination,
+				Status = "DENIED",
+				Reason = "QUEUED",
+				Message = "Waiting for your fortress plot.",
+			})
+			return
+		end
+		if normDest == "Island" and not PlotManager.GetPlayerPlotModel(player) then
+			replyTeleport(player, {
+				RequestId = opts.RequestId,
+				Destination = destination,
+				Status = "DENIED",
+				Reason = "NO_PLOT",
+				Message = "Your fortress is still preparing.",
+			})
 			return
 		end
 
@@ -466,6 +507,12 @@ if TeleportRequest then
 		local now = os.clock()
 		local last = LastTeleportAt[player] or 0
 		if now - last < 1.5 then
+			replyTeleport(player, {
+				RequestId = opts.RequestId,
+				Destination = destination,
+				Status = "DENIED",
+				Reason = "COOLDOWN",
+			})
 			return
 		end
 
@@ -475,6 +522,13 @@ if TeleportRequest then
 			if dm and dm.SendToast then
 				dm.SendToast(player, "Can't travel|Finish the duel first", "WARN")
 			end
+			replyTeleport(player, {
+				RequestId = opts.RequestId,
+				Destination = destination,
+				Status = "DENIED",
+				Reason = "IN_DUEL",
+				Message = "Finish the duel first.",
+			})
 			return
 		end
 
@@ -487,32 +541,100 @@ if TeleportRequest then
 				if dm and dm.SendToast then
 					dm.SendToast(player, "Travel sealed|Defeat the boss first", "WARN")
 				end
+				replyTeleport(player, {
+					RequestId = opts.RequestId,
+					Destination = destination,
+					Status = "DENIED",
+					Reason = "BOSS_LOCKED",
+					Message = "Defeat the boss first.",
+				})
 				return
 			end
 		end
 
-		-- 4. Contested cargo guard: drop a carried relic prior to teleporting
-		local carrying = char:GetAttribute("CarryingRelic") ~= nil
-		if carrying then
+		-- 4. Contested cargo guard: require explicit, relic-bound consent before dropping a carried relic.
+		local carriedInfo: TravelGuard.CarriedRelic? = nil
+		if _G.RelicService and _G.RelicService.GetCarriedRelicInfo then
+			carriedInfo = _G.RelicService.GetCarriedRelicInfo(player)
+		elseif char:GetAttribute("CarryingRelic") ~= nil then
+			local tierId = tostring(char:GetAttribute("CarryingRelic"))
+			local relicId = tonumber(char:GetAttribute("CarryingRelicId")) or 0
+			carriedInfo = { RelicId = relicId, TierId = tierId, DisplayName = tierId }
+		end
+
+		local decision = travelGuard:Evaluate(player.UserId, destination, now, opts, carriedInfo)
+		if decision.Action == "REQUIRE_CONFIRM" then
+			-- Notify legacy clients (no RequestId) via toast as well, without dropping their relic.
+			if opts.RequestId == nil then
+				local dm = getDataManager()
+				if dm and dm.SendToast then
+					dm.SendToast(player, "Carrying relic|Bank it at a sanctuary before traveling", "WARN")
+				end
+			end
+			replyTeleport(player, {
+				RequestId = opts.RequestId,
+				Destination = destination,
+				Status = "CONFIRM_RELIC_DROP",
+				Reason = decision.Reason,
+				ConfirmToken = decision.ConfirmToken,
+				RelicId = decision.RelicId,
+				RelicTierId = decision.RelicTierId,
+				RelicName = decision.RelicName,
+			})
+			return
+		elseif decision.Action ~= "ALLOW" then
+			replyTeleport(player, {
+				RequestId = opts.RequestId,
+				Destination = destination,
+				Status = "DENIED",
+				Reason = decision.Reason,
+			})
+			return
+		end
+
+		if decision.ShouldDropRelic then
+			local dropped = false
 			if _G.RelicService and _G.RelicService.DropCarriedRelic then
-				_G.RelicService.DropCarriedRelic(player)
+				dropped = _G.RelicService.DropCarriedRelic(player) == true
+			end
+			local stillCarrying = if _G.RelicService and _G.RelicService.GetCarriedRelic
+				then _G.RelicService.GetCarriedRelic(player) ~= nil
+				else char:GetAttribute("CarryingRelic") ~= nil
+			if not dropped or stillCarrying then
+				local dm = getDataManager()
+				if dm and dm.SendToast then
+					dm.SendToast(player, "Travel cancelled|Couldn't drop your relic safely", "WARN")
+				end
+				replyTeleport(player, {
+					RequestId = opts.RequestId,
+					Destination = destination,
+					Status = "DENIED",
+					Reason = "DROP_FAILED",
+					Message = "Couldn't drop your relic safely.",
+				})
+				return
 			end
 			local dm = getDataManager()
 			if dm and dm.SendToast then
-				dm.SendToast(player, "Dropped|Contested loot can't travel", "INFO")
+				dm.SendToast(player, "Relic dropped|Left behind on departure", "INFO")
 			end
 		end
 
 		-- 5. Execute teleport
 		LastTeleportAt[player] = now
-		if destination == "Island" then
+		if normDest == "Island" then
 			PlotManager.TeleportPlayerToPlot(player)
 			PlotManager.RefreshPlotVisuals(player)
-		elseif destination == "Hub" then
+		elseif normDest == "Hub" then
 			PlotManager.TeleportPlayerToHub(player)
-		elseif destination == "Tower" or destination == "TowerGate" then
+		elseif normDest == "TowerGate" then
 			PlotManager.TeleportPlayerToTower(player)
 		end
+		replyTeleport(player, {
+			RequestId = opts.RequestId,
+			Destination = destination,
+			Status = "OK",
+		})
 	end)
 end
 
@@ -755,8 +877,20 @@ local function applyPlotClaim(player: Player, chosenIdx: number)
 			local needsAltarFacing = guide ~= nil and guide.Enabled == true and not guide.Facts.Summon
 			-- Re-face a brand-new Master toward their Summoning Altar now the guide state is known,
 			-- or trigger placement if it hasn't run yet.
-			if needsAltarFacing or (not placeGeneration[player] and player:GetAttribute("PlotTeleported") ~= true) then
+			if not placeGeneration[player] and player:GetAttribute("PlotTeleported") ~= true then
 				PlotManager.TeleportPlayerToPlot(player)
+			elseif needsAltarFacing then
+				-- Already placed (or placing): turn in place rather than restarting the placement,
+				-- which used to cancel the pending checks and delay PlotTeleported again.
+				local plotModel = PlotManager.GetPlayerPlotModel(player)
+				local char = player.Character
+				local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+				local target = plotModel and plotTargetCFrame(player, plotModel)
+				if char and hrp and target and (hrp.Position - target.Position).Magnitude <= PLACE_TOLERANCE then
+					char:PivotTo(CFrame.new(hrp.Position) * target.Rotation)
+				else
+					PlotManager.TeleportPlayerToPlot(player)
+				end
 			end
 		end
 		PlotManager.RefreshPlotVisuals(player)
@@ -764,7 +898,8 @@ local function applyPlotClaim(player: Player, chosenIdx: number)
 end
 
 local function onCharacterAdded(player: Player, _char: Model)
-	task.wait(0.25)
+	-- Short: TeleportPlayerToPlot re-checks the placement after the engine's own spawn step anyway.
+	task.wait(0.1)
 	if player.Parent ~= Players then
 		return
 	end
@@ -831,6 +966,7 @@ Players.PlayerAdded:Connect(assignPlotToPlayer)
 Players.PlayerRemoving:Connect(function(player: Player)
 	LastTeleportAt[player] = nil
 	placeGeneration[player] = nil
+	travelGuard:Forget(player.UserId)
 	local idx, wasQueued = plotQueue:Release(player)
 	if wasQueued then
 		broadcastQueuePositions()
