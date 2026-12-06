@@ -66,6 +66,12 @@ local nursery: ViewportFrame? = nil
 local masters: { [Model]: { [string]: Master } } = {}
 local PRUNE_SECONDS = 2
 local prunedAt = 0
+-- The nursery starts filling only once a 3D portrait is first asked for, not on join: warming every
+-- hero rig (~50 parts each) into PlayerGui during the loading reveal was a join-time freeze.
+local nurseryArmed = false
+-- Set once every template has its spares; cleared when a spare is taken or the Heroes folder
+-- changes, so an idle HUD does not list the folder every frame.
+local sparesFull = false
 
 local function framingKey(entry: Lazy): string
 	return if entry.FullBody then "Full" elseif entry.CloseUp then "CloseUp" else "Bust"
@@ -191,6 +197,7 @@ local function takeSpare(template: Model, now: number): Model?
 	for i, spare in list do
 		if now - spare.At >= STAGE_SECONDS then
 			table.remove(list, i)
+			sparesFull = false
 			return spare.Model
 		end
 	end
@@ -221,10 +228,18 @@ local function pruneTemplates(folder: Instance)
 end
 
 -- Top up the nursery, one hero's spare at a time, within what is left of the frame's budget.
+local watchedHeroFolder: Instance? = nil
 local function refillSpares(budget: number, now: number): number
+	if not nurseryArmed or sparesFull then return budget end
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
 	local folder = assets and assets:FindFirstChild("Heroes")
 	if not folder then return budget end
+	if watchedHeroFolder ~= folder then
+		watchedHeroFolder = folder
+		folder.ChildAdded:Connect(function() sparesFull = false end)
+		folder.ChildRemoved:Connect(function() sparesFull = false end)
+	end
+	local startBudget = budget
 	if now - prunedAt >= PRUNE_SECONDS then
 		prunedAt = now
 		pruneTemplates(folder)
@@ -243,6 +258,7 @@ local function refillSpares(budget: number, now: number): number
 			end
 		end
 	end
+	if budget == startBudget then sparesFull = true end -- a full pass found nothing to add
 	return budget
 end
 
@@ -295,6 +311,8 @@ local function buildRig(entry: Lazy, model: Model)
 end
 
 local function stepLazyRigs()
+	-- Idle: no portraits, nothing queued or staging, and the nursery is full (or not armed yet).
+	if #entries == 0 and #pending == 0 and #staging == 0 and (sparesFull or not nurseryArmed) then return end
 	-- Look at a slice of the portraits each frame, dropping destroyed ones as we pass.
 	local n = math.min(CHECKS_PER_FRAME, #entries)
 	for _ = 1, n do
@@ -364,6 +382,7 @@ function HeroCard.Portrait(parent: Instance, hero: any, framing: (boolean | "Clo
 	local folder = assets and assets:FindFirstChild("Heroes")
 	local template = folder and folder:FindFirstChild(hero.TemplateId or "")
 	if template and template:IsA("Model") then
+		nurseryArmed = true
 		local viewport = T.New("ViewportFrame", {
 			Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
 			-- Templates face -Z and the camera stands in front of them, so the light has to travel

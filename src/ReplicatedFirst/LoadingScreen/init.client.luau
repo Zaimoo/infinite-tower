@@ -7,12 +7,13 @@
 -- The screen stays up until the critical assets and the hub have finished loading. Skip appears after
 -- SKIP_AFTER seconds, and HARD_CAP is only a safety net against a stalled connection. Background
 -- assets keep preloading after the reveal.
--- While it is up, PreviewWarmup renders every hero and weapon template behind it, so their meshes
--- and textures are decoded before a hero card or artifact card first shows them.
--- It also streams the whole hub in (HubLayout.StreamPreloadPoints), so walking past plots and the tower
--- later does not hitch on streaming bursts; the place keeps it loaded (StreamOutBehavior = LowMemory).
--- A stream request can return before its area has fully arrived, so the hub counts as loaded once every
--- request is done and no hub part has streamed in for HUB_SETTLE_QUIET seconds.
+-- The phases run side by side, not one after another: the critical preload, PreviewWarmup (renders
+-- every hero and weapon template so their meshes decode before a card shows them) and the critical
+-- hub stream (the Commons centre and the player's own plot) all start together once the game loads.
+-- The rest of the hub (HubLayout.StreamPreloadPoints) streams after the reveal, so walking past plots
+-- and the tower later does not hitch; the place keeps it loaded (StreamOutBehavior = LowMemory).
+-- A stream request can return before its area has fully arrived, so the critical stream counts as
+-- done once its requests are done and no hub part has streamed in for HUB_SETTLE_QUIET seconds.
 
 local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
@@ -27,12 +28,13 @@ local CHARACTER_GUARD = 3 -- brief wait for character / Waiting Room camera to s
 local POST_ASSIGN_TELEPORT_GUARD = 6 -- longest wait for PlotTeleported after leaving the queue
 local MIN_VISIBLE = 1.35 -- keep the centered logo up long enough to read cleanly, even on warm cache
 local CHUNK = 20 -- assets per PreloadAsync call
+local PRELOAD_WORKERS = 4 -- PreloadAsync calls in flight at once, so one slow asset does not stall the rest
 local WIPE_TIME = 0.60
 local WARMUP_DISPLAY_ORDER = -1000 -- under the HUD as well as under this screen
 local WARMUP_LINGER = 2 -- seconds the warm-up keeps rendering after the critical pass
 local HUB_STREAM_PARALLEL = 6 -- stream requests in flight at once
 local HUB_REQUEST_TIMEOUT = 30 -- longest a single stream request may take
-local HUB_SETTLE_QUIET = 1 -- seconds with no hub part arriving before the hub counts as loaded
+local HUB_SETTLE_QUIET = 0.5 -- seconds with no hub part arriving before the critical hub counts as loaded
 -- Server-built hub geometry; client effects live elsewhere, so arrivals here are streaming.
 local HUB_CONTAINERS = { "WaitingRoomPlots", "BaseOverhaulGeometry" }
 
@@ -76,35 +78,62 @@ local queueConns: { RBXScriptConnection } = {
 syncQueueUI()
 
 -- Preload the loading screen's own stickman cutout logo so it reveals razor-sharp without pop-in.
-pcall(function()
-	ContentProvider:PreloadAsync(view.PreloadTargets)
-end)
+-- Bounded, so a slow logo fetch cannot hold up the loader below.
+do
+	local logoDone = false
+	task.spawn(function()
+		pcall(function()
+			ContentProvider:PreloadAsync(view.PreloadTargets)
+		end)
+		logoDone = true
+	end)
+	local logoStart = os.clock()
+	while not logoDone and os.clock() - logoStart < 1.5 do
+		task.wait()
+	end
+end
 view:RevealLogo()
 
 local failedIds: { string } = {}
+-- Chunks are pulled by PRELOAD_WORKERS threads; returns once every chunk is done.
 local function preload(list: { any })
 	local total = #list
 	if total == 0 then
 		return
 	end
-	local i = 1
-	while i <= total do
-		local chunk = table.move(list, i, math.min(i + CHUNK - 1, total), 1, {})
-		pcall(function()
-			ContentProvider:PreloadAsync(chunk, function(contentId: string, fetchStatus: Enum.AssetFetchStatus)
-				-- Ignore empty contentId callbacks emitted by Roblox for TextLabels using custom FontFamily assets.
-				if contentId ~= "" and (fetchStatus == Enum.AssetFetchStatus.Failure or fetchStatus == Enum.AssetFetchStatus.TimedOut) then
-					table.insert(failedIds, contentId)
-				end
+	local nextStart = 1
+	local running = 0
+	local function worker()
+		while nextStart <= total do
+			local first = nextStart
+			nextStart += CHUNK
+			local chunk = table.move(list, first, math.min(first + CHUNK - 1, total), 1, {})
+			pcall(function()
+				ContentProvider:PreloadAsync(chunk, function(contentId: string, fetchStatus: Enum.AssetFetchStatus)
+					-- Ignore empty contentId callbacks emitted by Roblox for TextLabels using custom FontFamily assets.
+					if contentId ~= "" and (fetchStatus == Enum.AssetFetchStatus.Failure or fetchStatus == Enum.AssetFetchStatus.TimedOut) then
+						table.insert(failedIds, contentId)
+					end
+				end)
 			end)
-		end)
-		i += CHUNK
+		end
+		running -= 1
+	end
+	for _ = 1, math.min(PRELOAD_WORKERS, math.ceil(total / CHUNK)) do
+		running += 1
+		task.spawn(worker)
+	end
+	while running > 0 do
+		task.wait(0.05)
 	end
 end
 
 local backgroundTargets: { any } = {}
+local backgroundReady = false
 local warmup: PreviewWarmup.Warmup? = nil
+local warmupSettled = false -- startWarmup returned (with or without a warm-up)
 local criticalDone = false
+local deferredStreamPoints: { Vector3 } = {}
 
 -- Render every hero and weapon template behind the screen (see PreviewWarmup).
 local function startWarmup()
@@ -117,6 +146,7 @@ local function startWarmup()
 		end
 	end
 	local ok, result = pcall(PreviewWarmup.Start, playerGui, WARMUP_DISPLAY_ORDER, folders)
+	warmupSettled = true
 	if not ok then
 		warn(`[LoadingScreen] preview warm-up failed: {result}`)
 		return
@@ -125,6 +155,25 @@ local function startWarmup()
 	if closing then
 		result.Shrink() -- reveal started while building: keep it tucked out of sight
 	end
+end
+
+-- The player's own plot, once the server has handed it out (plots carry OwnerUserId).
+local function ownPlotPosition(): Vector3?
+	local plots = workspace:FindFirstChild("WaitingRoomPlots")
+	if not plots then
+		return nil
+	end
+	for _, plot in plots:GetChildren() do
+		if plot:IsA("Model") and plot:GetAttribute("OwnerUserId") == player.UserId then
+			local anchor = plot:FindFirstChild("PlotBeaconAnchor")
+			local part = anchor and (anchor:FindFirstChild("AnchorPart") or (if anchor:IsA("BasePart") then anchor else nil))
+			if part and part:IsA("BasePart") then
+				return part.Position
+			end
+			return plot:GetPivot().Position
+		end
+	end
+	return nil
 end
 
 -- Streams the hub in behind the screen, a few points at a time, and returns once it has all arrived (every
@@ -141,7 +190,27 @@ local function streamHub(configFolder: Instance?)
 		warn(`[LoadingScreen] hub stream points failed: {result}`)
 		return
 	end
-	local points = result :: { Vector3 }
+	local all = result :: { Vector3 }
+	-- Behind the curtain: the player's own plot and the Commons centre. Every other point streams
+	-- after the reveal (streamDeferred), instead of holding the screen for the whole hub.
+	local points: { Vector3 } = {}
+	local own = ownPlotPosition()
+	if own then
+		table.insert(points, own)
+	end
+	local nearestToCentre: Vector3? = nil
+	for _, point in all do
+		if not nearestToCentre or point.Magnitude < (nearestToCentre :: Vector3).Magnitude then
+			nearestToCentre = point
+		end
+	end
+	for _, point in all do
+		if point == nearestToCentre then
+			table.insert(points, point)
+		else
+			table.insert(deferredStreamPoints, point)
+		end
+	end
 
 	local lastArrival = os.clock()
 	local connections: { RBXScriptConnection } = {}
@@ -190,8 +259,16 @@ task.spawn(function()
 		end
 	end
 
-	-- Preload critical assets and warm up hero/weapon ViewportFrames.
 	local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared", 10)
+
+	-- Three phases at once: the critical hub stream, the preview warm-up and the critical preload.
+	local streamDone = false
+	task.spawn(function()
+		streamHub(Shared and Shared:FindFirstChild("Config"))
+		streamDone = true
+	end)
+	task.spawn(startWarmup)
+
 	local utilFolder = Shared and Shared:WaitForChild("Util", 10)
 	local manifestModule = utilFolder and utilFolder:WaitForChild("PreloadManifest", 10)
 	if manifestModule and manifestModule:IsA("ModuleScript") then
@@ -200,16 +277,17 @@ task.spawn(function()
 		end)
 		if ok then
 			backgroundTargets = result.Background
-			startWarmup() -- after Collect, which has waited for the template folders
 			preload(result.Critical)
 		else
 			warn(`[LoadingScreen] manifest failed: {result}`)
 		end
 	end
+	backgroundReady = true
 	criticalDone = true
 
-	-- Stream every plot, the Commons and the tower in now rather than in bursts while walking.
-	streamHub(Shared and Shared:FindFirstChild("Config"))
+	while not streamDone and not finished do
+		task.wait(0.05)
+	end
 
 	-- Give the player character / Waiting Room camera a brief moment to spawn behind the curtain.
 	local charWaitStart = os.clock()
@@ -273,12 +351,31 @@ view:Destroy()
 player:SetAttribute("ClientLoaded", true)
 
 task.spawn(function()
-	while not criticalDone do
+	while not criticalDone or not warmupSettled do
 		task.wait(0.25)
 	end
 	task.wait(WARMUP_LINGER)
 	if warmup then
 		warmup.Destroy()
+	end
+end)
+
+-- The rest of the hub (other plots, the Commons ring, the causeway and tower plaza), a couple of
+-- requests at a time so it does not compete with the first seconds of play.
+task.spawn(function()
+	while not criticalDone do
+		task.wait(0.25)
+	end
+	local nextIndex = 1
+	local function worker()
+		while nextIndex <= #deferredStreamPoints do
+			local point = deferredStreamPoints[nextIndex]
+			nextIndex += 1
+			pcall(player.RequestStreamAroundAsync, player, point, HUB_REQUEST_TIMEOUT)
+		end
+	end
+	for _ = 1, 2 do
+		task.spawn(worker)
 	end
 end)
 
@@ -289,7 +386,7 @@ end
 -- Background assets: no UI, no cap. Wait for the critical pass's targets to be known if skipped early.
 task.spawn(function()
 	local waited = 0
-	while #backgroundTargets == 0 and waited < 30 do
+	while not backgroundReady and waited < 30 do
 		task.wait(0.5)
 		waited += 0.5
 	end

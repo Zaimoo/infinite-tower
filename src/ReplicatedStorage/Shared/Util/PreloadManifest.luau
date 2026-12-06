@@ -1,10 +1,10 @@
 --!strict
 -- ReplicatedStorage/Shared/Util/PreloadManifest.luau
 -- What the join loading screen (ReplicatedFirst/LoadingScreen) preloads with ContentProvider:PreloadAsync.
---   Critical: blocks the loading bar. Hero rig templates (HeroCard portraits clone these; they carry
---     the faces and hair meshes), weapon templates (with their meshes), UI images and sounds, and
---     the HUD that is already built.
---   Background: preloaded after the screen fades. Raid boss and portal meshes, weapon VFX.
+--   Critical: blocks the loading bar. UI images and sounds, and the HUD that is already built.
+--   Background: preloaded after the screen fades. Hero rig templates (HeroCard portraits clone these;
+--     they carry the faces and hair meshes) and weapon templates first, then raid boss and portal
+--     meshes and weapon VFX. Heroes and weapons used to be Critical: ~900 meshes held the curtain.
 -- Passing a bare content ID string to PreloadAsync fails for modern Image assets as well as
 -- meshes and sounds ("Asset type does not match requested type"). ScanAssets therefore works out
 -- each ID's kind from the config keys above it, and Collect wraps every ID in a matching instance
@@ -177,16 +177,17 @@ function PreloadManifest.Collect(): Manifest
 	local critical: { Target } = {}
 	local background: { Target } = {}
 
-	-- Critical instances: hero and weapon templates, then the HUD the controllers have already built.
+	-- Background instances (first in line after the reveal): hero and weapon templates.
 	local assets = ReplicatedStorage:WaitForChild("Assets", MODULE_WAIT)
 	if assets then
 		for _, name in { "Heroes", "Weapons" } do
 			local folder = assets:WaitForChild(name, MODULE_WAIT)
 			if folder then
-				PreloadManifest.ContentInstances(folder, critical)
+				PreloadManifest.ContentInstances(folder, background)
 			end
 		end
 	end
+	-- Critical instances: the HUD the controllers have already built.
 	local playerGui = player:FindFirstChildOfClass("PlayerGui")
 	if playerGui then
 		for _, gui in playerGui:GetChildren() do

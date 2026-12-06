@@ -172,7 +172,26 @@ function ArtifactPreview.Show(host: GuiObject, templateId: string?, options: Pre
 	if spin then
 		local base = model:GetPivot()
 		local angle = 0
+		-- Hidden previews (a closed window, an off-screen tab) do not spin. Visibility is an
+		-- ancestor walk, so it is sampled a few times a second rather than every frame.
+		local shown = false
+		local checkIn = 0
+		local function onScreen(): boolean
+			local node: Instance? = viewport
+			while node do
+				if node:IsA("GuiObject") and not node.Visible then return false end
+				if node:IsA("LayerCollector") then return node.Enabled end
+				node = node.Parent
+			end
+			return false
+		end
 		spinning = RunService.RenderStepped:Connect(function(dt)
+			checkIn -= dt
+			if checkIn <= 0 then
+				checkIn = 0.25
+				shown = onScreen()
+			end
+			if not shown then return end
 			angle = (angle + dt * 0.9) % (math.pi * 2)
 			model:PivotTo(CFrame.Angles(0, angle, 0) * base)
 		end)
