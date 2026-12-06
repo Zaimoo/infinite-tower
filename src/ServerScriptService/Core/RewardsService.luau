@@ -25,6 +25,7 @@ local HubLayout = require(ReplicatedStorage.Shared.Config.HubLayout)
 local GroupChestMeshHydrator = require(ReplicatedStorage.Assets.GroupChestMeshHydrator)
 local RewardRules = require(ReplicatedStorage.Shared.Util.RewardRules)
 local RewardCodes = require(script.Parent.RewardCodes)
+local RewardCodeRules = require(script.Parent.RewardCodeRules)
 local FrontierIncome = require(ReplicatedStorage.Shared.Util.FrontierIncome)
 local WorldSignStyle = require(ReplicatedStorage.Shared.Util.WorldSignStyle)
 local CommunityBoards = require(script.Parent.CommunityBoards)
@@ -44,6 +45,12 @@ local syncRemote: RemoteEvent? = nil
 local PLAYTIME_TICK = 5
 local MAX_REQUESTS_PER_SECOND = 4
 local CODE_COOLDOWN = 2 -- seconds between code attempts, so codes cannot be guessed in bulk
+local LIVE_CODES_KEY = "promoCodes" -- Creator Hub experience config (JSON), see RewardCodeRules
+local LIVE_CODES_ATTEMPTS = 3
+local LIVE_CODES_RETRY_SECONDS = 10
+
+-- Built-in codes until the live config loads; then built-ins overlaid with the config's codes.
+local activeCodes: { [string]: any } = RewardCodes
 
 local recentRequests: { [Player]: { number } } = {}
 local lastCodeAttempt: { [Player]: number } = {}
@@ -265,7 +272,7 @@ local function handle(player: Player, action: any, arg: any): any
 			return reply(player, profile, false, "Wait a moment before trying another code.")
 		end
 		lastCodeAttempt[player] = clock
-		reward, problem = RewardRules.RedeemCode(state, now, arg, RewardCodes)
+		reward, problem = RewardRules.RedeemCode(state, now, arg, activeCodes)
 		title = "Code redeemed"
 	elseif action == "CLAIM_GROUP_CHEST" then
 		if state.GroupChest.Claimed then
@@ -468,8 +475,68 @@ function RewardsService.BuildGroupChestStation(parent: Instance): (Model, Proxim
 	return primaryModel, primaryPrompt
 end
 
+--============================================================================
+-- Live promo codes (Creator Hub → Configs → promoCodes)
+--============================================================================
+
+-- Rebuilds activeCodes from a config snapshot. A missing key means built-ins only; a value that is
+-- not valid JSON keeps whatever codes were active, so a half-typed edit never wipes live codes.
+local function applyLiveCodes(snapshot: any)
+	local ok, raw = pcall(function() return snapshot:GetValue(LIVE_CODES_KEY) end)
+	if not ok then
+		warn("[RewardsService] could not read the promoCodes config: " .. tostring(raw))
+		return
+	end
+	if raw == nil then
+		activeCodes = RewardCodes
+		return
+	end
+	if type(raw) == "string" then
+		local HttpService = game:GetService("HttpService")
+		local decoded
+		ok, decoded = pcall(function() return HttpService:JSONDecode(raw) end)
+		if not ok then
+			warn("[RewardsService] the promoCodes config is not valid JSON; keeping the current codes")
+			return
+		end
+		raw = decoded
+	end
+	local live, problems = RewardCodeRules.Parse(raw)
+	for _, message in problems do warn("[RewardsService] promoCodes skipped " .. message) end
+	activeCodes = RewardCodeRules.Merge(RewardCodes, live)
+	local count = 0
+	for _ in live do count += 1 end
+	print(string.format("[RewardsService] loaded %d live promo code(s) from Creator Hub", count))
+end
+
+-- ConfigService is server-only, so the codes never reach clients. GetConfigAsync throws when the
+-- first load fails (Studio without a published place, an outage); after a few tries the built-in
+-- codes stay in use for this server.
+local function loadLiveCodes()
+	local found, ConfigService = pcall(function() return (game :: any):GetService("ConfigService") end)
+	if not found then return end
+	for attempt = 1, LIVE_CODES_ATTEMPTS do
+		local ok, snapshot = pcall(function() return ConfigService:GetConfigAsync() end)
+		if ok and snapshot then
+			applyLiveCodes(snapshot)
+			snapshot.UpdateAvailable:Connect(function()
+				local refreshed, err = pcall(function() snapshot:Refresh() end)
+				if refreshed then
+					applyLiveCodes(snapshot)
+				else
+					warn("[RewardsService] promoCodes refresh failed: " .. tostring(err))
+				end
+			end)
+			return
+		end
+		if attempt < LIVE_CODES_ATTEMPTS then task.wait(LIVE_CODES_RETRY_SECONDS) end
+	end
+	warn("[RewardsService] experience configs unavailable; using the built-in promo codes only")
+end
+
 function RewardsService.Init(dependencies: Dependencies)
 	deps = dependencies
+	task.spawn(loadLiveCodes)
 
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
 	local folder = remotes:FindFirstChild("RewardsRemotes")

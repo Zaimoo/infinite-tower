@@ -7,6 +7,10 @@
 -- redeem a code once. `Expires` is an optional Unix time (UTC) after which the code stops working.
 -- To retire a code, set Expires in the past rather than deleting it, so the key is never reused
 -- for a second payout.
+--
+-- These are the built-in codes. Codes can also be added or retired live, without republishing, in
+-- Creator Hub → Configs → `promoCodes` (JSON, same shape); see RewardCodeRules. A live entry with the
+-- same key replaces the one here.
 
 export type Code = { Reward: { Gold: number?, Gems: number?, PromotionStones: number? }, Expires: number? }
 

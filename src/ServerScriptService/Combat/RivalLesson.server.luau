@@ -102,7 +102,7 @@ end
 
 -- The Rival's body: a plain avatar with its name over its head. Cosmetic: the duel uses its
 -- server-run squad, never this model. nil if the avatar can't be built (the lesson still runs).
-local function buildBody(at: Vector3): Model?
+local function buildBody(at: Vector3, player: Player): Model?
 	local ok, model = pcall(function()
 		local description = Instance.new("HumanoidDescription")
 		local navy, crimson = Color3.fromRGB(28, 32, 52), Color3.fromRGB(150, 32, 44)
@@ -113,10 +113,32 @@ local function buildBody(at: Vector3): Model?
 	end)
 	if not ok or not model then return nil end
 	model.Name = "RivalMaster"
+	model:SetAttribute("RivalFor", player.UserId) -- the onboarding guide finds this player's Rival by it
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		humanoid.DisplayName = RIVAL_NAME
+		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None -- the plate below replaces it
 		humanoid.WalkSpeed = 18
+	end
+	-- A crimson plate in the Loot Thief tag's style, so the Rival reads as "another Master", not a mob.
+	local head = model:FindFirstChild("Head")
+	if head then
+		local plate = Instance.new("BillboardGui")
+		plate.Name = "RivalTag"
+		plate.Size = UDim2.fromOffset(170, 30)
+		plate.StudsOffset = Vector3.new(0, 3.2, 0)
+		plate.AlwaysOnTop = true
+		plate.MaxDistance = 220
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.fromScale(1, 1)
+		label.BackgroundTransparency = 1
+		label.Font = Enum.Font.GothamBlack
+		label.Text = "RIVAL MASTER"
+		label.TextColor3 = Color3.fromRGB(255, 96, 96)
+		label.TextStrokeTransparency = 0.35
+		label.TextSize = 18
+		label.Parent = plate
+		plate.Parent = head
 	end
 	model:PivotTo(CFrame.new(at + Vector3.new(0, 3, 0)))
 	model.Parent = Workspace
@@ -160,6 +182,14 @@ local function finish(player: Player, lesson: Lesson, finished: boolean)
 	if finished then
 		-- If the Rival never got its duel (the player banked the relic first), the step still passes.
 		if dm and dm.ReportProgress then dm.ReportProgress(player, "DuelLesson") end
+		-- Say what the lesson was: the same rules hold between real Masters.
+		if dm and player.Parent == Players then
+			task.delay(3, function()
+				if player.Parent == Players then
+					dm.SendToast(player, "That's a bounty duel|Steal a relic and any Master nearby can duel you for it", "INFO")
+				end
+			end)
+		end
 	else
 		Attempts[player] = (Attempts[player] or 0) + 1
 		NextTry[player] = os.clock() + RETRY_SECONDS
@@ -198,8 +228,10 @@ local function begin(player: Player, state: any, root: BasePart, now: number)
 		Drop = drop, Approach = approach, RelicId = nil, Stole = false, Until = now + ARRIVE_SECONDS,
 	}
 	Lessons[player] = lesson
+	dm.SendToast(player, "A Rival Master appears|Another Master, out for loot. Watch them", "WARN")
+	nudgeGuide(player)
 	task.spawn(function()
-		local body = buildBody(approach)
+		local body = buildBody(approach, player)
 		if Lessons[player] ~= lesson then
 			if body then body:Destroy() end
 			return
@@ -215,12 +247,13 @@ local function dropRelic(player: Player, lesson: Lesson, now: number)
 	relic.TrainingFor = player.UserId
 	relic.KillerName = RIVAL_NAME
 	relic.LockedUserId, relic.LockExpiresAt, relic.LockKind = nil, 0, nil -- the Rival fumbled it: no seal
+	if relic.Part then relic.Part:SetAttribute("TrainingFor", player.UserId) end -- the guide's trail finds it by this
 	lesson.RelicId = relic.RelicId
 	lesson.Phase = "WAITING"
 	lesson.Until = now + WAIT_SECONDS
 	-- Step back from it.
 	walk(lesson.Body, lesson.Drop + towards(lesson.Drop, lesson.Approach, Vector3.new(0, 0, 1)) * 5 + Vector3.new(0, 3, 0))
-	dm.SendToast(player, "Rival dropped a relic|Take it before they do", "INFO")
+	dm.SendToast(player, "The Rival dropped a relic|Grab it: stealing is how relics change hands", "INFO")
 	nudgeGuide(player)
 end
 
@@ -274,6 +307,25 @@ local RivalLesson = {}
 function RivalLesson.RelicWaiting(player: Player): boolean
 	local lesson = Lessons[player]
 	return lesson ~= nil and lesson.Phase == "WAITING"
+end
+
+-- The running lesson's phase ("ARRIVING", "WAITING", "HUNTING", "DUELING", "LEAVING"), or nil.
+function RivalLesson.Phase(player: Player): string?
+	local lesson = Lessons[player]
+	return lesson and lesson.Phase
+end
+
+-- The lesson can still start this session: it is due and the attempts are not used up. The guide only
+-- says "a rival waits" while this holds.
+function RivalLesson.CanStart(player: Player): boolean
+	local _, _, dm = services()
+	return (Attempts[player] or 0) < MAX_ATTEMPTS and dm ~= nil and dm.RivalLessonDue ~= nil and dm.RivalLessonDue(player)
+end
+
+-- A lesson is running for this player in any phase (OnboardingService waits for it before settling
+-- a Duel step that can no longer be played).
+function RivalLesson.Active(player: Player): boolean
+	return Lessons[player] ~= nil
 end
 
 -- The Rival is coming for its relic, or duelling for it (the guide's Duel step).

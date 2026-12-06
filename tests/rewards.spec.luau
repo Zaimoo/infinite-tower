@@ -6,6 +6,7 @@
 local Config = require(nodes["ReplicatedStorage.Shared.Config.RewardsConfig"])
 local Rules = require(nodes["ReplicatedStorage.Shared.Util.RewardRules"])
 local Codes = require(nodes["ServerScriptService.Core.RewardCodes"])
+local CodeRules = require(nodes["ServerScriptService.Core.RewardCodeRules"])
 
 local passed = 0
 local function test(name: string, fn: () -> ())
@@ -166,6 +167,47 @@ test("rewards: codes are case-insensitive, one use per profile, and can expire",
 		assert(Rules.NormalizeCode(code) == code, "server code " .. code .. " is uppercase letters and digits")
 		assert(Rules.Describe(entry.Reward) ~= "", "server code " .. code .. " pays something")
 	end
+end)
+
+test("rewards: live codes from Creator Hub parse UTC dates exactly", function()
+	assert(CodeRules.ParseUtcTime("2026-01-05") == MONDAY, "bare date is 00:00 UTC")
+	assert(CodeRules.ParseUtcTime("2026-01-05T18:30") == MONDAY + 18 * 3600 + 30 * 60, "date and time")
+	assert(CodeRules.ParseUtcTime(" 2026-01-05 18:30:15Z ") == MONDAY + 18 * 3600 + 30 * 60 + 15, "space, seconds and Z")
+	assert(CodeRules.ParseUtcTime("1970-01-01") == 0 and CodeRules.ParseUtcTime("2000-03-01") == 951868800, "epoch and post-leap-day")
+	assert(CodeRules.ParseUtcTime("2028-02-29") ~= nil and CodeRules.ParseUtcTime("2026-02-29") == nil, "leap years")
+	for _, bad in { "", "2026-1-5", "2026-13-01", "2026-04-31", "2026-01-05T24:00", "2026-01-05T10:60", "2026-01-05T10:00:5", "05/01/2026", "2026-01-05 junk" } do
+		assert(CodeRules.ParseUtcTime(bad) == nil, "rejects " .. bad)
+	end
+end)
+
+test("rewards: live codes are validated entry by entry and overlay the built-ins", function()
+	local live, problems = CodeRules.Parse({
+		WINTER25 = { Reward = { Gems = 500, Gold = 10000 }, Expires = "2026-01-05" },
+		STONES = { Reward = { PromotionStones = 3 }, Expires = MONDAY },
+		lower = { Reward = { Gems = 1 } },
+		TYPO = { Reward = { Gems = 1 }, Expire = "2026-01-05" },
+		HUGE = { Reward = { Gems = 1000000 } },
+		FRACTION = { Reward = { Gold = 1.5 } },
+		NEGATIVE = { Reward = { Gold = -5 } },
+		HEROES = { Reward = { Heroes = 1 } },
+		EMPTY = { Reward = {} },
+		BADDATE = { Reward = { Gems = 1 }, Expires = "tomorrow" },
+		NOTOBJECT = 5,
+	})
+	assert(live.WINTER25 and live.WINTER25.Reward.Gems == 500 and live.WINTER25.Expires == MONDAY, "valid entry with a date")
+	assert(live.STONES and live.STONES.Reward.PromotionStones == 3 and live.STONES.Expires == MONDAY, "valid entry with a Unix time")
+	local count = 0
+	for _ in live do count += 1 end
+	assert(count == 2 and #problems == 9, "every bad entry is skipped with a reason")
+	local _, notTable = CodeRules.Parse("WINTER25")
+	assert(#notTable == 1, "a non-object value loads nothing")
+
+	local merged = CodeRules.Merge(Codes, { WELCOME = { Reward = { Gems = 1 }, Expires = MONDAY } })
+	assert(merged.WELCOME.Expires == MONDAY and Codes.WELCOME.Expires == nil, "live entry retires a built-in without mutating it")
+	assert(merged.TOWER == Codes.TOWER, "other built-ins stay")
+	local state = Rules.NewState()
+	assert(Rules.RedeemCode(state, MONDAY - 1, "winter-25", CodeRules.Merge(Codes, live)) ~= nil, "live code redeems before expiry")
+	assert(Rules.RedeemCode(Rules.NewState(), MONDAY, "WINTER25", live) == nil, "and stops at the expiry moment")
 end)
 
 test("rewards: grants add to balances and describe themselves", function()
