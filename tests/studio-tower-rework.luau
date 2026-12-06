@@ -3,7 +3,7 @@
 return function(firstFloor: number, lastFloor: number, keepPreviews: boolean?)
 	local Core=game.ServerScriptService.Core
 	local Builder=require(Core.TowerRoomBuilder)
-	local Layout=require(game.ReplicatedStorage.Shared.Config.TowerLayout)
+	local Layout=require(game.ServerScriptService.Core.TowerLayout)
 	local Combat=require(game.ReplicatedStorage.Shared.Config.FirstBiomeCombat)
 	local Protocol=require(game.ReplicatedStorage.Shared.Util.TowerProtocol)
 	local Navigation=require(Core.HeroNavigation)

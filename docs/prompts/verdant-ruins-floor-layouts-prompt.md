@@ -23,7 +23,7 @@ Neither of you breaks the runtime contracts described below.
 
 1. Follow `CLAUDE.md` and `AGENTS.md`. Use the `roblox-world-building`, `roblox-luau`, `roblox-npc-ai` and `roblox-performance` skills.
 2. Read `docs/GAME_DESIGN.MD` §3.3 (Dynamic Tower Room Architecture & Biomes), `docs/TOWER_NAVIGATION.md`, and `reference/infinite_towers_biomes.md` §1.
-3. Read all of `src/ReplicatedStorage/Shared/Config/TowerLayout.luau`. Then read the parts of `TowerRoomBuilder.luau`, `TowerBiomeAssets.luau`, `TowerPropClearance.luau`, `TowerNavigationGraph.luau`, `HeroNavigation.luau`, `SquadMovement.luau`, `TowerEncounterRuntime.luau`, `CampWaves.luau`, `FirstBiomeCombat.luau`, `TowerFloorConfig.luau` and `TowerEventService.server.luau` that consume the layout.
+3. Read all of `src/ServerScriptService/Core/TowerLayout.luau`. Then read the parts of `TowerRoomBuilder.luau`, `TowerBiomeAssets.luau`, `TowerPropClearance.luau`, `TowerNavigationGraph.luau`, `HeroNavigation.luau`, `SquadMovement.luau`, `TowerEncounterRuntime.luau`, `CampWaves.luau`, `FirstBiomeCombat.luau`, `TowerFloorConfig.luau` and `TowerEventService.server.luau` that consume the layout.
 4. Branch off `main` (`feat/verdant-floor-layouts`). Use conventional commits.
 
 ## The problem today
@@ -327,7 +327,7 @@ This is the hard part. Do it first, prove it with the **current** generic layout
 ### 4.1 One layout per floor, the same contract
 
 1. Keep the link geometry in one place. The `link()` maths in `TowerLayout.Get` (inset to the slab edge, keep the inclined deck outside the upper terrace's shoulders, extend short links at the lower end, ≤ 15° slope, `Width = 28`, full-width landings) must be shared by authored layouts. Extract it into a function that takes **authored data** (platforms with roles, link pairs, camps, patrols, return links, set-piece anchors) and returns the existing layout table.
-2. Add `TowerLayout.ForFloor(floorId)` that returns the authored layout for Verdant floors 1–5 and falls back to the generic `Get(IndexInBiome)` for every other floor. Put the Verdant data in its own `--!strict` module (for example `Shared/Config/TowerLayouts/VerdantRuins.luau`), tab-indented like the other config files.
+2. Add `TowerLayout.ForFloor(floorId)` that returns the authored layout for Verdant floors 1–5 and falls back to the generic `Get(IndexInBiome)` for every other floor. Put the Verdant data in its own `--!strict` module (for example `ServerScriptService/Core/TowerLayouts/VerdantRuins.luau`), tab-indented like the other config files.
 3. Every layout gets a stable `Key` (for example `"verdant:1"` or `"generic:3"`). Use it as the cache key everywhere a layout or graph is cached.
 4. Add `Role` to every platform: `SANCTUARY`, `ENTRY`, `CROSSING`, `WING`, `UPPER_WING`, `APEX`. Code that used to look up `Basin`, `Crossing`, `WestGallery` or `Apex` by name looks up the role instead. The generic layout gets roles too (`Basin` → `ENTRY`, Galleries → `WING`, Bastions → `UPPER_WING`).
 5. Let authored links set `Kind = "STAIRS"` explicitly (today only `Crossing → Apex` is stairs, by name).

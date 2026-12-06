@@ -5,7 +5,7 @@ local player=assert(game.Players:GetPlayers()[1],"A test player is required")
 local dm,combat,relics=_G.DataManager,_G.CombatSimulation,_G.RelicService
 assert(dm and combat and relics,"Runtime must be ready")
 local Tower=require(game.ServerScriptService.Core.TowerFloorService)
-local Layout=require(game.ReplicatedStorage.Shared.Config.TowerLayout)
+local Layout=require(game.ServerScriptService.Core.TowerLayout)
 local RelicConfig=require(game.ReplicatedStorage.Shared.Config.RelicConfig)
 local char=assert(player.Character)
 local root=assert(char:FindFirstChild("HumanoidRootPart")) :: BasePart

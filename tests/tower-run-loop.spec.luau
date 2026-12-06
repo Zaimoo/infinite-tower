@@ -1,7 +1,7 @@
 -- Phase 6 tower run-loop specs. Bundled by run.ps1 after the module list; `nodes`, `register` and `require` come from the shim.
-local CampWaves = require(nodes["ReplicatedStorage.Shared.Util.CampWaves"])
+local CampWaves = require(nodes["ServerScriptService.Combat.CampWaves"])
 local Combat = require(nodes["ReplicatedStorage.Shared.Config.FirstBiomeCombat"])
-local Layout = require(nodes["ReplicatedStorage.Shared.Config.TowerLayout"])
+local Layout = require(nodes["ServerScriptService.Core.TowerLayout"])
 local passed = 0
 local function test(name: string, fn: () -> ())
 	fn()

@@ -1,5 +1,5 @@
 -- Phase E patrol specs. Bundled by run.ps1 after the module list; `nodes`, `register` and `require` come from the shim.
-local Layout = require(nodes["ReplicatedStorage.Shared.Config.TowerLayout"])
+local Layout = require(nodes["ServerScriptService.Core.TowerLayout"])
 local PatrolPath = require(nodes["ReplicatedStorage.Shared.Util.PatrolPath"])
 local Combat = require(nodes["ReplicatedStorage.Shared.Config.FirstBiomeCombat"])
 local passed = 0

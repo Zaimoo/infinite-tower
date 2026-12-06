@@ -1,6 +1,6 @@
 -- Tower Biome Kit and per-biome floor lighting specs. Bundled by run.ps1 after the module list; `nodes`,
 -- `register` and `require` come from the shim.
-local Kit = require(nodes["ReplicatedStorage.Shared.Config.TowerBiomeKit"])
+local Kit = require(nodes["ServerScriptService.Core.TowerBiomeKit"])
 local Light = require(nodes["ReplicatedStorage.Shared.Config.HubLighting"])
 local Floors = require(nodes["ReplicatedStorage.Shared.Config.TowerFloorConfig"])
 local passed = 0
@@ -721,7 +721,7 @@ local function rgbToHsvDeg(col: Color3): (number, number, number)
 end
 
 local function makeAbyssalCollectorCtx(room: any, kitEnabled: boolean)
-	local LayoutMod = require(nodes["ReplicatedStorage.Shared.Config.TowerLayout"])
+	local LayoutMod = require(nodes["ServerScriptService.Core.TowerLayout"])
 	local props = {}
 	local parts = {}
 	local lights = {}
@@ -880,7 +880,7 @@ test("Floor 46 has its own Abyssal Descent kit: >= 11 new templates, 150+ stud U
 	end
 	assert(#f46 >= 11)
 	assert(Kit.ExtraTemplates.UpfallColumn.Size.Y >= 150, "UpfallColumn must clear 150 studs")
-	local room = require(nodes["ReplicatedStorage.Shared.Config.TowerLayout"]).ForFloor(46)
+	local room = require(nodes["ServerScriptService.Core.TowerLayout"]).ForFloor(46)
 	local SetPiece = require(nodes["ServerScriptService.Core.TowerSetPieces.AbyssalFloor46"])
 	local ctx, attrs, parts, lights, emitters = makeAbyssalCollectorCtx(room, true)
 	SetPiece.Build(ctx)
@@ -906,7 +906,7 @@ test("Floor 47 has its own Crimson Procession kit: >= 12 new templates, 170+ stu
 	end
 	assert(#f47 >= 12)
 	assert(Kit.ExtraTemplates.EffigyOnBearers.Size.Y >= 170, "EffigyOnBearers must clear 170 studs")
-	local room = require(nodes["ReplicatedStorage.Shared.Config.TowerLayout"]).ForFloor(47)
+	local room = require(nodes["ServerScriptService.Core.TowerLayout"]).ForFloor(47)
 	local SetPiece = require(nodes["ServerScriptService.Core.TowerSetPieces.AbyssalFloor47"])
 	local ctx, attrs, parts, lights, emitters = makeAbyssalCollectorCtx(room, true)
 	SetPiece.Build(ctx)
@@ -932,7 +932,7 @@ test("Floor 48 has its own Voidspan Crossing kit: >= 13 new templates, 200+ stud
 	end
 	assert(#f48 >= 13)
 	assert(Kit.ExtraTemplates.AnchorSpire.Size.Y >= 200, "AnchorSpire must clear 200 studs")
-	local room = require(nodes["ReplicatedStorage.Shared.Config.TowerLayout"]).ForFloor(48)
+	local room = require(nodes["ServerScriptService.Core.TowerLayout"]).ForFloor(48)
 	local SetPiece = require(nodes["ServerScriptService.Core.TowerSetPieces.AbyssalFloor48"])
 	local ctx, attrs, parts, lights, emitters = makeAbyssalCollectorCtx(room, true)
 	SetPiece.Build(ctx)
@@ -958,7 +958,7 @@ test("Floor 49 has its own Dreadguard Citadel kit: >= 14 new templates, 235+ stu
 	end
 	assert(#f49 >= 14)
 	assert(Kit.ExtraTemplates.DreadguardKeepTower.Size.Y >= 235, "DreadguardKeepTower must clear 235 studs")
-	local room = require(nodes["ReplicatedStorage.Shared.Config.TowerLayout"]).ForFloor(49)
+	local room = require(nodes["ServerScriptService.Core.TowerLayout"]).ForFloor(49)
 	local SetPiece = require(nodes["ServerScriptService.Core.TowerSetPieces.AbyssalFloor49"])
 	local ctx, attrs, parts, lights, emitters = makeAbyssalCollectorCtx(room, true)
 	SetPiece.Build(ctx)
@@ -984,7 +984,7 @@ test("Floor 50 has its own Overlord's Throne kit: >= 15 new templates, 320+ stud
 	end
 	assert(#f50 >= 15)
 	assert(Kit.ExtraTemplates.ThroneBackrest.Size.Y >= 320, "ThroneBackrest must clear 320 studs")
-	local room = require(nodes["ReplicatedStorage.Shared.Config.TowerLayout"]).ForFloor(50)
+	local room = require(nodes["ServerScriptService.Core.TowerLayout"]).ForFloor(50)
 	local SetPiece = require(nodes["ServerScriptService.Core.TowerSetPieces.AbyssalFloor50"])
 	local ctx, attrs, parts, lights, emitters = makeAbyssalCollectorCtx(room, true)
 	SetPiece.Build(ctx)

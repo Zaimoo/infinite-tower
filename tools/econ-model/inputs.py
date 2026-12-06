@@ -72,7 +72,7 @@ BIOME_RELIC_PAYOUTS_LIVE: List[List[Tuple[int, int, int]]] = [
 FRONTIER_KILLS_PER_MIN = {"REGULAR": 30.0, "ELITE": 3.0, "ALPHA": 0.25}
 FRONTIER_RELICS_PER_MIN = 1.0
 
-# src/ReplicatedStorage/Shared/Config/TowerLayout.luau:5483 (exact Studio MCP counts by IndexInBiome 1..5)
+# src/ServerScriptService/Core/TowerLayout.luau:5483 (exact Studio MCP counts by IndexInBiome 1..5)
 ENCOUNTER_COUNTS_BY_INDEX = [
     {"REGULAR": 18, "ELITE": 1, "ALPHA": 1, "BOSS": 0},
     {"REGULAR": 23, "ELITE": 2, "ALPHA": 1, "BOSS": 0},

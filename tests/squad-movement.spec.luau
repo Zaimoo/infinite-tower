@@ -1,5 +1,5 @@
 local SquadMovement = require(nodes["ServerScriptService.Combat.SquadMovement"])
-local Layout = require(nodes["ReplicatedStorage.Shared.Config.TowerLayout"])
+local Layout = require(nodes["ServerScriptService.Core.TowerLayout"])
 local passed = 0
 local function test(name, fn)
 	fn()

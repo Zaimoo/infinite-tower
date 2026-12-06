@@ -5,7 +5,7 @@ return function(firstFloor: number, lastFloor: number)
 	assert(not game:GetService("RunService"):IsRunning(),"Use Edit mode")
 	local Core=game.ServerScriptService.Core
 	local Builder=require(Core.TowerRoomBuilder)
-	local Layout=require(game.ReplicatedStorage.Shared.Config.TowerLayout)
+	local Layout=require(game.ServerScriptService.Core.TowerLayout)
 	local result={Floors=0,SupportSamples=0,ClearanceSweeps=0,Failures={}}
 	for id=firstFloor,lastFloor do
 		local folder=workspace:FindFirstChild("TowerRooms")

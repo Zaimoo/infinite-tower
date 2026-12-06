@@ -3,7 +3,7 @@
 -- and 5 architectural layout variants per biome while preserving safe arrival,
 -- camera enclosure, multi-tier traversal, sanctuary extraction, and travel pedestals.
 local Config = require(game.ReplicatedStorage.Shared.Config.TowerFloorConfig)
-local Layout = require(game.ReplicatedStorage.Shared.Config.TowerLayout)
+local Layout = require(script.Parent.TowerLayout)
 local BiomeAssets = require(script.Parent.TowerBiomeAssets)
 local KitProps = require(script.Parent.TowerKitProps)
 local TowerTerrain = require(script.Parent.TowerTerrain)

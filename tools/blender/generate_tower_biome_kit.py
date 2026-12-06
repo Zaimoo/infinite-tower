@@ -7,7 +7,7 @@ Run inside Blender (Blender MCP or the Text editor):
 Every template is built at its reference size in studs (1 Blender unit = 1 stud), standing on z = 0, centred on
 the origin, front facing -Y (Roblox +Z after the FBX axis conversion). A template is split by colour role:
 each role is one mesh object named "<Template>__<ROLE>" (for example "BanyanTree__WOOD"), so the game can tint
-and texture it per biome (Shared/Config/TowerBiomeKit.luau holds the palettes). All templates sit on the origin,
+and texture it per biome (ServerScriptService/Core/TowerBiomeKit.luau holds the palettes). All templates sit on the origin,
 so one FBX carries the whole kit and the Studio import script regroups the MeshParts by template name.
 
 Outputs (assets-source/tower/biome_kit/):

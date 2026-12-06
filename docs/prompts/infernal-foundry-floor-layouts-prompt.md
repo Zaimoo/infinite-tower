@@ -27,7 +27,7 @@ Neither of you breaks the runtime contracts described below.
 1. **`git pull` on `main` first:** a local checkout may be behind. Branch `feat/infernal-foundry-floor-layouts` from the updated `main`. Use conventional commits.
 2. Follow `CLAUDE.md` and `AGENTS.md`. Use the `roblox-world-building`, `roblox-luau`, `roblox-npc-ai` and `roblox-performance` skills.
 3. Read `docs/GAME_DESIGN.MD` §3.3 (tower rooms, biomes, the hand-authored floors 1–20) and the lighting section, `docs/TOWER_NAVIGATION.md`, and `reference/infinite_towers_biomes.md` §5.
-4. Read all four earlier floor prompts, latest first: Frozen, Ashen, Fungal, Verdant. Read their status notes and their engineering parts. Then read `git log --oneline -- src/ServerScriptService/Core/Tower*.luau src/ReplicatedStorage/Shared/Config/TowerLayout.luau` and open every `fix(...)` commit: each one is a lesson.
+4. Read all four earlier floor prompts, latest first: Frozen, Ashen, Fungal, Verdant. Read their status notes and their engineering parts. Then read `git log --oneline -- src/ServerScriptService/Core/Tower*.luau src/ServerScriptService/Core/TowerLayout.luau` and open every `fix(...)` commit: each one is a lesson.
 5. Read the authored-floor code end to end:
    - `TowerLayout.luau`: `AUTHORED[1..20]`, `build`, `Validate`, `PatrolRoutes`, `Lanes`, `PortalSpots`.
    - `TowerRoomBuilder.luau`: `MASONRY_STYLES`, decks, suspended links, stairs, curbs, walls and the vault.

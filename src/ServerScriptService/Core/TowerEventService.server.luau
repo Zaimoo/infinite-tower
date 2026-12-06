@@ -19,7 +19,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local EventConfig = require(Shared.Config.TowerEventConfig)
 local EventRules = require(Shared.Util.TowerEventRules)
 local TowerFloorConfig = require(Shared.Config.TowerFloorConfig)
-local TowerLayout = require(Shared.Config.TowerLayout)
+local TowerLayout = require(script.Parent.TowerLayout)
 local Tower = require(script.Parent.TowerFloorService)
 local RaidConfig = require(Shared.Config.RaidConfig)
 

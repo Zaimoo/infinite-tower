@@ -1,4 +1,4 @@
--- Files an imported Tower Biome Kit into ServerStorage.TowerBiomeKit (Shared/Config/TowerBiomeKit.luau).
+-- Files an imported Tower Biome Kit into ServerStorage.TowerBiomeKit (ServerScriptService/Core/TowerBiomeKit.luau).
 --
 -- 1. In Studio: File > Import 3D > assets-source/tower/biome_kit/TowerBiomeKit.fbx, into the Workspace, with
 --    the parts kept separate (default settings). Every MeshPart is named "<Template>__<ROLE>".
@@ -15,7 +15,7 @@
 return function(keepImported: boolean?): string
 	local ServerStorage = game:GetService("ServerStorage")
 	-- Clone before requiring so Studio's Edit-mode module cache reflects freshly Rojo-synced templates.
-	local kitClone = game.ReplicatedStorage.Shared.Config.TowerBiomeKit:Clone()
+	local kitClone = game.ServerScriptService.Core.TowerBiomeKit:Clone()
 	local Kit = require(kitClone) :: any
 	kitClone:Destroy()
 

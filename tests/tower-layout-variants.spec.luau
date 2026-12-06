@@ -1,6 +1,6 @@
 -- Per-floor layout variation specs (TowerLayout.Get(index, floorId)). Bundled by run.ps1 after the module
 -- list; `nodes`, `register` and `require` come from the shim.
-local Layout = require(nodes["ReplicatedStorage.Shared.Config.TowerLayout"])
+local Layout = require(nodes["ServerScriptService.Core.TowerLayout"])
 local Graph = require(nodes["ServerScriptService.Core.TowerNavigationGraph"])
 local passed = 0
 local function test(name: string, fn: () -> ())
@@ -4251,6 +4251,38 @@ test("On every floor heroes can route from the Sanctuary to every camp and to th
 			assert(#route > 0, string.format("floor %d: no route to (%.0f, %.0f, %.0f)", id, goal.X, goal.Y, goal.Z))
 		end
 	end
+end)
+
+test("TowerFloorConfig.FloorEnemyCounts matches every floor's TowerLayout placements (clients read the counts)", function()
+	local MobCatalog = require(nodes["ReplicatedStorage.Shared.Config.MobCatalog"])
+	local FloorConfig = require(nodes["ReplicatedStorage.Shared.Config.TowerFloorConfig"])
+	local lines = {}
+	local stale = false
+	for biomeIndex, biome in ipairs(MobCatalog.Biomes) do
+		for indexInBiome = 1, 5 do
+			local id = (biomeIndex - 1) * 5 + indexInBiome
+			local counts, order = {}, {}
+			for _, placement in Layout.Placements(biome, indexInBiome, id) do
+				if not counts[placement.EnemyId] then table.insert(order, placement.EnemyId) end
+				counts[placement.EnemyId] = (counts[placement.EnemyId] or 0) + 1
+			end
+			table.sort(order)
+			local items = {}
+			local stored = FloorConfig.FloorEnemyCounts[id] or {}
+			for _, enemyId in order do
+				table.insert(items, string.format("%s = %d", enemyId, counts[enemyId]))
+				if stored[enemyId] ~= counts[enemyId] then stale = true end
+			end
+			for enemyId in stored do
+				if not counts[enemyId] then stale = true end
+			end
+			table.insert(lines, string.format("\t[%d] = { %s },", id, table.concat(items, ", ")))
+		end
+	end
+	if stale then
+		print("Regenerated FLOOR_ENEMY_COUNTS for TowerFloorConfig.luau:\n" .. table.concat(lines, "\n"))
+	end
+	assert(not stale, "TowerFloorConfig.FloorEnemyCounts is stale; paste the table printed above")
 end)
 
 print(string.format("tower-layout-variants: %d passed", passed))

@@ -2,7 +2,6 @@
 -- Part 1/4 floor configuration. Names, layouts, encounters and scaling across all 50 floors.
 -- Requiring this module does not build rooms, change travel, or spawn encounters.
 local MobCatalog = require(script.Parent.MobCatalog)
-local Layout = require(script.Parent.TowerLayout)
 local StatBalance = require(script.Parent.StatBalance)
 local EconomyTuning = require(script.Parent.EconomyTuning)
 local RelicConfig = require(script.Parent.RelicConfig)
@@ -59,6 +58,63 @@ local floorNames = {
 	{ "Starlit Vestibule", "Orbiting Stacks", "Fractured Index", "Runeguard Athenaeum", "Rift Warden's Observatory" },
 	{ "Abyssal Descent", "Crimson Procession", "Voidspan Crossing", "Dreadguard Citadel", "Overlord's Throne" },
 }
+-- Enemies placed on each floor, by EnemyId. Precomputed from TowerLayout.Placements, which is server-only
+-- (ServerScriptService.Core.TowerLayout, ~250 KB) so clients never download it; tower-layout-variants.spec checks
+-- this table still matches the layout. After changing a floor's placements, regenerate it from that spec's output.
+local FLOOR_ENEMY_COUNTS: { [number]: { [string]: number } } = {
+	[1] = { alpha_vinebound = 1, elite_vinebound = 1, mob_moss_crawler = 8, mob_ruin_guardian = 10 },
+	[2] = { alpha_vinebound = 1, elite_vinebound = 2, mob_moss_crawler = 11, mob_ruin_guardian = 12 },
+	[3] = { alpha_vinebound = 1, elite_vinebound = 3, mob_moss_crawler = 13, mob_ruin_guardian = 12 },
+	[4] = { alpha_vinebound = 1, elite_vinebound = 4, mob_moss_crawler = 18, mob_ruin_guardian = 16 },
+	[5] = { boss_mossbound_guardian = 1, elite_vinebound = 6, mob_moss_crawler = 18, mob_ruin_guardian = 15 },
+	[6] = { alpha_mycelial_brute = 1, elite_mycelial_brute = 1, mob_lantern_spore = 10, mob_spore_skitter = 8 },
+	[7] = { alpha_mycelial_brute = 1, elite_mycelial_brute = 2, mob_lantern_spore = 12, mob_spore_skitter = 11 },
+	[8] = { alpha_mycelial_brute = 1, elite_mycelial_brute = 3, mob_lantern_spore = 12, mob_spore_skitter = 13 },
+	[9] = { alpha_mycelial_brute = 1, elite_mycelial_brute = 4, mob_lantern_spore = 16, mob_spore_skitter = 18 },
+	[10] = { boss_spore_matriarch = 1, elite_mycelial_brute = 6, mob_lantern_spore = 15, mob_spore_skitter = 18 },
+	[11] = { alpha_glass_scorpion = 1, elite_glass_scorpion = 1, mob_ash_raider = 10, mob_dune_scarab = 8 },
+	[12] = { alpha_glass_scorpion = 1, elite_glass_scorpion = 2, mob_ash_raider = 12, mob_dune_scarab = 11 },
+	[13] = { alpha_glass_scorpion = 1, elite_glass_scorpion = 3, mob_ash_raider = 12, mob_dune_scarab = 13 },
+	[14] = { alpha_glass_scorpion = 1, elite_glass_scorpion = 4, mob_ash_raider = 16, mob_dune_scarab = 18 },
+	[15] = { boss_sandstone_colossus = 1, elite_glass_scorpion = 6, mob_ash_raider = 15, mob_dune_scarab = 18 },
+	[16] = { alpha_glacier_knight = 1, elite_glacier_knight = 1, mob_frost_hound = 8, mob_rime_sentry = 10 },
+	[17] = { alpha_glacier_knight = 1, elite_glacier_knight = 2, mob_frost_hound = 11, mob_rime_sentry = 12 },
+	[18] = { alpha_glacier_knight = 1, elite_glacier_knight = 3, mob_frost_hound = 13, mob_rime_sentry = 12 },
+	[19] = { alpha_glacier_knight = 1, elite_glacier_knight = 4, mob_frost_hound = 18, mob_rime_sentry = 16 },
+	[20] = { boss_frostbound_king = 1, elite_glacier_knight = 6, mob_frost_hound = 18, mob_rime_sentry = 15 },
+	[21] = { alpha_molten_taskmaster = 1, elite_molten_taskmaster = 1, mob_cinder_imp = 8, mob_forge_construct = 10 },
+	[22] = { alpha_molten_taskmaster = 1, elite_molten_taskmaster = 2, mob_cinder_imp = 11, mob_forge_construct = 12 },
+	[23] = { alpha_molten_taskmaster = 1, elite_molten_taskmaster = 3, mob_cinder_imp = 13, mob_forge_construct = 12 },
+	[24] = { alpha_molten_taskmaster = 1, elite_molten_taskmaster = 4, mob_cinder_imp = 18, mob_forge_construct = 16 },
+	[25] = { boss_ember_titan = 1, elite_molten_taskmaster = 6, mob_cinder_imp = 18, mob_forge_construct = 15 },
+	[26] = { alpha_thunder_ram = 1, elite_thunder_ram = 1, mob_crag_channeler = 10, mob_storm_talon = 8 },
+	[27] = { alpha_thunder_ram = 1, elite_thunder_ram = 2, mob_crag_channeler = 12, mob_storm_talon = 11 },
+	[28] = { alpha_thunder_ram = 1, elite_thunder_ram = 3, mob_crag_channeler = 12, mob_storm_talon = 13 },
+	[29] = { alpha_thunder_ram = 1, elite_thunder_ram = 4, mob_crag_channeler = 16, mob_storm_talon = 18 },
+	[30] = { boss_storm_roc = 1, elite_thunder_ram = 6, mob_crag_channeler = 15, mob_storm_talon = 18 },
+	[31] = { alpha_rotwood_keeper = 1, elite_rotwood_keeper = 1, mob_blight_wolf = 8, mob_thorn_weaver = 10 },
+	[32] = { alpha_rotwood_keeper = 1, elite_rotwood_keeper = 2, mob_blight_wolf = 11, mob_thorn_weaver = 12 },
+	[33] = { alpha_rotwood_keeper = 1, elite_rotwood_keeper = 3, mob_blight_wolf = 13, mob_thorn_weaver = 12 },
+	[34] = { alpha_rotwood_keeper = 1, elite_rotwood_keeper = 4, mob_blight_wolf = 18, mob_thorn_weaver = 16 },
+	[35] = { boss_blight_sovereign = 1, elite_rotwood_keeper = 6, mob_blight_wolf = 18, mob_thorn_weaver = 15 },
+	[36] = { alpha_coral_warden = 1, elite_coral_warden = 1, mob_drowned_acolyte = 10, mob_tide_claw = 8 },
+	[37] = { alpha_coral_warden = 1, elite_coral_warden = 2, mob_drowned_acolyte = 12, mob_tide_claw = 11 },
+	[38] = { alpha_coral_warden = 1, elite_coral_warden = 3, mob_drowned_acolyte = 12, mob_tide_claw = 13 },
+	[39] = { alpha_coral_warden = 1, elite_coral_warden = 4, mob_drowned_acolyte = 16, mob_tide_claw = 18 },
+	[40] = { boss_tidal_leviathan = 1, elite_coral_warden = 6, mob_drowned_acolyte = 15, mob_tide_claw = 18 },
+	[41] = { alpha_archive_executor = 1, elite_archive_executor = 1, mob_astral_scribe = 10, mob_rune_mite = 8 },
+	[42] = { alpha_archive_executor = 1, elite_archive_executor = 2, mob_astral_scribe = 12, mob_rune_mite = 11 },
+	[43] = { alpha_archive_executor = 1, elite_archive_executor = 3, mob_astral_scribe = 12, mob_rune_mite = 13 },
+	[44] = { alpha_archive_executor = 1, elite_archive_executor = 4, mob_astral_scribe = 16, mob_rune_mite = 18 },
+	[45] = { boss_archive_rift_warden = 1, elite_archive_executor = 6, mob_astral_scribe = 15, mob_rune_mite = 18 },
+	[46] = { alpha_throne_executioner = 1, elite_throne_executioner = 1, mob_abyss_reaver = 8, mob_void_invoker = 10 },
+	[47] = { alpha_throne_executioner = 1, elite_throne_executioner = 2, mob_abyss_reaver = 11, mob_void_invoker = 12 },
+	[48] = { alpha_throne_executioner = 1, elite_throne_executioner = 3, mob_abyss_reaver = 13, mob_void_invoker = 12 },
+	[49] = { alpha_throne_executioner = 1, elite_throne_executioner = 4, mob_abyss_reaver = 18, mob_void_invoker = 16 },
+	[50] = { boss_crimson_overlord = 1, elite_throne_executioner = 6, mob_abyss_reaver = 18, mob_void_invoker = 15 },
+}
+Config.FloorEnemyCounts = FLOOR_ENEMY_COUNTS
+
 local variantKinds = { "INTRODUCTION", "EXPANDED_ENCOUNTER", "TERRAIN_VARIATION", "ELITE_STRONGHOLD", "BOSS_ARENA" }
 local floors: { Floor } = {}
 local layouts = {}
@@ -70,10 +126,7 @@ for biomeIndex, biome in ipairs(MobCatalog.Biomes) do
 		local layoutId = string.format("tower_floor_%02d", id)
 		local environmentId = string.format("tower_environment_%02d", id)
 		local variantKind = variantKinds[indexInBiome]
-		local counts = {}
-		for _, placement in Layout.Placements(biome, indexInBiome, id) do
-			counts[placement.EnemyId] = (counts[placement.EnemyId] or 0) + 1
-		end
+		local counts = FLOOR_ENEMY_COUNTS[id] or {}
 		local encounters: { Encounter } = {}
 		for _, enemyId in {biome.RegularEnemyIds[1], biome.RegularEnemyIds[2], biome.EliteEnemyId, biome.AlphaEnemyId, biome.BossEnemyId} do
 			if counts[enemyId] then table.insert(encounters, table.freeze({EnemyId=enemyId, Count=counts[enemyId]})) end

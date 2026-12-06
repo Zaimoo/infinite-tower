@@ -7,7 +7,7 @@ return function()
 	local combat=assert(_G.CombatSimulation)
 	local tower=require(game.ServerScriptService.Core.TowerFloorService)
 	local nav=require(game.ServerScriptService.Core.HeroNavigation)
-	local layout=require(game.ReplicatedStorage.Shared.Config.TowerLayout).Get(3)
+	local layout=require(game.ServerScriptService.Core.TowerLayout).Get(3)
 	local room=tower.EnsureRoom(43)
 	local owner: any={Name="Phase0Isolated",UserId=-900001,Character=nil,Parent=nil,GetAttribute=function()return nil end}
 	local state=tower.GetState(owner)

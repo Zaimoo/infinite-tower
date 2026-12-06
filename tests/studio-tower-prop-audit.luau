@@ -19,11 +19,11 @@ return function(firstFloor: number, lastFloor: number, keepPreviews: boolean?, f
 		folder.Name = "PropAuditCore"
 		for _, name in { "TowerRoomBuilder", "TowerBiomeAssets", "TowerPropClearance" } do
 			local copy = core[name]:Clone()
-			-- TowerLayout is cached too: point the copies at a fresh copy of it.
-			copy.Source = copy.Source:gsub("game%.ReplicatedStorage%.Shared%.Config%.TowerLayout", "script.Parent.TowerLayout")
 			copy.Parent = folder
 		end
-		game.ReplicatedStorage.Shared.Config.TowerLayout:Clone().Parent = folder
+		-- TowerLayout and TowerBiomeKit are cached too; the copies require them through script.Parent.
+		core.TowerLayout:Clone().Parent = folder
+		core.TowerBiomeKit:Clone().Parent = folder
 		folder.Parent = game:GetService("ServerStorage")
 		core, scratch = folder, folder
 	end
