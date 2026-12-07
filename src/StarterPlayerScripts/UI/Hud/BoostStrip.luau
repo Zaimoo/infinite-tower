@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local React = require(ReplicatedStorage:WaitForChild("Packages"):WaitForChild("React"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local PotionConfig = require(Shared:WaitForChild("Config"):WaitForChild("PotionConfig"))
+local PotionRules = require(Shared:WaitForChild("Util"):WaitForChild("PotionRules"))
 local MercyRules = require(Shared:WaitForChild("Util"):WaitForChild("MercyRules"))
 local RestedXpRules = require(Shared:WaitForChild("Util"):WaitForChild("RestedXpRules"))
 local Grimoire = require(Shared:WaitForChild("Util"):WaitForChild("GildedGrimoire"))
@@ -21,13 +22,30 @@ local Components = require(script.Parent:WaitForChild("Components"))
 
 local e = React.createElement
 local Tones = Grimoire.Tones
+local INK = Color3.fromRGB(6, 10, 16)
 
 local BoostStrip = {}
 
-BoostStrip.ChipWidth = 78
-BoostStrip.Height = 30
+BoostStrip.ChipWidth = 104
+BoostStrip.Height = 38
 local MERCY_TINT = Color3.fromRGB(255, 196, 120)
 local RESTED_TINT = Color3.fromRGB(150, 205, 255)
+local EXPIRING_TINT = Color3.fromRGB(255, 118, 102)
+
+local EFFECT_LABELS: { [string]: string } = {
+	Gold = "GOLD",
+	Gems = "GEMS",
+	Luck = "LUCK",
+	HeroXP = "HERO XP",
+	PassXP = "PASS XP",
+}
+
+-- Short readable bonus label for a potion chip, e.g. "+50% GOLD", "+25% LUCK", "+100% HERO XP".
+function BoostStrip.EffectTag(potion: PotionConfig.Potion): string
+	local pct = math.round(potion.Amount * 100)
+	local name = EFFECT_LABELS[potion.Effect] or string.upper(potion.Effect)
+	return string.format("+%d%% %s", pct, name)
+end
 
 -- Rested XP minutes left for the local player (0 when the pool is empty or the bonus is off), and the bonus in %.
 function BoostStrip.Rested(): (number, number)
@@ -46,11 +64,16 @@ function BoostStrip.Mercy(): number
 end
 
 -- Seconds left on an effect's boost for the local player (0 when it is off).
-function BoostStrip.Remaining(effect: string): number
+function BoostStrip.Remaining(effect: string, profile: any?): number
 	local player = Players.LocalPlayer
 	local untilTime = player and player:GetAttribute(PotionConfig.Attribute(effect))
-	if type(untilTime) ~= "number" then return 0 end
-	return math.max(0, untilTime - workspace:GetServerTimeNow())
+	if type(untilTime) == "number" then
+		return math.max(0, untilTime - workspace:GetServerTimeNow())
+	end
+	if profile then
+		return PotionRules.Remaining(profile, effect)
+	end
+	return 0
 end
 
 -- "12:05" under an hour, "1h 05m" above it.
@@ -90,28 +113,72 @@ function BoostStrip.useClock()
 	end, {})
 end
 
-function BoostStrip.Strip(props: { Left: number, Bottom: number, OnActivated: () -> () })
+function BoostStrip.Strip(props: { Left: number, Bottom: number, MaxWidth: number?, Profile: any?, OnActivated: () -> () })
 	BoostStrip.useClock()
 	local chips: { [string]: any } = {
-		Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder,
-			VerticalAlignment = Enum.VerticalAlignment.Center }),
+		Layout = e("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			Padding = UDim.new(0, 6),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			VerticalAlignment = Enum.VerticalAlignment.Bottom,
+			Wraps = true,
+		}),
 	}
 	local count = 0
 	for order, id in PotionConfig.Order do
 		local potion = PotionConfig.Potions[id]
-		local left = BoostStrip.Remaining(potion.Effect)
+		local left = BoostStrip.Remaining(potion.Effect, props.Profile)
 		if left <= 0 then continue end
 		count += 1
+		local expiring = left <= 60
+		local accent = if expiring then EXPIRING_TINT else potion.Tint
+		local durationRatio = math.clamp(left / math.max(1, potion.Minutes * 60), 0, 1)
 		chips[id] = Components.Panel({
 			Class = "TextButton", Name = "Boost_" .. potion.Effect, Text = "", AutoButtonColor = false, Selectable = false, LayoutOrder = order,
-			Size = UDim2.fromOffset(BoostStrip.ChipWidth, BoostStrip.Height), Radius = 9,
-			Top = Tones.Slate.Top, Bottom = Tones.Deep.Bottom, Rail = potion.Tint,
+			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, BoostStrip.Height), Radius = 10,
+			Top = Tones.Slate.Top:Lerp(accent, 0.24), Bottom = Tones.Deep.Bottom, Rail = accent,
 			[React.Event.Activated] = props.OnActivated,
 		}, {
-			Icon = Components.IconAt(potion.Icon, 22, { Position = UDim2.fromOffset(5, 4), ZIndex = 4 }),
-			Time = e("TextLabel", {
-				Position = UDim2.fromOffset(30, 0), Size = UDim2.new(1, -34, 1, 0), BackgroundTransparency = 1, FontFace = Components.NumberFont,
-				TextSize = 14, TextColor3 = potion.Tint, TextXAlignment = Enum.TextXAlignment.Left, Text = BoostStrip.Clock(left), ZIndex = 4,
+			Content = e("Frame", {
+				AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, -4), BackgroundTransparency = 1, ZIndex = 4,
+			}, {
+				Pad = e("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 9) }),
+				Row = e("UIListLayout", {
+					FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
+					Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder,
+				}),
+				IconWrap = e("Frame", { LayoutOrder = 1, Size = UDim2.fromOffset(24, 24), BackgroundTransparency = 1, ZIndex = 4 }, {
+					Art = Components.IconAt(potion.Icon, 24, { Position = UDim2.fromOffset(0, 0), ZIndex = 5 }),
+				}),
+				Labels = e("Frame", { LayoutOrder = 2, AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1, ZIndex = 4 }, {
+					Stack = e("UIListLayout", {
+						FillDirection = Enum.FillDirection.Vertical, HorizontalAlignment = Enum.HorizontalAlignment.Left,
+						VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 0), SortOrder = Enum.SortOrder.LayoutOrder,
+					}),
+					Effect = e("TextLabel", {
+						LayoutOrder = 1, AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1,
+						Font = Enum.Font.GothamBlack, TextSize = 10, TextColor3 = Color3.fromRGB(245, 248, 255),
+						TextXAlignment = Enum.TextXAlignment.Left, Text = BoostStrip.EffectTag(potion), ZIndex = 5,
+					}, {
+						Ink = e("UIStroke", { Color = INK, Thickness = 1.4, ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual }),
+					}),
+					Time = e("TextLabel", {
+						LayoutOrder = 2, AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1,
+						FontFace = Components.NumberFont, TextSize = 13, TextColor3 = accent,
+						TextXAlignment = Enum.TextXAlignment.Left, Text = BoostStrip.Clock(left), ZIndex = 5,
+					}, {
+						Ink = e("UIStroke", { Color = INK, Thickness = 1.4, ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual }),
+					}),
+				}),
+			}),
+			BarTrack = e("Frame", {
+				AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 6, 1, -3), Size = UDim2.new(1, -12, 0, 3),
+				BackgroundColor3 = Color3.fromRGB(11, 16, 24), BackgroundTransparency = 0.25, BorderSizePixel = 0, ZIndex = 4,
+			}, {
+				Corner = e("UICorner", { CornerRadius = UDim.new(1, 0) }),
+				Fill = e("Frame", {
+					Size = UDim2.fromScale(durationRatio, 1), BackgroundColor3 = accent, BorderSizePixel = 0, ZIndex = 5,
+				}, { Corner = e("UICorner", { CornerRadius = UDim.new(1, 0) }) }),
 			}),
 		})
 	end
@@ -119,35 +186,69 @@ function BoostStrip.Strip(props: { Left: number, Bottom: number, OnActivated: ()
 	if mercy > 0 then
 		count += 1
 		chips.Mercy = Components.Panel({
-			Name = "Boost_Mercy", LayoutOrder = 0, Size = UDim2.fromOffset(BoostStrip.ChipWidth, BoostStrip.Height), Radius = 9,
-			Top = Tones.Slate.Top, Bottom = Tones.Deep.Bottom, Rail = MERCY_TINT,
+			Name = "Boost_Mercy", LayoutOrder = 0, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, BoostStrip.Height), Radius = 10,
+			Top = Tones.Slate.Top:Lerp(MERCY_TINT, 0.16), Bottom = Tones.Deep.Bottom, Rail = MERCY_TINT,
 		}, {
-			Icon = Components.IconAt("Blessing", 22, { Position = UDim2.fromOffset(5, 4), ZIndex = 4 }),
-			Value = e("TextLabel", {
-				Position = UDim2.fromOffset(30, 0), Size = UDim2.new(1, -34, 1, 0), BackgroundTransparency = 1, FontFace = Components.NumberFont,
-				TextSize = 14, TextColor3 = MERCY_TINT, TextXAlignment = Enum.TextXAlignment.Left, Text = string.format("+%d%%", mercy), ZIndex = 4,
+			Content = e("Frame", { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), BackgroundTransparency = 1, ZIndex = 4 }, {
+				Pad = e("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 9) }),
+				Row = e("UIListLayout", {
+					FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
+					Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder,
+				}),
+				IconWrap = e("Frame", { LayoutOrder = 1, Size = UDim2.fromOffset(22, 22), BackgroundTransparency = 1, ZIndex = 4 }, {
+					Art = Components.IconAt("Blessing", 22, { Position = UDim2.fromOffset(0, 0), ZIndex = 5 }),
+				}),
+				Value = e("TextLabel", {
+					LayoutOrder = 2, AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1, FontFace = Components.NumberFont,
+					TextSize = 14, TextColor3 = MERCY_TINT, TextXAlignment = Enum.TextXAlignment.Left, Text = string.format("+%d%%", mercy), ZIndex = 5,
+				}),
 			}),
 		})
 	end
-	local restedMinutes = BoostStrip.Rested()
+	local restedMinutes, restedPct = BoostStrip.Rested()
 	if restedMinutes > 0 then
 		count += 1
 		chips.Rested = Components.Panel({
-			Name = "Boost_Rested", LayoutOrder = -1, Size = UDim2.fromOffset(BoostStrip.ChipWidth + 26, BoostStrip.Height), Radius = 9,
-			Top = Tones.Slate.Top, Bottom = Tones.Deep.Bottom, Rail = RESTED_TINT,
+			Name = "Boost_Rested", LayoutOrder = -1, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, BoostStrip.Height), Radius = 10,
+			Top = Tones.Slate.Top:Lerp(RESTED_TINT, 0.16), Bottom = Tones.Deep.Bottom, Rail = RESTED_TINT,
 		}, {
-			Icon = Components.IconAt("PotionXp", 22, { Position = UDim2.fromOffset(5, 4), ZIndex = 4 }),
-			Value = e("TextLabel", {
-				Position = UDim2.fromOffset(30, 0), Size = UDim2.new(1, -34, 1, 0), BackgroundTransparency = 1, FontFace = Components.NumberFont,
-				TextSize = 13, TextColor3 = RESTED_TINT, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4,
-				Text = string.format("Rested %dm", restedMinutes),
+			Content = e("Frame", { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), BackgroundTransparency = 1, ZIndex = 4 }, {
+				Pad = e("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 9) }),
+				Row = e("UIListLayout", {
+					FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
+					Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder,
+				}),
+				IconWrap = e("Frame", { LayoutOrder = 1, Size = UDim2.fromOffset(22, 22), BackgroundTransparency = 1, ZIndex = 4 }, {
+					Art = Components.IconAt("PotionXp", 22, { Position = UDim2.fromOffset(0, 0), ZIndex = 5 }),
+				}),
+				Labels = e("Frame", { LayoutOrder = 2, AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1, ZIndex = 4 }, {
+					Stack = e("UIListLayout", {
+						FillDirection = Enum.FillDirection.Vertical, HorizontalAlignment = Enum.HorizontalAlignment.Left,
+						VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 0), SortOrder = Enum.SortOrder.LayoutOrder,
+					}),
+					Tag = e("TextLabel", {
+						LayoutOrder = 1, AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1,
+						Font = Enum.Font.GothamBlack, TextSize = 10, TextColor3 = Color3.fromRGB(245, 248, 255),
+						Text = string.format("+%d%% RESTED", restedPct), ZIndex = 5,
+					}),
+					Time = e("TextLabel", {
+						LayoutOrder = 2, AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1, FontFace = Components.NumberFont,
+						TextSize = 12, TextColor3 = RESTED_TINT, Text = string.format("%dm left", restedMinutes), ZIndex = 5,
+					}),
+				}),
 			}),
 		})
 	end
 	if count == 0 then return nil end
+	local maxWidth = props.MaxWidth
 	return e("Frame", {
-		Name = "BoostStrip", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, props.Left, 1, -props.Bottom),
-		Size = UDim2.fromOffset(count * BoostStrip.ChipWidth + (count - 1) * 6, BoostStrip.Height), BackgroundTransparency = 1,
+		Name = "BoostStrip",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, props.Left, 1, -props.Bottom),
+		Size = if maxWidth then UDim2.fromOffset(maxWidth, 0) else UDim2.fromOffset(0, BoostStrip.Height),
+		AutomaticSize = if maxWidth then Enum.AutomaticSize.Y else Enum.AutomaticSize.XY,
+		BackgroundTransparency = 1,
+		Active = false,
 	}, chips)
 end
 

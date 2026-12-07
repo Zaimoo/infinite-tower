@@ -311,7 +311,7 @@ function HudLayoutMath.Solve(input: Inputs): BottomLayout
 		boostBottom = currencyBottom + currencyH + 6
 	else
 		boostLeft = edge + currencyW + 8
-		boostBottom = currencyBottom + math.floor((currencyH - 30) / 2)
+		boostBottom = currencyBottom + math.floor((currencyH - 38) / 2)
 	end
 
 	local leftTop = edge
