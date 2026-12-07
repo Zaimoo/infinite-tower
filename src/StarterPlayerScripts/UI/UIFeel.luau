@@ -41,13 +41,13 @@ end
 
 local UIFeel = {}
 
-local HOVER_SCALE = 1.04
-local PRESS_SCALE = 0.93
+local HOVER_SCALE = 1.035
+local PRESS_SCALE = 0.92
 local HOVER_SFX_GAP = 0.10 -- seconds; sweeping the mouse over a grid must not machine-gun
 
-local SPRING_OUT = TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-local SPRING_IN = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local HOVER_IN = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local SPRING_OUT = TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local SPRING_IN = TweenInfo.new(0.07, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local HOVER_IN = TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 
 --============================================================================
 -- MOTION PREFERENCE
@@ -186,16 +186,29 @@ end
 -- HAPTICS
 --============================================================================
 
--- HapticEffect (mobile + gamepad) when the engine has it, the gamepad motor otherwise.
--- kind: "Hover" | "Click" | "Notify" | "Impact"
+-- HapticEffect (mobile + gamepad) when the engine has it, with HapticService gamepad motor support.
+-- kind: "Hover" | "Press" | "Click" | "Tab" | "Tick" | "Notify" | "Deny" | "Error" | "Charge" | "Impact"
 local effects: { [string]: any } = {}
-local EFFECT_TYPE = { Hover = "UIHover", Click = "UIClick", Notify = "UINotification", Impact = "GameplayExplosion" }
+local EFFECT_TYPE: { [string]: string } = {
+	Hover = "UIHover",
+	Press = "UIHover",
+	Click = "UIClick",
+	Tab = "UIClick",
+	Tick = "UIClick",
+	Notify = "UINotification",
+	Deny = "UINotification",
+	Error = "UINotification",
+	Charge = "UINotification",
+	Impact = "GameplayExplosion",
+}
 
 local function hapticEffect(kind: string): any
 	if effects[kind] ~= nil then return effects[kind] or nil end
+	local typeName = EFFECT_TYPE[kind] or "UIClick"
 	local ok, effect = pcall(function()
 		local h = Instance.new("HapticEffect" :: any) :: any
-		h.Type = (Enum :: any).HapticEffectType[EFFECT_TYPE[kind]]
+		h.Type = (Enum :: any).HapticEffectType[typeName]
+		h.Looped = false
 		h.Parent = SoundService
 		return h
 	end)
@@ -203,26 +216,87 @@ local function hapticEffect(kind: string): any
 	return if ok then effect else nil
 end
 
-local MOTOR = { Hover = 0.08, Click = 0.25, Notify = 0.45, Impact = 1 }
+local function playEffectOnce(kind: string): boolean
+	local effect = hapticEffect(kind)
+	if not effect then return false end
+	local ok = pcall(function()
+		if effect.Stop then
+			effect:Stop()
+		end
+		effect:Play()
+	end)
+	return ok
+end
+
+local MOTOR: { [string]: { Strength: number, Duration: number, Large: boolean? } } = {
+	Hover = { Strength = 0.08, Duration = 0.035 },
+	Press = { Strength = 0.14, Duration = 0.04 },
+	Click = { Strength = 0.28, Duration = 0.055 },
+	Tab = { Strength = 0.20, Duration = 0.045 },
+	Tick = { Strength = 0.18, Duration = 0.04 },
+	Notify = { Strength = 0.45, Duration = 0.09 },
+	Deny = { Strength = 0.65, Duration = 0.065, Large = true },
+	Error = { Strength = 0.65, Duration = 0.065, Large = true },
+	Charge = { Strength = 0.35, Duration = 0.14 },
+	Impact = { Strength = 1.0, Duration = 0.34, Large = true },
+}
 local motorToken = 0
 
-function UIFeel.Haptic(kind: string)
-	local effect = hapticEffect(kind)
-	if effect then
-		pcall(function() effect:Play() end)
-		return
-	end
+local function pulseGamepadMotor(strength: number, duration: number, large: boolean?)
 	local pad = Enum.UserInputType.Gamepad1
 	if UserInputService.PreferredInput ~= Enum.PreferredInput.Gamepad then return end
-	if not HapticService:IsVibrationSupported(pad) or not HapticService:IsMotorSupported(pad, Enum.VibrationMotor.Small) then return end
-	local strength = MOTOR[kind] or 0.2
-	local motor = if kind == "Impact" then Enum.VibrationMotor.Large else Enum.VibrationMotor.Small
+	local motor = if large then Enum.VibrationMotor.Large else Enum.VibrationMotor.Small
+	if not HapticService:IsVibrationSupported(pad) then return end
+	if not HapticService:IsMotorSupported(pad, motor) then
+		motor = Enum.VibrationMotor.Small
+		if not HapticService:IsMotorSupported(pad, motor) then return end
+	end
 	motorToken += 1
 	local token = motorToken
 	HapticService:SetMotor(pad, motor, strength)
-	task.delay(if kind == "Impact" then 0.35 else 0.06, function()
+	task.delay(duration, function()
 		if motorToken == token then HapticService:SetMotor(pad, motor, 0) end
 	end)
+end
+
+function UIFeel.Haptic(kind: string)
+	-- Double-buzz tactile pattern for refusals ("Not enough Gems", locked actions, etc.)
+	if kind == "Deny" or kind == "Error" then
+		local played = playEffectOnce("Deny")
+		if not played then
+			pulseGamepadMotor(0.65, 0.06, true)
+		end
+		task.delay(0.095, function()
+			local played2 = playEffectOnce("Deny")
+			if not played2 then
+				pulseGamepadMotor(0.50, 0.08, true)
+			end
+		end)
+		return
+	end
+
+	-- Rising dual-tap for summon/ritual charge start
+	if kind == "Charge" then
+		local played = playEffectOnce("Tick")
+		if not played then
+			pulseGamepadMotor(0.28, 0.08, false)
+		end
+		task.delay(0.11, function()
+			local played2 = playEffectOnce("Notify")
+			if not played2 then
+				pulseGamepadMotor(0.48, 0.12, true)
+			end
+		end)
+		return
+	end
+
+	local played = playEffectOnce(kind)
+	if played then
+		-- On Gamepad, HapticEffect already handles rumble on modern clients; keep motor fallback for older/unrouted pads.
+		return
+	end
+	local spec = MOTOR[kind] or MOTOR.Click
+	pulseGamepadMotor(spec.Strength, spec.Duration, spec.Large)
 end
 
 --============================================================================
@@ -270,9 +344,15 @@ function UIFeel.Shake(obj: GuiObject, degrees: number?, duration: number?)
 		base = obj.Rotation
 		obj:SetAttribute("FeelBaseRotation", base)
 	end
+	local token = ((obj:GetAttribute("FeelShakeToken") :: number?) or 0) + 1
+	obj:SetAttribute("FeelShakeToken", token)
 	local t0 = os.clock()
 	local conn: RBXScriptConnection
 	conn = RunService.RenderStepped:Connect(function()
+		if obj:GetAttribute("FeelShakeToken") ~= token then
+			conn:Disconnect()
+			return
+		end
 		local t = os.clock() - t0
 		if t >= dur or not obj.Parent then
 			conn:Disconnect()
@@ -285,11 +365,117 @@ function UIFeel.Shake(obj: GuiObject, degrees: number?, duration: number?)
 	end)
 end
 
--- "No": shake, error sound, light haptic. One call for every refused action.
+-- Horizontal spring-damped X jiggle (the universal tactile "nope!" shake) without drifting Position.
+function UIFeel.HorizontalShake(obj: GuiObject, pixels: number?, duration: number?)
+	if UIFeel.ReducedMotion() then return end
+	local amp, dur = pixels or 9, duration or 0.32
+	local basePos = obj:GetAttribute("FeelBasePos") :: UDim2?
+	if basePos == nil then
+		basePos = obj.Position
+		obj:SetAttribute("FeelBasePos", basePos)
+	end
+	local token = ((obj:GetAttribute("FeelHShakeToken") :: number?) or 0) + 1
+	obj:SetAttribute("FeelHShakeToken", token)
+	local t0 = os.clock()
+	local conn: RBXScriptConnection
+	conn = RunService.RenderStepped:Connect(function()
+		if obj:GetAttribute("FeelHShakeToken") ~= token then
+			conn:Disconnect()
+			return
+		end
+		local t = os.clock() - t0
+		if t >= dur or not obj.Parent then
+			conn:Disconnect()
+			if obj.Parent then
+				obj.Position = basePos :: UDim2
+				obj:SetAttribute("FeelBasePos", nil)
+			end
+			return
+		end
+		local k = (1 - t / dur) ^ 1.3
+		local dx = math.round(math.sin(t * 58) * amp * k)
+		local bp = basePos :: UDim2
+		obj.Position = UDim2.new(bp.X.Scale, bp.X.Offset + dx, bp.Y.Scale, bp.Y.Offset)
+	end)
+end
+
+-- Transient rounded colour wash + border pulse inside `obj` (e.g. crimson deny flash or gold pulse).
+function UIFeel.FlashOverlay(obj: GuiObject, color: Color3, duration: number?, peakAlpha: number?)
+	if not obj.Parent then return end
+	local dur = duration or 0.34
+	local startTrans = math.clamp(1 - (peakAlpha or 0.42), 0.1, 0.95)
+	local existing = obj:FindFirstChild("FeelFlashOverlay")
+	if existing then existing:Destroy() end
+	local overlay = Instance.new("Frame")
+	overlay.Name = "FeelFlashOverlay"
+	overlay.BackgroundColor3 = color
+	overlay.BackgroundTransparency = startTrans
+	overlay.BorderSizePixel = 0
+	overlay.Size = UDim2.fromScale(1, 1)
+	overlay.ZIndex = obj.ZIndex + 12
+	overlay.Active = false
+	overlay.Parent = obj
+	local corner = obj:FindFirstChildOfClass("UICorner")
+	if corner then
+		corner:Clone().Parent = overlay
+	end
+	local st = Instance.new("UIStroke")
+	st.Color = color:Lerp(Color3.new(1, 1, 1), 0.25)
+	st.Thickness = 2.4
+	st.Transparency = 0.05
+	st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	st.Parent = overlay
+	UIFeel.Tween(overlay, dur, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	UIFeel.Tween(st, dur, { Transparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	task.delay(dur + 0.04, function()
+		if overlay.Parent then overlay:Destroy() end
+	end)
+end
+
+-- Expanding tactile light ring inside a button on press/activate.
+function UIFeel.Ripple(obj: GuiObject, color: Color3?)
+	if UIFeel.ReducedMotion() or not obj.Parent then return end
+	local clip = Instance.new("Frame")
+	clip.Name = "FeelRippleClip"
+	clip.Size = UDim2.fromScale(1, 1)
+	clip.BackgroundTransparency = 1
+	clip.ClipsDescendants = true
+	clip.Active = false
+	clip.ZIndex = obj.ZIndex + 6
+	clip.Parent = obj
+	local corner = obj:FindFirstChildOfClass("UICorner")
+	if corner then corner:Clone().Parent = clip end
+
+	local ring = Instance.new("Frame")
+	ring.AnchorPoint = Vector2.new(0.5, 0.5)
+	ring.Position = UDim2.fromScale(0.5, 0.5)
+	ring.Size = UDim2.fromOffset(18, 18)
+	ring.BackgroundColor3 = color or Color3.fromRGB(255, 244, 200)
+	ring.BackgroundTransparency = 0.55
+	ring.BorderSizePixel = 0
+	ring.Active = false
+	ring.ZIndex = clip.ZIndex + 1
+	ring.Parent = clip
+	local rc = Instance.new("UICorner")
+	rc.CornerRadius = UDim.new(1, 0)
+	rc.Parent = ring
+
+	local maxDim = math.max(obj.AbsoluteSize.X, obj.AbsoluteSize.Y, 120) * 1.45
+	UIFeel.Tween(ring, 0.34, { Size = UDim2.fromOffset(maxDim, maxDim), BackgroundTransparency = 1 }, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+	task.delay(0.38, function()
+		if clip.Parent then clip:Destroy() end
+	end)
+end
+
+-- "No": horizontal jiggle, subtle tilt, crimson flash, error sound, double-buzz haptic.
 function UIFeel.Deny(obj: GuiObject?)
-	if obj then UIFeel.Shake(obj, 4, 0.3) end
+	if obj then
+		UIFeel.HorizontalShake(obj, 9, 0.32)
+		UIFeel.Shake(obj, 2.2, 0.26)
+		UIFeel.FlashOverlay(obj, Color3.fromRGB(244, 63, 94), 0.38, 0.36)
+	end
 	UIFeel.Sfx("Error")
-	UIFeel.Haptic("Notify")
+	UIFeel.Haptic("Deny")
 end
 
 -- Sparkles flying out from `at` (a UDim2 inside `parent`). Drawn frames unless RevealSparkle is uploaded.
@@ -485,9 +671,14 @@ function UIFeel.Attach(button: GuiButton)
 	attached[button] = true
 	button.Activated:Connect(function()
 		if isCatcher(button) then return end
+		if button:GetAttribute("SuppressClickFeel") == true then return end
 		local sound = button:GetAttribute("FeelSound")
+		local haptic = button:GetAttribute("FeelHaptic")
 		UIFeel.Sfx(if type(sound) == "string" then sound else "Click", 1 + (math.random() - 0.5) * 0.06)
-		UIFeel.Haptic("Click")
+		UIFeel.Haptic(if type(haptic) == "string" then haptic else "Click")
+		if button:GetAttribute("FeelRipple") == true then
+			UIFeel.Ripple(button)
+		end
 	end)
 	button.Destroying:Connect(function() attached[button] = nil end)
 	local hovered, pressed = false, false
@@ -557,6 +748,9 @@ function UIFeel.Attach(button: GuiButton)
 			if isCatcher(button) then return end
 			pressed = true
 			settle(SPRING_IN)
+			if button:GetAttribute("SuppressClickFeel") ~= true then
+				UIFeel.Haptic("Press")
+			end
 		end
 	end)
 	button.InputEnded:Connect(function(input)

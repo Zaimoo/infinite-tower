@@ -205,19 +205,54 @@ function Controller.new(gui: ScreenGui, getProfile: () -> any, remotes: Instance
 		end
 	end)
 
-	-- 4. Currency / Gems Indicator in Top Bar
-	-- Gems counter: a drawn Gilded Grimoire gem beside the amount.
-	local gemRow, gemCurrency = GrimoireIcons.IconText("Gems", 24, root, 53)
+	-- 4. Currency / Gems Indicator Pill in Top Bar (clickable shortcut to Store when short)
+	local gemPill = new("TextButton", {
+		Name = "GemCurrencyPill",
+		Text = "",
+		AutoButtonColor = false,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -54, 0, 14),
+		Size = UDim2.fromOffset(176, 34),
+		BackgroundColor3 = Color3.fromRGB(16, 24, 38),
+		BorderSizePixel = 0,
+		ZIndex = 53,
+	}, root)
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, gemPill)
+	local gemPillStroke = stroke(gemPill, Color3.fromRGB(229, 196, 112), 1.5, 0.3)
+	gemPill:SetAttribute("FeelSound", "Click")
+	gemPill.Activated:Connect(function()
+		if self.Busy then return end
+		if _G.OpenRobuxShop then
+			UIFeel.Haptic("Click")
+			self:Close()
+			_G.OpenRobuxShop()
+		else
+			UIFeel.Pop(gemPill, 0.08)
+		end
+	end)
+	local gemRow, gemCurrency = GrimoireIcons.IconText("Gems", 22, gemPill, 54)
 	gemRow.Name = "GemCurrency"
-	gemRow.AnchorPoint = Vector2.new(1, 0)
-	gemRow.Position = UDim2.new(1, -60, 0, 18)
+	gemRow.AnchorPoint = Vector2.new(0, 0.5)
+	gemRow.Position = UDim2.new(0, 10, 0.5, 0)
 	gemCurrency.Text = "0 Gems"
-	gemCurrency.TextSize = 17
+	gemCurrency.TextSize = 16
 	gemCurrency.TextColor3 = C.GoldYellow
 	GildedGrimoire.StyleText(gemCurrency, "Number")
 	gemCurrency:SetAttribute("Grimoire", true)
+	local gemPlus = label(gemPill, "+", 16, Color3.fromRGB(16, 18, 24), Enum.Font.GothamBlack)
+	gemPlus.Name = "GemPlus"
+	gemPlus.AnchorPoint = Vector2.new(1, 0.5)
+	gemPlus.Position = UDim2.new(1, -6, 0.5, 0)
+	gemPlus.Size = UDim2.fromOffset(22, 22)
+	gemPlus.BackgroundColor3 = C.GoldYellow
+	gemPlus.BackgroundTransparency = 0
+	gemPlus.ZIndex = 55
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, gemPlus)
+	self.GemPill = gemPill
+	self.GemPillStroke = gemPillStroke
 	self.GemCurrencyRow = gemRow
 	self.GemCurrency = gemCurrency
+	self.LastDisplayedGems = nil :: number?
 
 	-- 5. Top Tab Container (CALL OF THE RIFT | A STAR'S ARRIVAL)
 	local tabContainer = new("Frame", {
@@ -229,42 +264,49 @@ function Controller.new(gui: ScreenGui, getProfile: () -> any, remotes: Instance
 	}, root)
 	self.TabContainer = tabContainer
 
-	local callTabBtn = new("TextButton", {
-		Name = "TabCallOfTheRift",
-		Text = "CALL OF THE RIFT",
-		TextSize = 13,
-		Font = Enum.Font.GothamBold,
-		TextColor3 = C.Text,
-		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(165, 36),
-		Position = UDim2.fromOffset(10, 0),
-		ZIndex = 53,
-	}, tabContainer)
-	callTabBtn:SetAttribute("FeelSound", "TabSwitch")
+	local function makeSummonTab(name: string, text: string, xPos: number, active: boolean): TextButton
+		local tabBtn = new("TextButton", {
+			Name = name,
+			Text = text,
+			TextSize = 13,
+			Font = Enum.Font.GothamBold,
+			TextColor3 = if active then C.Text else C.TextMuted,
+			BackgroundColor3 = Color3.fromRGB(26, 38, 58),
+			BackgroundTransparency = if active then 0.45 else 1,
+			AutoButtonColor = false,
+			BorderSizePixel = 0,
+			Size = UDim2.fromOffset(168, 34),
+			Position = UDim2.fromOffset(xPos, 0),
+			ZIndex = 53,
+		}, tabContainer)
+		new("UICorner", { CornerRadius = UDim.new(0, 8) }, tabBtn)
+		tabBtn:SetAttribute("FeelSound", "TabSwitch")
+		tabBtn:SetAttribute("FeelHaptic", "Tab")
+		tabBtn.MouseEnter:Connect(function()
+			TweenService:Create(tabBtn, TweenInfo.new(0.14), { BackgroundTransparency = 0.32 }):Play()
+		end)
+		tabBtn.MouseLeave:Connect(function()
+			local isSelected = (name == "TabCallOfTheRift" and self.ActiveSummonTab == "CALL_OF_THE_RIFT")
+				or (name == "TabAStarsArrival" and self.ActiveSummonTab == "A_STARS_ARRIVAL")
+			TweenService:Create(tabBtn, TweenInfo.new(0.16), { BackgroundTransparency = if isSelected then 0.45 else 1 }):Play()
+		end)
+		return tabBtn
+	end
 
-	local starTabBtn = new("TextButton", {
-		Name = "TabAStarsArrival",
-		Text = "A STAR'S ARRIVAL",
-		TextSize = 13,
-		Font = Enum.Font.GothamBold,
-		TextColor3 = C.TextMuted,
-		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(165, 36),
-		Position = UDim2.fromOffset(185, 0),
-		ZIndex = 53,
-	}, tabContainer)
-	starTabBtn:SetAttribute("FeelSound", "TabSwitch")
+	local callTabBtn = makeSummonTab("TabCallOfTheRift", "CALL OF THE RIFT", 8, true)
+	local starTabBtn = makeSummonTab("TabAStarsArrival", "A STAR'S ARRIVAL", 184, false)
 
 	local activeIndicator = new("Frame", {
 		Name = "ActiveTabIndicator",
 		BackgroundColor3 = C.Underline,
 		BorderSizePixel = 0,
-		Size = UDim2.new(0, 130, 0, 3),
+		Size = UDim2.new(0, 134, 0, 3),
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.fromOffset(92, 36),
+		Position = UDim2.fromOffset(92, 37),
 		ZIndex = 54,
 	}, tabContainer)
-	stroke(activeIndicator, C.BorderGlow, 1.5, 0.4)
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, activeIndicator)
+	stroke(activeIndicator, C.BorderGlow, 1.5, 0.35)
 
 	self.CallTabBtn = callTabBtn
 	self.StarTabBtn = starTabBtn
@@ -524,15 +566,57 @@ function Controller:BuildBannerView(root: Frame, key: string)
 	guarantee.Size = UDim2.new(0.4, 0, 0, 18)
 	guarantee.TextXAlignment = Enum.TextXAlignment.Right
 
-	-- 3. Status line (refusals, busy) and the two summon buttons (100 / 900 Gems).
-	local status = label(view, "", 13, C.TextMuted, Enum.Font.GothamMedium)
-	status.Position = UDim2.fromOffset(6, 296)
-	status.Size = UDim2.new(1, -12, 0, 20)
+	-- 3. Prominent Status Feedback Pill (refusals with GET GEMS shortcut, or charging pulse) and the two summon buttons.
+	local statusRow = new("Frame", {
+		Name = def.Prefix .. "StatusRow",
+		BackgroundColor3 = Color3.fromRGB(16, 24, 38),
+		BackgroundTransparency = 0.15,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, 293),
+		Size = UDim2.new(1, 0, 0, 26),
+		Visible = false,
+		ZIndex = 54,
+	}, view)
+	new("UICorner", { CornerRadius = UDim.new(0, 7) }, statusRow)
+	local statusStroke = stroke(statusRow, C.Border, 1.4, 0.25)
+
+	local status = label(statusRow, "", 13, C.TextMuted, Enum.Font.GothamBold)
+	status.Position = UDim2.fromOffset(12, 0)
+	status.Size = UDim2.new(1, -124, 1, 0)
+	status.TextXAlignment = Enum.TextXAlignment.Left
+	status.ZIndex = 55
+
+	local getGemsBtn = new("TextButton", {
+		Name = def.Prefix .. "GetGemsBtn",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -6, 0.5, 0),
+		Size = UDim2.fromOffset(96, 20),
+		BackgroundColor3 = C.GoldYellow,
+		BorderSizePixel = 0,
+		Text = "GET GEMS +",
+		Font = Enum.Font.GothamBlack,
+		TextSize = 11,
+		TextColor3 = Color3.fromRGB(16, 18, 24),
+		AutoButtonColor = false,
+		Visible = false,
+		ZIndex = 56,
+	}, statusRow)
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, getGemsBtn)
+	getGemsBtn.Activated:Connect(function()
+		if self.Busy then return end
+		if _G.OpenRobuxShop then
+			UIFeel.Haptic("Click")
+			self:Close()
+			_G.OpenRobuxShop()
+		else
+			Kit.Notify.Push("info", "Earn Gems|Clear Tower floors or claim Daily Rewards")
+		end
+	end)
 
 	local btnRow = new("Frame", {
 		Name = def.Prefix .. "ButtonRow",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 322),
+		Position = UDim2.fromOffset(0, 324),
 		Size = UDim2.new(1, 0, 0, 84),
 		ZIndex = 53,
 	}, view)
@@ -550,7 +634,7 @@ function Controller:BuildBannerView(root: Frame, key: string)
 				self:PerformSummon(key, count)
 			end,
 		})
-		-- Hover/press spring, click sound and haptic come from UIFeel.
+		-- Hover/press spring, click sound, ripple and haptic come from UIFeel + GrimoireSummonButton.
 		buttons[count] = b
 	end
 
@@ -573,9 +657,10 @@ function Controller:BuildBannerView(root: Frame, key: string)
 
 	self.BannerViews = self.BannerViews or {}
 	self.BannerViews[key] = {
-		View = view, Pity = pityLabel, PityFill = pityFill, Info = infoLabel, Status = status, Buttons = buttons,
-		FeaturedHost = featuredHost, FeaturedId = featuredId, TopTier = topTier, PortraitBuilt = false, ViewHeroes = viewHeroesBtn,
-		Fx = fx, Teaser = teaser, Wishlist = wishlist,
+		View = view, Card = card, Pity = pityLabel, PityFill = pityFill, Info = infoLabel,
+		Status = status, StatusRow = statusRow, StatusStroke = statusStroke, GetGemsBtn = getGemsBtn,
+		Buttons = buttons, FeaturedHost = featuredHost, FeaturedId = featuredId, TopTier = topTier,
+		PortraitBuilt = false, ViewHeroes = viewHeroesBtn, Fx = fx, Teaser = teaser, Wishlist = wishlist,
 	}
 	return view
 end
@@ -702,6 +787,10 @@ function Controller:ShowSummonResults(summonedList: { any }, bannerId: string, o
 		Cost1 = summonCost(bannerId, 1),
 		Cost10 = summonCost(bannerId, 10),
 		Currency = "Gems",
+		GetBalance = function(): number
+			local prof = self.GetProfile()
+			return (prof and prof.Currencies and prof.Currencies.Gems) or 0
+		end,
 		OnAgain = function(count: number)
 			return self:PerformSummon(bannerId, count)
 		end,
@@ -747,12 +836,16 @@ function Controller:SetSummonTab(tab: "CALL_OF_THE_RIFT" | "A_STARS_ARRIVAL")
 	local prev = self.ActiveSummonTab
 	self.ActiveSummonTab = tab
 	local isCall = (tab == "CALL_OF_THE_RIFT")
-	self.CallTabBtn.TextColor3 = isCall and C.Text or C.TextMuted
-	self.StarTabBtn.TextColor3 = not isCall and C.Text or C.TextMuted
+	self.CallTabBtn.TextColor3 = if isCall then C.Text else C.TextMuted
+	self.StarTabBtn.TextColor3 = if not isCall then C.Text else C.TextMuted
+	TweenService:Create(self.CallTabBtn, TweenInfo.new(0.16), { BackgroundTransparency = if isCall then 0.45 else 1 }):Play()
+	TweenService:Create(self.StarTabBtn, TweenInfo.new(0.16), { BackgroundTransparency = if not isCall then 0.45 else 1 }):Play()
 
-	local targetX = isCall and 92 or 268
-	TweenService:Create(self.ActiveIndicator, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Position = UDim2.fromOffset(targetX, 36),
+	local targetX = if isCall then 92 else 268
+	local targetColor = if isCall then C.Underline else Color3.fromRGB(245, 216, 138)
+	TweenService:Create(self.ActiveIndicator, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+		Position = UDim2.fromOffset(targetX, 37),
+		BackgroundColor3 = targetColor,
 	}):Play()
 
 	self.PermanentSummonView.Visible = isCall
@@ -763,12 +856,16 @@ function Controller:SetSummonTab(tab: "CALL_OF_THE_RIFT" | "A_STARS_ARRIVAL")
 		if self.TabSlideTween then
 			self.TabSlideTween:Cancel()
 		end
-		activeView.Position = BANNER_VIEW_POS + UDim2.fromOffset(18 * dir, 0)
-		local slide = TweenService:Create(activeView, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		activeView.Position = BANNER_VIEW_POS + UDim2.fromOffset(22 * dir, 0)
+		local slide = TweenService:Create(activeView, TweenInfo.new(0.24, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
 			Position = BANNER_VIEW_POS,
 		})
 		self.TabSlideTween = slide
 		slide:Play()
+		local bv = self.BannerViews and self.BannerViews[tab]
+		if bv and bv.Card then
+			UIFeel.PopIn(bv.Card, 0.96, 0.24)
+		end
 	end
 	if self.HeroOdds then self.HeroOdds:Close() end
 	self:EnsureBannerPortraits(tab)
@@ -776,40 +873,108 @@ function Controller:SetSummonTab(tab: "CALL_OF_THE_RIFT" | "A_STARS_ARRIVAL")
 	self:Refresh()
 end
 
--- A refused summon: the button row shakes, the status line pops, error sound and haptic.
-function Controller:DenySummon(bannerId: string)
-	local bv = self.BannerViews and self.BannerViews[bannerId]
+-- Staggered spring entrance for the summon screen's hero card & action buttons so it feels alive.
+function Controller:PlaySummonEntrance()
+	if UIFeel.ReducedMotion() then return end
+	local bv = self.BannerViews and self.BannerViews[self.ActiveSummonTab]
 	if not bv then return end
-	local row = bv.Buttons[1] and bv.Buttons[1].Root.Parent
-	UIFeel.Deny(if row and row:IsA("GuiObject") then row else nil)
-	UIFeel.Pop(bv.Status, 0.12)
+	if bv.Card then
+		UIFeel.PopIn(bv.Card, 0.95, 0.26)
+	end
+	for idx, count in ipairs({ 1, 10 }) do
+		local b = bv.Buttons[count]
+		if b and b.Root then
+			task.delay(0.04 * idx, function()
+				if self.Root and self.Root.Visible and b.Root.Parent then
+					UIFeel.PopIn(b.Root, 0.88, 0.24)
+				end
+			end)
+		end
+	end
 end
 
--- Shows a line under a banner's pity row: refusals in red, everything else muted.
-function Controller:SetSummonStatus(bannerId: string, text: string, isError: boolean?)
+-- A refused summon: shakes the exact clicked button & gem counter, flashes crimson, error sound & double-buzz haptic.
+function Controller:DenySummon(bannerId: string, count: number?, flashGems: boolean?)
+	local bv = self.BannerViews and self.BannerViews[bannerId]
+	local targetBtn = if bv and count and bv.Buttons[count] then bv.Buttons[count] else nil
+	if targetBtn then
+		targetBtn.FlashDeny()
+		UIFeel.Deny(targetBtn.Root)
+	elseif bv then
+		local row = bv.Buttons[1] and bv.Buttons[1].Root.Parent
+		UIFeel.Deny(if row and row:IsA("GuiObject") then row else nil)
+	else
+		UIFeel.Deny(nil)
+	end
+	if bv and bv.StatusRow and bv.StatusRow.Visible then
+		UIFeel.Pop(bv.StatusRow, 0.08)
+		UIFeel.FlashOverlay(bv.StatusRow, C.Red, 0.36, 0.3)
+	end
+	if flashGems and self.GemPill and self.GemPill.Parent then
+		UIFeel.HorizontalShake(self.GemPill, 7, 0.3)
+		UIFeel.FlashOverlay(self.GemPill, C.Red, 0.42, 0.4)
+		UIFeel.Pop(self.GemPill, 0.1)
+	end
+end
+
+-- Shows a prominent pill banner under the pity row: crimson + GET GEMS when short on Gems, cyan/gold when active.
+function Controller:SetSummonStatus(bannerId: string, text: string, isError: boolean?, showGetGems: boolean?)
 	local bv = self.BannerViews and self.BannerViews[bannerId]
 	if not bv then return end
 	bv.Status.Text = text
-	bv.Status.TextColor3 = if isError then C.Red else C.TextMuted
+	if text == "" then
+		bv.StatusRow.Visible = false
+		bv.GetGemsBtn.Visible = false
+		return
+	end
+	bv.StatusRow.Visible = true
+	bv.GetGemsBtn.Visible = showGetGems == true
+	bv.Status.Size = if showGetGems then UDim2.new(1, -118, 1, 0) else UDim2.new(1, -24, 1, 0)
+	if isError then
+		bv.Status.TextColor3 = Color3.fromRGB(255, 165, 178)
+		bv.StatusRow.BackgroundColor3 = Color3.fromRGB(58, 18, 28)
+		bv.StatusStroke.Color = C.Red
+	else
+		bv.Status.TextColor3 = Color3.fromRGB(210, 232, 255)
+		bv.StatusRow.BackgroundColor3 = Color3.fromRGB(16, 28, 46)
+		bv.StatusStroke.Color = C.Border
+	end
 end
 
 function Controller:PerformSummon(bannerId: string, count: number, confirmed: boolean?): boolean?
-	if self.Busy then return false end
+	if self.Busy then
+		UIFeel.Haptic("Tick")
+		local bv = self.BannerViews and self.BannerViews[bannerId]
+		if bv and bv.StatusRow and bv.StatusRow.Visible then
+			UIFeel.Pop(bv.StatusRow, 0.06)
+		end
+		return false
+	end
 	local profile = self.GetProfile()
 	local cost = summonCost(bannerId, count)
 	local gems = profile and profile.Currencies and profile.Currencies.Gems or 0
 	if gems < cost then
-		self:SetSummonStatus(bannerId, string.format("You need %d Gems for this summon (you have %d).", cost, math.floor(gems)), true)
-		self:DenySummon(bannerId)
+		local owned = math.floor(gems)
+		local deficit = math.max(1, math.ceil(cost - owned))
+		self:SetSummonStatus(
+			bannerId,
+			string.format("Not enough Gems — need %s more (%s / %s).", StatBalance.Format(deficit), StatBalance.Format(owned), StatBalance.Format(cost)),
+			true,
+			true
+		)
+		self:DenySummon(bannerId, count, true)
+		Kit.Notify.Push("warn", string.format("Not enough Gems|Need %s more Gems (%s / %s)", StatBalance.Format(deficit), StatBalance.Format(owned), StatBalance.Format(cost)), { Icon = "Gems" })
 		if self.Reveal and self.Reveal:IsOpen() then
-			local btn = if count == 10 then self.Reveal.Again10.Root else self.Reveal.Again1.Root
-			UIFeel.Deny(btn)
+			local btnObj = if count == 10 then self.Reveal.Again10 else self.Reveal.Again1
+			if btnObj and btnObj.FlashDeny then btnObj.FlashDeny() end
+			UIFeel.Deny(if btnObj then btnObj.Root else nil)
 		end
 		return false
 	end
 
 	-- The first 10x of the session asks before spending Gems (plan §6, Soft).
 	if count == 10 and not confirmed and not self.Summon10Confirmed then
+		UIFeel.Haptic("Click")
 		Kit.Confirm.Ask({
 			Tier = Kit.Rules.ConfirmTier("SUMMON_10X"),
 			Title = string.format("Spend %s Gems?", StatBalance.Format(cost)),
@@ -828,10 +993,20 @@ function Controller:PerformSummon(bannerId: string, count: number, confirmed: bo
 	if self.HeroOdds then self.HeroOdds:Close() end
 	self.Busy = true
 	local activeBv = self.BannerViews and self.BannerViews[bannerId]
-	if activeBv and activeBv.Fx then
-		activeBv.Fx:SetCharging(true)
+	-- Immediate tactile confirmation on summon trigger
+	UIFeel.Haptic("Charge")
+	UIFeel.Sfx("SummonCharge", 1.08, 0.45)
+	if activeBv then
+		local clicked = activeBv.Buttons[count]
+		if clicked and clicked.Root then
+			UIFeel.Pop(clicked.Root, 0.08)
+			UIFeel.FlashOverlay(clicked.Root, if bannerId == "A_STARS_ARRIVAL" then C.GoldYellow else C.Border, 0.35, 0.35)
+		end
+		if activeBv.Fx then
+			activeBv.Fx:SetCharging(true)
+		end
 	end
-	self:SetSummonStatus(bannerId, if bannerId == "A_STARS_ARRIVAL" then "Calling upon the stars…" else "Opening the rift…")
+	self:SetSummonStatus(bannerId, if bannerId == "A_STARS_ARRIVAL" then "Calling upon the stars…" else "Opening the dimensional rift…", false, false)
 	self:Refresh()
 	task.spawn(function()
 		local ok, result = pcall(function()
@@ -853,6 +1028,7 @@ function Controller:PerformSummon(bannerId: string, count: number, confirmed: bo
 					end
 				end
 			end
+			UIFeel.Haptic(if topPulledRarity >= 6 then "Impact" else "Notify")
 			if _G.PortalEffectController and _G.PortalEffectController.TriggerSummonBurst then
 				_G.PortalEffectController.TriggerSummonBurst(nil, topPulledStars)
 			end
@@ -874,8 +1050,11 @@ function Controller:PerformSummon(bannerId: string, count: number, confirmed: bo
 			if not self.Root.Visible then
 				self:Open("Summoning")
 			end
-			self:SetSummonStatus(bannerId, tostring(result and result.Message or "The summon was refused."), true)
-			self:DenySummon(bannerId)
+			local msg = tostring(result and result.Message or "The summon was refused.")
+			local shortGems = string.find(string.lower(msg), "gem", 1, true) ~= nil
+			self:SetSummonStatus(bannerId, msg, true, shortGems)
+			self:DenySummon(bannerId, count, shortGems)
+			Kit.Notify.Push("warn", "Summon refused|" .. msg)
 			if self.Reveal and self.Reveal:IsOpen() then
 				self.Reveal:Close(true)
 			end
@@ -886,8 +1065,9 @@ function Controller:PerformSummon(bannerId: string, count: number, confirmed: bo
 			if not self.Root.Visible then
 				self:Open("Summoning")
 			end
-			self:SetSummonStatus(bannerId, "Couldn't reach the server. Try again.", true)
-			self:DenySummon(bannerId)
+			self:SetSummonStatus(bannerId, "Couldn't reach the server. Try again.", true, false)
+			self:DenySummon(bannerId, count, false)
+			Kit.Notify.Push("error", "Connection issue|Couldn't reach the server. Try again.")
 			if self.Reveal and self.Reveal:IsOpen() then
 				self.Reveal:Close(true)
 			end
@@ -941,6 +1121,8 @@ function Controller:Open(facility: string)
 
 	if isSummon then
 		self:EnsureBannerPortraits(self.ActiveSummonTab)
+		UIFeel.Haptic("Click")
+		self:PlaySummonEntrance()
 	else
 		local info = DETAILS[facility]
 		self.HeaderTitle.Text = info.Title
@@ -1017,8 +1199,16 @@ end
 function Controller:Refresh()
 	if not self.Root.Visible then return end
 	local profile = self.GetProfile()
-	local gems = profile and profile.Currencies and profile.Currencies.Gems or 0
-	self.GemCurrency.Text = string.format("%d Gems", math.floor(gems))
+	local gems = math.floor(profile and profile.Currencies and profile.Currencies.Gems or 0)
+	if self.LastDisplayedGems ~= nil and self.LastDisplayedGems ~= gems then
+		UIFeel.CountUp(self.GemCurrency, self.LastDisplayedGems, gems, 0.35, "%d Gems")
+		if self.GemPill then
+			UIFeel.Pop(self.GemPill, 0.08)
+		end
+	else
+		self.GemCurrency.Text = string.format("%d Gems", gems)
+	end
+	self.LastDisplayedGems = gems
 
 	if self.Current == "Summoning" then
 		-- Pity text and bar, and the buttons' affordability / busy state, per banner.
@@ -1050,8 +1240,10 @@ function Controller:Refresh()
 			end
 			for count, b in bv.Buttons do
 				local cost = summonCost(key, count)
+				local affordable = gems >= cost
+				local deficit = math.max(0, cost - gems)
 				b.TitleLabel.Text = if self.Busy then "SUMMONING…" else string.format("SUMMON %dX", count)
-				b.CostLabel.TextColor3 = if gems >= cost then Color3.new(1, 1, 1) else C.Red
+				b.SetAffordable(affordable, if not affordable then string.format("-%s GEMS", StatBalance.Format(deficit)) else nil)
 				b.Root.AutoButtonColor = false
 			end
 		end
