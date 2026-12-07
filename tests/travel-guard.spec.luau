@@ -101,8 +101,30 @@ test("ParseRequestOptions rejects malformed values safely", function()
 		RequestId = "req-1",
 		ConfirmToken = "tok_9",
 		ConfirmRelicId = 42,
+		ConfirmSatchelKey = "101,102,105",
 	})
-	assert(good.RequestId == "req-1" and good.ConfirmToken == "tok_9" and good.ConfirmRelicId == 42)
+	assert(good.RequestId == "req-1" and good.ConfirmToken == "tok_9" and good.ConfirmRelicId == 42 and good.ConfirmSatchelKey == "101,102,105")
+end)
+
+test("multi-relic satchel binds confirmation token to sorted relic ids and reports count", function()
+	local g = makeGuard()
+	local r1 = { RelicId = 305, TierId = "MANA_GEODE", DisplayName = "Mana Geode" }
+	local r2 = { RelicId = 101, TierId = "CURSED_URN", DisplayName = "Cursed Urn" }
+	local r3 = { RelicId = 204, TierId = "ABYSSAL_CORE", DisplayName = "Abyssal Core" }
+	local r4 = { RelicId = 409, TierId = "MANA_GEODE", DisplayName = "Mana Geode" }
+
+	local first = g:Evaluate(1, "Hub", 100, nil, { r1, r2, r3 })
+	assert(first.Action == "REQUIRE_CONFIRM" and first.RelicCount == 3 and first.RelicName == "3 relics")
+	assert(first.SatchelKey == "101,204,305", "sorted satchel key, got " .. tostring(first.SatchelKey))
+
+	-- Picking up a 4th relic invalidates the confirmation token with RELIC_CHANGED
+	local changed = g:Evaluate(1, "Hub", 102, { ConfirmToken = first.ConfirmToken, ConfirmSatchelKey = first.SatchelKey }, { r1, r2, r3, r4 })
+	assert(changed.Action == "REQUIRE_CONFIRM" and not changed.ShouldDropRelic and changed.Reason == "RELIC_CHANGED")
+	assert(changed.RelicCount == 4 and changed.SatchelKey == "101,204,305,409")
+
+	-- Confirming with the exact satchel set (even in a different pickup order) allows and drops all
+	local ok = g:Evaluate(1, "Hub", 105, { ConfirmToken = changed.ConfirmToken, ConfirmSatchelKey = changed.SatchelKey }, { r4, r2, r1, r3 })
+	assert(ok.Action == "ALLOW" and ok.ShouldDropRelic and ok.ExpectedRelicCount == 4)
 end)
 
 print(string.format("travel-guard.spec: %d passed", passed))

@@ -699,14 +699,16 @@ task.spawn(function()
 	local LootContestedRemote = TowerRemotes:WaitForChild("LootContested") :: RemoteEvent
 	LootContestedRemote.OnClientEvent:Connect(function(message: any)
 		if type(message) ~= "table" then return end
-		if message.Kind == "STOLEN" and type(message.DropId) == "number" then
+		local contestId = message.ContestId or message.ThiefUserId or message.DropId
+		if message.Kind == "STOLEN" and type(contestId) == "number" then
 			currentContest = {
+				ContestId = contestId,
 				DropId = message.DropId,
 				ThiefName = tostring(message.ThiefName),
 				Label = tostring(message.Label or "loot"),
 				ExpiresAt = os.clock() + (tonumber(message.Seconds) or 0),
 			}
-		elseif message.Kind == "CLEAR" and currentContest and currentContest.DropId == message.DropId then
+		elseif message.Kind == "CLEAR" and currentContest and (currentContest.ContestId == contestId or (message.DropId ~= nil and currentContest.DropId == message.DropId)) then
 			currentContest = nil
 		end
 		refreshContestBanner()

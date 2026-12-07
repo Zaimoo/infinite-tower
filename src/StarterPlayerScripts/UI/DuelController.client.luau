@@ -306,18 +306,30 @@ DuelStateRemote.OnClientEvent:Connect(function(message: any)
 		local iAmOwner = view.Side == "A"
 		resultLabel.Text = if won then "VICTORY" else "DEFEAT"
 		resultLabel.TextColor3 = if won then GOLD else Color3.fromRGB(255, 95, 95)
-		local prize = tostring(message.PrizeName or "drop")
+		local prizeCount = if type(message.PrizeCount) == "number" then message.PrizeCount else 1
+		local prize = if type(message.PrizeName) == "string" and message.PrizeName ~= "" then message.PrizeName else "the relic"
+		local function capFirst(s: string): string
+			return string.upper(string.sub(s, 1, 1)) .. string.sub(s, 2)
+		end
 		if message.Training then
 			-- The Rival lesson never ends on a loss: the Rival lets the relic go.
-			resultSub.Text = if won then string.format("The %s is yours. Bank it!", prize) else string.format("The Rival lets you keep the %s.", prize)
+			resultSub.Text = if won then string.format("%s is yours. Bank it!", capFirst(prize)) else string.format("The Rival lets you keep %s.", prize)
 		elseif message.DuelKind == "CARRY" then
-			resultSub.Text = if won
-				then (if iAmOwner then string.format("You took the %s.", prize) else string.format("You kept your %s.", prize))
-				else string.format("You are locked out of the %s.", prize)
+			if prizeCount == 0 then
+				resultSub.Text = if won then "You defended your satchel." else "Defeat. Your satchel was empty."
+			else
+				resultSub.Text = if won
+					then (if iAmOwner then string.format("You took %s.", prize) else string.format("You defended your satchel and took %s.", prize))
+					else string.format("You lost %s.", prize)
+			end
 		else
-			resultSub.Text = if won
-				then (if iAmOwner then string.format("You claimed the bounty: the %s.", prize) else string.format("You escaped with the %s.", prize))
-				else string.format("You are locked out of the %s.", prize)
+			if prizeCount == 0 then
+				resultSub.Text = if won then "You escaped with your satchel." else "You failed to claim the bounty."
+			else
+				resultSub.Text = if won
+					then (if iAmOwner then string.format("You claimed the bounty: %s.", prize) else string.format("You escaped and took %s.", prize))
+					else string.format("You lost %s.", prize)
+			end
 		end
 		intro.Visible = false
 		if message.Reason == "TIMEOUT" then

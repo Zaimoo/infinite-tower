@@ -33,6 +33,7 @@ record("Relic cargo preserves identity locks expiry weld and private extraction 
 	local root=p.Character.HumanoidRootPart
 	local relic=_G.RelicService.SpawnRelic("MANA_GEODE",root.Position,p.UserId)
 	assert(_G.RelicService.TryPickupRelic(p,relic))
+	assert(#_G.RelicService.GetSatchel(p)==1 and p.Character:GetAttribute("CarryingRelicCount")==1)
 	local part,weld,expiry,lock=relic.Part,relic.Weld,relic.DespawnAt,relic.LockExpiresAt
 	local gold,gems=profile.Currencies.Gold,profile.Currencies.Gems
 	_G.RelicService.ExtractOnPrivatePad(p);assert(relic.Part.Parent and profile.Currencies.Gold==gold and profile.Currencies.Gems==gems)

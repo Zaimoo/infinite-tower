@@ -69,7 +69,7 @@ local function setPendingTeleport(dest: string?, reqId: string?)
 	pendingTeleportChanged:Fire()
 end
 
-local requestTeleport: (destination: "Island" | "Hub" | "Tower" | "TowerGate", confirmOpts: { ConfirmToken: string?, ConfirmRelicId: number? }?) -> ()
+local requestTeleport: (destination: "Island" | "Hub" | "Tower" | "TowerGate", confirmOpts: { ConfirmToken: string?, ConfirmRelicId: number?, ConfirmSatchelKey: string? }?) -> ()
 
 local function bindTeleportListener(remote: RemoteEvent)
 	if teleportListenerBound then
@@ -90,24 +90,28 @@ local function bindTeleportListener(remote: RemoteEvent)
 		end
 		if resp.Status == "CONFIRM_RELIC_DROP" and type(resp.ConfirmToken) == "string" then
 			local dest = (resp.Destination or "Hub") :: "Island" | "Hub" | "Tower" | "TowerGate"
+			local relicCount = if type(resp.RelicCount) == "number" and resp.RelicCount > 1 then math.floor(resp.RelicCount) else 1
 			local relicName = if type(resp.RelicName) == "string" and resp.RelicName ~= "" then resp.RelicName else "your relic"
 			local reasonNote = if resp.Reason == "RELIC_CHANGED"
-				then "Your carried relic changed. "
+				then (if relicCount > 1 then "Your carried satchel changed. " else "Your carried relic changed. ")
 				elseif resp.Reason == "TOKEN_EXPIRED" then "Confirmation timed out. "
 				else ""
 			local okKit, Kit = pcall(require, script.Parent.Parent:WaitForChild("Kit"))
 			if okKit and Kit and Kit.Confirm then
 				Kit.Confirm.Ask({
 					Tier = "Soft",
-					Title = "Leave your relic behind?",
-					Body = string.format("%sFast travel drops %s where you stand. Carry it to a sanctuary to bank it safely.", reasonNote, relicName),
-					CancelText = "Keep relic",
+					Title = if relicCount > 1 then string.format("Drop %d relics?", relicCount) else "Leave your relic behind?",
+					Body = if relicCount > 1
+						then string.format("%sFast travel drops all %d carried relics where you stand. Carry them to a sanctuary to bank safely.", reasonNote, relicCount)
+						else string.format("%sFast travel drops %s where you stand. Carry it to a sanctuary to bank it safely.", reasonNote, relicName),
+					CancelText = if relicCount > 1 then "Keep relics" else "Keep relic",
 					ConfirmText = "Drop & travel",
 					ConfirmIntent = "Danger",
 					OnConfirm = function()
 						requestTeleport(dest, {
 							ConfirmToken = resp.ConfirmToken,
 							ConfirmRelicId = resp.RelicId,
+							ConfirmSatchelKey = resp.SatchelKey,
 						})
 					end,
 				})
@@ -128,7 +132,7 @@ else
 	end)
 end
 
-requestTeleport = function(destination: "Island" | "Hub" | "Tower" | "TowerGate", confirmOpts: { ConfirmToken: string?, ConfirmRelicId: number? }?)
+requestTeleport = function(destination: "Island" | "Hub" | "Tower" | "TowerGate", confirmOpts: { ConfirmToken: string?, ConfirmRelicId: number?, ConfirmSatchelKey: string? }?)
 	local now = os.clock()
 	if not confirmOpts and (now - lastTeleportClock < 1.5 or pendingTeleportDest ~= nil) then
 		return
@@ -147,6 +151,7 @@ requestTeleport = function(destination: "Island" | "Hub" | "Tower" | "TowerGate"
 			RequestId = reqId,
 			ConfirmToken = if confirmOpts then confirmOpts.ConfirmToken else nil,
 			ConfirmRelicId = if confirmOpts then confirmOpts.ConfirmRelicId else nil,
+			ConfirmSatchelKey = if confirmOpts then confirmOpts.ConfirmSatchelKey else nil,
 		})
 		-- Bounded timeout so travel buttons never remain stuck if a reply is lost.
 		task.delay(4.0, function()

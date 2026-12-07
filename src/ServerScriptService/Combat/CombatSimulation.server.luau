@@ -32,6 +32,7 @@ local TowerLayout=require(script.Parent.Parent.Core.TowerLayout)
 local PortalAssets=require(Shared.Config.TowerPortalAssets)
 local TowerRewards=require(Shared.Config.TowerFloorConfig)
 local RelicConfig = require(Shared:WaitForChild("Config"):WaitForChild("RelicConfig"))
+local RelicSatchel = require(Shared:WaitForChild("Util"):WaitForChild("RelicSatchel"))
 local TowerHardcore=require(Shared.Config.TowerHardcoreConfig)
 local StatBalance=require(Shared.Config.StatBalance)
 local EncounterRuntime=require(script.Parent.TowerEncounterRuntime)
@@ -295,7 +296,7 @@ export type MasterCombatState = {
 	IsSquadWiped: boolean,
 }
 
--- Contested relics (GDD 6.1): one contest per stolen relic, keyed by RelicId.
+-- Contested satchels (GDD 6.1): one contest per defending Master / thief, keyed by SatchelUserId.
 local Contests: { [number]: LootDuel.Contest } = {}
 local ThiefFlagUntil: { [Player]: number } = {}
 local LastChallengeRequest: { [Player]: number } = {}
@@ -322,6 +323,8 @@ type Duel = {
 	OutroUntil: number,
 	Sides: { A: DuelSquad, B: DuelSquad },
 	Winner: LootDuel.Side?,
+	LockedRelics: { any },
+	PrizeRelics: { any }?,
 }
 local Duels: { [number]: Duel } = {}
 local DuelByPlayer: { [Player]: Duel } = {}
@@ -1122,37 +1125,108 @@ local function refreshThiefFlag(player: Player)
 end
 
 local function closeContestPrompt(contest: LootDuel.Contest)
-	local owner = Players:GetPlayerByUserId(contest.OwnerUserId)
-	if owner then
-		LootContestedRemote:FireClient(owner, { Kind = "CLEAR", DropId = contest.DropId })
+	local notified: { [number]: boolean } = {}
+	for victimId in pairs(contest.Victims) do
+		notified[victimId] = true
+		local victim = Players:GetPlayerByUserId(victimId)
+		if victim then
+			LootContestedRemote:FireClient(victim, {
+				Kind = "CLEAR",
+				ContestId = contest.SatchelUserId,
+				ThiefUserId = contest.ThiefUserId,
+				DropId = contest.DropId,
+			})
+		end
+	end
+	if contest.OwnerUserId ~= 0 and not notified[contest.OwnerUserId] then
+		local owner = Players:GetPlayerByUserId(contest.OwnerUserId)
+		if owner then
+			LootContestedRemote:FireClient(owner, {
+				Kind = "CLEAR",
+				ContestId = contest.SatchelUserId,
+				ThiefUserId = contest.ThiefUserId,
+				DropId = contest.DropId,
+			})
+		end
 	end
 end
 
--- Runs on every relic pickup. Returns true when the pickup was a theft (and opened a bounty).
+local function findContestForDrop(dropId: number): LootDuel.Contest?
+	for _, contest in pairs(Contests) do
+		if contest.StolenIds[dropId] or contest.DropId == dropId then
+			return contest
+		end
+	end
+	return nil
+end
+
+local function victimStillRobbed(contest: LootDuel.Contest, victimUserId: number): boolean
+	local relics = _G.RelicService
+	for id in pairs(contest.StolenIds) do
+		local r = relics and relics.GetRelic and relics.GetRelic(id)
+		if r and r.KillerUserId == victimUserId then
+			return true
+		end
+	end
+	return false
+end
+
+-- Runs on every relic pickup. Returns true when the pickup was a theft (and opened or updated a bounty).
 registerPickup = function(player: Player, dropId: number, killerUserId: number, killerName: string, label: string): boolean
 	local dm = getDataManager()
+	local now = os.clock()
 	if not LootDuel.IsTheft(killerUserId, player.UserId) then
-		-- The owner took their drop back without a fight: the contest is over.
-		local contest = Contests[dropId]
-		if contest and contest.Status == "CONTESTED" and contest.OwnerUserId == player.UserId then
-			contest.Status = "RESOLVED"
-			closeContestPrompt(contest)
-			local thief = Players:GetPlayerByUserId(contest.ThiefUserId)
-			if thief then refreshThiefFlag(thief) end
+		-- The owner took their drop back without a fight: remove it from any thief's contest.
+		local contest = findContestForDrop(dropId)
+		if contest and contest.Status == "CONTESTED" and contest.Kind ~= "CARRY" then
+			local empty = LootDuel.RemoveStolen(contest, dropId)
+			if contest.Victims[player.UserId] and not victimStillRobbed(contest, player.UserId) then
+				contest.Victims[player.UserId] = nil
+				LootContestedRemote:FireClient(player, {
+					Kind = "CLEAR",
+					ContestId = contest.SatchelUserId,
+					ThiefUserId = contest.ThiefUserId,
+					DropId = dropId,
+				})
+			end
+			if empty then
+				contest.Status = "RESOLVED"
+				closeContestPrompt(contest)
+				if Contests[contest.SatchelUserId] == contest then
+					Contests[contest.SatchelUserId] = nil
+				end
+				local thief = Players:GetPlayerByUserId(contest.ThiefUserId)
+				if thief then refreshThiefFlag(thief) end
+			end
 		end
 		return false
 	end
-	-- A re-steal replaces any older contest for this drop; the newest thief carries the bounty.
-	local previous = Contests[dropId]
-	if previous and previous.Status == "CONTESTED" then
-		previous.Status = "EXPIRED"
+
+	-- A re-steal moves this drop id off the old thief's contest onto the new thief's satchel contest.
+	local previous = findContestForDrop(dropId)
+	if previous and previous.SatchelUserId ~= player.UserId and previous.Status == "CONTESTED" and previous.Kind ~= "CARRY" then
+		local prevEmpty = LootDuel.RemoveStolen(previous, dropId)
+		if prevEmpty then
+			previous.Status = "EXPIRED"
+			closeContestPrompt(previous)
+			if Contests[previous.SatchelUserId] == previous then
+				Contests[previous.SatchelUserId] = nil
+			end
+		end
 		local previousThief = Players:GetPlayerByUserId(previous.ThiefUserId)
 		if previousThief then refreshThiefFlag(previousThief) end
 	end
-	local contest = LootDuel.NewContest(dropId, killerUserId, player.UserId, os.clock())
+
 	local relic = _G.RelicService and _G.RelicService.GetRelic(dropId)
-	contest.Training = relic ~= nil and relic.TrainingFor == player.UserId
-	Contests[dropId] = contest
+	local isTraining = relic ~= nil and relic.TrainingFor == player.UserId
+	local contest = Contests[player.UserId]
+	if contest and contest.Status == "CONTESTED" and contest.Kind ~= "CARRY" and (contest.Training == true) == isTraining then
+		LootDuel.AddStolen(contest, dropId, killerUserId, now)
+	else
+		contest = LootDuel.NewContest(dropId, killerUserId, player.UserId, now)
+		contest.Training = isTraining
+		Contests[player.UserId] = contest
+	end
 	refreshThiefFlag(player)
 
 	local victimPlayer = Players:GetPlayerByUserId(killerUserId)
@@ -1167,8 +1241,13 @@ registerPickup = function(player: Player, dropId: number, killerUserId: number, 
 	if victimPlayer then
 		dm.SendToast(victimPlayer, string.format("%s stolen|%s took it · Press F nearby to duel", label, player.DisplayName), "WARN")
 		LootContestedRemote:FireClient(victimPlayer, {
-			Kind = "STOLEN", DropId = dropId, ThiefUserId = player.UserId, ThiefName = player.DisplayName,
-			Label = label, Seconds = LootDuel.THIEF_FLAG_SECONDS,
+			Kind = "STOLEN",
+			ContestId = player.UserId,
+			DropId = dropId,
+			ThiefUserId = player.UserId,
+			ThiefName = player.DisplayName,
+			Label = label,
+			Seconds = LootDuel.THIEF_FLAG_SECONDS,
 		})
 	end
 	-- A Core or Heart theft is server news with a Hunt button (B1); smaller relics stay floor news.
@@ -1196,8 +1275,8 @@ registerPickup = function(player: Player, dropId: number, killerUserId: number, 
 	return true
 end
 
--- Relics live in RelicService; it reports every pickup here so stealing one opens a bounty.
--- Contests are keyed by relic id.
+-- Relics live in RelicService; it reports every pickup here so stealing one opens or updates a bounty.
+-- Contests are keyed by the defending thief's UserId (SatchelUserId).
 function CombatSimulation.ReportRelicPickup(player: Player, relicId: number, killerUserId: number?, label: string): boolean
 	local killer = killerUserId and Players:GetPlayerByUserId(killerUserId)
 	local relic = _G.RelicService and _G.RelicService.GetRelic(relicId)
@@ -1342,7 +1421,7 @@ local function thawMaster(squad: DuelSquad)
 	end
 end
 
--- A contested relic either lies on the floor or rides over somebody's head.
+-- A contested relic either lies on the floor or rides in someone's back satchel.
 local function findDrop(dropId: number): (any?, Player?)
 	local relics = _G.RelicService
 	local relic = relics and relics.GetRelic and relics.GetRelic(dropId)
@@ -1350,6 +1429,50 @@ local function findDrop(dropId: number): (any?, Player?)
 		return relic, relic.Carrier
 	end
 	return nil, nil
+end
+
+local function collectStolenDrops(contest: LootDuel.Contest): { any }
+	local out = {}
+	for dropId in pairs(contest.StolenIds) do
+		local r = findDrop(dropId)
+		if r then
+			table.insert(out, r)
+		end
+	end
+	return out
+end
+
+local function collectContestSatchel(player: Player): { any }
+	local relics = _G.RelicService
+	local satchel = if relics and relics.GetSatchel then relics.GetSatchel(player) else {}
+	local out = {}
+	for _, r in ipairs(satchel) do
+		if not r.ProtectedForUserId and not r.TrainingFor then
+			table.insert(out, r)
+		end
+	end
+	return out
+end
+
+-- Picks the duel's prize relics from the loser's satchel (symmetric stakes).
+-- If a defeated thief carries nothing, falls back to their stolen relics still lying on the floor.
+local function pickDuelPrize(duel: Duel, winnerSide: LootDuel.Side): { any }
+	local contest = duel.Contest
+	if contest.Training then
+		local r = findDrop(contest.DropId)
+		return if r then { r } else {}
+	end
+	local loserSide: LootDuel.Side = if winnerSide == "A" then "B" else "A"
+	local loserSquad = duelSquad(duel, loserSide)
+	if loserSquad.Rival then
+		return {}
+	end
+	local loserPlayer = loserSquad.Player
+	local pool = collectContestSatchel(loserPlayer)
+	if #pool == 0 and loserPlayer.UserId == contest.ThiefUserId and contest.Kind ~= "CARRY" then
+		pool = collectStolenDrops(contest)
+	end
+	return LootDuel.PickPrize(pool)
 end
 
 -- A duel side's power as it will fight (after the Attunement clamp): Squad Power's 10 x DPS + HP.
@@ -1392,8 +1515,26 @@ local function startDuel(owner: Player, contest: LootDuel.Contest?): (boolean, s
 	if ownerState.FloorId == 0 or not Tower.Same(ownerState, thiefState) then
 		return false, string.format("%s is not on your floor.", thief.DisplayName)
 	end
-	local record = findDrop(contest.DropId)
-	if not record then return false, "The stolen drop is gone." end
+	local relics = _G.RelicService
+	local defenderSatchel = if relics and relics.GetSatchel then relics.GetSatchel(thief) else {}
+	local groundStolen = if contest.Kind ~= "CARRY" then collectStolenDrops(contest) else {}
+	if #defenderSatchel == 0 and #groundStolen == 0 then
+		return false, "The stolen drop is gone."
+	end
+	local challengerSatchel = if not rival and relics and relics.GetSatchel then relics.GetSatchel(owner) else {}
+	local lockedById: { [number]: any } = {}
+	local lockedRelics: { any } = {}
+	local function trackLocked(list: { any })
+		for _, r in ipairs(list) do
+			if r and r.RelicId and not lockedById[r.RelicId] then
+				lockedById[r.RelicId] = r
+				table.insert(lockedRelics, r)
+			end
+		end
+	end
+	trackLocked(defenderSatchel)
+	trackLocked(challengerSatchel)
+	trackLocked(groundStolen)
 	local ownerPos = if rival then rival.Position else getMasterRootPosition(owner)
 	local thiefPos = getMasterRootPosition(thief)
 	local room = Tower.GetRoom(ownerState.FloorId)
@@ -1444,6 +1585,8 @@ local function startDuel(owner: Player, contest: LootDuel.Contest?): (boolean, s
 		OutroUntil = 0,
 		Sides = { A = squads.A, B = squads.B },
 		Winner = nil,
+		LockedRelics = lockedRelics,
+		PrizeRelics = nil,
 	}
 
 	local duelCap = math.huge
@@ -1509,11 +1652,13 @@ local function startDuel(owner: Player, contest: LootDuel.Contest?): (boolean, s
 	Duels[id] = duel
 	contest.Status = "DUELING"
 	contest.ChallengerUserId = owner.UserId
-	record.DuelLocked = true
-	-- The relic's despawn clock stands still while it is fought over, so a duel (or a chain of them)
-	-- can't run it out from under its holder.
-	if type(record.DespawnAt) == "number" then
-		record.DespawnAt += LootDuel.DUEL_INTRO_SECONDS + LootDuel.DUEL_MAX_SECONDS + LootDuel.DUEL_OUTRO_SECONDS
+	local duelSpan = LootDuel.DUEL_INTRO_SECONDS + LootDuel.DUEL_MAX_SECONDS + LootDuel.DUEL_OUTRO_SECONDS
+	for _, locked in ipairs(lockedRelics) do
+		locked.DuelLocked = true
+		-- Ground relics push back their despawn clock while fought over (carried relics already pause despawn).
+		if locked.Carrier == nil and type(locked.DespawnAt) == "number" then
+			locked.DespawnAt += duelSpan
+		end
 	end
 	closeContestPrompt(contest)
 	notifyWatchers(duel, {
@@ -1534,8 +1679,9 @@ local function startDuel(owner: Player, contest: LootDuel.Contest?): (boolean, s
 		EndsAt = Workspace:GetServerTimeNow() + LootDuel.DUEL_INTRO_SECONDS + LootDuel.DUEL_MAX_SECONDS,
 	})
 	local dm = getDataManager()
-	if not rival then dm.SendToast(owner, string.format("Duel: %s|Winner takes the drop", thief.DisplayName), "WARN") end
-	dm.SendToast(thief, string.format("Duel: %s|Winner takes the drop", owner.DisplayName), "WARN")
+	local stakesLine = if contest.Training then "Winner takes the drop" else "Winner takes up to 2 relics"
+	if not rival then dm.SendToast(owner, string.format("Duel: %s|%s", thief.DisplayName, stakesLine), "WARN") end
+	dm.SendToast(thief, string.format("Duel: %s|%s", owner.DisplayName, stakesLine), "WARN")
 	if dm.ReportMilestone then
 		if not rival then dm.ReportMilestone(owner, "FirstDuel") end
 		dm.ReportMilestone(thief, "FirstDuel")
@@ -1658,39 +1804,47 @@ local function duelSkillContext(simHero: SimHero, now: number): HeroSkillEffects
 	}
 end
 
--- Hands the drop to the duel's winner. The loser is locked out of it for good (LootDuel.Resolve),
--- whether they were the owner or the thief. The drop is set at the winner's feet and picked up
--- for them when their hands are free.
+-- Hands the picked prize relics (highest value + 1 random other) to the duel's winner.
+-- The loser is locked out of those prize relics for good (LootDuel.Resolve), while keeping any
+-- remaining relics in their satchel. Anything over the winner's capacity lands at their feet.
 local function applyDuelOutcome(duel: Duel)
 	local contest = duel.Contest
-	local winner = duelSquad(duel, duel.Winner or "B").Player
-	local loser = duelSquad(duel, if duel.Winner == "A" then "B" else "A").Player
-	local record = findDrop(contest.DropId)
-	LootDuel.Resolve(contest, record, winner.UserId)
-	if record then
+	local winnerSide: LootDuel.Side = duel.Winner or "B"
+	local winnerSquad = duelSquad(duel, winnerSide)
+	local loserSquad = duelSquad(duel, if winnerSide == "A" then "B" else "A")
+	local winner = winnerSquad.Player
+	local loser = loserSquad.Player
+
+	-- Unlock every relic from both satchels that was frozen for this duel.
+	for _, locked in ipairs(duel.LockedRelics) do
+		locked.DuelLocked = nil
+	end
+
+	local rawPrizes = duel.PrizeRelics or pickDuelPrize(duel, winnerSide)
+	local prizeRelics: { any } = {}
+	local prizeIds: { number } = {}
+	for _, r in ipairs(rawPrizes) do
+		local live = r and r.RelicId and findDrop(r.RelicId)
+		if live then
+			table.insert(prizeRelics, live)
+			table.insert(prizeIds, live.RelicId)
+		end
+	end
+
+	LootDuel.Resolve(contest, prizeRelics, winner.UserId)
+	for _, record in ipairs(prizeRelics) do
 		record.KillerName = winner.DisplayName
 	end
-	if record and winner.Parent == Players and _G.RelicService then
-		_G.RelicService.GiveRelicTo(winner, contest.DropId)
+	if Contests[contest.SatchelUserId] == contest then
+		Contests[contest.SatchelUserId] = nil
 	end
 
 	local dm = getDataManager()
-	-- Whoever holds the relic after a duel is shielded from carry challenges for a while, so they
-	-- can make for a sanctuary instead of being pinned by one challenger after another.
 	local now = os.clock()
-	if winner.Parent == Players then
-		CarryShieldUntil[winner] = now + LootDuel.CARRY_SHIELD_SECONDS
-	end
-	if contest.Kind == "CARRY" then
-		local challenger = Players:GetPlayerByUserId(contest.ChallengerUserId or 0)
-		if challenger then
-			CarryCooldownUntil[challenger] = now + (if winner == challenger then LootDuel.CARRY_WIN_COOLDOWN else LootDuel.CARRY_LOSS_COOLDOWN)
-		end
-	end
 	-- A Rival lesson never ends on a loss (A7): the Rival lets the relic go and the thief keeps it,
 	-- shielded like any duel's winner.
-	if contest.Training and duelSquad(duel, duel.Winner or "B").Rival and loser.Parent == Players then
-		if record then
+	if contest.Training and winnerSquad.Rival and loser.Parent == Players then
+		for _, record in ipairs(prizeRelics) do
 			record.KillerUserId, record.KillerName = loser.UserId, loser.DisplayName
 			if record.LockedOut then record.LockedOut[loser.UserId] = nil end
 		end
@@ -1702,12 +1856,40 @@ local function applyDuelOutcome(duel: Duel)
 		closeContestPrompt(contest)
 		return
 	end
+
+	if #prizeIds > 0 and winner.Parent == Players and _G.RelicService then
+		if _G.RelicService.GiveRelicsTo then
+			_G.RelicService.GiveRelicsTo(winner, prizeIds)
+		else
+			for _, id in ipairs(prizeIds) do
+				_G.RelicService.GiveRelicTo(winner, id)
+			end
+		end
+	end
+
+	-- Whoever wins after a duel is shielded from carry challenges for a while, so they
+	-- can make for a sanctuary instead of being pinned by one challenger after another.
+	if winner.Parent == Players then
+		CarryShieldUntil[winner] = now + LootDuel.CARRY_SHIELD_SECONDS
+	end
+	if contest.Kind == "CARRY" then
+		local challenger = Players:GetPlayerByUserId(contest.ChallengerUserId or 0)
+		if challenger then
+			CarryCooldownUntil[challenger] = now + (if winner == challenger then LootDuel.CARRY_WIN_COOLDOWN else LootDuel.CARRY_LOSS_COOLDOWN)
+		end
+	end
+
 	local hunterLost = loser.UserId ~= contest.ThiefUserId
+	local prizeCount = #prizeRelics
+	local prizeText = RelicSatchel.FormatPrizeName(prizeRelics)
 	-- Duel results between two Masters are server news (B2); rival duels are not.
 	if winner.Parent == Players and loser.Parent == Players and dm.PostNews then
-		local spec = record and RelicConfig[record.TierId]
+		local topSpec = prizeRelics[1] and RelicConfig[prizeRelics[1].TierId]
+		local newsItemName = if prizeCount == 1 and topSpec then topSpec.DisplayName
+			elseif prizeCount > 1 then string.format("%d relics", prizeCount)
+			else "satchel"
 		local item = { ActorUserId = winner.UserId, ActorName = winner.DisplayName, TargetUserId = loser.UserId,
-			TargetName = loser.DisplayName, ItemName = if spec then spec.DisplayName else "relic" }
+			TargetName = loser.DisplayName, ItemName = newsItemName }
 		if contest.Kind == "CARRY" then
 			item.Kind = "RELIC_DUEL"
 		elseif hunterLost then
@@ -1725,14 +1907,19 @@ local function applyDuelOutcome(duel: Duel)
 		dm.RecordNotoriety(winner, if hunterLost then "ESCAPE" else "CLAIM", loser.UserId, contest.Training or farming)
 	end
 	if winner.Parent == Players then
-		dm.SendToast(winner, string.format("Duel won|%s's drop is yours", loser.DisplayName), "SUCCESS")
+		local detail = if prizeCount > 0
+			then string.format("Took %s from %s", prizeText, loser.DisplayName)
+			else string.format("Defended your satchel against %s", loser.DisplayName)
+		dm.SendToast(winner, "Duel won|" .. detail, "SUCCESS")
 		if dm.ReportMilestone then dm.ReportMilestone(winner, "DuelWon") end
 		if dm.ReportProgress then dm.ReportProgress(winner, "DuelWon") end -- the guide's Duel step
 	end
 	if loser.Parent == Players then
-		dm.SendToast(loser, if hunterLost
-			then string.format("Duel lost|%s keeps the drop", winner.DisplayName)
-			else string.format("Duel lost|%s takes the drop", winner.DisplayName), "WARN")
+		local detail = if prizeCount > 0
+			then string.format("%s takes %s", winner.DisplayName, prizeText)
+			elseif hunterLost then string.format("%s keeps their satchel", winner.DisplayName)
+			else string.format("%s won the duel", winner.DisplayName)
+		dm.SendToast(loser, "Duel lost|" .. detail, "WARN")
 	end
 	local thief = Players:GetPlayerByUserId(contest.ThiefUserId)
 	if thief then refreshThiefFlag(thief) end
@@ -1815,8 +2002,8 @@ local function concludeDuel(duel: Duel, winner: LootDuel.Side, reason: string)
 			if h.State ~= "COMA" then h.State = if side == winner then "VICTORY" else "FOLLOW_MASTER" end
 		end
 	end
-	local record = findDrop(duel.Contest.DropId)
-	local spec = record and RelicConfig[record.TierId]
+	duel.PrizeRelics = pickDuelPrize(duel, winner)
+	local prizeName = RelicSatchel.FormatPrizeName(duel.PrizeRelics)
 	sendDuelState(duel, {
 		Kind = "END",
 		Winner = winner,
@@ -1826,7 +2013,8 @@ local function concludeDuel(duel: Duel, winner: LootDuel.Side, reason: string)
 		OutroSeconds = LootDuel.DUEL_OUTRO_SECONDS,
 		DuelKind = duel.Contest.Kind,
 		Training = duel.Contest.Training == true, -- a Rival lesson: the player keeps the relic either way
-		PrizeName = if spec then spec.DisplayName else "relic",
+		PrizeName = prizeName,
+		PrizeCount = #duel.PrizeRelics,
 	})
 end
 
@@ -1864,19 +2052,31 @@ local function stepDuels(now: number)
 	end
 end
 
--- Open contests close when their window runs out or the drop is banked or despawns.
+-- Open contests close when their window runs out or every stolen drop is banked or despawns.
 local function stepContests(now: number)
-	for dropId, contest in pairs(Contests) do
+	local relics = _G.RelicService
+	for satchelUserId, contest in pairs(Contests) do
 		if contest.Status == "DUELING" then continue end
-		local alive = findDrop(dropId) ~= nil
+		local alive = false
+		if contest.Kind == "CARRY" then
+			local carrier = Players:GetPlayerByUserId(contest.ThiefUserId)
+			alive = carrier ~= nil and relics ~= nil and relics.GetSatchel ~= nil and #relics.GetSatchel(carrier) > 0
+		else
+			for dropId in pairs(contest.StolenIds) do
+				if findDrop(dropId) == nil then
+					LootDuel.RemoveStolen(contest, dropId)
+				end
+			end
+			alive = LootDuel.HasStolen(contest)
+		end
 		if contest.Status == "CONTESTED" and (now >= contest.ExpiresAt or not alive) then
 			contest.Status = "EXPIRED"
 			closeContestPrompt(contest)
 			local thief = Players:GetPlayerByUserId(contest.ThiefUserId)
 			if thief then refreshThiefFlag(thief) end
 		end
-		if contest.Status ~= "CONTESTED" and not alive then
-			Contests[dropId] = nil
+		if contest.Status ~= "CONTESTED" then
+			Contests[satchelUserId] = nil
 		end
 	end
 	for player, untilClock in pairs(ThiefFlagUntil) do
@@ -1893,9 +2093,9 @@ local function inSafeZone(state: any, position: Vector3): boolean
 	return zone.CombatSafe == true or zone.CanBankCargo == true
 end
 
--- Fired by a carrier's Steal Relic [F] prompt: challenge them for the relic they carry (GDD 6.1).
--- The duel starts at once; the loser is locked out of the relic (LootDuel.Resolve). Every rule is
--- re-checked here: the prompt's range and visibility are only client hints.
+-- Fired by a carrier's Steal Relic [F] prompt: challenge them for their satchel (GDD 6.1).
+-- Stakes are symmetric: whoever loses pays their highest-value relic plus one random other.
+-- Every rule is re-checked here: the prompt's range and visibility are only client hints.
 challengeCarrier = function(challenger: Player, carrier: Player)
 	if challenger == carrier or challenger.Parent ~= Players or carrier.Parent ~= Players then return end
 	local now = os.clock()
@@ -1908,28 +2108,31 @@ challengeCarrier = function(challenger: Player, carrier: Player)
 		return
 	end
 	local relics = _G.RelicService
-	local relic = relics and relics.GetCarriedRelic and relics.GetCarriedRelic(carrier)
-	if not relic then
+	local satchel = if relics and relics.GetSatchel then relics.GetSatchel(carrier) else {}
+	if #satchel == 0 then
 		dm.SendToast(challenger, "Nothing to take|They aren't carrying a relic", "WARN")
 		return
 	end
-	-- A thief's stolen relic is claimed through its bounty instead.
-	local existing = Contests[relic.RelicId]
-	if existing and existing.Status == "CONTESTED" and existing.Kind ~= "CARRY" and existing.ThiefUserId == carrier.UserId then
+	-- A thief's stolen relics are claimed through their bounty instead.
+	local existing = Contests[carrier.UserId]
+	if existing and existing.Status == "CONTESTED" and existing.Kind ~= "CARRY" and not existing.Training and existing.ThiefUserId == carrier.UserId then
 		LastChallengeRequest[challenger] = nil
 		challengeThief(challenger, carrier)
 		return
 	end
+	local topRelic = satchel[#satchel]
 	local challengerState, carrierState = Tower.GetState(challenger), Tower.GetState(carrier)
 	local profile = dm.GetProfile(challenger)
 	local pairKey = LootDuel.PairKey(challenger.UserId, carrier.UserId)
+	local challengerSatchel = if relics and relics.GetSatchel then relics.GetSatchel(challenger) else {}
 	local ok, reason = LootDuel.CanChallengeCarrier({
 		ChallengerUserId = challenger.UserId,
 		CarrierUserId = carrier.UserId,
-		Drop = relic,
+		Drop = topRelic,
+		Drops = satchel,
 		SameFloor = Tower.Same(challengerState, carrierState),
 		FloorId = carrierState.FloorId,
-		ChallengerCarrying = relics.GetCarriedRelic(challenger) ~= nil,
+		ChallengerCarrying = #challengerSatchel > 0,
 		ChallengerBestFloor = if profile then profile.HighestClearedFloor or 0 else 0,
 		ChallengerSafe = inSafeZone(challengerState, challengerPos),
 		CarrierSafe = inSafeZone(carrierState, carrierPos),
@@ -1945,43 +2148,55 @@ challengeCarrier = function(challenger: Player, carrier: Player)
 		dm.SendToast(challenger, reason or "Can't challenge|Not now", "WARN")
 		return
 	end
-	local contest = LootDuel.NewCarryContest(relic.RelicId, carrier.UserId, challenger.UserId, now)
-	Contests[relic.RelicId] = contest
+	local contest = LootDuel.NewCarryContest(topRelic.RelicId, carrier.UserId, challenger.UserId, now)
+	Contests[carrier.UserId] = contest
 	local started, why = startDuel(challenger, contest)
 	if not started then
-		Contests[relic.RelicId] = existing
+		Contests[carrier.UserId] = existing
 		dm.SendToast(challenger, why or "Duel unavailable", "WARN")
 		return
 	end
 	-- Settled on the result (applyDuelOutcome); a challenger who leaves mid-duel keeps the long one.
 	CarryCooldownUntil[challenger] = now + LootDuel.CARRY_LOSS_COOLDOWN
 	CarryPairUntil[pairKey] = now + LootDuel.CARRY_PAIR_COOLDOWN
-	local spec = relic.TierId and RelicConfig[relic.TierId]
-	dm.SendToast(carrier, string.format("Challenged|%s wants your %s", challenger.DisplayName, if spec then spec.DisplayName else "relic"), "WARN")
+	local spec = topRelic.TierId and RelicConfig[topRelic.TierId]
+	if #satchel > 1 then
+		dm.SendToast(carrier, string.format("Challenged|%s wants your satchel (%d relics)", challenger.DisplayName, #satchel), "WARN")
+	else
+		dm.SendToast(carrier, string.format("Challenged|%s wants your %s", challenger.DisplayName, if spec then spec.DisplayName else "relic"), "WARN")
+	end
 end
 
--- Every Master carrying a relic carries a Steal Relic [F] prompt for the others (hidden on their own
--- client). It is off while it can't be used by anyone: a thief's relic (claimed through its bounty
--- prompt), a protected relic, a duel, a fresh shield, or off the Tower floors.
+-- Every Master carrying relics carries a Steal Relic [F] prompt for the others (hidden on their own
+-- client). It is off while it can't be used by anyone: a thief's bounty (claimed through BountyPrompt),
+-- only protected/training relics, a duel, a fresh shield, or off the Tower floors.
 refreshStealPrompt = function(player: Player, now: number)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not root then return end
 	local prompt = root:FindFirstChild("StealPrompt") :: ProximityPrompt?
 	local relics = _G.RelicService
-	local relic = relics and relics.GetCarriedRelic and relics.GetCarriedRelic(player)
-	if not relic then
+	local satchel = if relics and relics.GetSatchel then relics.GetSatchel(player) else {}
+	if #satchel == 0 then
 		if prompt then prompt:Destroy() end
 		return
 	end
+	local hasChallengeable = false
+	for _, relic in ipairs(satchel) do
+		if not relic.ProtectedForUserId and not relic.TrainingFor and not relic.DuelLocked then
+			hasChallengeable = true
+			break
+		end
+	end
 	local floorId = Tower.GetState(player).FloorId
-	local usable = floorId >= 1 and floorId <= 50 and not relic.ProtectedForUserId and not relic.TrainingFor and not relic.DuelLocked
+	local usable = floorId >= 1 and floorId <= 50 and hasChallengeable
 		and DuelByPlayer[player] == nil and (CarryShieldUntil[player] or 0) <= now and (ThiefFlagUntil[player] or 0) <= now
+	local objectText = if #satchel > 1 then string.format("%s (%d relics)", player.DisplayName, #satchel) else player.DisplayName
 	if not prompt then
 		local created = Instance.new("ProximityPrompt")
 		created.Name = "StealPrompt"
 		created.ActionText = "Steal Relic"
-		created.ObjectText = player.DisplayName
+		created.ObjectText = objectText
 		created.KeyboardKeyCode = Enum.KeyCode.F
 		created.GamepadKeyCode = Enum.KeyCode.ButtonY
 		created.HoldDuration = 0.5 -- a short hold, so a stray F can't start a duel
@@ -1992,8 +2207,9 @@ refreshStealPrompt = function(player: Player, now: number)
 			challengeCarrier(challenger, player)
 		end)
 		created.Parent = root
-	elseif prompt.Enabled ~= usable then
-		prompt.Enabled = usable
+	else
+		if prompt.Enabled ~= usable then prompt.Enabled = usable end
+		if prompt.ObjectText ~= objectText then prompt.ObjectText = objectText end
 	end
 end
 
@@ -2008,14 +2224,8 @@ challengeThief = function(hunter: Player, thief: Player)
 		getDataManager().SendToast(hunter, string.format("Too far|Get closer to %s", thief.DisplayName), "WARN")
 		return
 	end
-	-- A thief with several open bounties is challenged for their newest steal.
-	local chosen: LootDuel.Contest? = nil
-	for _, contest in pairs(Contests) do
-		if contest.ThiefUserId == thief.UserId and contest.Status == "CONTESTED" and contest.Kind ~= "CARRY" and not contest.Training
-			and (not chosen or contest.ExpiresAt > chosen.ExpiresAt) then
-			chosen = contest
-		end
-	end
+	local contest = Contests[thief.UserId]
+	local chosen = if contest and contest.Status == "CONTESTED" and contest.Kind ~= "CARRY" and not contest.Training then contest else nil
 	local ok, reason = startDuel(hunter, chosen)
 	if not ok then
 		getDataManager().SendToast(hunter, reason or "Duel unavailable", "WARN")
@@ -3329,7 +3539,12 @@ local function spawnFloorAscensionPortal(floorId: number, _position: Vector3?)
 			if isMaxFloor then
 				Tower.ReturnToHub(player, travelRequest(state), true)
 			else
-				Tower.VisitFloor(player, nextFloorId, travelRequest(state), true)
+				local carrying = if _G.RelicService and _G.RelicService.GetSatchel then #_G.RelicService.GetSatchel(player) else 0
+				if carrying > 0 then
+					getDataManager().SendToast(player, string.format("Ascending to Floor %d|Carrying %d %s · Bank at Sanctuary", nextFloorId, carrying, if carrying == 1 then "relic" else "relics"), "INFO")
+				end
+				-- Land on the next floor's boss platform (ApexArrival) so carried relics stay in the satchel instead of auto-banking.
+				Tower.VisitFloor(player, nextFloorId, travelRequest(state), true, "APEX")
 			end
 		end)
 
@@ -3337,7 +3552,8 @@ local function spawnFloorAscensionPortal(floorId: number, _position: Vector3?)
 		function(player, state)
 			-- Rerunning the floor revives KO'd heroes just like transitioning floors.
 			reviveDownedOnTransition(player)
-			-- A fresh kill counter for this floor, no leftover surge pack, then back to the Sanctuary.
+			-- A fresh kill counter for this floor, no leftover surge pack, landing on the boss platform (ApexArrival)
+			-- so carried relics stay in the satchel until hauled back to the Sanctuary.
 			local progress = TowerProgress.CreateProgress(floorId)
 			ActivePlayerProgress[player] = progress
 			if FloorProgressRemote then FloorProgressRemote:FireClient(player, progress) end
@@ -3351,8 +3567,10 @@ local function spawnFloorAscensionPortal(floorId: number, _position: Vector3?)
 					end
 				end
 			end
-			getDataManager().SendToast(player, string.format("Floor %d again|Kill counter reset", floorId), "INFO")
-			Tower.VisitFloor(player, floorId, travelRequest(state), true)
+			local carrying = if _G.RelicService and _G.RelicService.GetSatchel then #_G.RelicService.GetSatchel(player) else 0
+			local detail = if carrying > 0 then "Kill counter reset · Haul relics to Sanctuary to bank" else "Kill counter reset"
+			getDataManager().SendToast(player, string.format("Floor %d again|%s", floorId, detail), "INFO")
+			Tower.VisitFloor(player, floorId, travelRequest(state), true, "APEX")
 		end)
 
 	for _, p in Players:GetPlayers() do
@@ -4068,7 +4286,7 @@ function CombatSimulation.DebugRivalDuel(player: Player, roster: { { TemplateId:
 		dismissRival(rival)
 		return false, "Could not pick up the rival's relic"
 	end
-	local ok, reason = startDuel(rival :: any, Contests[relic.RelicId])
+	local ok, reason = startDuel(rival :: any, Contests[player.UserId])
 	if not ok then dismissRival(rival) end
 	return ok, reason
 end
@@ -4077,18 +4295,31 @@ end
 -- EndsAt is server time (GetServerTimeNow).
 CombatSimulation.PublicBounties = function(): { any }
 	local now, serverNow = os.clock(), Workspace:GetServerTimeNow()
+	local relics = _G.RelicService
 	local list = {}
-	for dropId, contest in pairs(Contests) do
+	for _, contest in pairs(Contests) do
 		if contest.Status == "CONTESTED" and not contest.Training and contest.Kind ~= "CARRY" and contest.ExpiresAt > now then
 			local thief = Players:GetPlayerByUserId(contest.ThiefUserId)
-			local relic = _G.RelicService and _G.RelicService.GetRelic(dropId)
-			local spec = relic and RelicConfig[relic.TierId]
-			if thief and relic and relic.Carrier == thief then
-				table.insert(list, {
-					ThiefUserId = thief.UserId, ThiefName = thief.DisplayName,
-					ItemName = if spec then spec.DisplayName else "relic",
-					FloorId = Tower.GetState(thief).FloorId, EndsAt = serverNow + (contest.ExpiresAt - now),
-				})
+			if thief then
+				local satchel = if relics and relics.GetSatchel then relics.GetSatchel(thief) else {}
+				local pool = if #satchel > 0 then satchel else collectStolenDrops(contest)
+				if #pool > 0 then
+					local itemName: string
+					if #pool > 1 then
+						local totalGems = RelicSatchel.Value(pool)
+						itemName = string.format("%d relics · %s Gems", #pool, RelicSatchel.FormatGems(totalGems))
+					else
+						local spec = RelicConfig[pool[1].TierId]
+						itemName = if spec then spec.DisplayName else "relic"
+					end
+					table.insert(list, {
+						ThiefUserId = thief.UserId,
+						ThiefName = thief.DisplayName,
+						ItemName = itemName,
+						FloorId = Tower.GetState(thief).FloorId,
+						EndsAt = serverNow + (contest.ExpiresAt - now),
+					})
+				end
 			end
 		end
 	end

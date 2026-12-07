@@ -34,8 +34,9 @@ local function refused(overrides: { [string]: any }, headline: string)
 	assert(string.find(reason :: string, "|", 1, true) ~= nil, "refusals are Headline|detail toasts")
 end
 
-test("carry: a Master on the same floor with empty hands can challenge a carrier", function()
+test("carry: a Master on the same floor can challenge a carrier even while carrying relics (symmetric stakes)", function()
 	assert(LootDuel.CanChallengeCarrier(check()))
+	assert(LootDuel.CanChallengeCarrier(check({ ChallengerCarrying = true })), "carrying challengers are allowed under symmetric stakes")
 end)
 
 test("carry: the contest is fought at once, carrier defending, and never makes a thief", function()
@@ -69,10 +70,13 @@ test("carry: guardrails on who may challenge, and where", function()
 	refused({ SameFloor = false }, "Out of reach")
 	refused({ FloorId = 0 }, "Out of reach")
 	refused({ FloorId = 60 }, "Out of reach") -- raid arena
-	refused({ ChallengerCarrying = true }, "Hands full")
 	refused({ Drop = { ProtectedForUserId = CARRIER } }, "Protected")
 	refused({ Drop = { TrainingFor = CARRIER } }, "Protected") -- the Rival Master lesson's relic (A7)
 	refused({ Drop = { DuelLocked = true } }, "Already contested")
+	refused({ Drops = { { ProtectedForUserId = CARRIER }, { TrainingFor = CARRIER } } }, "Protected")
+	assert(LootDuel.CanChallengeCarrier(check({ Drops = { { ProtectedForUserId = CARRIER }, {} } })),
+		"a satchel with at least one unguarded relic can be challenged")
+	refused({ Drops = { {}, { DuelLocked = true } } }, "Already contested")
 	refused({ ChallengerSafe = true }, "Sanctuary")
 	refused({ CarrierSafe = true }, "Sanctuary")
 	refused({ CarrierBossLocked = true }, "Boss fight")

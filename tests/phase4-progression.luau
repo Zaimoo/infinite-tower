@@ -34,8 +34,9 @@ test("Phase 4: a new tree owns only the root and the Guard Post's first level", 
 	for _, facility in { "Market", "TrainingGrounds", "GodsBlessing" } do
 		assert(FortressTree.FacilityLevel(tree, facility) == 0, facility .. " starts unbuilt")
 	end
-	assert(#TreeConfig.Nodes == 49, "root + 4 facility branches x (5 levels + 2 perks) + 4 squad slots + 6 storage + 5 forge pedestals + 5 forge roll luck")
+	assert(#TreeConfig.Nodes == 54, "root + 4 facility branches x (5 levels + 2 perks) + 4 squad slots + 6 storage + 5 forge pedestals + 5 forge roll luck + 5 satchel")
 	assert(FortressTree.SquadSlots(tree) == 1, "a new Master starts with one squad slot")
+	assert(FortressTree.RelicSatchel(tree) == 1, "a new Master starts able to carry one relic")
 end)
 
 test("Phase 4: the tree rejects unknown, owned, out-of-order, floor-gated and unaffordable nodes", function()

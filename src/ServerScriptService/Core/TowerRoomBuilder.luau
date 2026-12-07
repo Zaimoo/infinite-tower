@@ -4544,12 +4544,39 @@ function Builder.Build(id: number, generation: number): any
 	-- After settling: the settle raycasts and lane checks are done, so trim engine work on the scenery.
 	StaticGeometry.Apply(model)
 
+	local sanctuaryArrival = CFrame.new(origin + Vector3.new(0, 11.5, safe.Z - 12))
+	-- Boss-portal arrival on the Apex terrace: centred between the Ascend/Rerun portal spots at the
+	-- back rim (cleared of props and clear of the boss centre) and facing inward toward the floor.
+	local apex = layout.Platforms.Apex or layout.Platforms.Crossing or safe
+	local apexSouth = layout.Portals and layout.Portals.Side == "SOUTH"
+	local apexZ = if apexSouth then apex.Z + apex.Depth / 2 - 12 else apex.Z - apex.Depth / 2 + 12
+	local apexLookZ = if apexSouth then apex.Z - 20 else apex.Z + 20
+	local apexParams = RaycastParams.new()
+	apexParams.FilterType = Enum.RaycastFilterType.Include
+	apexParams.IgnoreWater = true
+	apexParams.FilterDescendantsInstances = { model, workspace.Terrain }
+	local apexHit = workspace:Raycast(origin + Vector3.new(apex.X, apex.Y + 12, apexZ), Vector3.new(0, -32, 0), apexParams)
+	local apexSurfaceY = origin.Y + apex.Y
+	local apexLandingZ = apexZ
+	if apexHit and apexHit.Normal.Y > 0.65 then
+		apexSurfaceY = apexHit.Position.Y
+	else
+		local centerHit = workspace:Raycast(origin + Vector3.new(apex.X, apex.Y + 12, apex.Z), Vector3.new(0, -32, 0), apexParams)
+		if centerHit and centerHit.Normal.Y > 0.65 then
+			apexSurfaceY = centerHit.Position.Y
+			apexLandingZ = apex.Z
+		end
+	end
+	local apexPos = Vector3.new(origin.X + apex.X, apexSurfaceY + 3.5, origin.Z + apexLandingZ)
+	local apexArrival = CFrame.lookAt(apexPos, Vector3.new(origin.X + apex.X, apexSurfaceY + 3.5, origin.Z + apexLookZ))
+
 	return {
 		FloorId = id,
 		RoomGeneration = generation,
 		Origin = origin,
 		Model = model,
-		Arrival = CFrame.new(origin + Vector3.new(0, 11.5, safe.Z - 12)),
+		Arrival = sanctuaryArrival,
+		ApexArrival = apexArrival,
 		VoidCatchY = if id >= 41 and id <= 45 then -6 else nil,
 		Bounds = { Min = Vector3.new(-width / 2, -16, -depth / 2), Max = Vector3.new(width / 2, height + 24, depth / 2) },
 		Zones = {

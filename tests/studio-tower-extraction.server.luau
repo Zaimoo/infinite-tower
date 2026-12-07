@@ -28,6 +28,7 @@ local ok,err=xpcall(function()
 		root.CFrame=CFrame.new(field); state.BankArmed=false
 		local relic=relics.SpawnRelic("MANA_GEODE",root.Position-Vector3.new(0,3,0),player.UserId)
 		assert(relics.TryPickupRelic(player,relic) and state.BankArmed,"Relic pickup failed "..id)
+		assert(char:GetAttribute("CarryingRelicCount")==1 and #relics.GetSatchel(player)==1,"Satchel count mismatch "..id)
 		local beforeGold,beforeGems=profile.Currencies.Gold,profile.Currencies.Gems
 		relics.ExtractInFloorSafeZone(player)
 		assert(profile.Currencies.Gold==beforeGold and profile.Currencies.Gems==beforeGems,"Unsafe extraction paid")
@@ -37,7 +38,7 @@ local ok,err=xpcall(function()
 		local gold=math.round(spec.Payout.Gold*dm.GetMarketMultiplier(player)*relic.RewardMultiplier)
 		local gems=math.round(spec.Payout.Gems*relic.GemMultiplier)
 		assert(profile.Currencies.Gold==beforeGold+gold and profile.Currencies.Gems==beforeGems+gems,"Relic payout incorrect "..id)
-		assert(char:GetAttribute("CarryingRelic")==nil and not relic.Part.Parent,"Relic was not cleaned up")
+		assert(char:GetAttribute("CarryingRelic")==nil and char:GetAttribute("CarryingRelicCount")==nil and not relic.Part.Parent,"Relic was not cleaned up")
 		relics.ExtractInFloorSafeZone(player)
 		assert(profile.Currencies.Gold==beforeGold+gold and profile.Currencies.Gems==beforeGems+gems,"Duplicate extraction paid")
 		results.RelicExtractions+=1; results.IdempotencyChecks+=1
