@@ -19,14 +19,20 @@ local exclusions: {Instance}={}
 -- One RaycastParams per collision group. A step runs dozens of ground and body queries, and
 -- building a filter list for each one was the solver's largest allocation.
 local paramCache: {[string]:RaycastParams}={}
+local CollectionService=game:GetService("CollectionService")
+-- Parts tagged NavIgnore (the hidden catch slab under a natural floor's terrain) are never ground for an actor.
+local NAV_IGNORE="NavIgnore"
 local function refreshExclusions()
 	local list: {Instance}={}
 	for _,name in {"ClientVisualEntities","PhysicalRelics","ModelViewer"}do
 		local f=Workspace:FindFirstChild(name);if f then table.insert(list,f)end
 	end
 	for _,p in Players:GetPlayers()do if p.Character then table.insert(list,p.Character)end end
+	for _,ignored in CollectionService:GetTagged(NAV_IGNORE)do table.insert(list,ignored)end
 	exclusions=list;table.clear(paramCache)
 end
+CollectionService:GetInstanceAddedSignal(NAV_IGNORE):Connect(refreshExclusions)
+CollectionService:GetInstanceRemovedSignal(NAV_IGNORE):Connect(function()task.defer(refreshExclusions)end)
 local function trackPlayer(p: Player)
 	p.CharacterAdded:Connect(function()task.defer(refreshExclusions)end)
 	p.CharacterRemoving:Connect(function()task.defer(refreshExclusions)end)
@@ -109,15 +115,62 @@ function Navigation.CanShortcut(from: Vector3,goal: Vector3,group: string?): boo
 	if math.abs(from.Y-goal.Y)>4.5 or flatDistance(from,goal)>42 then return false end
 	return clearRoute(from,goal,group or "Default")
 end
+-- Something solid fills the body column above these feet. A ray ignores terrain and parts it starts inside, so a
+-- ground ray that began inside a terrain mound misses the mound and lands on whatever lies under it, leaving the
+-- actor half buried. A ray down the body column, from head height, sees a low mound or a part.
+local function buried(feet: Vector3,group: string?): boolean
+	return Workspace:Raycast(feet+Vector3.new(0,HEIGHT,0),Vector3.new(0,.6-HEIGHT,0),parameters(group))~=nil
+end
+local terrainOnly=RaycastParams.new()
+terrainOnly.FilterType=Enum.RaycastFilterType.Include;terrainOnly.FilterDescendantsInstances={Workspace.Terrain};terrainOnly.IgnoreWater=true
+-- These feet are inside terrain taller than the body column: terrain lies above them, and a ray up from the feet
+-- sees nothing on the way to it (open air under an overhang would see the overhang's underside).
+local function inTerrain(feet: Vector3): boolean
+	local top=Workspace:Raycast(feet+Vector3.new(0,14,0),Vector3.new(0,-13.4,0),terrainOnly)
+	return top~=nil and Workspace:Raycast(feet+Vector3.new(0,.6,0),Vector3.new(0,top.Position.Y-feet.Y-.6,0),terrainOnly)==nil
+end
+-- Terrain or a part broad enough to stand a squad on (not a lamp post or a crate lid).
+local function broad(instance: Instance): boolean
+	return instance:IsA("Terrain") or (instance:IsA("BasePart") and math.min(instance.Size.X,instance.Size.Z)>=4)
+end
+-- The walkable top of the terrain or broad part that buries these feet, or nil.
+local function surfaceAbove(feet: Vector3,group: string?): Vector3?
+	local params=parameters(group)
+	for _,rise in {HEIGHT+.5,9,14}do
+		local hit=Workspace:Raycast(feet+Vector3.new(0,rise,0),Vector3.new(0,-rise,0),params)
+		if hit and hit.Normal.Y>=.65 and hit.Position.Y>feet.Y+.05 and broad(hit.Instance) and not buried(hit.Position,group) and not inTerrain(hit.Position)then
+			return hit.Position
+		end
+	end
+	return nil
+end
+-- The ground a standing character's feet rest on. A Humanoid stays on a ledge with its root up to about a stud past
+-- the edge, where one ray straight down misses the deck and finds the ground far below (a recall then dropped the
+-- squad under the platform). When that ray falls further than a step, the highest support under the character's
+-- footprint wins.
+function Navigation.Support(feet: Vector3,group: string?): Vector3?
+	local below=Navigation.Ground(feet,group,4,50)
+	if below and feet.Y-below.Y<=MAX_DROP then return below end
+	local best=below
+	for _,radius in {.9,1.8}do
+		for i=0,7 do
+			local angle=i*math.pi/4
+			local hit=Navigation.Ground(feet+Vector3.new(math.cos(angle)*radius,0,math.sin(angle)*radius),group,4,50)
+			if hit and (not best or hit.Y>best.Y+.05)then best=hit end
+		end
+	end
+	return best
+end
 function Navigation.PlaceOnGround(feet: Vector3,offset: Vector3,group: string?): Vector3
 	local base=Navigation.Ground(feet,group,2.2,3.5)or feet
 	local desired=Navigation.Ground(base+offset,group)
-	return if desired and clearRoute(base,desired,group or "Default")then desired else base
+	return if desired and not buried(desired,group) and clearRoute(base,desired,group or "Default")then desired else base
 end
 -- Root-position compatibility wrapper for existing recalls and spawns.
 function Navigation.PlaceNear(root: Vector3,offset: Vector3,group: string?): Vector3
 	local feet=root-Vector3.new(0,3,0)
-	feet=Navigation.Ground(feet,group,4,50)or feet
+	feet=Navigation.Support(feet,group)or feet
+	if buried(feet,group) or inTerrain(feet)then feet=surfaceAbove(feet,group)or feet end
 	return Navigation.PlaceOnGround(feet,offset,group)
 end
 local function intent(hero: any): string
@@ -295,6 +348,16 @@ function Navigation.Step(hero: any,goal: Vector3,distance: number,now: number,de
 	local dt=math.clamp(deltaTime or (s.LastStep and now-s.LastStep)or .1,.001,.3)
 	s.LastStep=now
 	if hero.JumpStart and hero.GroundBaseY then hero.Position=Vector3.new(hero.Position.X,hero.GroundBaseY,hero.Position.Z)end
+	-- An actor whose feet are inside terrain (a ray that began inside it saw through to whatever lies beneath) climbs
+	-- back to the surface instead of walking on underground, circling waypoints it can never step up to. Checked
+	-- about once a second per actor; open air under an overhang is not "inside".
+	if not hero.JumpStart and now>=(s.NextBuryCheck or 0)then
+		s.NextBuryCheck=now+1
+		if inTerrain(hero.Position)then
+			local surface=surfaceAbove(hero.Position,group)
+			if surface then hero.Position=surface;resetPath(hero,s)end
+		end
+	end
 	local from=hero.Position
 	local scope=tostring(hero.FloorId)..":"..tostring(hero.RoomGeneration)..":"..tostring(hero.EntityGeneration)..":"..intent(hero)
 	local g,origin,location,goalLocation

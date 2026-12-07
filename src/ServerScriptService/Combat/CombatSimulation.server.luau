@@ -506,8 +506,9 @@ local function getMasterGroundPosition(player: Player): Vector3?
 	if not char then return nil end
 	local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not hrp then return nil end
-	local ground = HeroNavigation.Ground(hrp.Position, nil, 3, 50)
-	return ground or (hrp.Position - Vector3.new(0, 3, 0))
+	-- Support, not one ray under the root: a Master standing at a ledge's edge is still on the ledge.
+	local feet = hrp.Position - Vector3.new(0, 3, 0)
+	return HeroNavigation.Support(feet) or feet
 end
 
 local function getAssignedSpawnRoot(room: any): Vector3

@@ -4,17 +4,24 @@
 -- and the random rolls. The rules are pure (Shared/Util/ReforgeRules).
 --
 -- Remote (ReplicatedStorage.Remotes.ReforgeRemotes):
---   ReforgeRequest (RemoteFunction): ("ROLL", artifactUUID) or ("CHOOSE", artifactUUID, "NEW" | "OLD").
+--   ReforgeRequest (RemoteFunction):
+--     ("ROLL", artifactUUID)
+--     ("CHOOSE", artifactUUID, "NEW" | "OLD")
+--     ("AUTO_CONFIG", { MinGrade?, Enchantment? })       -- requires ReforgeAutoRoll GamePass
+--     ("AUTO_START", artifactUUID, { MinGrade?, Enchantment? }?) -- requires ReforgeAutoRoll GamePass
+--     ("AUTO_STOP")
 --   Returns { Ok, Message, Enchantment? }. The new balance, enchantment and pending roll reach the client in the profile sync.
 -- The station's ProximityPrompt (ReforgeConfig.PromptName) only opens the client window; every action goes
 -- through the remote and is validated here.
 
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config.ReforgeConfig)
 local HubLayout = require(ReplicatedStorage.Shared.Config.HubLayout)
+local ShopConfig = require(ReplicatedStorage.Shared.Config.ShopConfig)
 local Rules = require(ReplicatedStorage.Shared.Util.ReforgeRules)
 local WorldSignStyle = require(ReplicatedStorage.Shared.Util.WorldSignStyle)
 local RunesmithMeshHydrator = require(ReplicatedStorage.Assets.RunesmithMeshHydrator)
@@ -23,13 +30,68 @@ export type Dependencies = {
 	GetProfile: (Player) -> any,
 	-- Sync that refreshes the deployed heroes' stats (an enchantment changes ATK, HP or attack speed).
 	SyncProfile: (Player) -> (),
+	SendToast: ((Player, string, string?) -> ())?,
 	ReportOnboarding: ((Player, string) -> ())?, -- the guide's Reforge lesson
 }
+
+type AutoRollEntry = {
+	UUID: string,
+	NextRollAt: number,
+}
+
+local MAX_AUTOROLL_STATION_DIST = 48
+local AUTO_POLL_SECONDS = 0.08
 
 local ReforgeService = {}
 local deps: Dependencies? = nil
 local rng = Random.new()
 local recentRequests: { [Player]: { number } } = {}
+local autoRollState: { [Player]: AutoRollEntry } = {}
+local lastPassRecheck: { [Player]: number } = {}
+
+local function ownsAutoRollPass(player: Player): boolean
+	local pass = ShopConfig.Passes and ShopConfig.Passes.ReforgeAutoRoll
+	local attr = if pass then pass.Attribute else "OwnsReforgeAutoRoll"
+	if player:GetAttribute(attr) == true then
+		return true
+	end
+	if pass and pass.GamePassId ~= 0 and os.clock() - (lastPassRecheck[player] or 0) >= 10 then
+		lastPassRecheck[player] = os.clock()
+		local ok, owns = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, pass.GamePassId)
+		if ok and owns == true and player.Parent == Players then
+			player:SetAttribute(attr, true)
+			return true
+		end
+	end
+	return false
+end
+
+local function setAutoRoll(player: Player, uuid: string?)
+	if uuid then
+		autoRollState[player] = { UUID = uuid, NextRollAt = 0 }
+		if player.Parent == Players then
+			player:SetAttribute("ReforgeAutoRollActive", true)
+			player:SetAttribute("ReforgeAutoRollUUID", uuid)
+		end
+	else
+		autoRollState[player] = nil
+		if player.Parent == Players then
+			player:SetAttribute("ReforgeAutoRollActive", false)
+			player:SetAttribute("ReforgeAutoRollUUID", "")
+		end
+	end
+end
+
+local function isNearStation(player: Player): boolean
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not (hrp and hrp:IsA("BasePart")) then
+		return false
+	end
+	local origin = HubLayout.ReforgeStationCFrame().Position
+	local delta = hrp.Position - origin
+	return Vector2.new(delta.X, delta.Z).Magnitude <= MAX_AUTOROLL_STATION_DIST and math.abs(delta.Y) <= 36
+end
 
 local function allowRequest(player: Player): boolean
 	local now = os.clock()
@@ -48,14 +110,76 @@ function ReforgeService.EnsureState(profile: any)
 	Rules.EnsureState(profile)
 end
 
+local function applyAutoFilter(profile: any, payload: any): (boolean, string?)
+	if type(payload) ~= "table" then return false, "Invalid filter." end
+	Rules.EnsureState(profile)
+	local state = profile.Reforge
+	local cleanGrade, cleanEnchantment = Rules.SanitizeAutoFilter(payload.MinGrade, payload.Enchantment)
+	if payload.MinGrade ~= nil and cleanGrade == nil then return false, "Invalid target grade." end
+	if payload.Enchantment ~= nil and cleanEnchantment == nil then return false, "Invalid target enchantment." end
+	if cleanGrade then state.AutoMinGrade = cleanGrade end
+	if cleanEnchantment then state.AutoEnchantment = cleanEnchantment end
+	return true, nil
+end
+
 local function handle(player: Player, action: any, uuid: any, choice: any): any
 	local d = deps
 	local profile = d and d.GetProfile(player)
 	if not d or not profile then return { Ok = false, Message = "Your save is still loading." } end
+	if action == "AUTO_STOP" then
+		setAutoRoll(player, nil)
+		return { Ok = true, Message = "Auto-Reforge stopped." }
+	end
 	if not allowRequest(player) then return { Ok = false, Message = "Slow down." } end
+
+	if action == "AUTO_CONFIG" then
+		if not ownsAutoRollPass(player) then
+			setAutoRoll(player, nil)
+			return { Ok = false, Message = "Requires the Reforge Auto-Roll GamePass." }
+		end
+		local ok, err = applyAutoFilter(profile, uuid)
+		if not ok then return { Ok = false, Message = err or "Invalid filter." } end
+		d.SyncProfile(player)
+		return { Ok = true, Message = "Auto-Reforge target updated." }
+	end
+
 	if type(uuid) ~= "string" or #uuid == 0 or #uuid > 64 then return { Ok = false, Message = "Choose a weapon." } end
 
-	if action == "ROLL" then
+	if action == "AUTO_START" then
+		if not ownsAutoRollPass(player) then
+			setAutoRoll(player, nil)
+			return { Ok = false, Message = "Requires the Reforge Auto-Roll GamePass." }
+		end
+		Rules.EnsureState(profile)
+		if choice ~= nil then
+			local ok, err = applyAutoFilter(profile, choice)
+			if not ok then return { Ok = false, Message = err or "Invalid filter." } end
+		end
+		local artifact = profile.Artifacts and profile.Artifacts[uuid]
+		if type(artifact) ~= "table" then return { Ok = false, Message = "That weapon is not in your Backpack." } end
+		local state = profile.Reforge
+		local pending = state.Pending
+		if pending and pending.UUID ~= uuid then
+			local other = profile.Artifacts[pending.UUID]
+			local otherName = if other and type(other.DisplayName) == "string" then other.DisplayName else "another weapon"
+			return { Ok = false, Message = string.format("Keep or discard your last roll on %s first.", otherName) }
+		end
+		if pending and pending.UUID == uuid and Rules.MatchesAutoTarget(pending.Enchantment, state.AutoMinGrade, state.AutoEnchantment) then
+			return { Ok = false, Message = "Pending roll already matches your target." }
+		end
+		local cost = Rules.Cost(artifact)
+		local gold = if type(profile.Currencies) == "table" and type(profile.Currencies.Gold) == "number" then profile.Currencies.Gold else 0
+		if gold < cost then
+			return { Ok = false, Message = "Not enough Gold." }
+		end
+		if not isNearStation(player) then
+			return { Ok = false, Message = "Stand near the Runesmith's Anvil to Auto-Reforge." }
+		end
+		setAutoRoll(player, uuid)
+		d.SyncProfile(player)
+		return { Ok = true, Message = "Auto-Reforge running..." }
+	elseif action == "ROLL" then
+		if autoRollState[player] then setAutoRoll(player, nil) end
 		local ok, message, enchantment = Rules.Roll(profile, uuid, rng:NextNumber(), rng:NextNumber())
 		if ok then
 			d.SyncProfile(player)
@@ -63,6 +187,7 @@ local function handle(player: Player, action: any, uuid: any, choice: any): any
 		end
 		return { Ok = ok, Message = message, Enchantment = enchantment }
 	elseif action == "CHOOSE" then
+		if autoRollState[player] then setAutoRoll(player, nil) end
 		if choice ~= "NEW" and choice ~= "OLD" then return { Ok = false, Message = "Invalid choice." } end
 		local ok, message = Rules.Choose(profile, uuid, choice == "NEW")
 		d.SyncProfile(player) -- a refused choice may still have cleared a stale pending roll
@@ -266,6 +391,8 @@ end
 
 function ReforgeService.Forget(player: Player)
 	recentRequests[player] = nil
+	lastPassRecheck[player] = nil
+	setAutoRoll(player, nil)
 end
 
 function ReforgeService.Init(dependencies: Dependencies)
@@ -289,6 +416,68 @@ function ReforgeService.Init(dependencies: Dependencies)
 	Players.PlayerRemoving:Connect(ReforgeService.Forget)
 	-- Async: the station's mesh loads yield, and Init runs before DataManager connects PlayerAdded.
 	task.spawn(ReforgeService.BuildStation, Workspace)
+
+	-- Server-paced Auto-Reforge loop (gated by ShopConfig.Passes.ReforgeAutoRoll).
+	task.spawn(function()
+		while true do
+			task.wait(AUTO_POLL_SECONDS)
+			local d = deps
+			if not d then continue end
+			local now = os.clock()
+			local activePlayers = {}
+			for player in pairs(autoRollState) do
+				table.insert(activePlayers, player)
+			end
+			for _, player in activePlayers do
+				local entry = autoRollState[player]
+				if not entry then continue end
+				if player.Parent ~= Players or not ownsAutoRollPass(player) then
+					setAutoRoll(player, nil)
+					continue
+				end
+				if now < entry.NextRollAt then
+					continue
+				end
+				if not isNearStation(player) then
+					setAutoRoll(player, nil)
+					if d.SendToast then
+						d.SendToast(player, "Auto-Reforge paused|Stepped away from the Runesmith's Anvil", "INFO")
+					end
+					continue
+				end
+				local profile = d.GetProfile(player)
+				if not profile then
+					setAutoRoll(player, nil)
+					continue
+				end
+				Rules.EnsureState(profile)
+				local ok, message, enchantment = Rules.Roll(profile, entry.UUID, rng:NextNumber(), rng:NextNumber())
+				if not ok then
+					setAutoRoll(player, nil)
+					d.SyncProfile(player)
+					if d.SendToast then
+						d.SendToast(player, "Auto-Reforge stopped|" .. tostring(message or "Cannot roll"), "WARN")
+					end
+					continue
+				end
+				if d.ReportOnboarding then
+					d.ReportOnboarding(player, "ArtifactReforged")
+				end
+				local state = profile.Reforge
+				local matched = Rules.MatchesAutoTarget(enchantment, state.AutoMinGrade, state.AutoEnchantment)
+				if matched then
+					setAutoRoll(player, nil)
+					d.SyncProfile(player)
+					if d.SendToast then
+						d.SendToast(player, "Target Rolled!|" .. Rules.Describe(enchantment), "SUCCESS")
+					end
+				else
+					entry.NextRollAt = now + Config.AutoRollInterval
+					d.SyncProfile(player)
+				end
+			end
+		end
+	end)
 end
 
 return ReforgeService

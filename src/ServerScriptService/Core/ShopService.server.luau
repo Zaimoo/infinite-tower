@@ -43,9 +43,9 @@ local function grantPass(player: Player, pass: ShopConfig.PassOffer, notify: boo
 			dm.FirePremiumPackReveal(player, {
 				OfferId = pass.Id,
 				PackKind = "TREASURY",
-				CurrencyKind = "ForgeAutoRoll",
+				CurrencyKind = if pass.Id == "pass_forge_autoroll" then "ForgeAutoRoll" else pass.Id,
 				Label = pass.Label,
-				SubLabel = "PERMANENT FORGE AUTO-ROLL UNLOCKED",
+				SubLabel = "PERMANENT " .. string.upper(pass.Label) .. " UNLOCKED",
 			})
 		end
 	end
@@ -63,8 +63,9 @@ local function verifyPass(player: Player, pass: any)
 
 	local owns = false
 	if RunService:IsStudio() then
-		owns = workspace:GetAttribute("StudioGrantAutoRoll") == true
-			or player:GetAttribute("StudioGrantAutoRoll") == true
+		local studioAttr = if pass.Id == "pass_reforge_autoroll" then "StudioGrantReforgeAutoRoll" else "StudioGrantAutoRoll"
+		owns = workspace:GetAttribute(studioAttr) == true
+			or player:GetAttribute(studioAttr) == true
 	end
 
 	if not owns and pass.GamePassId ~= 0 then
@@ -106,20 +107,24 @@ end
 Players.PlayerAdded:Connect(function(player)
 	task.spawn(verifyPlayerPasses, player)
 	if RunService:IsStudio() then
-		player:GetAttributeChangedSignal("StudioGrantAutoRoll"):Connect(function()
-			verifyPlayerPasses(player)
-		end)
+		for _, studioAttr in { "StudioGrantAutoRoll", "StudioGrantReforgeAutoRoll" } do
+			player:GetAttributeChangedSignal(studioAttr):Connect(function()
+				verifyPlayerPasses(player)
+			end)
+		end
 	end
 end)
 for _, p in ipairs(Players:GetPlayers()) do
 	task.spawn(verifyPlayerPasses, p)
 end
 if RunService:IsStudio() then
-	workspace:GetAttributeChangedSignal("StudioGrantAutoRoll"):Connect(function()
-		for _, p in ipairs(Players:GetPlayers()) do
-			verifyPlayerPasses(p)
-		end
-	end)
+	for _, studioAttr in { "StudioGrantAutoRoll", "StudioGrantReforgeAutoRoll" } do
+		workspace:GetAttributeChangedSignal(studioAttr):Connect(function()
+			for _, p in ipairs(Players:GetPlayers()) do
+				verifyPlayerPasses(p)
+			end
+		end)
+	end
 end
 
 MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, gamePassId: number, wasPurchased: boolean)

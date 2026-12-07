@@ -465,6 +465,7 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 	local rewardsOpen, setRewardsOpen = React.useState(false)
 	local passOpen, setPassOpen = React.useState(false)
 	local backpackOpen, setBackpackOpen = React.useState(false)
+	local backpackInitialTab, setBackpackInitialTab = React.useState(nil :: ("Artifacts" | "Heroes" | "Materials" | "Potions")?)
 	local backpackButton = React.useRef(nil :: GuiButton?)
 	local closeBackpack = React.useCallback(function()
 		if not currentBackpackOpen and not backpackOpen then return end
@@ -533,7 +534,7 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 	end, {})
 
 	React.useEffect(function()
-		_G.OpenBackpack = function()
+		_G.OpenBackpack = function(initialTab: string?)
 			currentFacilityOpen = nil
 			currentShopOpen = false
 			currentRewardsOpen = false
@@ -546,6 +547,11 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 			setRewardsOpen(false)
 			setPassOpen(false)
 			setIndexOpen(false)
+			if initialTab == "Artifacts" or initialTab == "Heroes" or initialTab == "Materials" or initialTab == "Potions" then
+				setBackpackInitialTab(initialTab :: any)
+			else
+				setBackpackInitialTab(nil)
+			end
 			setBackpackOpen(true)
 			call("SetModalFocusMode", true)
 		end
@@ -1073,7 +1079,9 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 		Boosts = if not modalFocus and profile then e(BoostStrip.Strip, {
 			Left = layout.BoostLeft,
 			Bottom = layout.BoostBottom,
-			OnActivated = function() if _G.OpenBackpack then _G.OpenBackpack() end end,
+			MaxWidth = math.max(160, (if layout.Narrow then screen.X - L.Edge else layout.Rects.Event.X - 8) - layout.BoostLeft),
+			Profile = profile,
+			OnActivated = function() if _G.OpenBackpack then _G.OpenBackpack("Potions") end end,
 		}) else nil,
 		Power = if not modalFocus and profile then e(Components.SquadPowerBadge, {
 			Power = profile.SquadPower or 0,
@@ -1114,7 +1122,7 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 		RaidResults = e(RaidHud.ResultsCard, { Blocked = facilityOpen ~= nil or shopOpen or rewardsOpen or passOpen or indexOpen or modalFocus }),
 		Index = if indexOpen then e(HeroIndex, { Profile = profile, Width = screen.X, InitialMode = indexInitialMode, OnClose = function() WindowManager.Close("Index") end }) else nil,
 		Backpack = if backpackOpen then e(BackpackPanel, {
-			Width = screen.X, Height = screen.Y,
+			Width = screen.X, Height = screen.Y, InitialTab = backpackInitialTab,
 			OnClose = function()
 				if WindowManager.IsOpen("Backpack") then
 					WindowManager.Close("Backpack")

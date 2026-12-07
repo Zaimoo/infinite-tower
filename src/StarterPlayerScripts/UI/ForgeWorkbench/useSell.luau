@@ -38,7 +38,7 @@ local function useSell(props: UseSellProps)
 	local snapshot = props.Snapshot
 
 	local function eligible(artifact: Artifact): boolean
-		return not artifact.Locked and not Catalog.IsGildforged(artifact) and #Model.ownerIds(snapshot, artifact.UUID) == 0
+		return not artifact.Locked and #Model.ownerIds(snapshot, artifact.UUID) == 0
 	end
 
 	local selectedIds: { string } = {}
@@ -46,6 +46,7 @@ local function useSell(props: UseSellProps)
 	local totalGold = 0
 	local rarityCounts: { [number]: number } = {}
 	local hasRareOrBetter = false
+	local hasGildforged = false
 	local rareOrBetterItems: { Artifact } = {}
 
 	for _, artifact in props.Items do
@@ -57,6 +58,9 @@ local function useSell(props: UseSellProps)
 			if artifact.Rarity > 2 then
 				hasRareOrBetter = true
 				table.insert(rareOrBetterItems, artifact)
+			end
+			if Catalog.IsGildforged(artifact) or (artifact.Rarity or 1) >= 8 then
+				hasGildforged = true
 			end
 		end
 	end
@@ -79,7 +83,8 @@ local function useSell(props: UseSellProps)
 		if latch.current or busy then return end
 		local nextSelection: { [string]: boolean } = {}
 		for _, artifact in props.Items do
-			if eligible(artifact) and (rarity == nil or artifact.Rarity == rarity) then
+			local isGildforged = Catalog.IsGildforged(artifact) or (artifact.Rarity or 1) >= 8
+			if eligible(artifact) and not isGildforged and (rarity == nil or artifact.Rarity == rarity) then
 				nextSelection[artifact.UUID] = true
 			end
 		end
@@ -122,6 +127,7 @@ local function useSell(props: UseSellProps)
 		SelectedCount = #selectedIds,
 		RarityCounts = rarityCounts,
 		HasRareOrBetter = hasRareOrBetter,
+		HasGildforged = hasGildforged,
 		RareOrBetterItems = rareOrBetterItems,
 		Eligible = eligible,
 		Sell = sell,

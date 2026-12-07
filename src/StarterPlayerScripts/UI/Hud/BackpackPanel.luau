@@ -224,11 +224,21 @@ local function details(row: Row?, size: UDim2, position: UDim2, drink: { Busy: b
 	})
 end
 
-local function BackpackPanel(props: { Width: number, Height: number, OnClose: () -> (), ReturnFocus: () -> () })
-	local tab, setTab = React.useState(lastTab)
-	local rows, setRows = React.useState(function() return Model.Build(Store.Profile, lastTab) end)
+local function BackpackPanel(props: { Width: number, Height: number, InitialTab: Tab?, OnClose: () -> (), ReturnFocus: () -> () })
+	local startTab: Tab = props.InitialTab or lastTab
+	local tab, setTab = React.useState(startTab)
+	local rows, setRows = React.useState(function() return Model.Build(Store.Profile, startTab) end)
 	local selectedId, setSelectedId = React.useState(nil :: string?)
 	local showDetails, setShowDetails = React.useState(false)
+	React.useEffect(function()
+		if props.InitialTab and props.InitialTab ~= tab then
+			lastTab = props.InitialTab
+			setSelectedId(nil)
+			setShowDetails(false)
+			setRows(Model.Build(Store.Profile, props.InitialTab))
+			setTab(props.InitialTab)
+		end
+	end, { props.InitialTab })
 	local tabRef = React.useRef(nil :: GuiButton?)
 	local backRef = React.useRef(nil :: GuiButton?)
 	local listRef = React.useRef(nil :: ScrollingFrame?)

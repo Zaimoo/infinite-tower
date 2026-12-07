@@ -854,8 +854,6 @@ function DataManager.SyncProfile(player: Player, progressionOnly: boolean?)
 		_G.CombatSimulation.RefreshPlayerHeroStats(player)
 	end
 	DataManager.UpdateSquadPower(player)
-	-- Derived (never saved): the summon screen discloses the first ten-pull guarantee.
-	;(profile :: any).FirstTenPullShowcase = OnboardingService.ShowcaseFirstPull(profile)
 	DataManager.ApplySettingsAttributes(player, profile.Settings)
 	forgeTransactions.Snapshot(profile)
 	sendProfile(player, profile)
@@ -1116,11 +1114,7 @@ function DataManager.RollSummons(player: Player, bannerId: string, count: number
 	local summonedList: { HeroInstance } = {}
 	local luck = DataManager.GetSummonLuck(player)
 	local bestTier = 0
-	-- A new Master's first Call of the Rift ten-pull: Superior or better instead of Rare (GDD §4.7).
 	local tenPullFloor = banner.TenPullMinTier
-	if count == 10 and not isLimited and banner.FirstTenPullMinTier and OnboardingService.ShowcaseFirstPull(profile) then
-		tenPullFloor = math.max(tenPullFloor, banner.FirstTenPullMinTier)
-	end
 
 	for pull = 1, count do
 		local currentPity = (profile[bannerKey] or 0) + 1
@@ -1236,12 +1230,6 @@ RequestSummonFunc.OnServerInvoke = function(player: Player, arg1: any, arg2: any
 	if profile.Currencies.Gems < gemCost then
 		DataManager.SendToast(player, string.format("Not enough Gems|Need %d", gemCost), "WARN")
 		return { Success = false, Message = "Insufficient Gems" }
-	end
-	-- While the first ten-pull carries its Superior guarantee, any other pull would spend it.
-	if OnboardingService.ShowcaseFirstPull(profile) and (count ~= 10 or isLimitedBanner(bannerId))
-		and profile.Currencies.Gems >= HeroCatalog.PermanentBanner.Cost10X then
-		DataManager.SendToast(player, "Ten-pull first|Call of the Rift 10x · Superior+ guaranteed", "INFO")
-		return { Success = false, Message = "First ten-pull first" }
 	end
 
 	profile.Currencies.Gems -= gemCost
@@ -1631,10 +1619,6 @@ function DataManager.SellArtifacts(player: Player, artifactUUIDs: { string }): (
 				if art.Locked then
 					DataManager.SendToast(player, string.format("Can't sell|%s is locked", art.DisplayName), "WARN")
 					return false, string.format("Cannot sell %s: weapon is locked", art.DisplayName), 0, 0
-				end
-				if ArtifactCatalog.IsGildforged(art) or (art.Rarity or 1) >= 8 then
-					DataManager.SendToast(player, string.format("Can't sell|%s is Gildforged", art.DisplayName), "WARN")
-					return false, string.format("Cannot sell %s: Gildforged weapons cannot be sold", art.DisplayName), 0, 0
 				end
 				local price = ArtifactCatalog.CalculateSellPrice(art.Rarity or 1, art.Star or 1, art.TemplateId)
 				totalGold += price
@@ -2506,6 +2490,7 @@ RestedXpService.Init({
 ReforgeService.Init({
 	GetProfile = function(player: Player) return ActiveProfiles[player] end,
 	SyncProfile = function(player: Player) DataManager.SyncProfile(player, true) end,
+	SendToast = DataManager.SendToast,
 	ReportOnboarding = function(player: Player, eventName: string) OnboardingService.Report(player, eventName) end,
 })
 

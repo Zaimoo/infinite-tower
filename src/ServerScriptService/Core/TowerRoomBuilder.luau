@@ -578,6 +578,9 @@ function Builder.Build(id: number, generation: number): any
 	if natural then
 		-- The terrain is the visible chasm floor; the slab stays as the catch under it.
 		ground.Transparency = 1
+		-- Hero navigation must not stand on the hidden catch: a ground ray that starts inside the terrain sees
+		-- through it to this slab, and a squad then walked 4 studs under the floor (HeroNavigation).
+		ground:AddTag("NavIgnore")
 	end
 	local isHalcyrOpenSky = natural and layout.PathStyle == "HALCYR"
 	local isVahlOpenVault = natural and layout.PathStyle == "VAHL"

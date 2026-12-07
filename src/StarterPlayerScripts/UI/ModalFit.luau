@@ -5,6 +5,7 @@
 -- when it does not fit. The window must use AnchorPoint (0.5, 0.5) and carry a UIScale.
 
 local GuiService = game:GetService("GuiService")
+local Workspace = game:GetService("Workspace")
 
 local UIFeel = require(script.Parent:WaitForChild("UIFeel"))
 
@@ -53,6 +54,14 @@ function ModalFit.Bind(root: GuiObject, scale: UIScale, width: number, height: n
 		local gui = root:FindFirstAncestorOfClass("ScreenGui")
 		if not gui then return scale.Scale end
 		local size = gui.AbsoluteSize
+		if size.X < 64 or size.Y < 64 then
+			local cam = Workspace.CurrentCamera
+			if cam and cam.ViewportSize.X >= 64 and cam.ViewportSize.Y >= 64 then
+				size = cam.ViewportSize
+			else
+				return if scale.Scale > 0.1 then scale.Scale else 1
+			end
+		end
 		local topBar = if gui.IgnoreGuiInset then (GuiService:GetGuiInset()).Y else 0
 		local position, fittedScale, design = ModalFit.Calculate(size, topBar, width, height, o)
 		if o.DesignSize or o.FillWidth then root.Size = UDim2.fromOffset(design.X, design.Y) end

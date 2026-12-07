@@ -234,6 +234,7 @@ local RarityBaseSellPrice: { [number]: number } = {
 	[5] = 5000,
 	[6] = 12000,
 	[7] = 40000,
+	[8] = 100000,
 }
 ArtifactCatalog.RarityBaseSellPrice = RarityBaseSellPrice
 
@@ -255,14 +256,8 @@ function ArtifactCatalog.IsGildforged(seedOrId: any): boolean
 end
 
 function ArtifactCatalog.CalculateSellPrice(rarity: number, star: number, seedOrId: any?): number
-	if seedOrId ~= nil and ArtifactCatalog.IsGildforged(seedOrId) then
-		return 0
-	end
 	local rawRarity = math.floor(rarity or 1)
-	if rawRarity >= 8 then
-		return 0
-	end
-	local r = math.clamp(rawRarity, 1, 7)
+	local r = math.clamp(rawRarity, 1, 8)
 	local s = math.clamp(math.floor(star or 1), 1, 7)
 	local basePrice = RarityBaseSellPrice[r] or 100
 	return math.floor(basePrice * (1 + 0.5 * (s - 1)))

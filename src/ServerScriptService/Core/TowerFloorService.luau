@@ -185,10 +185,15 @@ local function commit(player: Player)
 	if s.LocationRevision~=p.LocationRevision or s.SquadRevision~=p.SquadRevision then finish(player,"REJECTED","STALE_REVISION");return end
 	local r=p.Room
 	if os.clock()>p.Deadline or r.Status~="READY" or rooms[r.FloorId]~=r then finish(player,"REJECTED","ROOM_NOT_READY");return end
-	local hitParams=RaycastParams.new();hitParams.FilterType=Enum.RaycastFilterType.Include;hitParams.IgnoreWater=true
-	hitParams.FilterDescendantsInstances=r.Model and {r.Model,workspace.Terrain} or {workspace.BaseOverhaulGeometry}
-	local hit=workspace:Raycast(r.Arrival.Position,Vector3.new(0,-12,0),hitParams)
-	if not hit or hit.Normal.Y<.65 or not Protocol.InBounds(r.Arrival.Position,r.Origin,r.Bounds) then finish(player,"REJECTED","UNSAFE_ARRIVAL");return end
+	-- The arrival is only where the Master lands, so only a request that moves the Master checks it. A squad-only
+	-- ASSIGN places heroes at the floor's basin (CombatSimulation Transfer), and failing it here on the Master's
+	-- landing pad rejected sends the player never made ("ASSIGN Floor 7 failed: UNSAFE_ARRIVAL").
+	if p.View then
+		local hitParams=RaycastParams.new();hitParams.FilterType=Enum.RaycastFilterType.Include;hitParams.IgnoreWater=true
+		hitParams.FilterDescendantsInstances=r.Model and {r.Model,workspace.Terrain} or {workspace.BaseOverhaulGeometry}
+		local hit=workspace:Raycast(r.Arrival.Position,Vector3.new(0,-12,0),hitParams)
+		if not hit or hit.Normal.Y<.65 or not Protocol.InBounds(r.Arrival.Position,r.Origin,r.Bounds) then finish(player,"REJECTED","UNSAFE_ARRIVAL");return end
+	end
 	local combat=adapters.Combat
 	if not combat then finish(player,"REJECTED","PROFILE_NOT_READY");return end
 	if not _G.DataManager or not _G.DataManager.GetProfile(player) then finish(player,"REJECTED","PROFILE_NOT_READY");return end

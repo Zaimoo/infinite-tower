@@ -434,6 +434,8 @@ local function modalControl(goal: any): (GuiObject?, boolean, string?)
 			button = control(root, "ConfirmButton")
 			if button then label = "Synthesize" end
 		end
+	elseif id == "Reforge" then
+		root = playerGui:FindFirstChild("ReforgeWindow")
 	elseif goal.Target then
 		root = playerGui:FindFirstChild(`GuideFacility_{goal.Target}`, true)
 		button = control(root, "GuideAssignWorker")
@@ -450,6 +452,13 @@ local function topCloseButton(): GuiObject?
 	local candidates: { Instance } = {}
 	local forge = forgeRoot()
 	if top == "Forge" and forge then table.insert(candidates, forge) end
+	if top == "Reforge" then
+		local reforge = playerGui:FindFirstChild("ReforgeWindow")
+		if reforge then table.insert(candidates, reforge) end
+	elseif top == "Tower" then
+		local tower = playerGui:FindFirstChild("TowerTravel")
+		if tower then table.insert(candidates, tower) end
+	end
 	for _, name in { "MasterHUDScreenGui", "Phase5Overlay" } do
 		local layer = playerGui:FindFirstChild(name)
 		if layer then table.insert(candidates, layer) end
@@ -871,8 +880,8 @@ local function refresh()
 		and not Store.ViewingSquad and not (_G.IsDuelActive and _G.IsDuelActive()) then
 		if Store.ModalFocus then
 			object, inWindow, stepLabel = modalControl(goal)
-			if not object and not inWindow and goal.Id ~= "Clear" then
-				-- Another window is in the way (e.g. the Summoning Altar after the summon): close it.
+			if not object and not inWindow and core and goal.Id ~= "Clear" and not (goal.Target == "Tower" and goal.Id ~= "Visit") then
+				-- Another window is in the way of a core lesson (e.g. the Summoning Altar after the summon): close it.
 				object = topCloseButton()
 				if object then stepLabel = "Close this" end
 			end
@@ -914,7 +923,11 @@ local function refresh()
 		caption.Text = stepLabel or tostring(goal.Action or goal.Title)
 		caption:SetAttribute("Title", nil)
 		-- Synthesize is lit once materials are picked, but the player may still change them: no lock.
-		setDim(true, core and not released[goalId] and stepLabel ~= "Synthesize")
+		-- Earning Gold for the Forge / climbing the Tower ("Choose a floor") is also open-ended:
+		-- never lock or dim the screen out of Reforge, summoning, synthesizing, facilities, etc.
+		local openEnded = stepLabel == "Synthesize" or (goal ~= nil and goal.Target == "Tower" and goal.Id ~= "Visit")
+		local shouldLock = core and not released[goalId] and not openEnded
+		setDim(shouldLock, shouldLock)
 		if locked and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
 			local button: GuiButton? = if object:IsA("GuiButton") then object else object:FindFirstChildWhichIsA("GuiButton", true)
 			if button and GuiService.SelectedObject ~= button then GuiService.SelectedObject = button end

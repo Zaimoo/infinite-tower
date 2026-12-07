@@ -81,6 +81,7 @@ export type Options = {
 	Cost10: number?,
 	Currency: string?,
 	Icon: string?,
+	GetBalance: (() -> number)?,
 }
 
 local function getPortalCutscene(): any
@@ -629,6 +630,7 @@ function SummonReveal.PopStars(self: any, run: number, item: Item)
 				s.Scale = 1.8
 				tween(s, 0.22, { Scale = 1 }, Enum.EasingStyle.Back)
 				UIFeel.Sfx("StarTick", 0.9 + i * 0.07)
+				UIFeel.Haptic("Tick")
 				if not self:Wait(run, 0.09) then return end
 			end
 		end
@@ -761,7 +763,7 @@ function SummonReveal.RiftCharge(self: any, run: number, item: Item, reduced: bo
 		self.SpinSpeed = 1 + i * 0.9
 		Fx.Ring(self.Stage, CENTER, color, Z + 3, 120, 380 + 40 * i, 0.45)
 		self:Sfx("SummonPulse", 1 + i * 0.12)
-		if item.Emphasis > 0 then UIFeel.Haptic("Hover") end
+		UIFeel.Haptic(if last and item.Emphasis >= 2 then "Notify" elseif item.Emphasis > 0 then "Tick" else "Hover")
 		if last and item.Emphasis > 0 then self:ShowRays(item.Color, 1.6) end
 		if not reduced then
 			tween(circle.Scale, 0.14, { Scale = 1.12 })
@@ -1079,6 +1081,7 @@ function SummonReveal.ShowResults(self: any, items: { Item })
 			else
 				tween(entry.Pop, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
 				UIFeel.Sfx("ResultsPop", 0.9 + i * 0.04)
+				UIFeel.Haptic(if entry.Item.Emphasis >= 2 then "Notify" else "Tick")
 				if entry.Item.Emphasis > 0 then
 					task.delay(0.2, function()
 						if self.Run == run and entry.Card.Parent then UIFeel.Shimmer(entry.Card, Z + 10, true, 2.2 + (i % 3) * 0.4) end
@@ -1116,10 +1119,18 @@ function SummonReveal.ShowActions(self: any)
 	self.Again10.Root.Visible = canAgain
 	if canAgain then
 		local iconName = opts.Icon or opts.Currency or (if self.IsArtifact then "Gold" else "Gems")
+		local cost1 = opts.Cost1 or (if self.IsArtifact then 5000 else 100)
+		local cost10 = opts.Cost10 or (if self.IsArtifact then 45000 else 900)
 		updateButtonIcon(self.Again1, iconName, Z + 42)
 		updateButtonIcon(self.Again10, iconName, Z + 42)
-		self.Again1.SetCost(opts.Cost1 or (if self.IsArtifact then 5000 else 100))
-		self.Again10.SetCost(opts.Cost10 or (if self.IsArtifact then 45000 else 900))
+		self.Again1.SetCost(cost1)
+		self.Again10.SetCost(cost10)
+		if opts.GetBalance and self.Again1.SetAffordable and self.Again10.SetAffordable then
+			local bal = math.floor(opts.GetBalance())
+			local unit = string.upper(opts.Currency or (if self.IsArtifact then "GOLD" else "GEMS"))
+			self.Again1.SetAffordable(bal >= cost1, if bal < cost1 then string.format("-%s %s", StatBalance.Format(cost1 - bal), unit) else nil)
+			self.Again10.SetAffordable(bal >= cost10, if bal < cost10 then string.format("-%s %s", StatBalance.Format(cost10 - bal), unit) else nil)
+		end
 	end
 	self.Actions.Visible = true
 	UIFeel.PopIn(self.Actions, 0.6, 0.3)
@@ -1133,8 +1144,9 @@ function SummonReveal.Again(self: any, count: number)
 	if not onAgain then return end
 	local allowed = onAgain(count)
 	if allowed == false then
-		local btn = if count == 10 then self.Again10.Root else self.Again1.Root
-		UIFeel.Deny(btn)
+		local btn = if count == 10 then self.Again10 else self.Again1
+		if btn and btn.FlashDeny then btn.FlashDeny() end
+		UIFeel.Deny(if btn then btn.Root else nil)
 		return
 	end
 	self.Run += 1
