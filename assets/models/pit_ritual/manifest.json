@@ -1,0 +1,236 @@
+{
+  "Triangles": 1488,
+  "PartCount": 10,
+  "Parts": [
+    {
+      "Name": "Altar_ObsidianDais",
+      "SubCollection": "AltarPedestal",
+      "Offset": [
+        0.0,
+        0.44,
+        0.0
+      ],
+      "Size": [
+        9.1464,
+        0.88,
+        9.1464
+      ],
+      "Material": "Slate",
+      "Color": [
+        30,
+        32,
+        44
+      ],
+      "Transparency": 0.0,
+      "Recolorable": false,
+      "Triangles": 84
+    },
+    {
+      "Name": "Altar_GildedTrim",
+      "SubCollection": "AltarPedestal",
+      "Offset": [
+        0.0,
+        0.625,
+        0.0
+      ],
+      "Size": [
+        8.7961,
+        1.13,
+        8.7961
+      ],
+      "Material": "Metal",
+      "Color": [
+        232,
+        194,
+        108
+      ],
+      "Transparency": 0.0,
+      "Recolorable": false,
+      "Triangles": 320
+    },
+    {
+      "Name": "Altar_RuneCore",
+      "SubCollection": "AltarPedestal",
+      "Offset": [
+        0.0,
+        0.91,
+        0.0
+      ],
+      "Size": [
+        5.6357,
+        0.06,
+        5.6357
+      ],
+      "Material": "Neon",
+      "Color": [
+        88,
+        224,
+        255
+      ],
+      "Transparency": 0.0,
+      "Recolorable": true,
+      "Triangles": 224
+    },
+    {
+      "Name": "Crystal_FacetedBody",
+      "SubCollection": "PromotionCrystal",
+      "Offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Size": [
+        1.16,
+        2.48,
+        1.0046
+      ],
+      "Material": "Neon",
+      "Color": [
+        130,
+        232,
+        255
+      ],
+      "Transparency": 0.08,
+      "Recolorable": true,
+      "Triangles": 24
+    },
+    {
+      "Name": "Crystal_GoldFiligree",
+      "SubCollection": "PromotionCrystal",
+      "Offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Size": [
+        1.36,
+        0.78,
+        1.2241
+      ],
+      "Material": "Metal",
+      "Color": [
+        244,
+        206,
+        114
+      ],
+      "Transparency": 0.0,
+      "Recolorable": false,
+      "Triangles": 120
+    },
+    {
+      "Name": "Astrolabe_OuterRing",
+      "SubCollection": "AstrolabeHalo",
+      "Offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Size": [
+        10.3,
+        0.28,
+        10.3
+      ],
+      "Material": "Metal",
+      "Color": [
+        245,
+        210,
+        120
+      ],
+      "Transparency": 0.0,
+      "Recolorable": false,
+      "Triangles": 256
+    },
+    {
+      "Name": "Astrolabe_RuneArcs",
+      "SubCollection": "AstrolabeHalo",
+      "Offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Size": [
+        7.72,
+        0.74,
+        7.72
+      ],
+      "Material": "Neon",
+      "Color": [
+        120,
+        230,
+        255
+      ],
+      "Transparency": 0.0,
+      "Recolorable": true,
+      "Triangles": 256
+    },
+    {
+      "Name": "Obelisk_StoneBody",
+      "SubCollection": "ConduitObelisk",
+      "Offset": [
+        0.0,
+        3.2696,
+        0.0
+      ],
+      "Size": [
+        1.9092,
+        6.5392,
+        1.9092
+      ],
+      "Material": "Slate",
+      "Color": [
+        34,
+        38,
+        52
+      ],
+      "Transparency": 0.0,
+      "Recolorable": false,
+      "Triangles": 84
+    },
+    {
+      "Name": "Obelisk_GoldBands",
+      "SubCollection": "ConduitObelisk",
+      "Offset": [
+        0.0,
+        2.94,
+        0.0
+      ],
+      "Size": [
+        1.5556,
+        4.64,
+        1.5556
+      ],
+      "Material": "Metal",
+      "Color": [
+        232,
+        194,
+        108
+      ],
+      "Transparency": 0.0,
+      "Recolorable": false,
+      "Triangles": 96
+    },
+    {
+      "Name": "Obelisk_FocusCrystal",
+      "SubCollection": "ConduitObelisk",
+      "Offset": [
+        0.0,
+        6.25,
+        0.0
+      ],
+      "Size": [
+        0.88,
+        1.88,
+        0.7621
+      ],
+      "Material": "Neon",
+      "Color": [
+        192,
+        132,
+        252
+      ],
+      "Transparency": 0.0,
+      "Recolorable": true,
+      "Triangles": 24
+    }
+  ]
+}

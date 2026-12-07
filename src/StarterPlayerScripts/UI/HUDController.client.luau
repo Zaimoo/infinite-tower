@@ -1610,14 +1610,15 @@ WindowManager.Register("Fortress", {
 	HudCurrency = true,
 })
 WindowManager.Register("Synthesis", {
-	IsOpen = function() return synthesisController ~= nil and synthesisController.Root ~= nil and synthesisController.Root.Visible end,
+	IsOpen = function() return synthesisController ~= nil and synthesisController:IsOpen() end,
 	Close = function() synthesisController:Close() end,
+	Back = function() return synthesisController ~= nil and synthesisController.InCutscene == true end,
 	Root = function() return synthesisController and synthesisController.Root end,
 })
 WindowManager.Register("Promotion", {
 	IsOpen = function() return promotionController ~= nil and promotionController:IsOpen() end,
 	Close = function() promotionController:Close() end,
-	Back = function() return promotionController ~= nil and promotionController.Back ~= nil and promotionController:Back() end,
+	Back = function() return promotionController ~= nil and (promotionController.InCutscene == true or (promotionController.Back ~= nil and promotionController:Back())) end,
 	Root = function() return promotionController and promotionController.Root end,
 })
 WindowManager.Register("Forge", {

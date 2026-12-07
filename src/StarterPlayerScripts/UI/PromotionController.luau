@@ -12,6 +12,18 @@ local PitTabs = require(script.Parent:WaitForChild("PitTabs"))
 local UIAssets = require(script.Parent:WaitForChild("UIAssets"))
 local UIFeel = require(script.Parent:WaitForChild("UIFeel"))
 local Kit = require(script.Parent:WaitForChild("Kit"))
+
+local function getPitCutscene(): any
+	local existing = (_G :: any).PitRitualCutscene
+	if existing then return existing end
+	local rendering = script.Parent.Parent:FindFirstChild("Rendering")
+	local mod = rendering and rendering:FindFirstChild("PitRitualCutscene")
+	if mod and mod:IsA("ModuleScript") then
+		local ok, res = pcall(require, mod)
+		if ok then return res end
+	end
+	return nil
+end
 local StatFormulas = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("StatFormulas"))
 local PitBalanceConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("PitBalanceConfig"))
 local GothicBoxStyle = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("GothicBoxStyle"))
@@ -246,6 +258,7 @@ function Promo.new(gui: ScreenGui, remote: RemoteFunction)
 	self.Recipient = nil
 	self.Preview = nil
 	self.Busy = false
+	self.InCutscene = false
 	self.Loading = false
 	self.PreviewSerial = 0
 	self.Message = ""
@@ -820,19 +833,34 @@ function Promo.Confirm(self: any)
 	if self.Busy or self.Loading then return end
 	if not self.Recipient then
 		self.Message = "Choose a hero to promote."
+		UIFeel.Deny(self.ConfirmButton)
+		Kit.Notify.Push("warn", "No hero selected|Choose a hero to promote first.")
 		self:Render()
 		return
 	end
 
 	local preview = self.Preview
 	if not preview or not preview.CanCommit then
-		self.Message = preview and preview.Reason or "Promotion requirements not met."
+		local reason = preview and preview.Reason or "Promotion requirements not met."
+		self.Message = reason
+		UIFeel.Deny(self.ConfirmButton)
+		if self.StoneCost and self.StoneCost.Visible then
+			UIFeel.HorizontalShake(self.StoneCost, 6, 0.28)
+		end
+		Kit.Notify.Push("warn", "Cannot promote|" .. reason)
 		self:Render()
 		return
 	end
 
 	self.Busy = true
+	UIFeel.Haptic("Charge")
 	local recipientId = self.Recipient
+	local heroBefore = self.State.Heroes[recipientId]
+	local oldStars = (heroBefore and heroBefore.Stars) or 1
+	local profile: any = _G.CurrentProfile
+	local equippedArt = if heroBefore and heroBefore.EquippedArtifactUUID and profile and profile.Artifacts
+		then profile.Artifacts[heroBefore.EquippedArtifactUUID]
+		else nil
 	self:Render()
 	task.spawn(function()
 		-- Promotion consumes no donor heroes today, so the server never asks for rare confirmation here.
@@ -858,17 +886,12 @@ function Promo.Confirm(self: any)
 		local revealRank = false
 		if response.Success then
 			local result = response.Result or {}
+			local beforeSnap = result.Before or preview.Before
 			local after = result.After
-			local hero = self.State.Heroes[recipientId]
-			local newStars = after and after.Stars or ((hero and hero.Stars or 1) + 1)
+			local hero = self.State.Heroes[recipientId] or heroBefore
+			local newStars = after and after.Stars or (oldStars + 1)
 			local costs = result.Costs or preview.Costs
-			local stoneCount = costs and costs.PromotionStone or 0
-			if self.Root.Parent and self.Root.Visible and not UIFeel.ReducedMotion() then
-				self:PlayAscension(stoneCount)
-				revealRank = self.Root.Parent ~= nil and self.Root.Visible
-			elseif self.Root.Parent and self.Root.Visible then
-				UIFeel.Sfx("UpgradeSuccess", nil, 0.8)
-			end
+			local stoneCount = costs and costs.PromotionStone or 1
 			self.Message = string.format("Ascension complete! %s is now %s.", hero and hero.DisplayName or "Hero", stars(newStars))
 			local delta = response.Delta
 			if delta then
@@ -886,9 +909,52 @@ function Promo.Confirm(self: any)
 				updated.Stars, updated.Level, updated.XP, updated.Stats = newStars, after.Level, after.XP, after
 				self.State.Heroes[recipientId] = updated
 			end
+
+			-- Launch the full 3D Celestial Ascension cutscene inside The Pit!
+			local cutscene = getPitCutscene()
+			local updatedHero = self.State.Heroes[recipientId] or hero
+			if cutscene and cutscene.PlayPromotion and self.Root.Parent and self.Root.Visible and updatedHero then
+				self.InCutscene = true
+				self:StopStoneOrbit()
+				self.Root.Visible = false
+				self.Scrim.Visible = false
+				local okCut, errCut = pcall(function()
+					cutscene.PlayPromotion({
+						Hero = updatedHero,
+						StoneCount = stoneCount,
+						OldStars = oldStars,
+						NewStars = newStars,
+						Before = beforeSnap,
+						After = after,
+						IsMirror = StatFormulas.IsMirror(updatedHero),
+						EquippedArtifact = equippedArt,
+					})
+				end)
+				if not okCut then
+					warn("[PromotionController] PitRitualCutscene.PlayPromotion failed:", errCut)
+				end
+				self.InCutscene = false
+				if self.Root.Parent then
+					local parentGui = self.Root:FindFirstAncestorOfClass("ScreenGui")
+					if parentGui then parentGui.Enabled = true end
+					self.Root.Visible = true
+					self.Scrim.Visible = true
+					if self.Scale and self.Scale.Scale < 0.25 then
+						self.Scale.Scale = 1
+					end
+					revealRank = true
+				end
+			elseif self.Root.Parent and self.Root.Visible and not UIFeel.ReducedMotion() then
+				self:PlayAscension(stoneCount)
+				revealRank = self.Root.Parent ~= nil and self.Root.Visible
+			elseif self.Root.Parent and self.Root.Visible then
+				UIFeel.Sfx("UpgradeSuccess", nil, 0.8)
+			end
 		else
 			if not response.Stale then
+				UIFeel.Deny(self.ConfirmButton)
 				UIFeel.Sfx("UpgradeFailure", nil, 0.7)
+				Kit.Notify.Push("warn", "Promotion failed|" .. tostring(response.Message or "Promotion requirements not met."))
 			end
 			self.Message = if response.Stale then "" else (response.Message or "Promotion failed.")
 		end
@@ -897,7 +963,7 @@ function Promo.Confirm(self: any)
 		self:Render()
 		if revealRank then
 			UIFeel.Pop(self.MainRank, 0.3)
-			UIFeel.Sfx("UpgradeSuccess", nil, 0.85)
+			UIFeel.Pop(self.MainSlot, 0.08)
 		end
 		task.delay(0.5, function()
 			if self.Root.Visible and not self.Busy then
@@ -1191,7 +1257,9 @@ function Promo.Render(self: any)
 	-- 4. Action Button & Feedback Status
 	local canCommit = preview ~= nil and preview.CanCommit == true and not self.Loading and not self.Busy
 	local button = self.ConfirmButton
-	button.Interactable = canCommit
+	-- Keep button clickable when requirements aren't met so clicking gives clear shake/haptic/toast feedback!
+	button.Interactable = not self.Loading and not self.Busy
+	button:SetAttribute("SuppressClickFeel", not canCommit)
 	if self.Busy then
 		button.Text = "PROMOTING…"
 	else
@@ -1390,6 +1458,7 @@ function Promo.Open(self: any)
 	self.Preview = nil
 	self.Message = ""
 	self.Busy = false
+	self.InCutscene = false
 	self.Loading = false
 	self:Render()
 	self:Refresh()
@@ -1421,7 +1490,7 @@ function Promo.Back(self: any): boolean
 end
 
 function Promo.IsOpen(self: any): boolean
-	return self.Root.Visible
+	return self.Root.Visible or self.InCutscene == true
 end
 
 return Promo

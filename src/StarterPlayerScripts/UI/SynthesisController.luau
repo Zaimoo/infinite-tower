@@ -33,6 +33,18 @@ local Kit = require(script.Parent:WaitForChild("Kit"))
 local PitTabs = require(script.Parent:WaitForChild("PitTabs"))
 local UIFeel = require(script.Parent:WaitForChild("UIFeel"))
 
+local function getPitCutscene(): any
+	local existing = (_G :: any).PitRitualCutscene
+	if existing then return existing end
+	local rendering = script.Parent.Parent:FindFirstChild("Rendering")
+	local mod = rendering and rendering:FindFirstChild("PitRitualCutscene")
+	if mod and mod:IsA("ModuleScript") then
+		local ok, res = pcall(require, mod)
+		if ok then return res end
+	end
+	return nil
+end
+
 local Synth = {}
 Synth.__index = Synth
 
@@ -330,6 +342,7 @@ function Synth.new(gui: ScreenGui, remote: RemoteFunction)
 	self.Donors = {} :: { string }
 	self.Preview = nil
 	self.Busy = false
+	self.InCutscene = false
 	self.PreviewSerial = 0
 	self.SessionSerial = 0
 	self.Message = ""
@@ -1136,7 +1149,12 @@ function Synth.Confirm(self: any)
 		self:QueuePreview()
 		return
 	end
-	if not preview or not preview.CanCommit or not preview.Token then return end
+	if not preview or not preview.CanCommit or not preview.Token then
+		local reason = (preview and preview.Reason and preview.Reason ~= "" and preview.Reason) or "Not enough Gold or requirements not met."
+		UIFeel.Deny(self.ConfirmButton and self.ConfirmButton.Button)
+		Kit.Notify.Push("warn", "Cannot synthesize|" .. reason)
+		return
+	end
 	if #preview.Warnings > 0 then
 		-- Rare donors are a Hard confirm (plan §6): arms after a second and lists who is consumed.
 		-- Other warnings (EXP past the level cap) are a Soft confirm.
@@ -1175,7 +1193,19 @@ function Synth.Commit(self: any, preview: any)
 		self:QueuePreview()
 		return
 	end
+	local recipientSnapshot = self.State.Heroes and self.Recipient and self.State.Heroes[self.Recipient]
+	local donorSnapshots: { any } = {}
+	for _, dUUID in ipairs(self.Donors) do
+		local d = self.State.Heroes and self.State.Heroes[dUUID]
+		if d then table.insert(donorSnapshots, table.clone(d)) end
+	end
+	local profile: any = _G.CurrentProfile
+	local equippedArt = if recipientSnapshot and recipientSnapshot.EquippedArtifactUUID and profile and profile.Artifacts
+		then profile.Artifacts[recipientSnapshot.EquippedArtifactUUID]
+		else nil
+
 	self.Busy = true
+	UIFeel.Haptic("Charge")
 	self:Render()
 	task.spawn(function()
 		local function send(p: any): any
@@ -1205,7 +1235,7 @@ function Synth.Commit(self: any, preview: any)
 				return
 			end
 		end
-		self.Busy, self.Preview = false, nil
+		self.Preview = nil
 		if response.Success then
 			local result = response.Result or {}
 			local gained = result.XP and (result.XP.Applied or result.XP.Final) or 0
@@ -1213,9 +1243,6 @@ function Synth.Commit(self: any, preview: any)
 			self.Message = string.format("Synthesis complete! +%d EXP%s", gained,
 				(before and after and after.Level > before.Level) and string.format("  ·  Lv. %d → Lv. %d", before.Level, after.Level) or "")
 			local returned = #(result.Unequips or {})
-			if returned > 0 then
-				Kit.Notify.Push("info", string.format("Weapons returned|%d back in your backpack", returned))
-			end
 			local delta = response.Delta
 			if delta then
 				for uuid, hero in delta.Heroes or {} do self.State.Heroes[uuid] = hero end
@@ -1227,13 +1254,55 @@ function Synth.Commit(self: any, preview: any)
 				self.ActivePreviewTween = nil
 			end
 			local leveledUp = (before ~= nil and after ~= nil and after.Level > before.Level)
-			self:Celebrate(leveledUp)
+
+			-- Play the 3D Arcane Infusion cutscene inside The Pit!
+			local cutscene = getPitCutscene()
+			local updatedRecipient = (self.Recipient and self.State.Heroes[self.Recipient]) or recipientSnapshot
+			if cutscene and cutscene.PlaySynthesis and self.Root.Parent and self.Root.Visible and updatedRecipient then
+				self.InCutscene = true
+				self.Root.Visible = false
+				self.Scrim.Visible = false
+				local okCut, errCut = pcall(function()
+					cutscene.PlaySynthesis({
+						Recipient = updatedRecipient,
+						Donors = donorSnapshots,
+						XPGained = gained,
+						Before = before,
+						After = after,
+						EquippedArtifact = equippedArt,
+					})
+				end)
+				if not okCut then
+					warn("[SynthesisController] PitRitualCutscene.PlaySynthesis failed:", errCut)
+				end
+				self.InCutscene = false
+				if self.Root.Parent then
+					local parentGui = self.Root:FindFirstAncestorOfClass("ScreenGui")
+					if parentGui then parentGui.Enabled = true end
+					self.Root.Visible = true
+					self.Scrim.Visible = true
+					if self.Scale and self.Scale.Scale < 0.25 then
+						self.Scale.Scale = 1
+					end
+				end
+			else
+				self:Celebrate(leveledUp)
+			end
+			self.Busy = false
+			if returned > 0 then
+				Kit.Notify.Push("info", string.format("Weapons returned|%d back in your backpack", returned))
+			end
 		else
-			UIFeel.Sfx("UpgradeFailure", nil, 0.7)
+			self.Busy = false
+			UIFeel.Deny(self.ConfirmButton and self.ConfirmButton.Button)
 			self:ShowPopup("SYNTHESIS UNAVAILABLE", response.Message or "Synthesis failed. Check your selection.")
 			self:QueuePreview()
 		end
+		if not self.Root.Parent then return end
 		self:Render()
+		if response.Success then
+			UIFeel.Pop(self.RecipientSlot.Card, 0.08)
+		end
 		task.delay(0.5, function() if self.Root.Visible and not self.Busy then self:Refresh() end end)
 	end)
 end
@@ -1636,7 +1705,8 @@ function Synth.Render(self: any)
 		local goldCost = if #self.Donors > 0 and preview and preview.Costs then tonumber(preview.Costs.Gold) or 0 else 0
 		local synthLabel = if goldCost > 0 then "SYNTHESIZE · " .. abbreviate(goldCost) .. " GOLD" else "SYNTHESIZE"
 
-		self.ConfirmButton.Button.Interactable = ready or retry
+		self.ConfirmButton.Button.Interactable = canAct
+		self.ConfirmButton.Button:SetAttribute("SuppressClickFeel", not (ready or retry))
 		self.ClearButton.Button.Visible = #self.Donors > 0
 		self.ClearButton.Label.Text = string.format("CLEAR (%d)", #self.Donors)
 
@@ -1762,7 +1832,7 @@ function Synth.Close(self: any)
 end
 
 function Synth.IsOpen(self: any): boolean
-	return self.Root.Visible
+	return self.Root.Visible or self.InCutscene == true
 end
 
 return Synth
