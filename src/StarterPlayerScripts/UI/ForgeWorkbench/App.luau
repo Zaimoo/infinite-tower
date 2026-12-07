@@ -325,26 +325,39 @@ local function App(props: Types.Props)
 	local function handleSellAction()
 		if sell.SelectedCount == 0 or busy then return end
 		local maxRarity, maxStars, maxEnchantment = 1, 1, 0
+		local hasGildforged = false
 		local items = {}
 		for _, artifact in sell.SelectedItems do
 			maxRarity = math.max(maxRarity, artifact.Rarity or 1)
 			maxStars = math.max(maxStars, artifact.Star or 1)
+			local isGild = Catalog.IsGildforged(artifact) or (artifact.Rarity or 1) >= 8
+			if isGild then hasGildforged = true end
 			local enchanted = ReforgeRules.IsEnchantment(artifact.Enchantment)
 			if enchanted then maxEnchantment = math.max(maxEnchantment, artifact.Enchantment.Grade) end
-			table.insert(items, string.format("%s · %s %d★%s", artifact.DisplayName, Catalog.GetRarityInfo(artifact.Rarity or 1).Name, artifact.Star or 1,
+			table.insert(items, string.format("%s%s · %s %d★%s",
+				if isGild then "[GILDFORGED] " else "",
+				artifact.DisplayName, Catalog.GetRarityInfo(artifact.Rarity or 1).Name, artifact.Star or 1,
 				if enchanted then " · " .. ReforgeRules.Describe(artifact.Enchantment) else ""))
 		end
-		local tier = Kit.Rules.ConfirmTier("SELL", { MaxRarity = maxRarity, MaxStars = maxStars, MaxEnchantmentGrade = maxEnchantment })
+		local tier = if hasGildforged then "Critical" else Kit.Rules.ConfirmTier("SELL", { MaxRarity = maxRarity, MaxStars = maxStars, MaxEnchantmentGrade = maxEnchantment })
 		if tier == "None" then
 			sell.Sell()
 			return
 		end
+		local title = if hasGildforged
+			then (if sell.SelectedCount == 1 then "Sell Gildforged weapon?" else string.format("Sell %d weapons (includes Gildforged)?", sell.SelectedCount))
+			else string.format("Sell %d weapon%s?", sell.SelectedCount, if sell.SelectedCount == 1 then "" else "s")
+		local body = if hasGildforged
+			then string.format("WARNING: You are about to permanently destroy a rare Gildforged weapon from The Gilded Anvil%s. It cannot be recovered. You get %s Gold.",
+				if maxEnchantment > 0 then " (and its enchantments)" else "", Balance.Format(sell.TotalGold))
+			else string.format("They're gone for good%s. You get %s Gold.", if maxEnchantment > 0 then ", with their enchantments" else "", Balance.Format(sell.TotalGold))
 		Kit.Confirm.Ask({
 			Tier = tier,
-			Title = string.format("Sell %d weapon%s?", sell.SelectedCount, if sell.SelectedCount == 1 then "" else "s"),
-			Body = string.format("They're gone for good%s. You get %s Gold.", if maxEnchantment > 0 then ", with their enchantments" else "", Balance.Format(sell.TotalGold)),
+			Title = title,
+			Body = body,
 			Items = items,
-			ConfirmText = "Sell",
+			ConfirmText = if hasGildforged then "Sell Gildforged" else "Sell",
+			ConfirmIntent = if hasGildforged then "Danger" else nil,
 			OnConfirm = function() sell.Sell() end,
 		})
 	end
@@ -562,6 +575,7 @@ local function App(props: Types.Props)
 			SelectedCount = sell.SelectedCount,
 			TotalGold = sell.TotalGold,
 			RarityCounts = sell.RarityCounts,
+			HasGildforged = sell.HasGildforged,
 			Busy = sell.Busy,
 			Message = sell.Message,
 			OnExitSell = function() setSellMode(false); sell.Clear() end,

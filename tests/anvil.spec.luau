@@ -53,7 +53,7 @@ local GILD_IDS = {
 	TOME = "art_gild_evergarden_codex",
 }
 
-test("Six Tier-8 Gildforged seeds exist (1 per archetype), scale 10K->160K, and cannot be sold", function()
+test("Six Tier-8 Gildforged seeds exist (1 per archetype), scale 10K->160K, and have Tier-8 sell prices", function()
 	check(#ArtifactCatalog.AnvilOrder == 6, "6 AnvilOrder items")
 	for weaponType, id in pairs(GILD_IDS) do
 		local seed = ArtifactCatalog.Seeds[id]
@@ -67,10 +67,10 @@ test("Six Tier-8 Gildforged seeds exist (1 per archetype), scale 10K->160K, and 
 		local p7 = ArtifactCatalog.GetStatBreakdown(id, 7, 8).Power
 		check(p1 == 10000, id .. " 1★ Power == 10,000, got " .. tostring(p1))
 		check(p7 == 160000, id .. " 7★ Power == 160,000, got " .. tostring(p7))
-		check(ArtifactCatalog.CalculateSellPrice(8, 1, id) == 0, id .. " sell price at 1★ == 0")
-		check(ArtifactCatalog.CalculateSellPrice(8, 7, id) == 0, id .. " sell price at 7★ == 0")
+		check(ArtifactCatalog.CalculateSellPrice(8, 1, id) == 100000, id .. " sell price at 1★ == 100,000")
+		check(ArtifactCatalog.CalculateSellPrice(8, 7, id) == 400000, id .. " sell price at 7★ == 400,000")
 	end
-	check(ArtifactCatalog.CalculateSellPrice(8, 1) == 0, "tier >= 8 without id still returns 0")
+	check(ArtifactCatalog.CalculateSellPrice(8, 1) == 100000, "tier >= 8 without id returns Tier-8 sell price")
 	check(not ArtifactCatalog.IsGildforged("art_iron_broadsword"), "normal weapon not Gildforged")
 	check(ArtifactCatalog.CalculateSellPrice(7, 1, "art_book_of_primordial_genesis") == 40000, "tier 7 normal sell price unchanged")
 end)

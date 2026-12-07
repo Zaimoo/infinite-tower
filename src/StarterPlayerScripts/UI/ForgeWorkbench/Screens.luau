@@ -299,6 +299,7 @@ export type SellSummaryProps = {
 	SelectedCount: number,
 	TotalGold: number,
 	RarityCounts: { [number]: number },
+	HasGildforged: boolean?,
 	Busy: boolean,
 	Message: string,
 	OnExitSell: () -> (),
@@ -395,23 +396,40 @@ function Screens.SellSummary(props: SellSummaryProps)
 				}),
 				C = e(C.Text, { Text = string.format("Common: %d", props.RarityCounts[1] or 0), TextSize = 13, TextColor3 = Catalog.GetRarityInfo(1).Color, Size = UDim2.fromOffset(70, 20) }),
 				U = e(C.Text, { Text = string.format("Uncommon: %d", props.RarityCounts[2] or 0), TextSize = 13, TextColor3 = Catalog.GetRarityInfo(2).Color, Size = UDim2.fromOffset(80, 20) }),
-				R = e(C.Text, { Text = string.format("Rare+: %d", (props.RarityCounts[3] or 0) + (props.RarityCounts[4] or 0) + (props.RarityCounts[5] or 0)), TextSize = 13, TextColor3 = Catalog.GetRarityInfo(3).Color, Size = UDim2.fromOffset(70, 20) }),
+				R = e(C.Text, {
+					Text = string.format("Rare+: %d", (function()
+						local n = 0
+						for r, count in props.RarityCounts do
+							if r >= 3 then n += count end
+						end
+						return n
+					end)()),
+					TextSize = 13,
+					TextColor3 = Catalog.GetRarityInfo(3).Color,
+					Size = UDim2.fromOffset(70, 20),
+				}),
 			}),
 		}),
-		-- Notice / Safety advice
+		-- Notice / Safety advice (switches to a warning when a Gildforged weapon is selected)
 		Advice = e("Frame", {
 			Size = UDim2.new(1, 0, 0, 90),
-			BackgroundColor3 = Color3.fromRGB(11, 16, 24),
+			BackgroundColor3 = if props.HasGildforged then Color3.fromRGB(38, 14, 18) else Color3.fromRGB(11, 16, 24),
 			BorderSizePixel = 0,
 			LayoutOrder = 4,
 		}, {
 			Corner = e("UICorner", { CornerRadius = UDim.new(0, 8) }),
-			Stroke = e("UIStroke", { Color = T.Theme.Tones.Slate.Rail, Thickness = 1, Transparency = 0.4 }),
+			Stroke = e("UIStroke", {
+				Color = if props.HasGildforged then T.Bad else T.Theme.Tones.Slate.Rail,
+				Thickness = if props.HasGildforged then 1.6 else 1,
+				Transparency = if props.HasGildforged then 0.1 else 0.4,
+			}),
 			Hint = e(C.Text, {
-				Text = "• Tap cards to toggle selection\n• Equipped and Locked items are protected\n• Use bottom buttons for quick-selection",
+				Text = if props.HasGildforged
+					then "WARNING: A rare Gildforged weapon is selected!\nSelling it permanently destroys it and cannot be undone."
+					else "• Tap cards to toggle selection\n• Equipped and Locked items are protected\n• Use bottom buttons for quick-selection",
 				FontFace = T.Theme.Fonts.Body,
 				TextSize = 13,
-				TextColor3 = T.Muted,
+				TextColor3 = if props.HasGildforged then Color3.fromRGB(255, 196, 150) else T.Muted,
 				Position = UDim2.fromOffset(12, 10),
 				Size = UDim2.new(1, -24, 1, -20),
 			}),

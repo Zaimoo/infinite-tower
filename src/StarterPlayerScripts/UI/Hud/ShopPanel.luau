@@ -487,7 +487,7 @@ local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> ()
 
 		local focusSeed = activeFocusWeapon and ArtifactCatalog.Seeds[activeFocusWeapon]
 		local oddsText = string.format(
-			"Focus: %s (40%%) · Other five: 12%% each · Every 10x guarantees your Focus · 10,000 Power (1★) to 160,000 (7★) · Counts toward inventory cap · Cannot be sold.",
+			"Focus: %s (40%%) · Other five: 12%% each · Every 10x guarantees your Focus · 10,000 Power (1★) to 160,000 (7★) · Counts toward inventory cap · Sells for Tier-8 Gold.",
 			if focusSeed then focusSeed.DisplayName else activeFocusType
 		)
 

@@ -25,7 +25,7 @@ return function(props: any)
 	local snapshot = props.Snapshot
 	local ids, items, total = {}, {}, 0
 	local function eligible(artifact)
-		return not artifact.Locked and not Catalog.IsGildforged(artifact) and #Model.ownerIds(snapshot, artifact.UUID) == 0
+		return not artifact.Locked and #Model.ownerIds(snapshot, artifact.UUID) == 0
 	end
 	for _, artifact in props.Items do
 		if selected[artifact.UUID] and eligible(artifact) then

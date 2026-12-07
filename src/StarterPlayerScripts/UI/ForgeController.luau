@@ -1094,11 +1094,10 @@ local function updateCard(self: any, node: CardNode, item: { UUID: string, Art: 
 	if self.SellMode then
 		node.AssignBtn.Visible = false
 		node.SellBtn.Visible = true
-		local isGild = ArtifactCatalog.IsGildforged(art)
-		local canSell = not isEquipped and not art.Locked and not isGild
+		local canSell = not isEquipped and not art.Locked
 		local sellPrice = ArtifactCatalog.CalculateSellPrice(art.Rarity or 1, art.Star or 1, art.TemplateId)
 		if not canSell then
-			node.SellBtn.Text = if isGild then "GILDFORGED" elseif isEquipped then "EQUIPPED" else "LOCKED"
+			node.SellBtn.Text = if isEquipped then "EQUIPPED" else "LOCKED"
 			node.SellBtn.BackgroundColor3 = Color3.fromRGB(16, 22, 33)
 			node.SellBtn.TextColor3 = Color3.fromRGB(100, 116, 139)
 			if node.SellStroke then node.SellStroke.Color = Color3.fromRGB(45, 56, 74) end
@@ -2887,7 +2886,7 @@ function Forge:SelectAllUnequippedForSell(maxRarity: number?)
 	local cap = maxRarity or 2
 	for uuid, art in pairs(artifacts) do
 		local inFilter = self.AssignFilter == "ALL" or art.Type == self.AssignFilter
-		if inFilter and (art.Rarity or 1) <= cap and not art.EquippedHeroUUID and not art.Locked and not ArtifactCatalog.IsGildforged(art) then
+		if inFilter and (art.Rarity or 1) <= cap and not art.EquippedHeroUUID and not art.Locked then
 			self.SelectedSellUUIDs[uuid] = true
 		end
 	end
@@ -2902,7 +2901,7 @@ function Forge:ConfirmSellArtifacts()
 	local count, total, best = 0, 0, 1
 	for uuid, sel in pairs(self.SelectedSellUUIDs) do
 		local art = sel and artifacts[uuid]
-		if art and not ArtifactCatalog.IsGildforged(art) then
+		if art then
 			count += 1
 			total += ArtifactCatalog.CalculateSellPrice(art.Rarity or 1, art.Star or 1, art.TemplateId)
 			best = math.max(best, art.Rarity or 1)
