@@ -221,10 +221,23 @@ local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> ()
 	local restricted, setRestricted = React.useState(true) -- hide summon packs until the policy says otherwise
 	local status, setStatus = React.useState("")
 	local chargingRow, setChargingRow = React.useState(nil :: string?)
-	local forgePass = ShopConfig.Passes and ShopConfig.Passes.ForgeAutoRoll
-	local forgePassAttr = forgePass and forgePass.Attribute or "OwnsForgeAutoRoll"
-	local ownsForgePass, setOwnsForgePass = React.useState(LocalPlayer:GetAttribute(forgePassAttr) == true)
-	local forgePassPrice, setForgePassPrice = React.useState(if forgePass then forgePass.RobuxPrice else 0)
+	local passOrder = ShopConfig.PassOrder or { "ForgeAutoRoll" }
+	local passOwned, setPassOwned = React.useState(function(): { [string]: boolean }
+		local map: { [string]: boolean } = {}
+		for _, key in passOrder do
+			local p = ShopConfig.Passes and ShopConfig.Passes[key]
+			if p then map[key] = LocalPlayer:GetAttribute(p.Attribute) == true end
+		end
+		return map
+	end)
+	local passPrices, setPassPrices = React.useState(function(): { [string]: number }
+		local map: { [string]: number } = {}
+		for _, key in passOrder do
+			local p = ShopConfig.Passes and ShopConfig.Passes[key]
+			if p then map[key] = p.RobuxPrice end
+		end
+		return map
+	end)
 	local profileFocus = if props.Profile and type(props.Profile.AnvilSpark) == "table" then props.Profile.AnvilSpark.Focus else nil
 	local selectedFocus, setSelectedFocus = React.useState(profileFocus or AnvilBanner.DEFAULT_FOCUS)
 	React.useEffect(function()
@@ -241,11 +254,20 @@ local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> ()
 			local ok, info = pcall(function() return PolicyService:GetPolicyInfoForPlayerAsync(LocalPlayer) end)
 			if alive then setRestricted(not ok or (info :: any).ArePaidRandomItemsRestricted == true) end
 		end)
-		if forgePass and forgePass.GamePassId ~= 0 then
-			task.spawn(function()
-				local live = fetchLivePrice(forgePass.GamePassId, Enum.InfoType.GamePass, forgePass.RobuxPrice)
-				if alive then setForgePassPrice(live) end
-			end)
+		for _, key in passOrder do
+			local p = ShopConfig.Passes and ShopConfig.Passes[key]
+			if p and p.GamePassId ~= 0 then
+				task.spawn(function()
+					local live = fetchLivePrice(p.GamePassId, Enum.InfoType.GamePass, p.RobuxPrice)
+					if alive then
+						setPassPrices(function(prev)
+							local nextMap = table.clone(prev)
+							nextMap[key] = live
+							return nextMap
+						end)
+					end
+				end)
+			end
 		end
 		local conn = MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId, _productId, purchased)
 			if userId == LocalPlayer.UserId then
@@ -253,25 +275,36 @@ local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> ()
 				setStatus(if purchased then "Thank you! Your purchase is on its way." else "Purchase cancelled.")
 			end
 		end)
-		local function syncPass()
-			setOwnsForgePass(LocalPlayer:GetAttribute(forgePassAttr) == true)
+		local function syncPasses()
+			local nextMap: { [string]: boolean } = {}
+			for _, key in passOrder do
+				local p = ShopConfig.Passes and ShopConfig.Passes[key]
+				if p then nextMap[key] = LocalPlayer:GetAttribute(p.Attribute) == true end
+			end
+			setPassOwned(nextMap)
 		end
-		local passAttrConn = LocalPlayer:GetAttributeChangedSignal(forgePassAttr):Connect(syncPass)
+		local passAttrConns: { RBXScriptConnection } = {}
+		for _, key in passOrder do
+			local p = ShopConfig.Passes and ShopConfig.Passes[key]
+			if p then
+				table.insert(passAttrConns, LocalPlayer:GetAttributeChangedSignal(p.Attribute):Connect(syncPasses))
+			end
+		end
 		local passPurchaseConn = MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, _passId, purchased)
 			if player == LocalPlayer then
 				setStatus(if purchased then "GamePass unlocked!" else "Purchase closed.")
-				syncPass()
+				syncPasses()
 			end
 		end)
-		syncPass()
+		syncPasses()
 		return function()
 			alive = false
 			ContextActionService:UnbindAction(CLOSE_ACTION)
 			conn:Disconnect()
-			passAttrConn:Disconnect()
+			for _, c in passAttrConns do c:Disconnect() end
 			passPurchaseConn:Disconnect()
 		end
-	end, { forgePassAttr })
+	end, {})
 
 	local function buy(offer: ShopConfig.Offer)
 		if offer.ProductId == 0 then
@@ -570,19 +603,28 @@ local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> ()
 	rows.GoldHeader = sectionHeader(6, "Gold", "GOLD", "Unlock upgrades and promote heroes")
 	rows.Gold = cardRow(7, ShopConfig.Gold, "Gold", "Bronze")
 
-	-- Permanent GamePasses (Forge Auto-Roll)
+	-- Permanent GamePasses (Forge Auto-Roll, Reforge Auto-Roll)
 	do
-		local pass = ShopConfig.Passes and ShopConfig.Passes.ForgeAutoRoll
-		if pass then
-			local ownsPass = ownsForgePass
+		local passCards: { [string]: any } = {
+			Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Vertical, Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }),
+		}
+		local passCount = 0
+		for idx, key in passOrder do
+			local pass = ShopConfig.Passes and ShopConfig.Passes[key]
+			if not pass then continue end
+			passCount += 1
+			local ownsPass = passOwned[key] == true
 			local livePass = pass.GamePassId ~= 0
+			local price = passPrices[key] or pass.RobuxPrice
 			local t = Tones[if ownsPass then "Jade" elseif livePass then "Gold" else "Slate"]
-			rows.PassesHeader = sectionHeader(8, "Forge", "GAMEPASSES", "Permanent account conveniences")
-			rows.Passes = Panel({
-				LayoutOrder = 9, Size = UDim2.new(1, 0, 0, 96), Radius = 14,
-				Top = Tones.Deep.Top:Lerp(Color3.fromRGB(249, 115, 22), 0.28), Bottom = Tones.Deep.Bottom, Rail = Color3.fromRGB(251, 191, 36),
+			local isReforge = key == "ReforgeAutoRoll"
+			local tint = if isReforge then Color3.fromRGB(142, 68, 173) else Color3.fromRGB(249, 115, 22)
+			local iconName = if isReforge then "Hammer" else "Forge"
+			passCards["Pass_" .. key] = Panel({
+				LayoutOrder = idx, Size = UDim2.new(1, 0, 0, 96), Radius = 14,
+				Top = Tones.Deep.Top:Lerp(tint, 0.28), Bottom = Tones.Deep.Bottom, Rail = Color3.fromRGB(251, 191, 36),
 			}, {
-				Icon = IconAt("Forge", 52, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 18, 0.5, 0), ZIndex = 6 }),
+				Icon = IconAt(iconName, 52, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 18, 0.5, 0), ZIndex = 6 }),
 				Label = Heavy({ Position = UDim2.fromOffset(82, 18), Size = UDim2.new(1, -280, 0, 28), MaxSize = 24,
 					TextXAlignment = Enum.TextXAlignment.Left, Text = pass.Label, ZIndex = 6 }),
 				Desc = Body({ Position = UDim2.fromOffset(82, 48), Size = UDim2.new(1, -280, 0, 32), TextSize = 14, TextWrapped = true,
@@ -609,10 +651,16 @@ local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> ()
 						Mark = if ownsPass then nil elseif livePass then IconAt("Robux", 24, { LayoutOrder = 1, ZIndex = 8 }) else IconAt("Lock", 20, { LayoutOrder = 1, ZIndex = 8 }),
 						Text = Heavy({ LayoutOrder = 2, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 26), MaxSize = if ownsPass or livePass then 19 else 14,
 							Outline = 2, Gold = false, TextColor3 = if ownsPass then Color3.new(1, 1, 1) elseif livePass then Color3.new(1, 1, 1) else Color3.fromRGB(148, 163, 184),
-							Text = if ownsPass then "OWNED" elseif livePass then tostring(forgePassPrice) else "COMING SOON", ZIndex = 8 }),
+							Text = if ownsPass then "OWNED" elseif livePass then tostring(price) else "COMING SOON", ZIndex = 8 }),
 					}),
 				}),
 			})
+		end
+		if passCount > 0 then
+			rows.PassesHeader = sectionHeader(8, "Forge", "GAMEPASSES", "Permanent account conveniences")
+			rows.Passes = e("Frame", {
+				LayoutOrder = 9, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
+			}, passCards)
 		end
 	end
 

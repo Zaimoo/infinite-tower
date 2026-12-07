@@ -2490,6 +2490,7 @@ RestedXpService.Init({
 ReforgeService.Init({
 	GetProfile = function(player: Player) return ActiveProfiles[player] end,
 	SyncProfile = function(player: Player) DataManager.SyncProfile(player, true) end,
+	SendToast = DataManager.SendToast,
 	ReportOnboarding = function(player: Player, eventName: string) OnboardingService.Report(player, eventName) end,
 })
 

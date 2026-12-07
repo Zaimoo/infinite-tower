@@ -6,6 +6,7 @@
 -- Save shape (all optional, repaired by EnsureState):
 --   artifact.Enchantment   = { Id = "KEEN" | "VIGOR" | "SWIFT" | "FOCUS", Grade = 1..6 }
 --   profile.Reforge  = { Pity = rolls since the last Epic or better, Rolls = lifetime rolls,
+--                        AutoMinGrade = 1..6, AutoEnchantment = "ANY" | enchantment id,
 --                        Pending = { UUID = artifact id, Enchantment = { Id, Grade } }? }
 -- A roll charges its Gold at once and parks the result in Pending; Choose then keeps it or the old enchantment.
 -- Pending is saved, so a disconnect never loses a paid roll.
@@ -92,6 +93,26 @@ function Rules.RollEnchantmentId(roll: number): string
 	return order[math.clamp(math.floor(roll * #order) + 1, 1, #order)]
 end
 
+-- Sanitizes optional Auto-Reforge filter inputs. Returns nil for any field that was not supplied or invalid.
+function Rules.SanitizeAutoFilter(minGrade: any, enchantmentId: any): (number?, string?)
+	local cleanGrade: number? = if B.Integer(minGrade, 1, GRADE_COUNT) then minGrade else nil
+	local cleanEnchantment: string? = nil
+	if type(enchantmentId) == "string" then
+		local upper = string.upper(enchantmentId)
+		if upper == "ANY" or Config.Enchantments[upper] ~= nil then
+			cleanEnchantment = upper
+		end
+	end
+	return cleanGrade, cleanEnchantment
+end
+
+-- True when `enchantment` satisfies the Auto-Reforge stop target.
+function Rules.MatchesAutoTarget(enchantment: any, minGrade: number, enchantmentId: string): boolean
+	if not Rules.IsEnchantment(enchantment) then return false end
+	if enchantment.Grade < minGrade then return false end
+	return enchantmentId == "ANY" or enchantment.Id == enchantmentId
+end
+
 -- Adds profile.Reforge (old saves) and drops damaged enchantments and pending rolls.
 function Rules.EnsureState(profile: any)
 	if type(profile) ~= "table" then return end
@@ -102,6 +123,9 @@ function Rules.EnsureState(profile: any)
 	end
 	state.Pity = if B.Integer(state.Pity, 0, 1e9) then state.Pity else 0
 	state.Rolls = if B.Integer(state.Rolls, 0, 1e12) then state.Rolls else 0
+	local cleanGrade, cleanEnchantment = Rules.SanitizeAutoFilter(state.AutoMinGrade, state.AutoEnchantment)
+	state.AutoMinGrade = cleanGrade or Config.DefaultAutoMinGrade
+	state.AutoEnchantment = cleanEnchantment or Config.DefaultAutoEnchantment
 	local pending = state.Pending
 	if pending ~= nil and (type(pending) ~= "table" or type(pending.UUID) ~= "string" or not Rules.IsEnchantment(pending.Enchantment)
 		or type(profile.Artifacts) ~= "table" or profile.Artifacts[pending.UUID] == nil) then

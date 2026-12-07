@@ -116,7 +116,16 @@ ShopConfig.Passes = table.freeze({
 		Subtitle = "Auto-reroll Open Forge pedestals until your target rarity appears",
 		Attribute = "OwnsForgeAutoRoll",
 	}),
+	ReforgeAutoRoll = table.freeze({
+		Id = "pass_reforge_autoroll",
+		GamePassId = 0, -- Paste Creator Hub GamePass ID here to enable purchases
+		RobuxPrice = 199,
+		Label = "Reforge Auto-Roll",
+		Subtitle = "Auto-reforge weapons at the Runesmith's Anvil until your target grade or enchantment rolls",
+		Attribute = "OwnsReforgeAutoRoll",
+	}),
 } :: { [string]: PassOffer })
+ShopConfig.PassOrder = table.freeze({ "ForgeAutoRoll", "ReforgeAutoRoll" })
 
 -- Premium Battle Pass (GDD §4.9). One purchase per season; the Battle Pass window sells it.
 ShopConfig.Pass = table.freeze({

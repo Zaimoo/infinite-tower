@@ -45,6 +45,11 @@ Config.PityGrade = 4 -- Epic
 -- Server rate limit for reforge requests.
 Config.MaxRequestsPerSecond = 4
 
+-- Server-paced Auto-Reforge (gated by ShopConfig.Passes.ReforgeAutoRoll).
+Config.AutoRollInterval = 0.25
+Config.DefaultAutoMinGrade = 4 -- Epic+
+Config.DefaultAutoEnchantment = "ANY"
+
 -- The station's prompt (built by ReforgeService at HubLayout.ReforgeStation); the client opens the window on it.
 Config.PromptName = "ReforgeStationPrompt"
 

@@ -4,6 +4,7 @@
 -- (ReforgeConfig + ReforgeRules + StatFormulas).
 
 local Config = require(nodes["ReplicatedStorage.Shared.Config.ReforgeConfig"])
+local ShopConfig = require(nodes["ReplicatedStorage.Shared.Config.ShopConfig"])
 local Rules = require(nodes["ReplicatedStorage.Shared.Util.ReforgeRules"])
 local Stats = require(nodes["ReplicatedStorage.Shared.Util.StatFormulas"])
 local Balance = require(nodes["ReplicatedStorage.Shared.Config.StatBalance"])
@@ -132,6 +133,32 @@ test("reforge: enchantments change hero stats, and Rift Attunement still caps th
 	local atk, hp = Stats.GetAttunedMultipliers(hero, with("KEEN", 6), 1, cap)
 	local capped = Stats.GetCombatSnapshot(hero, with("KEEN", 6), false, false, atk, hp)
 	assert(10 * capped.AttackDamage / capped.TickInterval + capped.Health <= cap * 1.001, "the cap still holds with an enchantment")
+end)
+
+test("reforge: auto-roll filter sanitization, target matching, and paywall GamePass metadata", function()
+	local g1, e1 = Rules.SanitizeAutoFilter(5, "keen")
+	assert(g1 == 5 and e1 == "KEEN", "valid grade and enchantment normalize cleanly")
+	local g2, e2 = Rules.SanitizeAutoFilter(99, "INVALID")
+	assert(g2 == nil and e2 == nil, "invalid filter fields are rejected")
+	local _, eAny = Rules.SanitizeAutoFilter(nil, "any")
+	assert(eAny == "ANY", "ANY enchantment filter accepted")
+
+	local p = profile(0)
+	p.Reforge = { AutoMinGrade = 999, AutoEnchantment = "BOGUS" }
+	Rules.EnsureState(p)
+	assert(p.Reforge.AutoMinGrade == Config.DefaultAutoMinGrade, "bad saved AutoMinGrade falls back to default")
+	assert(p.Reforge.AutoEnchantment == Config.DefaultAutoEnchantment, "bad saved AutoEnchantment falls back to default")
+
+	assert(Rules.MatchesAutoTarget({ Id = "KEEN", Grade = 4 }, 4, "ANY"), "Epic Keen matches Epic+ Any")
+	assert(not Rules.MatchesAutoTarget({ Id = "KEEN", Grade = 3 }, 4, "ANY"), "Rare Keen fails Epic+ Any")
+	assert(Rules.MatchesAutoTarget({ Id = "SWIFT", Grade = 6 }, 5, "SWIFT"), "Godly Swift matches Legendary+ Swift")
+	assert(not Rules.MatchesAutoTarget({ Id = "VIGOR", Grade = 6 }, 5, "SWIFT"), "Godly Vigor fails Legendary+ Swift")
+	assert(not Rules.MatchesAutoTarget(nil, 1, "ANY"), "nil enchantment never matches")
+
+	local pass = ShopConfig.Passes and ShopConfig.Passes.ReforgeAutoRoll
+	assert(pass ~= nil, "ShopConfig.Passes.ReforgeAutoRoll exists for paywall")
+	assert(pass.Attribute == "OwnsReforgeAutoRoll" and pass.RobuxPrice > 0, "ReforgeAutoRoll pass metadata valid")
+	assert(table.find(ShopConfig.PassOrder, "ReforgeAutoRoll") ~= nil, "ReforgeAutoRoll listed in ShopConfig.PassOrder")
 end)
 
 print(string.format("reforge.spec: %d passed", passed))
