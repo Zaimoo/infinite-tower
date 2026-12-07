@@ -96,6 +96,15 @@ function FortressTree.ForgePedestals(tree: Tree?): number
 	)
 end
 
+-- Relic Satchel capacity from the tree: 1 starter relic plus one per Satchel level owned (up to 6 max).
+function FortressTree.RelicSatchel(tree: Tree?): number
+	return math.clamp(
+		Config.BaseRelicSatchel + FortressTree.FacilityLevel(tree, Config.SatchelFacility),
+		Config.BaseRelicSatchel,
+		Config.MaxRelicSatchel
+	)
+end
+
 function FortressTree.PerkBonuses(tree: Tree?): Perks
 	local perks: Perks = {
 		OfflineMinutes = 0,

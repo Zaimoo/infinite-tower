@@ -1,9 +1,9 @@
 --!strict
 -- ReplicatedStorage/Shared/Util/TravelGuard.luau
--- Pure server-authoritative guard for fast travel while carrying a contested relic (hub-polish Step 1B).
--- Rejects unconfirmed travel (including legacy clients) without dropping cargo, mints a short-lived
--- single-use confirmation token bound to (player, destination, specific RelicId), and detects stale
--- tokens, expired tokens, destination changes, and same-tier relic swaps.
+-- Pure server-authoritative guard for fast travel while carrying contested relics (hub-polish Step 1B,
+-- Relic Satchel). Rejects unconfirmed travel (including legacy clients) without dropping cargo,
+-- mints a short-lived single-use confirmation token bound to (player, destination, sorted satchel
+-- relic ids), and detects stale tokens, expired tokens, destination changes, and satchel swaps.
 
 export type NormalizedDestination = "Island" | "Hub" | "TowerGate"
 
@@ -13,10 +13,13 @@ export type CarriedRelic = {
 	DisplayName: string,
 }
 
+export type CarriedInput = CarriedRelic | { CarriedRelic }
+
 export type RequestOptions = {
 	RequestId: string?,
 	ConfirmToken: string?,
 	ConfirmRelicId: number?,
+	ConfirmSatchelKey: string?,
 }
 
 export type Decision = {
@@ -24,17 +27,22 @@ export type Decision = {
 	Destination: NormalizedDestination?,
 	ShouldDropRelic: boolean,
 	ExpectedRelicId: number?,
+	ExpectedRelicCount: number?,
+	SatchelKey: string?,
 	Reason: string?,
 	ConfirmToken: string?,
 	RelicId: number?,
 	RelicTierId: string?,
 	RelicName: string?,
+	RelicCount: number?,
 }
 
 type PendingConsent = {
 	Token: string,
 	Destination: NormalizedDestination,
+	SatchelKey: string,
 	RelicId: number,
+	RelicCount: number,
 	ExpiresAt: number,
 }
 
@@ -45,7 +53,7 @@ export type Guard = {
 		destination: any,
 		now: number,
 		opts: RequestOptions?,
-		carriedRelic: CarriedRelic?
+		carriedRelic: CarriedInput?
 	) -> Decision,
 	Cancel: (self: Guard, userId: number) -> (),
 	Forget: (self: Guard, userId: number) -> (),
@@ -80,6 +88,34 @@ local function cleanShortString(value: any, maxLen: number): string?
 	return value
 end
 
+-- Accepts either a single CarriedRelic or an array of CarriedRelic records.
+local function normalizeCarried(raw: any): { CarriedRelic }?
+	if type(raw) ~= "table" then
+		return nil
+	end
+	if raw.RelicId ~= nil then
+		return { raw :: CarriedRelic }
+	end
+	if #raw == 0 then
+		return nil
+	end
+	return raw :: { CarriedRelic }
+end
+
+-- Deterministic token binding key: sorted RelicIds joined by commas (e.g. "101,104,109").
+function TravelGuard.SatchelKey(relics: { CarriedRelic }): string
+	local ids = table.create(#relics)
+	for i, relic in ipairs(relics) do
+		ids[i] = relic.RelicId
+	end
+	table.sort(ids)
+	local parts = table.create(#ids)
+	for i, id in ipairs(ids) do
+		parts[i] = tostring(id)
+	end
+	return table.concat(parts, ",")
+end
+
 function TravelGuard.ParseRequestOptions(raw: any): RequestOptions
 	if type(raw) ~= "table" then
 		return {}
@@ -93,6 +129,7 @@ function TravelGuard.ParseRequestOptions(raw: any): RequestOptions
 		RequestId = cleanShortString(raw.RequestId, 64),
 		ConfirmToken = cleanShortString(raw.ConfirmToken, 64),
 		ConfirmRelicId = validRelicId,
+		ConfirmSatchelKey = cleanShortString(raw.ConfirmSatchelKey, 128),
 	}
 end
 
@@ -110,12 +147,23 @@ function TravelGuard.new(config: { TtlSeconds: number?, NextToken: (() -> string
 
 	local pendingByUser: { [number]: PendingConsent } = {}
 
-	local function issueConfirmation(userId: number, dest: NormalizedDestination, now: number, relic: CarriedRelic, reason: string): Decision
+	local function issueConfirmation(
+		userId: number,
+		dest: NormalizedDestination,
+		now: number,
+		relics: { CarriedRelic },
+		satchelKey: string,
+		reason: string
+	): Decision
 		local token = nextToken()
+		local count = #relics
+		local top = relics[count]
 		pendingByUser[userId] = {
 			Token = token,
 			Destination = dest,
-			RelicId = relic.RelicId,
+			SatchelKey = satchelKey,
+			RelicId = top.RelicId,
+			RelicCount = count,
 			ExpiresAt = now + ttl,
 		}
 		return {
@@ -124,9 +172,11 @@ function TravelGuard.new(config: { TtlSeconds: number?, NextToken: (() -> string
 			ShouldDropRelic = false,
 			Reason = reason,
 			ConfirmToken = token,
-			RelicId = relic.RelicId,
-			RelicTierId = relic.TierId,
-			RelicName = relic.DisplayName,
+			SatchelKey = satchelKey,
+			RelicId = top.RelicId,
+			RelicTierId = top.TierId,
+			RelicName = if count == 1 then top.DisplayName else string.format("%d relics", count),
+			RelicCount = count,
 		}
 	end
 
@@ -137,7 +187,7 @@ function TravelGuard.new(config: { TtlSeconds: number?, NextToken: (() -> string
 		destination: any,
 		now: number,
 		opts: RequestOptions?,
-		carriedRelic: CarriedRelic?
+		carriedRelic: CarriedInput?
 	): Decision
 		local normDest = TravelGuard.NormalizeDestination(destination)
 		if not normDest then
@@ -148,8 +198,9 @@ function TravelGuard.new(config: { TtlSeconds: number?, NextToken: (() -> string
 			}
 		end
 
+		local relics = normalizeCarried(carriedRelic)
 		-- Ordinary travel (not carrying any relic): always 1-tap, clears any leftover consent.
-		if carriedRelic == nil then
+		if relics == nil then
 			pendingByUser[userId] = nil
 			return {
 				Action = "ALLOW",
@@ -158,10 +209,11 @@ function TravelGuard.new(config: { TtlSeconds: number?, NextToken: (() -> string
 			}
 		end
 
+		local satchelKey = TravelGuard.SatchelKey(relics)
 		local token = if opts then opts.ConfirmToken else nil
 		if token == nil then
 			-- Unconfirmed request (including legacy clients): never drop cargo automatically.
-			return issueConfirmation(userId, normDest, now, carriedRelic, "CARRYING_RELIC")
+			return issueConfirmation(userId, normDest, now, relics, satchelKey, "CARRYING_RELIC")
 		end
 
 		-- Consume any pending consent on every confirmation attempt (single-use).
@@ -169,26 +221,32 @@ function TravelGuard.new(config: { TtlSeconds: number?, NextToken: (() -> string
 		pendingByUser[userId] = nil
 
 		if not pending or pending.Token ~= token then
-			return issueConfirmation(userId, normDest, now, carriedRelic, "TOKEN_INVALID")
+			return issueConfirmation(userId, normDest, now, relics, satchelKey, "TOKEN_INVALID")
 		end
 		if now > pending.ExpiresAt then
-			return issueConfirmation(userId, normDest, now, carriedRelic, "TOKEN_EXPIRED")
+			return issueConfirmation(userId, normDest, now, relics, satchelKey, "TOKEN_EXPIRED")
 		end
 		if pending.Destination ~= normDest then
-			return issueConfirmation(userId, normDest, now, carriedRelic, "DESTINATION_MISMATCH")
+			return issueConfirmation(userId, normDest, now, relics, satchelKey, "DESTINATION_MISMATCH")
 		end
-		if pending.RelicId ~= carriedRelic.RelicId then
-			return issueConfirmation(userId, normDest, now, carriedRelic, "RELIC_CHANGED")
+		if pending.SatchelKey ~= satchelKey then
+			return issueConfirmation(userId, normDest, now, relics, satchelKey, "RELIC_CHANGED")
 		end
-		if opts and opts.ConfirmRelicId ~= nil and opts.ConfirmRelicId ~= carriedRelic.RelicId then
-			return issueConfirmation(userId, normDest, now, carriedRelic, "RELIC_CHANGED")
+		if opts and opts.ConfirmSatchelKey ~= nil and opts.ConfirmSatchelKey ~= satchelKey then
+			return issueConfirmation(userId, normDest, now, relics, satchelKey, "RELIC_CHANGED")
+		end
+		if opts and opts.ConfirmSatchelKey == nil and opts.ConfirmRelicId ~= nil and (#relics ~= 1 or opts.ConfirmRelicId ~= relics[1].RelicId) then
+			return issueConfirmation(userId, normDest, now, relics, satchelKey, "RELIC_CHANGED")
 		end
 
+		local top = relics[#relics]
 		return {
 			Action = "ALLOW",
 			Destination = normDest,
 			ShouldDropRelic = true,
-			ExpectedRelicId = carriedRelic.RelicId,
+			ExpectedRelicId = top.RelicId,
+			ExpectedRelicCount = #relics,
+			SatchelKey = satchelKey,
 		}
 	end
 

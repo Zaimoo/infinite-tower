@@ -1,9 +1,14 @@
 --!strict
 -- Shared/Util/LootDuel.luau
--- Rules for contested tower drops and duels (GDD 6.1). A thief carries an open bounty: any other
--- Master who walks up to them and presses F challenges them to a duel for the drop. Any Master
--- carrying a relic can also be challenged for it (a carry challenge), within the guardrails below.
+-- Rules for contested tower drops and duels (GDD 6.1, docs/relic-satchel-plan.md).
+-- Contests are keyed by the defending carrier/thief's satchel (SatchelUserId). A thief carries
+-- one open bounty however many relics they stole; any other Master who walks up to them and
+-- presses F challenges them to a duel. Any Master carrying relics can also be carry-challenged,
+-- with symmetric stakes: whoever loses pays their most valuable relic plus one other at random.
 -- Pure data and math: the server owns the state, the client only reads the layout constants.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RelicConfig = require(ReplicatedStorage.Shared.Config.RelicConfig)
 
 local LootDuel = {}
 
@@ -16,7 +21,7 @@ LootDuel.CHALLENGE_COOLDOWN = 3.0
 LootDuel.CHALLENGE_RANGE = 12 -- studs between the hunter and the thief for the F prompt
 
 -- Carry challenges: guardrails against griefing, ambushes and passing loot between accounts.
-LootDuel.CARRY_SHIELD_SECONDS = 45 -- after any duel, the relic's holder can't be carry-challenged
+LootDuel.CARRY_SHIELD_SECONDS = 45 -- after any duel, the winner/holder can't be carry-challenged
 LootDuel.CARRY_LOSS_COOLDOWN = 120 -- a challenger who loses waits this long to challenge anyone again
 LootDuel.CARRY_WIN_COOLDOWN = 30 -- ...and this long after a win
 LootDuel.CARRY_PAIR_COOLDOWN = 600 -- the same two Masters can't carry-duel each other again for 10 minutes
@@ -30,9 +35,12 @@ LootDuel.ARENA_LIFT = 14 -- studs below the room's ceiling bound where the arena
 export type Side = "A" | "B"
 
 export type Contest = {
-	DropId: number,
-	OwnerUserId: number,
-	ThiefUserId: number,
+	SatchelUserId: number, -- defender / thief whose satchel this contest keys on
+	DropId: number, -- most recently stolen (or top carried) relic id
+	OwnerUserId: number, -- most recent victim (or carrier for CARRY)
+	ThiefUserId: number, -- equals SatchelUserId; kept for readability and legacy callers
+	StolenIds: { [number]: boolean }, -- stolen relic ids currently under this bounty
+	Victims: { [number]: boolean }, -- userIds robbed by this thief in this contest
 	ChallengerUserId: number?, -- the bounty hunter, set when a duel starts
 	ExpiresAt: number,
 	Status: "CONTESTED" | "DUELING" | "RESOLVED" | "EXPIRED",
@@ -131,10 +139,17 @@ function LootDuel.IsTheft(killerUserId: number, pickerUserId: number): boolean
 end
 
 function LootDuel.NewContest(dropId: number, ownerUserId: number, thiefUserId: number, now: number): Contest
+	local victims: { [number]: boolean } = {}
+	if ownerUserId ~= 0 then
+		victims[ownerUserId] = true
+	end
 	return {
+		SatchelUserId = thiefUserId,
 		DropId = dropId,
 		OwnerUserId = ownerUserId,
 		ThiefUserId = thiefUserId,
+		StolenIds = { [dropId] = true },
+		Victims = victims,
 		ExpiresAt = now + LootDuel.THIEF_FLAG_SECONDS,
 		Status = "CONTESTED",
 		ChallengerUserId = nil,
@@ -142,13 +157,42 @@ function LootDuel.NewContest(dropId: number, ownerUserId: number, thiefUserId: n
 	}
 end
 
+-- Adds another stolen relic to a thief's open satchel bounty and refreshes the bounty clock.
+function LootDuel.AddStolen(contest: Contest, dropId: number, victimUserId: number, now: number)
+	contest.StolenIds[dropId] = true
+	if victimUserId ~= 0 then
+		contest.Victims[victimUserId] = true
+		contest.OwnerUserId = victimUserId
+	end
+	contest.DropId = dropId
+	contest.ExpiresAt = math.max(contest.ExpiresAt, now + LootDuel.THIEF_FLAG_SECONDS)
+end
+
+-- Removes a relic from a thief's bounty (e.g. victim recovered it or another thief re-stole it).
+-- Returns true when StolenIds is now empty and the contest should close.
+function LootDuel.RemoveStolen(contest: Contest, dropId: number): boolean
+	contest.StolenIds[dropId] = nil
+	if contest.DropId == dropId then
+		local remainingId = next(contest.StolenIds)
+		contest.DropId = if type(remainingId) == "number" then remainingId else 0
+	end
+	return next(contest.StolenIds) == nil
+end
+
+function LootDuel.HasStolen(contest: Contest): boolean
+	return next(contest.StolenIds) ~= nil
+end
+
 -- A carry challenge's contest: the carrier defends (thief side B), the challenger hunts (side A).
 -- It is fought at once, so its window only has to outlast the duel.
 function LootDuel.NewCarryContest(dropId: number, carrierUserId: number, challengerUserId: number, now: number): Contest
 	return {
+		SatchelUserId = carrierUserId,
 		DropId = dropId,
 		OwnerUserId = carrierUserId,
 		ThiefUserId = carrierUserId,
+		StolenIds = {},
+		Victims = {},
 		ChallengerUserId = challengerUserId,
 		ExpiresAt = now + LootDuel.DUEL_INTRO_SECONDS + LootDuel.DUEL_MAX_SECONDS + LootDuel.DUEL_OUTRO_SECONDS + 10,
 		Status = "CONTESTED",
@@ -157,19 +201,64 @@ function LootDuel.NewCarryContest(dropId: number, carrierUserId: number, challen
 	}
 end
 
+-- Floor-scaled (Gems, Gold) of a relic record for prize ranking.
+local function relicRankValue(relic: any): (number, number)
+	if type(relic) ~= "table" then
+		return 0, 0
+	end
+	local spec = relic.Spec or (if type(relic.TierId) == "string" then RelicConfig.GetItem(relic.TierId) else nil)
+	if spec then
+		local payout = RelicConfig.PayoutOf(spec)
+		return math.round((payout.Gems or 0) * (relic.GemMultiplier or 1)),
+			math.round((payout.Gold or 0) * (relic.RewardMultiplier or 1))
+	end
+	return relic.Gems or 0, relic.Gold or 0
+end
+
+-- Duel prize rule: the loser's highest-value relic (Gems, then Gold, at its floor) plus one other
+-- at random. `rng` returns [0, 1) (defaults to math.random). Returns 0, 1 or 2 relics.
+function LootDuel.PickPrize<T>(relics: { T }?, rng: (() -> number)?): { T }
+	if not relics or #relics == 0 then
+		return {}
+	end
+	if #relics == 1 then
+		return { relics[1] }
+	end
+	local bestIndex = 1
+	local bestGems, bestGold = relicRankValue(relics[1])
+	for i = 2, #relics do
+		local gems, gold = relicRankValue(relics[i])
+		if gems > bestGems or (gems == bestGems and gold > bestGold) then
+			bestIndex = i
+			bestGems, bestGold = gems, gold
+		end
+	end
+	local remaining: { T } = {}
+	for i, relic in relics do
+		if i ~= bestIndex then
+			table.insert(remaining, relic)
+		end
+	end
+	local draw = rng or math.random
+	local pickIndex = math.clamp(math.floor(draw() * #remaining) + 1, 1, #remaining)
+	return { relics[bestIndex], remaining[pickIndex] }
+end
+
 -- One key per pair of Masters, whichever challenged.
 function LootDuel.PairKey(a: number, b: number): string
 	return if a < b then `{a}:{b}` else `{b}:{a}`
 end
 
 -- Everything the server knows when a Master challenges a carrier (CombatSimulation gathers it).
+-- Accepts either `Drops` (full satchel) or legacy `Drop` (single relic).
 export type CarryCheck = {
 	ChallengerUserId: number,
 	CarrierUserId: number,
-	Drop: any, -- the carried relic's record (LockedOut, DuelLocked, ProtectedForUserId, TrainingFor)
+	Drop: any?, -- legacy single carried relic record
+	Drops: { any }?, -- carrier's satchel records
 	SameFloor: boolean,
 	FloorId: number,
-	ChallengerCarrying: boolean,
+	ChallengerCarrying: boolean?, -- allowed: symmetric stakes mean carrying adds real risk
 	ChallengerBestFloor: number, -- HighestClearedFloor
 	ChallengerSafe: boolean, -- standing in a sanctuary or combat-safe zone
 	CarrierSafe: boolean,
@@ -181,34 +270,53 @@ export type CarryCheck = {
 	Now: number,
 }
 
--- Can this Master challenge that carrier for the relic they hold? Returns (ok, "Headline|detail").
--- Each refusal is a guardrail (GDD 6.1):
---   empty hands: the challenger risks a lockout and a cooldown, and can't hold two relics;
---   protected relics (a new Master's first) are never contested;
+-- Can this Master challenge that carrier for their satchel? Returns (ok, "Headline|detail").
+-- Guardrails (GDD 6.1):
+--   protected relics (a new Master's first) and Rival lesson relics are never contested;
 --   sanctuaries are off limits, so nobody is pinned at the door they are banking through;
 --   a boss fight isn't interrupted;
 --   over-levelled Masters can't farm low floors (or a low-floor alt account);
---   a fresh duel shields the relic's holder, a challenger waits after each try, and the same two
+--   a fresh duel shields the winner, a challenger waits after each try, and the same two
 --   Masters can't keep duelling each other.
+-- Carrying relics yourself is allowed: stakes are symmetric, so a losing challenger pays too.
 function LootDuel.CanChallengeCarrier(c: CarryCheck): (boolean, string?)
 	local now = c.Now
+	local drops: { any } = if c.Drops and #c.Drops > 0 then c.Drops elseif c.Drop then { c.Drop } else {}
 	if c.ChallengerUserId == c.CarrierUserId then
 		return false, "Your own relic|You're carrying it"
 	elseif c.Busy then
 		return false, "Not now|A duel or a trip is under way"
 	elseif not c.SameFloor or c.FloorId < 1 or c.FloorId > 50 then
 		return false, "Out of reach|Only on your own Tower floor"
-	elseif c.ChallengerCarrying then
-		return false, "Hands full|Bank or drop your relic first"
-	elseif c.Drop.ProtectedForUserId then
-		return false, "Protected|A new Master's first relic"
-	elseif c.Drop.TrainingFor then
-		return false, "Protected|A Rival lesson's relic"
-	elseif c.Drop.DuelLocked then
-		return false, "Already contested|A duel for it is running"
-	elseif c.Drop.LockedOut and c.Drop.LockedOut[c.ChallengerUserId] then
-		return false, "Locked out|You lost a duel for this relic"
-	elseif c.ChallengerSafe or c.CarrierSafe then
+	elseif #drops == 0 then
+		return false, "Nothing to take|They aren't carrying a relic"
+	end
+
+	local anyProtected, anyTraining, anyLockedOut, eligibleCount = false, false, false, 0
+	for _, drop in drops do
+		if drop.DuelLocked then
+			return false, "Already contested|A duel for it is running"
+		elseif drop.ProtectedForUserId then
+			anyProtected = true
+		elseif drop.TrainingFor then
+			anyTraining = true
+		elseif drop.LockedOut and drop.LockedOut[c.ChallengerUserId] then
+			anyLockedOut = true
+		else
+			eligibleCount += 1
+		end
+	end
+	if eligibleCount == 0 then
+		if anyProtected then
+			return false, "Protected|A new Master's first relic"
+		elseif anyTraining then
+			return false, "Protected|A Rival lesson's relic"
+		elseif anyLockedOut then
+			return false, "Locked out|You lost a duel for this relic"
+		end
+	end
+
+	if c.ChallengerSafe or c.CarrierSafe then
 		return false, "Sanctuary|No duels in a sanctuary"
 	elseif c.CarrierBossLocked then
 		return false, "Boss fight|Wait until the boss falls"
@@ -250,14 +358,28 @@ function LootDuel.CanPickUp(drop: any, userId: number): (boolean, string?)
 	return true, nil
 end
 
--- Applies a duel result to the contest and the drop record. The duel is hunter vs thief: the
--- winner becomes the drop's owner and the loser, hunter or thief, can never pick it up again.
-function LootDuel.Resolve(contest: Contest, drop: any?, winnerUserId: number)
+-- Normalizes either a single drop record or an array of prize drop records into a list.
+local function normalizeDrops(drops: any): { any }
+	if type(drops) ~= "table" then
+		return {}
+	end
+	if #drops > 0 then
+		return drops
+	end
+	if drops.KillerUserId ~= nil or drops.RelicId ~= nil or drops.TierId ~= nil or drops.DuelLocked ~= nil or drops.LockedOut ~= nil then
+		return { drops }
+	end
+	return {}
+end
+
+-- Applies a duel result to the contest and every prize drop record (single drop or list).
+-- The winner becomes each prize drop's owner and the loser is locked out of them for their lifetime.
+function LootDuel.Resolve(contest: Contest, prizeDrops: any?, winnerUserId: number): number
 	local hunterUserId = contest.ChallengerUserId or contest.OwnerUserId
 	local loserUserId = if winnerUserId == contest.ThiefUserId then hunterUserId else contest.ThiefUserId
 	contest.Status = "RESOLVED"
 	contest.WinnerUserId = winnerUserId
-	if drop then
+	for _, drop in normalizeDrops(prizeDrops) do
 		drop.LockedOut = drop.LockedOut or {}
 		drop.LockedOut[loserUserId] = true
 		drop.DuelLocked = nil

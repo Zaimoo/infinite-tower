@@ -4,7 +4,8 @@ debug.setmemorycategory("RelicVisuals")
 -- Draws every relic in Workspace.PhysicalRelics. The server only replicates an invisible root (hitbox,
 -- billboard, RelicTier / RelicCarried attributes); this builds the tier's model from RelicModelBuilder
 -- and adds the outline glow, a vertical loot beam, a pulsing ground ring, idle bob and spin, and a
--- spawn burst. While a relic is carried overhead the beam, ring and bob are hidden.
+-- spawn burst. While a relic is carried in a back satchel stack, it scales down to fit up to 6 and
+-- hides its beam, ring and bob.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -36,6 +37,7 @@ type Visual = {
 	Fx: RelicModelBuilder.RelicFx,
 	Phase: number,
 	SpawnedAt: number,
+	CarriedScaled: boolean,
 	CarriedConn: RBXScriptConnection,
 }
 
@@ -114,6 +116,7 @@ local function attach(root: Instance, isNewSpawn: boolean?)
 		Fx = fx,
 		Phase = math.random() * math.pi * 2,
 		SpawnedAt = os.clock(),
+		CarriedScaled = false,
 		CarriedConn = carriedConn,
 	}
 end
@@ -145,6 +148,13 @@ local function stepRelicVisuals()
 			continue
 		end
 		local carried = root:GetAttribute("RelicCarried") == true
+		if carried ~= visual.CarriedScaled then
+			visual.CarriedScaled = carried
+			local targetScale = if carried then RelicConfig.Satchel.CarriedScale else 1
+			pcall(function()
+				visual.Model:ScaleTo(targetScale)
+			end)
+		end
 		local t = now + visual.Phase
 		local pos = root.Position
 		local bob = if carried then 0 else math.sin(t * BOB_SPEED) * BOB_HEIGHT
@@ -176,7 +186,8 @@ local function stepRelicVisuals()
 			if sinceSpawn < BURST_SECONDS then
 				brightness *= 1 + 3 * (1 - sinceSpawn / BURST_SECONDS) -- spawn flash
 			end
-			light.Brightness = brightness
+			-- Keep per-relic light soft while stacked so the carrier's SatchelGlow drives stack radiance.
+			light.Brightness = brightness * (if carried then 0.55 else 1)
 		end
 	end
 end
@@ -247,7 +258,12 @@ task.spawn(function()
 	local folder = remotes and remotes:WaitForChild("RelicPactRemotes", 30)
 	local stateRemote = folder and folder:WaitForChild("RelicStateChanged", 30)
 	if not (stateRemote and stateRemote:IsA("RemoteEvent")) then return end
-	stateRemote.OnClientEvent:Connect(function(_relicId: any, tierId: any, action: any, userId: any)
+	local lastBankAudioAt = 0
+	stateRemote.OnClientEvent:Connect(function(_ctx: any, _relicId: any, tierId: any, action: any, userId: any)
+		-- Support both (ctx, id, tier, action, userId) and legacy (id, tier, action, userId) signatures.
+		if type(_ctx) == "number" then
+			userId, action, tierId = action, tierId, _relicId
+		end
 		if action ~= "EXTRACT_PRIVATE" and action ~= "EXTRACT_SAFE_ZONE" then return end
 		local spec = if type(tierId) == "string" then (RelicConfig :: any)[tierId] else nil
 		local color = if spec and typeof(spec.Color) == "Color3" then spec.Color else Color3.fromRGB(255, 216, 119)
@@ -258,7 +274,11 @@ task.spawn(function()
 			playBankBurst(root.Position + Vector3.new(0, 3.5, 0), color)
 		end
 		if targetPlayer == LocalPlayer then
-			AudioManager.Play2D("Reward")
+			local now = os.clock()
+			if now - lastBankAudioAt >= 0.25 then
+				lastBankAudioAt = now
+				AudioManager.Play2D("Reward")
+			end
 		end
 	end)
 end)

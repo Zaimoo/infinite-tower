@@ -88,6 +88,9 @@ function FortressTreeService.Unlock(player: Player, nodeId: any): (boolean, stri
 	if node.Facility == "ForgePedestals" and (_G :: any).ForgeRollService and (_G :: any).ForgeRollService.OnPedestalUnlocked then
 		(_G :: any).ForgeRollService.OnPedestalUnlocked(player)
 	end
+	if node.Facility == Config.SatchelFacility and (_G :: any).RelicService and (_G :: any).RelicService.RefreshSatchelVisuals then
+		(_G :: any).RelicService.RefreshSatchelVisuals(player)
+	end
 
 	local message = if node.Facility == "Squad"
 		then string.format("%s|Squad slot %d open", node.Name, FortressTree.SquadSlots(profile.FortressTree))
@@ -98,6 +101,8 @@ function FortressTreeService.Unlock(player: Player, nodeId: any): (boolean, stri
 		elseif node.Facility == Config.StorageFacility
 		then string.format("%s|Holds %d heroes · %d artifacts", node.Name,
 			InventoryCapacity.HeroCap(profile.FortressTree), InventoryCapacity.ArtifactCap(profile.FortressTree))
+		elseif node.Facility == Config.SatchelFacility
+		then string.format("%s|Carry %d relics", node.Name, FortressTree.RelicSatchel(profile.FortressTree))
 		elseif node.Kind == "LEVEL" and node.Level == 1
 		then string.format("Unlocked|%s", node.Name)
 		elseif node.Kind == "LEVEL" then string.format("Built|%s", node.Name)

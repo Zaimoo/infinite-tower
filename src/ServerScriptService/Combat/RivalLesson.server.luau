@@ -280,7 +280,7 @@ local function step(player: Player, lesson: Lesson, now: number)
 		if root then walk(lesson.Body, root.Position, 30) end
 		local close = root ~= nil and flatDistance(bodyPosition(lesson), root.Position) <= CLAIM_RANGE
 		if close or now >= lesson.Until then
-			local contest = lesson.RelicId and combat.Contests[lesson.RelicId]
+			local contest = combat.Contests[player.UserId]
 			-- The duel's arena centres on the hunter: stand the Rival beside the player.
 			lesson.Rival.Position = if root then root.Position + towards(root.Position, bodyPosition(lesson), Vector3.new(0, 0, 1)) * 6 else bodyPosition(lesson)
 			combat.ArmRival(lesson.Rival, ROSTER)
@@ -294,7 +294,7 @@ local function step(player: Player, lesson: Lesson, now: number)
 			end
 		end
 	elseif lesson.Phase == "DUELING" then
-		local contest = lesson.RelicId and combat.Contests[lesson.RelicId]
+		local contest = combat.Contests[player.UserId]
 		if not combat.IsInDuel(player) and (not contest or contest.Status ~= "DUELING") then
 			finish(player, lesson, true)
 		end

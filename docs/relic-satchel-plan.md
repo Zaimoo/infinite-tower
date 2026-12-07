@@ -1,6 +1,6 @@
 # Relic Satchel plan
 
-Status: planned, not built. Branch `feat/relic-satchel`.
+Status: implemented. Branch `feat/relic-satchel`.
 
 ## The feature
 

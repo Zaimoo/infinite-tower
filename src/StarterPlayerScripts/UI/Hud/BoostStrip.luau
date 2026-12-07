@@ -17,6 +17,7 @@ local PotionConfig = require(Shared:WaitForChild("Config"):WaitForChild("PotionC
 local PotionRules = require(Shared:WaitForChild("Util"):WaitForChild("PotionRules"))
 local MercyRules = require(Shared:WaitForChild("Util"):WaitForChild("MercyRules"))
 local RestedXpRules = require(Shared:WaitForChild("Util"):WaitForChild("RestedXpRules"))
+local RelicSatchel = require(Shared:WaitForChild("Util"):WaitForChild("RelicSatchel"))
 local Grimoire = require(Shared:WaitForChild("Util"):WaitForChild("GildedGrimoire"))
 local Components = require(script.Parent:WaitForChild("Components"))
 
@@ -31,6 +32,8 @@ BoostStrip.Height = 38
 local MERCY_TINT = Color3.fromRGB(255, 196, 120)
 local RESTED_TINT = Color3.fromRGB(150, 205, 255)
 local EXPIRING_TINT = Color3.fromRGB(255, 118, 102)
+local SATCHEL_TINT = Color3.fromRGB(45, 212, 191)
+local SATCHEL_FULL_TINT = Color3.fromRGB(251, 191, 36)
 
 local EFFECT_LABELS: { [string]: string } = {
 	Gold = "GOLD",
@@ -83,13 +86,44 @@ function BoostStrip.Clock(seconds: number): string
 	return string.format("%d:%02d", s // 60, s % 60)
 end
 
--- Re-renders the caller once a second and whenever a boost attribute changes.
+-- Carried relic count for the local player (0 when not carrying).
+function BoostStrip.SatchelCount(): number
+	local player = Players.LocalPlayer
+	local char = player and player.Character
+	if not char then
+		return 0
+	end
+	local count = char:GetAttribute("CarryingRelicCount")
+	if type(count) == "number" and count > 0 then
+		return math.floor(count)
+	end
+	return if char:GetAttribute("CarryingRelic") ~= nil then 1 else 0
+end
+
+-- Re-renders the caller once a second and whenever a boost or satchel attribute changes.
 function BoostStrip.useClock()
 	local _, setTick = React.useState(0)
 	React.useEffect(function()
 		local alive = true
 		local player = Players.LocalPlayer
-		local conns = {}
+		local conns: { RBXScriptConnection } = {}
+		local charConns: { RBXScriptConnection } = {}
+		local function bindCharacter(char: Model?)
+			for _, c in charConns do c:Disconnect() end
+			table.clear(charConns)
+			if not char then return end
+			for _, attr in { "CarryingRelic", "CarryingRelicCount" } do
+				table.insert(charConns, char:GetAttributeChangedSignal(attr):Connect(function()
+					setTick(os.clock())
+				end))
+			end
+			setTick(os.clock())
+		end
+		bindCharacter(player.Character)
+		table.insert(conns, player.CharacterAdded:Connect(bindCharacter))
+		table.insert(conns, player.CharacterRemoving:Connect(function()
+			bindCharacter(nil)
+		end))
 		for _, id in PotionConfig.Order do
 			table.insert(conns, player:GetAttributeChangedSignal(PotionConfig.Attribute(PotionConfig.Potions[id].Effect)):Connect(function()
 				setTick(os.clock())
@@ -109,6 +143,7 @@ function BoostStrip.useClock()
 		return function()
 			alive = false
 			for _, c in conns do c:Disconnect() end
+			for _, c in charConns do c:Disconnect() end
 		end
 	end, {})
 end
@@ -234,6 +269,47 @@ function BoostStrip.Strip(props: { Left: number, Bottom: number, MaxWidth: numbe
 					Time = e("TextLabel", {
 						LayoutOrder = 2, AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1, FontFace = Components.NumberFont,
 						TextSize = 12, TextColor3 = RESTED_TINT, Text = string.format("%dm left", restedMinutes), ZIndex = 5,
+					}),
+				}),
+			}),
+		})
+	end
+	local satchelCount = BoostStrip.SatchelCount()
+	if satchelCount > 0 then
+		count += 1
+		local cap = RelicSatchel.Capacity(props.Profile and props.Profile.FortressTree)
+		local full = satchelCount >= cap
+		local accent = if full then SATCHEL_FULL_TINT else SATCHEL_TINT
+		chips.Satchel = Components.Panel({
+			Name = "Boost_Satchel", LayoutOrder = -2, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, BoostStrip.Height), Radius = 10,
+			Top = Tones.Slate.Top:Lerp(accent, 0.22), Bottom = Tones.Deep.Bottom, Rail = accent,
+		}, {
+			Content = e("Frame", { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), BackgroundTransparency = 1, ZIndex = 4 }, {
+				Pad = e("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 9) }),
+				Row = e("UIListLayout", {
+					FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
+					Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder,
+				}),
+				IconWrap = e("Frame", { LayoutOrder = 1, Size = UDim2.fromOffset(22, 22), BackgroundTransparency = 1, ZIndex = 4 }, {
+					Art = Components.IconAt("Satchel", 22, { Position = UDim2.fromOffset(0, 0), ZIndex = 5 }),
+				}),
+				Labels = e("Frame", { LayoutOrder = 2, AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1, ZIndex = 4 }, {
+					Stack = e("UIListLayout", {
+						FillDirection = Enum.FillDirection.Vertical, HorizontalAlignment = Enum.HorizontalAlignment.Left,
+						VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 0), SortOrder = Enum.SortOrder.LayoutOrder,
+					}),
+					Tag = e("TextLabel", {
+						LayoutOrder = 1, AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1,
+						Font = Enum.Font.GothamBlack, TextSize = 10, TextColor3 = Color3.fromRGB(245, 248, 255),
+						Text = if full then "SATCHEL FULL" else "SATCHEL", ZIndex = 5,
+					}, {
+						Ink = e("UIStroke", { Color = INK, Thickness = 1.4, ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual }),
+					}),
+					Count = e("TextLabel", {
+						LayoutOrder = 2, AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1, FontFace = Components.NumberFont,
+						TextSize = 13, TextColor3 = accent, Text = string.format("%d / %d", satchelCount, cap), ZIndex = 5,
+					}, {
+						Ink = e("UIStroke", { Color = INK, Thickness = 1.4, ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual }),
 					}),
 				}),
 			}),

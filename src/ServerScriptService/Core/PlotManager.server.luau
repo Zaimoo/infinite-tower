@@ -553,9 +553,14 @@ if TeleportRequest then
 			end
 		end
 
-		-- 4. Contested cargo guard: require explicit, relic-bound consent before dropping a carried relic.
-		local carriedInfo: TravelGuard.CarriedRelic? = nil
-		if _G.RelicService and _G.RelicService.GetCarriedRelicInfo then
+		-- 4. Contested cargo guard: require explicit, satchel-bound consent before dropping carried relics.
+		local carriedInfo: TravelGuard.CarriedInput? = nil
+		if _G.RelicService and _G.RelicService.GetSatchelInfo then
+			local satchelInfo = _G.RelicService.GetSatchelInfo(player)
+			if satchelInfo and #satchelInfo > 0 then
+				carriedInfo = satchelInfo
+			end
+		elseif _G.RelicService and _G.RelicService.GetCarriedRelicInfo then
 			carriedInfo = _G.RelicService.GetCarriedRelicInfo(player)
 		elseif char:GetAttribute("CarryingRelic") ~= nil then
 			local tierId = tostring(char:GetAttribute("CarryingRelic"))
@@ -565,11 +570,13 @@ if TeleportRequest then
 
 		local decision = travelGuard:Evaluate(player.UserId, destination, now, opts, carriedInfo)
 		if decision.Action == "REQUIRE_CONFIRM" then
-			-- Notify legacy clients (no RequestId) via toast as well, without dropping their relic.
+			-- Notify legacy clients (no RequestId) via toast as well, without dropping their relics.
 			if opts.RequestId == nil then
 				local dm = getDataManager()
 				if dm and dm.SendToast then
-					dm.SendToast(player, "Carrying relic|Bank it at a sanctuary before traveling", "WARN")
+					local count = decision.RelicCount or 1
+					local headline = if count > 1 then string.format("Carrying %d relics", count) else "Carrying relic"
+					dm.SendToast(player, headline .. "|Bank at a sanctuary before traveling", "WARN")
 				end
 			end
 			replyTeleport(player, {
@@ -578,9 +585,11 @@ if TeleportRequest then
 				Status = "CONFIRM_RELIC_DROP",
 				Reason = decision.Reason,
 				ConfirmToken = decision.ConfirmToken,
+				SatchelKey = decision.SatchelKey,
 				RelicId = decision.RelicId,
 				RelicTierId = decision.RelicTierId,
 				RelicName = decision.RelicName,
+				RelicCount = decision.RelicCount,
 			})
 			return
 		elseif decision.Action ~= "ALLOW" then
@@ -604,20 +613,22 @@ if TeleportRequest then
 			if not dropped or stillCarrying then
 				local dm = getDataManager()
 				if dm and dm.SendToast then
-					dm.SendToast(player, "Travel cancelled|Couldn't drop your relic safely", "WARN")
+					dm.SendToast(player, "Travel cancelled|Couldn't drop your relics safely", "WARN")
 				end
 				replyTeleport(player, {
 					RequestId = opts.RequestId,
 					Destination = destination,
 					Status = "DENIED",
 					Reason = "DROP_FAILED",
-					Message = "Couldn't drop your relic safely.",
+					Message = "Couldn't drop your relics safely.",
 				})
 				return
 			end
 			local dm = getDataManager()
 			if dm and dm.SendToast then
-				dm.SendToast(player, "Relic dropped|Left behind on departure", "INFO")
+				local count = decision.ExpectedRelicCount or 1
+				local headline = if count > 1 then string.format("%d relics dropped", count) else "Relic dropped"
+				dm.SendToast(player, headline .. "|Left behind on departure", "INFO")
 			end
 		end
 

@@ -273,6 +273,16 @@ GrimoireIcons.Drawings = {
 		{ X = 32, Y = 44, W = 28, H = 17, Hi = P.GoldLo, Lo = P.Dark, Radius = 5 },
 		{ X = 32, Y = 34, W = 10, H = 12, Hi = P.SteelHi, Lo = P.GoldLo, Radius = 3 },
 	},
+	-- Satchel: a strapped relic carrier harness holding a glowing cyan crystal on the back.
+	Satchel = {
+		{ X = 21, Y = 18, W = 8, H = 22, Rot = -14, Hi = P.LeatherHi, Lo = P.LeatherLo, Radius = 3, Sheen = false },
+		{ X = 43, Y = 18, W = 8, H = 22, Rot = 14, Hi = P.LeatherHi, Lo = P.LeatherLo, Radius = 3, Sheen = false },
+		{ X = 32, Y = 20, W = 22, H = 22, Rot = 45, Hi = P.CyanHi, Lo = P.CyanLo, Radius = 4 },
+		{ X = 32, Y = 20, W = 9, H = 9, Rot = 45, Hi = P.White, Lo = P.CyanHi, Radius = 2, Outline = 1.6, Sheen = false },
+		{ X = 32, Y = 42, W = 44, H = 30, Hi = P.LeatherHi, Lo = P.LeatherLo, Radius = 8 },
+		{ X = 32, Y = 36, W = 46, H = 10, Hi = P.GoldHi, Lo = P.GoldLo, Radius = 3 },
+		{ X = 32, Y = 41, W = 10, H = 12, Hi = P.SteelHi, Lo = P.SteelLo, Radius = 3, Outline = 2 },
+	},
 	-- Settings: a steel cog with a gold hub.
 	Gear = {
 		{ X = 32, Y = 32, W = 12, H = 58, Hi = P.SteelHi, Lo = P.SteelLo, Radius = 3 },
@@ -441,6 +451,7 @@ local ALIAS: { [string]: string } = {
 	Command = "Banner", Perk = "Spark", GuardPost = "Camp", TrainingGrounds = "Power", GodsBlessing = "Blessing",
 	Training = "Power", Gem = "Gems", TowerGate = "Tower", Gate = "Tower",
 	ViewSquad = "Eye", View = "Eye", Spectate = "Eye", Scry = "Eye",
+	RelicSatchel = "Satchel",
 }
 
 function GrimoireIcons.Resolve(name: string): { ShapeSpec }?

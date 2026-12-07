@@ -1,6 +1,6 @@
 --!strict
 -- ServerScriptService/ExtractionAndSocial/RelicService.server.luau
--- Physical Relic Extraction, Overhead Welding, Fumbles & Private Plot Extraction
+-- Physical Relic Extraction, Back-Stack Satchel Welding, Fumbles & Sanctuary/Plot Banking
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,6 +16,7 @@ local BillboardThemes = require(Shared.Config:WaitForChild("BillboardThemes"))
 local TowerRuns = require(script.Parent.Parent:WaitForChild("Combat"):WaitForChild("TowerRunService"))
 local TowerRun = require(Shared.Util.TowerRun)
 local LootDuel = require(Shared.Util.LootDuel)
+local RelicSatchel = require(Shared.Util.RelicSatchel)
 
 local RemotesFolder = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("RelicPactRemotes")
 local RelicStateRemote = RemotesFolder:WaitForChild("RelicStateChanged") :: RemoteEvent
@@ -40,8 +41,10 @@ export type ActiveRelic = {
 	RoomGeneration: number,
 	TierId: RelicTierId,
 	Part: BasePart,
+	Billboard: BillboardGui?,
 	BillboardStatus: TextLabel?,
 	Weld: WeldConstraint?,
+	StackIndex: number?, -- 1-based position in the carrier's back stack
 	Carrier: Player?,
 	LockedUserId: number?,
 	LockExpiresAt: number,
@@ -50,6 +53,7 @@ export type ActiveRelic = {
 	LockKind: string?,
 	Prompt: ProximityPrompt?,
 	DespawnAt: number,
+	RemainingDespawn: number?, -- paused ground despawn seconds saved while carried
 	PickupBlockedUserId: number?,
 	PickupBlockedUntil: number?,
 	-- Bounty duels (GDD 6.1): the killer owns the relic; anyone else carrying it is a [Loot Thief].
@@ -72,12 +76,12 @@ local FUMBLE_STUN_SECONDS = 1.0
 local FUMBLE_OWNER_LOCK_SECONDS = 5.0
 local HEART_ARCHON_CHANCE = 0.10 -- Hearts drop from Alphas now, so a free Exalted Archon stays a rare jackpot
 
-local Tower=require(script.Parent.Parent.Core.TowerFloorService)
+local Tower = require(script.Parent.Parent.Core.TowerFloorService)
 Tower.Init()
 local RelicService = {}
 local NextRelicId = 1
 local ActiveRelics: { [number]: ActiveRelic } = {}
-local CarrierToRelic: { [Player]: ActiveRelic } = {}
+local Satchels: { [Player]: { ActiveRelic } } = {}
 local PlayerStunnedUntil: { [Player]: number } = {}
 
 local function getCharacterParts(player: Player): (Humanoid?, BasePart?)
@@ -90,9 +94,157 @@ local function getCharacterParts(player: Player): (Humanoid?, BasePart?)
 	return hum, hrp
 end
 
+local function getCapacity(player: Player): number
+	local dm = _G.DataManager
+	local profile = dm and dm.GetProfile and dm.GetProfile(player)
+	return RelicSatchel.Capacity(profile and profile.FortressTree)
+end
+
+function RelicService.GetCapacity(player: Player): number
+	return getCapacity(player)
+end
+
 function RelicService.StunPlayer(player: Player, durationSec: number)
 	local now = os.clock()
 	PlayerStunnedUntil[player] = math.max(PlayerStunnedUntil[player] or 0, now + durationSec)
+end
+
+local function syncCarrierAttributes(player: Player)
+	local char = player.Character
+	if not char then
+		return
+	end
+	local satchel = Satchels[player]
+	if satchel and #satchel > 0 then
+		local top = satchel[#satchel]
+		char:SetAttribute("CarryingRelic", top.TierId)
+		char:SetAttribute("CarryingRelicId", top.RelicId)
+		char:SetAttribute("CarryingRelicCount", #satchel)
+	else
+		char:SetAttribute("CarryingRelic", nil)
+		char:SetAttribute("CarryingRelicId", nil)
+		char:SetAttribute("CarryingRelicCount", nil)
+	end
+end
+
+local function refreshSatchelVisuals(player: Player)
+	local char = player.Character
+	if not char then
+		return
+	end
+	local head = char:FindFirstChild("Head")
+	local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local satchel = Satchels[player]
+	local count = if satchel then #satchel else 0
+
+	if count == 0 then
+		local oldBb = head and head:FindFirstChild("SatchelBillboard")
+		if oldBb then oldBb:Destroy() end
+		local oldGlow = hrp and hrp:FindFirstChild("SatchelGlow")
+		if oldGlow then oldGlow:Destroy() end
+		return
+	end
+
+	local totalGems = RelicSatchel.Value(satchel)
+	local cap = getCapacity(player)
+	local highest = RelicSatchel.HighestSpec(satchel)
+	local line = RelicSatchel.FormatValueLine(count, totalGems)
+	local theme = if highest then (BillboardThemes.Relic[highest.TierId] or BillboardThemes.Relic.MANA_GEODE) else BillboardThemes.Relic.MANA_GEODE
+	local textColor = if theme then theme.Title else Color3.fromRGB(255, 226, 140)
+	local glowColor = if highest then highest.Color else Color3.fromRGB(255, 226, 140)
+	local brightness, range = RelicSatchel.GlowIntensity(count, cap)
+
+	if head then
+		local offsetY = RelicSatchel.BillboardOffsetY(count)
+		local bb = head:FindFirstChild("SatchelBillboard") :: BillboardGui?
+		if not bb then
+			local created = Instance.new("BillboardGui")
+			created.Name = "SatchelBillboard"
+			created.Size = UDim2.fromOffset(280, 28)
+			created.StudsOffset = Vector3.new(0, offsetY, 0)
+			created.AlwaysOnTop = true
+			created.MaxDistance = RelicConfig.Satchel.BillboardMaxDistance
+			created.LightInfluence = 0
+			local lbl = BillboardThemes.Text(created, GildedGrimoire.Fonts.Number, line, 16, textColor)
+			lbl.Name = "ValueLabel"
+			created.Parent = head
+			bb = created
+		else
+			local targetOffset = Vector3.new(0, offsetY, 0)
+			if bb.StudsOffset ~= targetOffset then
+				bb.StudsOffset = targetOffset
+			end
+		end
+		local lbl = bb and bb:FindFirstChild("ValueLabel") :: TextLabel?
+		if lbl then
+			if lbl.Text ~= line then lbl.Text = line end
+			if lbl.TextColor3 ~= textColor then lbl.TextColor3 = textColor end
+		end
+	end
+
+	if hrp then
+		local light = hrp:FindFirstChild("SatchelGlow") :: PointLight?
+		if not light then
+			local created = Instance.new("PointLight")
+			created.Name = "SatchelGlow"
+			created.Shadows = false
+			created.Parent = hrp
+			light = created
+		end
+		if light then
+			light.Color = glowColor
+			light.Brightness = brightness
+			light.Range = range
+		end
+	end
+end
+
+function RelicService.RefreshSatchelVisuals(player: Player)
+	refreshSatchelVisuals(player)
+end
+
+local function setPromptEnabled(prompt: ProximityPrompt, enabled: boolean)
+	if prompt.Enabled ~= enabled then
+		prompt.Enabled = enabled
+	end
+end
+
+local function reweldSatchel(player: Player)
+	local _, hrp = getCharacterParts(player)
+	local satchel = Satchels[player]
+	if not hrp or not satchel then
+		return
+	end
+	for i, relic in ipairs(satchel) do
+		if relic.Billboard and relic.Billboard.Enabled then
+			relic.Billboard.Enabled = false
+		end
+		if relic.Prompt then
+			setPromptEnabled(relic.Prompt, false)
+		end
+		relic.Part:SetAttribute("RelicCarried", true)
+		relic.Part:SetAttribute("RelicStackIndex", i)
+
+		local weldOk = relic.Weld ~= nil
+			and relic.Weld.Parent == relic.Part
+			and relic.Weld.Part0 == hrp
+			and relic.Weld.Part1 == relic.Part
+			and relic.StackIndex == i
+		if not weldOk then
+			if relic.Weld then
+				relic.Weld:Destroy()
+				relic.Weld = nil
+			end
+			relic.Part.Anchored = false
+			relic.Part.CFrame = hrp.CFrame * RelicSatchel.StackOffset(i)
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = hrp
+			weld.Part1 = relic.Part
+			weld.Parent = relic.Part
+			relic.Weld = weld
+			relic.StackIndex = i
+		end
+	end
 end
 
 local function updateMasterMovementAttributes(player: Player, now: number)
@@ -118,8 +270,8 @@ local function updateMasterMovementAttributes(player: Player, now: number)
 		char:SetAttribute("IsRelicStunned", false)
 	end
 
-	local relic = CarrierToRelic[player]
-	if not relic then
+	local satchel = Satchels[player]
+	if not satchel or #satchel == 0 then
 		local prevMult = char:GetAttribute("RelicSpeedMultiplier")
 		if prevMult ~= nil then
 			char:SetAttribute("RelicSpeedMultiplier", nil)
@@ -129,11 +281,8 @@ local function updateMasterMovementAttributes(player: Player, now: number)
 		return
 	end
 
-	local spec = RelicConfig[relic.TierId]
-	local penalty = spec.WalkSpeedPenalty
-
-	local multiplier = math.clamp(1.0 - penalty, 0.35, 1.0)
-	local targetJump = if spec.DisableJump then 0 else BASE_JUMPPOWER
+	local multiplier = RelicSatchel.SpeedMultiplier(satchel)
+	local targetJump = if RelicSatchel.DisablesJump(satchel) then 0 else BASE_JUMPPOWER
 	if char:GetAttribute("RelicSpeedMultiplier") ~= multiplier then
 		char:SetAttribute("RelicSpeedMultiplier", multiplier)
 		hum.WalkSpeed = BASE_WALKSPEED * multiplier
@@ -143,9 +292,58 @@ local function updateMasterMovementAttributes(player: Player, now: number)
 	end
 end
 
+local function fanDropPosition(hrp: BasePart?, fallback: Vector3, index: number, total: number, singleForward: number): Vector3
+	if not hrp then
+		return fallback
+	end
+	if total <= 1 then
+		return hrp.Position + hrp.CFrame.LookVector * singleForward
+	end
+	local radius = math.min(7.0, 3.5 + total * 0.5)
+	local angle = (index - 1) * (math.pi * 2 / total)
+	return hrp.Position + Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
+end
+
+-- Detaches a single relic from `carrier`'s satchel and places it on the ground at `dropPos`,
+-- leaving the rest of `carrier`'s satchel intact and re-welded on their back.
+local function detachSingleRelic(carrier: Player, relic: ActiveRelic, dropPos: Vector3, now: number)
+	local satchel = Satchels[carrier]
+	if satchel then
+		for i, item in ipairs(satchel) do
+			if item == relic then
+				table.remove(satchel, i)
+				break
+			end
+		end
+		if #satchel == 0 then
+			Satchels[carrier] = nil
+		end
+	end
+	if relic.Weld then
+		relic.Weld:Destroy()
+		relic.Weld = nil
+	end
+	relic.StackIndex = nil
+	relic.Carrier = nil
+	local spec = RelicConfig[relic.TierId] or RelicConfig.MANA_GEODE
+	relic.DespawnAt = now + (relic.RemainingDespawn or spec.DespawnSeconds)
+	relic.RemainingDespawn = nil
+	relic.Part.Anchored = true
+	relic.Part.Position = Tower.GroundDrop(relic, dropPos, relic.Part.Size.Y / 2)
+	relic.Part:SetAttribute("RelicCarried", false)
+	relic.Part:SetAttribute("RelicStackIndex", nil)
+	if relic.Billboard then
+		relic.Billboard.Enabled = true
+	end
+	reweldSatchel(carrier)
+	syncCarrierAttributes(carrier)
+	refreshSatchelVisuals(carrier)
+	updateMasterMovementAttributes(carrier, now)
+end
+
 function RelicService.SpawnRelic(tierId: RelicTierId, worldPos: Vector3, initialOwnerUserId: number?, protected: boolean?): ActiveRelic
 	local spec = RelicConfig[tierId] or RelicConfig.MANA_GEODE
-	local context=assert(Tower.ContextAt(worldPos),"Relic spawn outside room")
+	local context = assert(Tower.ContextAt(worldPos), "Relic spawn outside room")
 	local goldMult, gemMult = TowerFloorConfig.RelicFloorMultipliers(context.FloorId)
 	local relicId = NextRelicId
 	NextRelicId += 1
@@ -165,9 +363,8 @@ function RelicService.SpawnRelic(tierId: RelicTierId, worldPos: Vector3, initial
 	part:SetAttribute("RelicCarried", false)
 	part.Parent = PhysicalRelicsFolder
 
-	-- World-space relic label (Doc 4 Section 5.1): no plate, three short lines. The name is in the rarity
-	-- colour (Config/BillboardThemes), then what it is worth here, then a status line that stays empty
-	-- unless there is something to say (sealed, carried, about to despawn).
+	-- World-space relic label (Doc 4 Section 5.1): no plate, three short lines. Hidden while carried
+	-- (the carrier's SatchelBillboard replaces per-relic billboards).
 	local theme = BillboardThemes.Relic[tierId] or BillboardThemes.Relic.MANA_GEODE
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "RelicBillboard"
@@ -215,20 +412,24 @@ function RelicService.SpawnRelic(tierId: RelicTierId, worldPos: Vector3, initial
 
 	local now = os.clock()
 	local relic: ActiveRelic = {
-		FloorId=context.FloorId,RoomGeneration=context.RoomGeneration,
+		FloorId = context.FloorId,
+		RoomGeneration = context.RoomGeneration,
 		RelicId = relicId,
 		RewardMultiplier = goldMult,
 		GemMultiplier = gemMult,
 		TierId = tierId,
 		Part = part,
+		Billboard = bb,
 		BillboardStatus = statusLbl,
 		Weld = nil,
+		StackIndex = nil,
 		Carrier = nil,
 		LockedUserId = initialOwnerUserId,
 		LockExpiresAt = initialOwnerUserId and (now + spec.InitialLockSeconds) or 0,
 		LockKind = initialOwnerUserId and "SPAWN" or nil,
 		Prompt = prompt,
 		DespawnAt = now + spec.DespawnSeconds,
+		RemainingDespawn = nil,
 		KillerUserId = initialOwnerUserId or 0,
 		OriginalOwnerUserId = initialOwnerUserId or 0,
 		ProtectedForUserId = if protected then initialOwnerUserId else nil,
@@ -238,31 +439,44 @@ function RelicService.SpawnRelic(tierId: RelicTierId, worldPos: Vector3, initial
 	end)
 
 	ActiveRelics[relicId] = relic
-	Tower.BroadcastAt(RelicStateRemote,relic,relicId, tierId, "SPAWN", initialOwnerUserId, relic.LockExpiresAt)
+	Tower.BroadcastAt(RelicStateRemote, relic, relicId, tierId, "SPAWN", initialOwnerUserId, relic.LockExpiresAt)
 	return relic
 end
 
-function RelicService.TryPickupRelic(player: Player, relic: ActiveRelic): boolean
+function RelicService.TryPickupRelic(player: Player, relic: ActiveRelic, silentFull: boolean?): boolean
 	local now = os.clock()
-	if Tower.IsTransitioning(player) or not Tower.Same(Tower.GetState(player),relic) or ActiveRelics[relic.RelicId]~=relic or now>=relic.DespawnAt then return false end
-	if relic.Carrier ~= nil or CarrierToRelic[player] ~= nil then
+	if Tower.IsTransitioning(player) or not Tower.Same(Tower.GetState(player), relic) or ActiveRelics[relic.RelicId] ~= relic or now >= relic.DespawnAt then
 		return false
 	end
-	if relic.PickupBlockedUserId == player.UserId and now < (relic.PickupBlockedUntil or 0) then return false end
+	if relic.Carrier ~= nil then
+		return false
+	end
+	local dm = getDataManager()
+	local satchel = Satchels[player]
+	local cap = getCapacity(player)
+	if satchel and #satchel >= cap then
+		if not silentFull then
+			dm.SendToast(player, string.format("Satchel full|Bank first · %d/%d", #satchel, cap), "WARN")
+		end
+		return false
+	end
+	if relic.PickupBlockedUserId == player.UserId and now < (relic.PickupBlockedUntil or 0) then
+		return false
+	end
 	if now < (PlayerStunnedUntil[player] or 0) then
 		return false
 	end
 	if relic.ProtectedForUserId and relic.ProtectedForUserId ~= player.UserId then
-		getDataManager().SendToast(player, "Protected relic|A new Master's first relic", "WARN")
+		dm.SendToast(player, "Protected relic|A new Master's first relic", "WARN")
 		return false
 	end
 	if relic.TrainingFor and relic.TrainingFor ~= player.UserId then
-		getDataManager().SendToast(player, "Not yours|A rival's lesson for another Master", "WARN")
+		dm.SendToast(player, "Not yours|A rival's lesson for another Master", "WARN")
 		return false
 	end
 	local allowed, denial = LootDuel.CanPickUp(relic, player.UserId)
 	if not allowed then
-		getDataManager().SendToast(player, denial or "Can't carry this", "WARN")
+		dm.SendToast(player, denial or "Can't carry this", "WARN")
 		return false
 	end
 	if relic.LockedUserId and now < relic.LockExpiresAt then
@@ -272,7 +486,6 @@ function RelicService.TryPickupRelic(player: Player, relic: ActiveRelic): boolea
 		end
 	end
 	if player.Character and player.Character:GetAttribute("SquadWiped") == true then
-		local dm = getDataManager()
 		dm.SendToast(player, "Squad down|Recover at your plot to carry relics", "WARN")
 		return false
 	end
@@ -285,55 +498,74 @@ function RelicService.TryPickupRelic(player: Player, relic: ActiveRelic): boolea
 		return false
 	end
 
-	relic.Part.Anchored = false
-	relic.Part.CFrame = hrp.CFrame * CFrame.new(0, 5.2, 0)
-
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = hrp
-	weld.Part1 = relic.Part
-	weld.Parent = relic.Part
-
-	relic.Weld = weld
+	-- Pause the ground despawn clock while carried; resumes from RemainingDespawn if dropped.
+	relic.RemainingDespawn = math.max(1, relic.DespawnAt - now)
 	relic.Carrier = player
-	relic.Part:SetAttribute("RelicCarried", true)
-	CarrierToRelic[player] = relic
-	Tower.GetState(player).BankArmed = true
-	if player.Character then
-		player.Character:SetAttribute("CarryingRelic", relic.TierId)
-		player.Character:SetAttribute("CarryingRelicId", relic.RelicId)
+	if not satchel then
+		satchel = {}
+		Satchels[player] = satchel
 	end
+	table.insert(satchel, relic)
+	Tower.GetState(player).BankArmed = true
 
-	local dm = getDataManager()
-	local spec = RelicConfig[relic.TierId]
-
+	reweldSatchel(player)
+	syncCarrierAttributes(player)
+	refreshSatchelVisuals(player)
 	updateMasterMovementAttributes(player, now)
+
+	local spec = RelicConfig[relic.TierId]
+	local speedPenaltyPct = math.round((1 - RelicSatchel.SpeedMultiplier(satchel)) * 100)
 	local combat = _G.CombatSimulation
 	local stolen = combat and combat.ReportRelicPickup and combat.ReportRelicPickup(player, relic.RelicId, relic.KillerUserId, spec.DisplayName)
 	if not stolen then
-		dm.SendToast(player, string.format("Carrying %s|Bank it at a sanctuary · -%d%% speed", spec.DisplayName, math.round(spec.WalkSpeedPenalty * 100)), "INFO")
+		if cap > 1 then
+			dm.SendToast(player, string.format("Carrying %s (%d/%d)|Bank at a sanctuary · -%d%% speed", spec.DisplayName, #satchel, cap, speedPenaltyPct), "INFO")
+		else
+			dm.SendToast(player, string.format("Carrying %s|Bank it at a sanctuary · -%d%% speed", spec.DisplayName, speedPenaltyPct), "INFO")
+		end
 	end
 	if dm.ReportMilestone then dm.ReportMilestone(player, "PickedUpRelic") end
-	Tower.BroadcastAt(RelicStateRemote,relic,relic.RelicId, relic.TierId, "PICKUP", player.UserId, 0)
+	Tower.BroadcastAt(RelicStateRemote, relic, relic.RelicId, relic.TierId, "PICKUP", player.UserId, 0)
 	return true
 end
 
--- The relic this player is carrying, if any (carry challenges, GDD 6.1).
+-- The top relic this player is carrying, if any (kept for legacy callers).
 function RelicService.GetCarriedRelic(player: Player): ActiveRelic?
-	return CarrierToRelic[player]
+	local satchel = Satchels[player]
+	return if satchel and #satchel > 0 then satchel[#satchel] else nil
 end
 
--- Lightweight authoritative summary of the carried relic for guarded fast travel (hub-polish Step 1B).
-function RelicService.GetCarriedRelicInfo(player: Player): { RelicId: number, TierId: string, DisplayName: string }?
-	local relic = CarrierToRelic[player]
-	if not relic then
-		return nil
+-- Shallow copy of all relics currently in this player's satchel, ordered by pickup.
+function RelicService.GetSatchel(player: Player): { ActiveRelic }
+	local satchel = Satchels[player]
+	if not satchel or #satchel == 0 then
+		return {}
 	end
-	local spec = RelicConfig[relic.TierId]
-	return {
-		RelicId = relic.RelicId,
-		TierId = relic.TierId,
-		DisplayName = if spec and type(spec.DisplayName) == "string" then spec.DisplayName else relic.TierId,
-	}
+	return table.clone(satchel)
+end
+
+-- Lightweight authoritative summaries of all carried relics (TravelGuard / PlotManager).
+function RelicService.GetSatchelInfo(player: Player): { { RelicId: number, TierId: string, DisplayName: string } }
+	local satchel = Satchels[player]
+	local info = {}
+	if not satchel then
+		return info
+	end
+	for _, relic in ipairs(satchel) do
+		local spec = RelicConfig[relic.TierId]
+		table.insert(info, {
+			RelicId = relic.RelicId,
+			TierId = relic.TierId,
+			DisplayName = if spec and type(spec.DisplayName) == "string" then spec.DisplayName else relic.TierId,
+		})
+	end
+	return info
+end
+
+-- Legacy single-relic summary: returns the top carried relic's info, or nil.
+function RelicService.GetCarriedRelicInfo(player: Player): { RelicId: number, TierId: string, DisplayName: string }?
+	local info = RelicService.GetSatchelInfo(player)
+	return if #info > 0 then info[#info] else nil
 end
 
 -- A relic this player owns lies on the ground on their floor (the guide's Bank step points at it).
@@ -352,157 +584,164 @@ function RelicService.GetRelic(relicId: number): ActiveRelic?
 	return ActiveRelics[relicId]
 end
 
--- Bounty duel payout: LootDuel.Resolve has already made the winner the relic's owner. Take it off
--- whoever carries it, set it at the winner's feet and pick it up for them when their hands are free.
-function RelicService.GiveRelicTo(winner: Player, relicId: number)
-	local relic = ActiveRelics[relicId]
-	if not relic or not Tower.Same(Tower.GetState(winner), relic) then return end
-	if relic.Carrier == winner then return end
-	if relic.Carrier then RelicService.DropCarriedRelic(relic.Carrier) end
+-- Duel payout: LootDuel.Resolve has already made `winner` the owner of each prize relic and
+-- locked the loser out. Detaches ONLY the prize relics off whoever carries them (so a defeated
+-- Master keeps the rest of their satchel), sets them at `winner`'s feet, and picks up as many
+-- as fit in `winner`'s satchel; any overflow stays on the ground owned by `winner`.
+function RelicService.GiveRelicsTo(winner: Player, relicIds: { number })
 	local _, root = getCharacterParts(winner)
 	if not root then return end
-	relic.PickupBlockedUserId = nil
-	relic.LockedUserId, relic.LockExpiresAt, relic.LockKind = nil, 0, nil
-	if relic.Prompt then relic.Prompt.Enabled = true end
-	relic.Part.Position = Tower.GroundDrop(relic, root.Position + root.CFrame.LookVector * 4, relic.Part.Size.Y / 2)
-	RelicService.TryPickupRelic(winner, relic)
+	local winnerState = Tower.GetState(winner)
+	local now = os.clock()
+	local toTransfer: { ActiveRelic } = {}
+	for _, relicId in ipairs(relicIds) do
+		local relic = ActiveRelics[relicId]
+		if relic and relic.Carrier ~= winner and Tower.Same(winnerState, relic) then
+			table.insert(toTransfer, relic)
+		end
+	end
+	for i, relic in ipairs(toTransfer) do
+		local dropPos = fanDropPosition(root, root.Position + root.CFrame.LookVector * 4, i, #toTransfer, 4)
+		if relic.Carrier then
+			local prevCarrier = relic.Carrier
+			detachSingleRelic(prevCarrier, relic, dropPos, now)
+			Tower.BroadcastAt(RelicStateRemote, relic, relic.RelicId, relic.TierId, "DROP", prevCarrier.UserId, 0)
+		else
+			relic.Part.Position = Tower.GroundDrop(relic, dropPos, relic.Part.Size.Y / 2)
+		end
+		relic.PickupBlockedUserId = nil
+		relic.PickupBlockedUntil = nil
+		relic.LockedUserId, relic.LockExpiresAt, relic.LockKind = nil, 0, nil
+		if relic.Prompt then setPromptEnabled(relic.Prompt, true) end
+		RelicService.TryPickupRelic(winner, relic, true)
+	end
 end
 
-function RelicService.DropCarriedRelic(carrier: Player): boolean
-	local relic = CarrierToRelic[carrier]
-	if not relic then return false end
-	Tower.CancelPending(carrier,"CARGO_CHANGED")
-	if relic.Weld then
-		relic.Weld:Destroy()
-		relic.Weld = nil
+function RelicService.GiveRelicTo(winner: Player, relicId: number)
+	RelicService.GiveRelicsTo(winner, { relicId })
+end
+
+-- Spills the entire satchel in a ring around the carrier.
+function RelicService.DropCarriedRelic(carrier: Player, clearLocks: boolean?): boolean
+	local satchel = Satchels[carrier]
+	if not satchel or #satchel == 0 then
+		return false
 	end
+	Tower.CancelPending(carrier, "CARGO_CHANGED")
+	local snapshot = table.clone(satchel)
+	Satchels[carrier] = nil
+	local now = os.clock()
 	local _, root = getCharacterParts(carrier)
-	local position = root and (root.Position + root.CFrame.LookVector * 8) or relic.Part.Position
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = {carrier.Character or relic.Part, PhysicalRelicsFolder}
-	local ground = Workspace:Raycast(position + Vector3.new(0, 8, 0), Vector3.new(0, -64, 0), params)
-	relic.Part.Anchored = true
-	relic.Part.Position = Tower.GroundDrop(relic,position,relic.Part.Size.Y/2)
-	relic.Carrier = nil
-	relic.Part:SetAttribute("RelicCarried", false)
-	CarrierToRelic[carrier] = nil
-	relic.LockedUserId = nil
-	relic.LockExpiresAt = 0
-	relic.PickupBlockedUserId = carrier.UserId
-	relic.PickupBlockedUntil = os.clock() + 1.5
-	if carrier.Character then
-		carrier.Character:SetAttribute("CarryingRelic", nil)
-		carrier.Character:SetAttribute("CarryingRelicId", nil)
+
+	for i, relic in ipairs(snapshot) do
+		if relic.Weld then
+			relic.Weld:Destroy()
+			relic.Weld = nil
+		end
+		relic.StackIndex = nil
+		relic.Carrier = nil
+		local spec = RelicConfig[relic.TierId] or RelicConfig.MANA_GEODE
+		relic.DespawnAt = now + (relic.RemainingDespawn or spec.DespawnSeconds)
+		relic.RemainingDespawn = nil
+		local pos = fanDropPosition(root, relic.Part.Position, i, #snapshot, 8)
+		relic.Part.Anchored = true
+		relic.Part.Position = Tower.GroundDrop(relic, pos, relic.Part.Size.Y / 2)
+		relic.Part:SetAttribute("RelicCarried", false)
+		relic.Part:SetAttribute("RelicStackIndex", nil)
+		if relic.Billboard then
+			relic.Billboard.Enabled = true
+		end
+		relic.LockedUserId = nil
+		relic.LockExpiresAt = 0
+		relic.LockKind = nil
+		if clearLocks then
+			relic.PickupBlockedUserId = nil
+			relic.PickupBlockedUntil = nil
+		else
+			relic.PickupBlockedUserId = carrier.UserId
+			relic.PickupBlockedUntil = now + 1.5
+		end
+		Tower.BroadcastAt(RelicStateRemote, relic, relic.RelicId, relic.TierId, "DROP", carrier.UserId, 0)
 	end
-	updateMasterMovementAttributes(carrier, os.clock())
-	Tower.BroadcastAt(RelicStateRemote,relic,relic.RelicId, relic.TierId, "DROP", carrier.UserId, 0)
+
+	syncCarrierAttributes(carrier)
+	refreshSatchelVisuals(carrier)
+	updateMasterMovementAttributes(carrier, now)
 	return true
 end
 
 function RelicService.FumbleRelicOnAoEHit(carrier: Player)
-	local relic = CarrierToRelic[carrier]
-	if not relic then
+	local satchel = Satchels[carrier]
+	if not satchel or #satchel == 0 then
 		return
 	end
 
-	Tower.CancelPending(carrier,"CARGO_CHANGED")
+	Tower.CancelPending(carrier, "CARGO_CHANGED")
 	local now = os.clock()
-	if relic.Weld then
-		relic.Weld:Destroy()
-		relic.Weld = nil
-	end
-
+	local snapshot = table.clone(satchel)
+	Satchels[carrier] = nil
 	local _, hrp = getCharacterParts(carrier)
-	local dropPos = hrp and (hrp.Position + Vector3.new(2, 0, 2)) or relic.Part.Position
 
-	relic.Carrier = nil
-	relic.Part:SetAttribute("RelicCarried", false)
-	CarrierToRelic[carrier] = nil
-	if carrier.Character then
-		carrier.Character:SetAttribute("CarryingRelic", nil)
-		carrier.Character:SetAttribute("CarryingRelicId", nil)
+	for i, relic in ipairs(snapshot) do
+		if relic.Weld then
+			relic.Weld:Destroy()
+			relic.Weld = nil
+		end
+		relic.StackIndex = nil
+		relic.Carrier = nil
+		local spec = RelicConfig[relic.TierId] or RelicConfig.MANA_GEODE
+		relic.DespawnAt = now + (relic.RemainingDespawn or spec.DespawnSeconds)
+		relic.RemainingDespawn = nil
+		local dropPos = if #snapshot == 1
+			then (if hrp then hrp.Position + Vector3.new(2, 0, 2) else relic.Part.Position)
+			else fanDropPosition(hrp, relic.Part.Position, i, #snapshot, 4)
+		relic.Part.Anchored = true
+		relic.Part.Position = Tower.GroundDrop(relic, dropPos, relic.Part.Size.Y / 2)
+		relic.Part:SetAttribute("RelicCarried", false)
+		relic.Part:SetAttribute("RelicStackIndex", nil)
+		if relic.Billboard then
+			relic.Billboard.Enabled = true
+		end
+		relic.LockedUserId = carrier.UserId
+		relic.LockExpiresAt = now + FUMBLE_OWNER_LOCK_SECONDS
+		relic.LockKind = "FUMBLE"
+		Tower.BroadcastAt(RelicStateRemote, relic, relic.RelicId, relic.TierId, "FUMBLE", carrier.UserId, relic.LockExpiresAt)
 	end
 
-	relic.Part.Anchored = true
-	relic.Part.Position = Tower.GroundDrop(relic,dropPos,relic.Part.Size.Y/2)
-	relic.LockedUserId = carrier.UserId
-	relic.LockExpiresAt = now + FUMBLE_OWNER_LOCK_SECONDS
-	relic.LockKind = "FUMBLE"
-
+	syncCarrierAttributes(carrier)
+	refreshSatchelVisuals(carrier)
 	PlayerStunnedUntil[carrier] = math.max(PlayerStunnedUntil[carrier] or 0, now + FUMBLE_STUN_SECONDS)
 	updateMasterMovementAttributes(carrier, now)
 
 	local dm = getDataManager()
-	dm.SendToast(carrier, string.format("Relic dropped|Stunned %.1fs · Yours for %.1fs", FUMBLE_STUN_SECONDS, FUMBLE_OWNER_LOCK_SECONDS), "WARN")
-	Tower.BroadcastAt(RelicStateRemote,relic,relic.RelicId, relic.TierId, "FUMBLE", carrier.UserId, relic.LockExpiresAt)
-end
-
--- `stolen`: the banker took this relic from another Master (a theft or a duel win).
-local function awardRelicPayout(player: Player, spec: any, scalar: number, rewardMultiplier: number?, gemMultiplier: number?, stolen: boolean?)
-	local dm = getDataManager()
-	local profile = dm.GetProfile(player)
-	if not profile then
-		return
-	end
-	local marketMult = dm.GetMarketMultiplier and dm.GetMarketMultiplier(player) or 1.0
-	-- Friend boost (GDD §4.8): more Gold while Roblox friends are in this server.
-	marketMult *= dm.GetFriendBoostMultiplier and dm.GetFriendBoostMultiplier(player) or 1.0
-	-- Potions (GDD §4.9): a Gold Potion multiplies the same Gold; a Gem Potion the relic's Gems.
-	marketMult *= dm.GetPotionMultiplier and dm.GetPotionMultiplier(player, "Gold") or 1.0
-	local gemPotion = dm.GetPotionMultiplier and dm.GetPotionMultiplier(player, "Gems") or 1.0
-	-- Gold and Gems both scale with the floor the relic dropped on (separate slopes, TowerFloorConfig).
-	-- Phase 6 M5: a relic banked during a climb streak pays more, Gold and gems alike.
-	local streakMult = TowerRuns.RelicMultiplier(player)
-	local payout = RelicConfig.PayoutOf(spec) -- economy Step 9: the re-anchored table while GemReanchor is on
-	local gems, streakGems = TowerRun.RelicCredit(payout.Gems * scalar * (gemMultiplier or 1) * gemPotion, streakMult)
-	local gold, streakGold = TowerRun.RelicCredit(payout.Gold * scalar * marketMult * (rewardMultiplier or 1), streakMult)
-	local stones = payout.PromotionStones or 0
-
-	profile.Currencies.Gems += gems
-	profile.Currencies.Gold += gold
-	if stones > 0 then
-		profile.PitMaterials = profile.PitMaterials or {}
-		profile.PitMaterials.PromotionStone = (profile.PitMaterials.PromotionStone or 0) + stones
-	end
-	TowerRuns.AddRelicPayout(player, gold, gems)
-	if dm.AddPassXp and (gold > 0 or gems > 0 or stones > 0) then dm.AddPassXp(player, "RelicBanked") end
-	if dm.ReportProgress and (gold > 0 or gems > 0 or stones > 0) then dm.ReportProgress(player, "RelicBanked", if stolen then "Stolen" else nil) end
-
-	-- Apex Cores / Calamity Heart: a small chance of a free Exalted Archon
-	if spec.BaseTierId == "CALAMITY_HEART" and dm.PostNews then
-		dm.PostNews({ Kind = "HEART_BANKED", ActorUserId = player.UserId, ActorName = player.DisplayName, ItemName = spec.DisplayName })
-	end
-	if spec.BaseTierId == "CALAMITY_HEART" and math.random() <= HEART_ARCHON_CHANCE then
-		local uuid, archon = dm.CreateHeroFromSeed("hero_archon", 1.10)
-		profile.Heroes[uuid] = archon
-		if dm.PostNews then
-			dm.PostNews({ Kind = "ARCHON", ActorUserId = player.UserId, ActorName = player.DisplayName, ItemName = spec.DisplayName })
-		end
-	end
-
-	local stoneText = if stones > 0 then string.format(", +%d Promotion Stone%s", stones, if stones == 1 then "" else "s") else ""
-	dm.SendToast(
-		player,
-		string.format("Extracted %s (%d%%): +%d Gems, +%d Gold%s!", spec.DisplayName, math.round(scalar * 100), gems, gold, stoneText),
-		"SUCCESS",
-		{ RelicName = spec.DisplayName, Gems = gems, Gold = gold, StreakGems = streakGems, StreakGold = streakGold, PromotionStones = stones }
-	)
-	dm.SyncProfile(player)
+	local headline = if #snapshot == 1 then "Relic dropped" else string.format("%d relics dropped", #snapshot)
+	dm.SendToast(carrier, string.format("%s|Stunned %.1fs · Yours for %.1fs", headline, FUMBLE_STUN_SECONDS, FUMBLE_OWNER_LOCK_SECONDS), "WARN")
 end
 
 local function destroyRelicInstance(relic: ActiveRelic)
 	if relic.Carrier then
 		local carrier = relic.Carrier
-		CarrierToRelic[carrier] = nil
-		if carrier.Character then
-			carrier.Character:SetAttribute("CarryingRelic", nil)
+		local satchel = Satchels[carrier]
+		if satchel then
+			for i, item in ipairs(satchel) do
+				if item == relic then
+					table.remove(satchel, i)
+					break
+				end
+			end
+			if #satchel == 0 then
+				Satchels[carrier] = nil
+			end
 		end
 		relic.Carrier = nil
+		reweldSatchel(carrier)
+		syncCarrierAttributes(carrier)
+		refreshSatchelVisuals(carrier)
 		updateMasterMovementAttributes(carrier, os.clock())
 	end
 	if relic.Weld then
 		relic.Weld:Destroy()
+		relic.Weld = nil
 	end
 	if relic.Part then
 		relic.Part:Destroy()
@@ -518,65 +757,163 @@ function RelicService.RemoveRelic(relicId: number): boolean
 	return true
 end
 
+-- Banks every relic currently in `carrier`'s satchel in one trip with one combined toast,
+-- keeping per-relic side effects (Heart news, Archon roll, ReportProgress, Pass XP, stolen flag).
+local function bankSatchel(carrier: Player, event: string): boolean
+	local satchel = Satchels[carrier]
+	if not satchel or #satchel == 0 then
+		return false
+	end
+	local dm = getDataManager()
+	local profile = dm.GetProfile(carrier)
+	if not profile then
+		return false
+	end
+
+	-- Clear satchel and ActiveRelics upfront so reentrant calls cannot pay out twice.
+	local snapshot = table.clone(satchel)
+	Satchels[carrier] = nil
+	for _, relic in ipairs(snapshot) do
+		ActiveRelics[relic.RelicId] = nil
+	end
+
+	local marketMult = dm.GetMarketMultiplier and dm.GetMarketMultiplier(carrier) or 1.0
+	-- Friend boost (GDD §4.8): more Gold while Roblox friends are in this server.
+	marketMult *= dm.GetFriendBoostMultiplier and dm.GetFriendBoostMultiplier(carrier) or 1.0
+	-- Potions (GDD §4.9): a Gold Potion multiplies the same Gold; a Gem Potion the relic's Gems.
+	marketMult *= dm.GetPotionMultiplier and dm.GetPotionMultiplier(carrier, "Gold") or 1.0
+	local gemPotion = dm.GetPotionMultiplier and dm.GetPotionMultiplier(carrier, "Gems") or 1.0
+	-- Phase 6 M5: a relic banked during a climb streak pays more, Gold and gems alike.
+	local streakMult = TowerRuns.RelicMultiplier(carrier)
+
+	local totalGems, totalGold, totalStones = 0, 0, 0
+	local totalStreakGems, totalStreakGold = 0, 0
+	local singleSpecName = ""
+
+	for _, relic in ipairs(snapshot) do
+		local spec = RelicConfig[relic.TierId] or RelicConfig.MANA_GEODE
+		singleSpecName = spec.DisplayName
+		local payout = RelicConfig.PayoutOf(spec)
+		local gems, streakGems = TowerRun.RelicCredit(payout.Gems * (relic.GemMultiplier or 1) * gemPotion, streakMult)
+		local gold, streakGold = TowerRun.RelicCredit(payout.Gold * marketMult * (relic.RewardMultiplier or 1), streakMult)
+		local stones = payout.PromotionStones or 0
+		local stolen = relic.OriginalOwnerUserId ~= 0 and relic.OriginalOwnerUserId ~= carrier.UserId
+
+		profile.Currencies.Gems += gems
+		profile.Currencies.Gold += gold
+		if stones > 0 then
+			profile.PitMaterials = profile.PitMaterials or {}
+			profile.PitMaterials.PromotionStone = (profile.PitMaterials.PromotionStone or 0) + stones
+		end
+		TowerRuns.AddRelicPayout(carrier, gold, gems)
+		if dm.AddPassXp and (gold > 0 or gems > 0 or stones > 0) then
+			dm.AddPassXp(carrier, "RelicBanked")
+		end
+		if dm.ReportProgress and (gold > 0 or gems > 0 or stones > 0) then
+			dm.ReportProgress(carrier, "RelicBanked", if stolen then "Stolen" else nil)
+		end
+
+		-- Apex Cores / Calamity Heart: Heart news + small chance of a free Exalted Archon
+		if spec.BaseTierId == "CALAMITY_HEART" and dm.PostNews then
+			dm.PostNews({ Kind = "HEART_BANKED", ActorUserId = carrier.UserId, ActorName = carrier.DisplayName, ItemName = spec.DisplayName })
+		end
+		if spec.BaseTierId == "CALAMITY_HEART" and math.random() <= HEART_ARCHON_CHANCE then
+			local uuid, archon = dm.CreateHeroFromSeed("hero_archon", 1.10)
+			profile.Heroes[uuid] = archon
+			if dm.PostNews then
+				dm.PostNews({ Kind = "ARCHON", ActorUserId = carrier.UserId, ActorName = carrier.DisplayName, ItemName = spec.DisplayName })
+			end
+		end
+
+		totalGems += gems
+		totalGold += gold
+		totalStones += stones
+		totalStreakGems += streakGems
+		totalStreakGold += streakGold
+
+		Tower.BroadcastAt(RelicStateRemote, relic, relic.RelicId, relic.TierId, event, carrier.UserId, 0)
+		relic.Carrier = nil
+		if relic.Weld then
+			relic.Weld:Destroy()
+			relic.Weld = nil
+		end
+		if relic.Part then
+			relic.Part:Destroy()
+		end
+	end
+
+	syncCarrierAttributes(carrier)
+	refreshSatchelVisuals(carrier)
+	updateMasterMovementAttributes(carrier, os.clock())
+
+	local count = #snapshot
+	local stoneText = if totalStones > 0
+		then string.format(", +%d %s", totalStones, if count == 1 then (if totalStones == 1 then "Promotion Stone" else "Promotion Stones") else (if totalStones == 1 then "Stone" else "Stones"))
+		else ""
+	local toastText = if count == 1
+		then string.format("Extracted %s (100%%): +%d Gems, +%d Gold%s!", singleSpecName, totalGems, totalGold, stoneText)
+		else string.format("Banked %d relics: +%d Gems, +%d Gold%s", count, totalGems, totalGold, stoneText)
+	dm.SendToast(
+		carrier,
+		toastText,
+		"SUCCESS",
+		{
+			RelicName = if count == 1 then singleSpecName else string.format("%d relics", count),
+			RelicCount = count,
+			Gems = totalGems,
+			Gold = totalGold,
+			StreakGems = totalStreakGems,
+			StreakGold = totalStreakGold,
+			PromotionStones = totalStones,
+		}
+	)
+	dm.SyncProfile(carrier)
+	return true
+end
+
 local function extractAtSanctuary(carrier: Player, floorOnly: boolean?)
 	local location = Tower.GetState(carrier)
 	if Tower.IsTransitioning(carrier) then return end
 	if floorOnly and location.FloorId == 0 then return end
-	local relic = CarrierToRelic[carrier]
-	if not relic then return end
+	local satchel = Satchels[carrier]
+	if not satchel or #satchel == 0 then return end
 	local hum, root = getCharacterParts(carrier)
-	if not hum or hum.Health <= 0 or not root or relic.Carrier ~= carrier
-		or os.clock() >= relic.DespawnAt then return end
+	if not hum or hum.Health <= 0 or not root then return end
+	local top = satchel[#satchel]
+	if top.Carrier ~= carrier then return end
+
 	local validPad = false
 	local event = "EXTRACT_PRIVATE"
 	if location.FloorId > 0 then
 		local safety = Tower.GetSafety(location, root.Position)
-		validPad = safety.CanBankCargo == true or SanctuaryRules.CanExtractFloor(location, relic, safety, Tower.IsTransitioning(carrier), os.clock())
+		validPad = safety.CanBankCargo == true or SanctuaryRules.CanExtractFloor(location, top, safety, Tower.IsTransitioning(carrier), os.clock())
 		event = "EXTRACT_SAFE_ZONE"
 	else
 		for _, plot in PlotsFolder:GetChildren() do
 			local pad = plot:FindFirstChild("PrivateExtractionPad")
 			if plot:GetAttribute("OwnerUserId") == carrier.UserId and pad and pad:IsA("BasePart") then
 				local at = pad.CFrame:PointToObjectSpace(root.Position)
-				if math.abs(at.X)<=pad.Size.X/2+2 and math.abs(at.Z)<=pad.Size.Z/2+2 and at.Y>=-2 and at.Y<=12 then
-					validPad=true
+				if math.abs(at.X) <= pad.Size.X / 2 + 2 and math.abs(at.Z) <= pad.Size.Z / 2 + 2 and at.Y >= -2 and at.Y <= 12 then
+					validPad = true
 					break
 				end
 			end
 		end
 	end
 	if not validPad then return end
-	local dm = getDataManager()
-	if not dm.GetProfile(carrier) then return end
-	local spec = RelicConfig[relic.TierId]
-	-- Reentrant calls cannot award the same authoritative relic twice.
-	CarrierToRelic[carrier]=nil
-	ActiveRelics[relic.RelicId]=nil
-	awardRelicPayout(carrier,spec,1,relic.RewardMultiplier,relic.GemMultiplier,relic.OriginalOwnerUserId~=0 and relic.OriginalOwnerUserId~=carrier.UserId)
-	Tower.BroadcastAt(RelicStateRemote,relic,relic.RelicId,relic.TierId,event,carrier.UserId,0)
-	destroyRelicInstance(relic)
+	bankSatchel(carrier, event)
 end
 
 function RelicService.StoreCarriedRelic(carrier: Player, location: any?): boolean
-	local relic = CarrierToRelic[carrier]
-	if not relic then return false end
-	local dm = getDataManager()
-	if not dm.GetProfile(carrier) then return false end
-	local spec = RelicConfig[relic.TierId]
-	if not spec then return false end
-
+	local satchel = Satchels[carrier]
+	if not satchel or #satchel == 0 then return false end
 	local loc = location or Tower.GetState(carrier)
 	local event = if loc and type(loc.FloorId) == "number" and loc.FloorId > 0 then "EXTRACT_SAFE_ZONE" else "EXTRACT_PRIVATE"
-	CarrierToRelic[carrier] = nil
-	ActiveRelics[relic.RelicId] = nil
-	awardRelicPayout(carrier, spec, 1, relic.RewardMultiplier, relic.GemMultiplier, relic.OriginalOwnerUserId ~= 0 and relic.OriginalOwnerUserId ~= carrier.UserId)
-	Tower.BroadcastAt(RelicStateRemote, relic, relic.RelicId, relic.TierId, event, carrier.UserId, 0)
-	destroyRelicInstance(relic)
-	return true
+	return bankSatchel(carrier, event)
 end
 
 function RelicService.ExtractInFloorSafeZone(carrier: Player)
-	local hum, root = getCharacterParts(carrier)
+	local _, root = getCharacterParts(carrier)
 	if not root then return end
 	local loc = Tower.GetState(carrier)
 	local safety = Tower.GetSafety(loc, root.Position)
@@ -590,10 +927,10 @@ end
 function RelicService.ExtractOnPrivatePad(carrier: Player)
 	extractAtSanctuary(carrier)
 end
+
 -- Billboard and prompt writes replicate to every client, so only write when the value changes.
 local LOCKED_COLOR = Color3.fromRGB(255, 175, 45)
 local OPEN_COLOR = Color3.fromRGB(95, 255, 135)
-local CARRIED_COLOR = Color3.fromRGB(255, 235, 115)
 local EXPIRING_COLOR = Color3.fromRGB(255, 120, 110)
 local DESPAWN_WARNING_SECONDS = 20
 local lastStatusText: { [any]: string } = setmetatable({}, { __mode = "k" }) :: any
@@ -610,19 +947,12 @@ local function setStatus(relic: any, text: string, color: Color3)
 	end
 end
 
-local function setPromptEnabled(prompt: ProximityPrompt, enabled: boolean)
-	if prompt.Enabled ~= enabled then
-		prompt.Enabled = enabled
-	end
-end
-
--- Heartbeat for Relic Pickups, Billboard Timers & Extraction Pad Detection
+-- Heartbeat for Relic Timers, Prompt Gating & Extraction Pad Detection
 local function stepRelics()
 	local now = os.clock()
+	local checkedCarriers: { [Player]: boolean } = {}
 
 	for _, relic in pairs(ActiveRelics) do
-		local spec = RelicConfig[relic.TierId]
-		if now>=relic.DespawnAt then destroyRelicInstance(relic);continue end
 		if relic.Carrier == nil then
 			if now >= relic.DespawnAt then
 				destroyRelicInstance(relic)
@@ -650,32 +980,33 @@ local function stepRelics()
 				end
 			end
 		else
-			-- Carried relics extract at floor sanctuaries or the owner's Hub pad.
+			-- Carried relics pause their despawn clock and extract as a stack at sanctuaries or home pads.
 			if relic.Prompt then setPromptEnabled(relic.Prompt, false) end
 			local carrier = relic.Carrier
-			local _, hrp = getCharacterParts(carrier)
-			if hrp then
-				if relic.BillboardStatus then
-					setStatus(relic, carrier.DisplayName, CARRIED_COLOR)
-				end
-
-				local loc = Tower.GetState(carrier)
-				local safety = Tower.GetSafety(loc, hrp.Position)
-				if safety and safety.CanBankCargo == true and not Tower.IsTransitioning(carrier) then
-					RelicService.StoreCarriedRelic(carrier, loc)
-				else
-					RelicService.ExtractOnPrivatePad(carrier)
+			if not checkedCarriers[carrier] then
+				checkedCarriers[carrier] = true
+				local _, hrp = getCharacterParts(carrier)
+				if hrp then
+					local loc = Tower.GetState(carrier)
+					local safety = Tower.GetSafety(loc, hrp.Position)
+					if safety and safety.CanBankCargo == true and not Tower.IsTransitioning(carrier) then
+						RelicService.StoreCarriedRelic(carrier, loc)
+					else
+						RelicService.ExtractOnPrivatePad(carrier)
+					end
 				end
 			end
 		end
 	end
 
 	for _, player in ipairs(Players:GetPlayers()) do
-		if CarrierToRelic[player] or (PlayerStunnedUntil[player] and now <= PlayerStunnedUntil[player] + 0.5) then
+		local satchel = Satchels[player]
+		if (satchel and #satchel > 0) or (PlayerStunnedUntil[player] and now <= PlayerStunnedUntil[player] + 0.5) then
 			updateMasterMovementAttributes(player, now)
 		end
 	end
 end
+
 -- 10 Hz is plenty for timers (whole seconds), prompt gating and pad detection; 60 Hz cost the
 -- server a full relic pass every frame.
 local RELIC_STEP_INTERVAL = 0.1
@@ -690,12 +1021,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 end)
 
 local function handleRelicCarrierDeath(player: Player)
-	local relic = CarrierToRelic[player]
-	if relic then
-		RelicService.DropCarriedRelic(player)
-		relic.LockedUserId = nil
-		relic.LockExpiresAt = 0
-	end
+	RelicService.DropCarriedRelic(player, true)
 end
 
 local function bindRelicCharacter(player: Player, char: Model)
@@ -732,14 +1058,31 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	PlayerStunnedUntil[player] = nil
 end)
 
-Tower.RegisterAdapter("Relic",{
- CaptureCargo=function(player) return CarrierToRelic[player] end,
- DropCargo=function(player)
-  local relic=CarrierToRelic[player]
-  if relic then RelicService.DropCarriedRelic(player);relic.LockedUserId=nil;relic.LockExpiresAt=0 end
- end,
- StoreCargo=function(player, loc) return RelicService.StoreCarriedRelic(player, loc) end,
- Pins=function(id,gen) for _,relic in pairs(ActiveRelics) do if relic.FloorId==id and relic.RoomGeneration==gen then return true end end;return false end,
+Tower.RegisterAdapter("Relic", {
+	CaptureCargo = function(player)
+		return RelicService.GetCarriedRelic(player)
+	end,
+	CaptureCargoAll = function(player)
+		return RelicService.GetSatchel(player)
+	end,
+	DropCargo = function(player)
+		RelicService.DropCarriedRelic(player, true)
+	end,
+	StoreCargo = function(player, loc)
+		return RelicService.StoreCarriedRelic(player, loc)
+	end,
+	Pins = function(id, gen)
+		for _, relic in pairs(ActiveRelics) do
+			if relic.FloorId == id and relic.RoomGeneration == gen then
+				return true
+			end
+		end
+		return false
+	end,
 })
-if RunService:IsStudio() then RelicService.DebugRelics=function() return ActiveRelics,CarrierToRelic end end
+if RunService:IsStudio() then
+	RelicService.DebugRelics = function()
+		return ActiveRelics, Satchels
+	end
+end
 _G.RelicService = RelicService

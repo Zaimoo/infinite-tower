@@ -104,6 +104,24 @@ RelicConfig.CALAMITY_HEART = baseTier({
 
 RelicConfig.BaseTiers = table.freeze({ "MANA_GEODE", "CURSED_URN", "ABYSSAL_CORE", "CALAMITY_HEART" })
 
+-- Relic Satchel hauling constants (docs/relic-satchel-plan.md).
+-- Capacity grows 1..6 via the Fortress Tree's Satchel branch; carried relics stack on the Master's back.
+RelicConfig.Satchel = table.freeze({
+	BaseCapacity = 1,
+	MaxCapacity = 6,
+	ExtraPenaltyPerRelic = 0.05, -- extra walk speed penalty per relic beyond the first
+	MinSpeedMultiplier = 0.35, -- floor on walk speed multiplier regardless of stack size
+	StackBaseY = 1.2, -- studs above HumanoidRootPart for the first carried relic
+	StackStepY = 1.45, -- vertical step per additional carried relic on the back (avoids model clipping at 0.55 scale)
+	StackBackZ = 1.4, -- studs behind HumanoidRootPart (+Z is behind the character)
+	CarriedScale = 0.55, -- client model scale while stacked on the back so 6 fit cleanly
+	BillboardMaxDistance = 420, -- covers a full tower floor room
+	MinGlowBrightness = 0.8,
+	MaxGlowBrightness = 3.2,
+	MinGlowRange = 10,
+	MaxGlowRange = 24,
+})
+
 -- Biome skins, in tier order: Geode, Urn, Core, Heart. { Name, Color, Description }.
 type Skin = { string | Color3 }
 local BIOMES: { { Key: string, Name: string, Floors: { number }, Skins: { Skin } } } = {

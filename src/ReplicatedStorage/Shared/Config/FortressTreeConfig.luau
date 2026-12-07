@@ -49,6 +49,7 @@ FortressTreeConfig.Branches = table.freeze({
 	{ Id = "Storage", Title = "STORAGE", Facility = "Storage", Color = Color3.fromRGB(196, 140, 84) },
 	{ Id = "ForgePedestals", Title = "PEDESTALS", Facility = "ForgePedestals", Color = Color3.fromRGB(249, 115, 22) },
 	{ Id = "ForgeLuck", Title = "FORGE LUCK", Facility = "ForgeLuck", Color = Color3.fromRGB(251, 191, 36) },
+	{ Id = "Satchel", Title = "SATCHEL", Facility = "Satchel", Color = Color3.fromRGB(45, 212, 191) },
 } :: { Branch })
 
 local nodes: { Node } = {
@@ -101,6 +102,13 @@ level("st", "Storage", "Storage", 3, "Officers' Wing", 12000, 5, "+25 hero capac
 level("st", "Storage", "Storage", 4, "Vaulted Arsenal", 30000, 15, "+25 artifact capacity.")
 level("st", "Storage", "Storage", 5, "Grand Quarters", 75000, 25, "+25 hero capacity.")
 level("st", "Storage", "Storage", 6, "Reliquary Vault", 100000, 25, "+25 artifact capacity.")
+
+-- Satchel: relic carrying capacity (starts at 1, +1 per node up to 6 max).
+level("rs", "Satchel", "Satchel", 1, "Leather Strap", 2000, 0, "Carry up to 2 relics at once.")
+level("rs", "Satchel", "Satchel", 2, "Lashed Frame", 8000, 5, "Carry up to 3 relics at once.")
+level("rs", "Satchel", "Satchel", 3, "Iron-Bound Pack", 30000, 10, "Carry up to 4 relics at once.")
+level("rs", "Satchel", "Satchel", 4, "Runed Harness", 100000, 20, "Carry up to 5 relics at once.")
+level("rs", "Satchel", "Satchel", 5, "Reliquary Carrier", 300000, 30, "Carry up to 6 relics at once (maximum).")
 
 -- Outskirts: Guard Post (level 1 is owned from the start so idle Gold works immediately)
 level("gp", "Outskirts", "GuardPost", 1, "Frontier Camp", 0, 0, "Guard Post Lv.1: a lean-to and campfire on the southern trail.")
@@ -198,6 +206,11 @@ FortressTreeConfig.EndlessLuckNodeId = "rl_endless"
 -- Storage branch: each LEVEL node adds this many slots to the hero or artifact cap.
 FortressTreeConfig.StorageFacility = "Storage"
 FortressTreeConfig.StorageStep = 25
+
+-- Satchel branch: every Master starts able to carry 1 relic; Satchel nodes raise that up to 6.
+FortressTreeConfig.SatchelFacility = "Satchel"
+FortressTreeConfig.BaseRelicSatchel = 1
+FortressTreeConfig.MaxRelicSatchel = 6
 
 -- Facilities gated by the tree; anything else on the plot is a Core Main Building.
 FortressTreeConfig.GatedFacilities = table.freeze({ "GuardPost", "Market", "TrainingGrounds", "GodsBlessing" })

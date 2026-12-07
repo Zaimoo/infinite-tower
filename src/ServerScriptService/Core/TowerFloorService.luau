@@ -9,6 +9,7 @@ local Policy=require(RS.Shared.Util.TowerRequestPolicy)
 local Builder=require(script.Parent.TowerRoomBuilder)
 local HubLayout=require(RS.Shared.Config.HubLayout)
 local TowerFloorConfig=require(RS.Shared.Config.TowerFloorConfig)
+local FortressTreeConfig=require(RS.Shared.Config.FortressTreeConfig)
 local Service={}
 Service.SessionId=Http:GenerateGUID(false):gsub("-",""):lower()
 Service.Encounters={} -- retained across geometry retirement; Part 3 owns combat/reward contents
@@ -178,6 +179,9 @@ end
 local function storeCargo(player: Player, location: any?)
 	for _,a in pairs(adapters) do if a.StoreCargo then a.StoreCargo(player, location) end end
 end
+local function arrivalFor(room: any, spawnAt: string?): CFrame
+	return if spawnAt == "APEX" and room and room.ApexArrival then room.ApexArrival else room.Arrival
+end
 local function commit(player: Player)
 	local s=states[player];local p=s and s.Pending;if not p then return end
 	local char,root=alive(player)
@@ -185,14 +189,15 @@ local function commit(player: Player)
 	if s.LocationRevision~=p.LocationRevision or s.SquadRevision~=p.SquadRevision then finish(player,"REJECTED","STALE_REVISION");return end
 	local r=p.Room
 	if os.clock()>p.Deadline or r.Status~="READY" or rooms[r.FloorId]~=r then finish(player,"REJECTED","ROOM_NOT_READY");return end
+	local targetArrival = arrivalFor(r, p.SpawnAt)
 	-- The arrival is only where the Master lands, so only a request that moves the Master checks it. A squad-only
 	-- ASSIGN places heroes at the floor's basin (CombatSimulation Transfer), and failing it here on the Master's
 	-- landing pad rejected sends the player never made ("ASSIGN Floor 7 failed: UNSAFE_ARRIVAL").
 	if p.View then
 		local hitParams=RaycastParams.new();hitParams.FilterType=Enum.RaycastFilterType.Include;hitParams.IgnoreWater=true
 		hitParams.FilterDescendantsInstances=r.Model and {r.Model,workspace.Terrain} or {workspace.BaseOverhaulGeometry}
-		local hit=workspace:Raycast(r.Arrival.Position,Vector3.new(0,-12,0),hitParams)
-		if not hit or hit.Normal.Y<.65 or not Protocol.InBounds(r.Arrival.Position,r.Origin,r.Bounds) then finish(player,"REJECTED","UNSAFE_ARRIVAL");return end
+		local hit=workspace:Raycast(targetArrival.Position,Vector3.new(0,-12,0),hitParams)
+		if not hit or hit.Normal.Y<.65 or not Protocol.InBounds(targetArrival.Position,r.Origin,r.Bounds) then finish(player,"REJECTED","UNSAFE_ARRIVAL");return end
 	end
 	local combat=adapters.Combat
 	if not combat then finish(player,"REJECTED","PROFILE_NOT_READY");return end
@@ -205,19 +210,27 @@ local function commit(player: Player)
 	-- Capture live cargo now. Preparation never snapshots HP, cooldowns, or item state.
 	local records={}
 	if p.View then
-		for _,a in pairs(adapters) do if a.CaptureCargo then
-			local record=a.CaptureCargo(player)
-			if record then
-				if not record.Part or not record.Part.Parent or not record.Weld or not record.Weld.Parent or record.Weld.Part0~=root then finish(player,"REJECTED","CARGO_CHANGED");return end
-				table.insert(records,{Ref=record,Position=record.Part.CFrame,FloorId=record.FloorId,RoomGeneration=record.RoomGeneration})
+		for _,a in pairs(adapters) do
+			local items: { any }? = nil
+			if a.CaptureCargoAll then
+				items = a.CaptureCargoAll(player)
+			elseif a.CaptureCargo then
+				local single = a.CaptureCargo(player)
+				if single then items = { single } end
 			end
-		end end
-		if #records>1 then finish(player,"REJECTED","CARGO_CHANGED");return end
+			if items then
+				for _, record in items do
+					if not record.Part or not record.Part.Parent or not record.Weld or not record.Weld.Parent or record.Weld.Part0~=root then finish(player,"REJECTED","CARGO_CHANGED");return end
+					table.insert(records,{Ref=record,Position=record.Part.CFrame,FloorId=record.FloorId,RoomGeneration=record.RoomGeneration})
+				end
+			end
+		end
+		if #records>FortressTreeConfig.MaxRelicSatchel then finish(player,"REJECTED","CARGO_CHANGED");return end
 	end
 	local sourceFloor = s.FloorId
 	local source=char:GetPivot()
 	local squadSnapshot=movingSquad and combat.CaptureSquad(player) or nil
-	local arrivalSafe = p.View and Service.GetSafety(r, r.Arrival.Position).CanBankCargo == true
+	local arrivalSafe = p.View and Service.GetSafety(r, targetArrival.Position).CanBankCargo == true
 	local prevSquadAssignment = s.SquadAssignment
 	local prevSquadFloorId = s.SquadFloorId
 	local prevSquadRoomGen = s.SquadRoomGeneration
@@ -231,7 +244,7 @@ local function commit(player: Player)
 	end
 	local ok,transferError=pcall(function()
 		if p.View then
-			char:PivotTo(r.Arrival)
+			char:PivotTo(targetArrival)
 			root.AssemblyLinearVelocity=Vector3.zero;root.AssemblyAngularVelocity=Vector3.zero
 			if arrivalSafe and #records > 0 then
 				if p.ServerInitiated then
@@ -242,7 +255,7 @@ local function commit(player: Player)
 				end
 			else
 				for _,entry in records do
-					local item=entry.Ref;item.Part.CFrame=r.Arrival*(source:ToObjectSpace(entry.Position))
+					local item=entry.Ref;item.Part.CFrame=targetArrival*(source:ToObjectSpace(entry.Position))
 					item.FloorId=r.FloorId;item.RoomGeneration=r.RoomGeneration
 				end
 			end
@@ -282,7 +295,7 @@ local function commit(player: Player)
 		s.SquadFloorId=r.FloorId;s.SquadRoomGeneration=r.RoomGeneration;s.SquadRevision+=1
 	end
 	if p.View then
-		local c=Service.Context(player);c.Stage="COMMIT";c.RequestId=p.RequestId
+		local c=Service.Context(player);c.Arrival=targetArrival;c.Stage="COMMIT";c.RequestId=p.RequestId
 		local rem = getRemotes()
 		if rem and rem:FindFirstChild("Context") then rem.Context:FireClient(player,c) end
 	end
@@ -302,9 +315,10 @@ local function take(s: any,control: boolean): boolean
 	local now=os.clock();s[tk]=math.min(4,s[tk]+(now-s[at])*2);s[at]=now
 	if s[tk]<1 then return false end;s[tk]-=1;return true
 end
-local function handleRequest(player: Player,r: any,serverInitiated: boolean?)
+local function handleRequest(player: Player,r: any,serverInitiated: boolean?,spawnAt: string?)
 	local s=createState(player)
 	local trusted = serverInitiated == true
+	local targetSpawn = if trusted and spawnAt == "APEX" then "APEX" else nil
 	local ok,err=Policy.Validate(r)
 	if not ok then if take(s,true) then reply(player,type(r)=="table" and type(r.RequestId)=="string" and r.RequestId:sub(1,64) or "INVALID","REJECTED",err) end;return end
 	local fp=Policy.Fingerprint(r)
@@ -410,7 +424,12 @@ local function handleRequest(player: Player,r: any,serverInitiated: boolean?)
 		local carrying = char:GetAttribute('CarryingRelic') ~= nil
 		if not carrying then
 			for _,a in pairs(adapters) do
-				if a.CaptureCargo and a.CaptureCargo(player) ~= nil then carrying = true; break end
+				if a.CaptureCargoAll then
+					local all = a.CaptureCargoAll(player)
+					if all and #all > 0 then carrying = true; break end
+				elseif a.CaptureCargo and a.CaptureCargo(player) ~= nil then
+					carrying = true; break
+				end
 			end
 		end
 		if carrying then
@@ -440,7 +459,7 @@ local function handleRequest(player: Player,r: any,serverInitiated: boolean?)
 		end
 	end
 	if r.Action=="ASSIGN" and s.SquadAssignment==id and s.SquadSize>0 then saveResult(s,r.RequestId,fp,reply(player,r.RequestId,"COMMITTED"));return end
-	local p={RequestId=r.RequestId,Fingerprint=fp,Action=r.Action,View=r.Action=="VISIT" or r.Action=="HUB",ServerInitiated=trusted,Character=char,
+	local p={RequestId=r.RequestId,Fingerprint=fp,Action=r.Action,View=r.Action=="VISIT" or r.Action=="HUB",ServerInitiated=trusted,SpawnAt=targetSpawn,Character=char,
 		CharacterGeneration=s.CharacterGeneration,LocationRevision=s.LocationRevision,SquadRevision=s.SquadRevision,Deadline=os.clock()+READY_SECONDS,ViewEpoch=s.ViewEpoch+1}
 	s.Pending=p;reply(player,r.RequestId,"PENDING");publish()
 	-- A build that never returns must not leave the request pending for ever (the client waits on it).
@@ -453,7 +472,7 @@ local function handleRequest(player: Player,r: any,serverInitiated: boolean?)
 	if not p.View then commit(player);return end
 	p.Token=Http:GenerateGUID(false)
 	local c={ContractVersion=1,RequestId=p.RequestId,Stage="PREPARE",ServerSessionId=Service.SessionId,FloorId=id,RoomGeneration=room.RoomGeneration,
-		ViewEpoch=p.ViewEpoch,CharacterGeneration=s.CharacterGeneration,Origin=room.Origin,Bounds=room.Bounds,Arrival=room.Arrival,
+		ViewEpoch=p.ViewEpoch,CharacterGeneration=s.CharacterGeneration,Origin=room.Origin,Bounds=room.Bounds,Arrival=arrivalFor(room,p.SpawnAt),
 		ReadyToken=p.Token,ReadyDeadline=workspace:GetServerTimeNow()+math.max(0,p.Deadline-os.clock()),LocationRevision=s.LocationRevision}
 	local rem = getRemotes()
 	if rem and rem:FindFirstChild("Context") then rem.Context:FireClient(player,c) end
@@ -461,8 +480,8 @@ local function handleRequest(player: Player,r: any,serverInitiated: boolean?)
 end
 -- Every request gets an answer: an error in a handler (a system it calls threw) rejects it instead of
 -- leaving the client on "Pending" with travel blocked (the onboarding Floor 1 hang).
-function Service.Request(player: Player,r: any,serverInitiated: boolean?)
-	local ok,err=pcall(handleRequest,player,r,serverInitiated)
+function Service.Request(player: Player,r: any,serverInitiated: boolean?,spawnAt: string?)
+	local ok,err=pcall(handleRequest,player,r,serverInitiated,spawnAt)
 	if ok then return end
 	warn("[TowerFloorService] request failed: "..tostring(err))
 	local s=states[player]
@@ -477,10 +496,10 @@ function Service.Ready(player: Player,r: any)
 	if not p or not p.View or r.ContractVersion~=1 or r.RequestId~=p.RequestId or r.ReadyToken~=p.Token or r.ViewEpoch~=p.ViewEpoch or r.CharacterGeneration~=p.CharacterGeneration then return end
 	if r.Result=="READY" then commit(player) elseif r.Result=="FAILED" then finish(player,"REJECTED","STREAMING_FAILED") end
 end
-function Service.VisitFloor(player: Player,id: number,request: any?,allowCargoBank: boolean?)
+function Service.VisitFloor(player: Player,id: number,request: any?,allowCargoBank: boolean?,spawnAt: string?)
 	local s=createState(player)
 	local req = request or {ContractVersion=1,RequestId=Http:GenerateGUID(false),Action="VISIT",FloorId=id,CharacterGeneration=s.CharacterGeneration,ExpectedLocationRevision=s.LocationRevision,ExpectedSquadRevision=s.SquadRevision}
-	req.Action="VISIT";req.FloorId=id;Service.Request(player,req,allowCargoBank == true)
+	req.Action="VISIT";req.FloorId=id;Service.Request(player,req,allowCargoBank == true,spawnAt)
 end
 function Service.ReturnToHub(player: Player,request: any?,allowCargoBank: boolean?)
 	local s=createState(player)

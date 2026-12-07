@@ -83,6 +83,7 @@ local BRANCH_COLORS: { [string]: Color3 } = {
 	Storage = Color3.fromRGB(196, 140, 84),
 	ForgePedestals = Color3.fromRGB(249, 115, 22),
 	ForgeLuck = Color3.fromRGB(251, 191, 36),
+	Satchel = Color3.fromRGB(45, 212, 191),
 }
 
 local WHITE = Color3.new(1, 1, 1)
@@ -111,6 +112,7 @@ local ICONS: { [string]: string } = {
 	Storage = "Backpack",
 	ForgePedestals = "Forge",
 	ForgeLuck = "Spark",
+	Satchel = "Satchel",
 	Perk = "Spark",
 }
 
@@ -144,6 +146,8 @@ local LAYOUT: { [string]: { number } } = {
 	fp_1 = { -1, -1 }, fp_2 = { -2, -2 }, fp_3 = { -3, -3 }, fp_4 = { -4, -4 }, fp_5 = { -5, -5 },
 	-- ForgeLuck runs south-east, between Commerce and Outskirts, ending in uncapped Eternal Stoking.
 	rl_1 = { 1, 1 }, rl_2 = { 2, 2 }, rl_3 = { 3, 3 }, rl_4 = { 4, 4 }, rl_endless = { 5, 5 },
+	-- Satchel (relic carry capacity) runs along the free 330° diagonal between Command and Commerce.
+	rs_1 = { 2, -1 }, rs_2 = { 4, -2 }, rs_3 = { 6, -3 }, rs_4 = { 8, -4 }, rs_5 = { 10, -5 },
 }
 
 local function hexToPixel(q: number, r: number): Vector2
@@ -783,6 +787,8 @@ function Controller:TooltipFor(nodeId: string): (string, string, string, string,
 		elseif node.Facility == "ForgePedestals" then string.format("PEDESTALS · SLOT %d / %d", (node.Level or 0) + TreeConfig.BaseForgePedestals, TreeConfig.MaxForgePedestals)
 		elseif node.Facility == TreeConfig.StorageFacility then
 			string.format("STORAGE · %s +%d", if (node.Level or 0) % 2 == 1 then "HEROES" else "ARTIFACTS", TreeConfig.StorageStep)
+		elseif node.Facility == TreeConfig.SatchelFacility then
+			string.format("SATCHEL · %d / %d RELICS", (node.Level or 0) + TreeConfig.BaseRelicSatchel, TreeConfig.MaxRelicSatchel)
 		else string.format("%s · LEVEL %d", string.upper(branch), node.Level or 0)
 	local body = node.Description
 	if node.Kind == "REPEATABLE" then
