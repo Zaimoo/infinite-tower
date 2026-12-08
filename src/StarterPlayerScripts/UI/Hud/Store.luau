@@ -22,6 +22,7 @@ Store.Revision = 0
 Store.DrawerExpanded = false -- the player's Squad drawer choice, kept for the session
 Store.ModalFocus = false
 Store.SquadAssignment = nil :: number?
+Store.SquadReceipt = nil :: { Floor: number, Gold: number, Gems: number }?
 Store.PlayerFloorId = 0 :: number
 Store.ViewingSquad = false :: boolean
 -- Where the Squad drawer (with its currency bar and Assign button) ends, in px from the screen's left
@@ -56,7 +57,16 @@ end
 function Store.SetTowerState(playerFloorId: number, squadAssignment: number?)
 	if Store.PlayerFloorId == playerFloorId and Store.SquadAssignment == squadAssignment then return end
 	Store.PlayerFloorId = playerFloorId
+	if Store.SquadAssignment ~= squadAssignment then Store.SquadReceipt = nil end
 	Store.SquadAssignment = squadAssignment
+	bump()
+end
+
+function Store.SetSquadReceipt(receipt: { Floor: number, Gold: number, Gems: number })
+	if Store.SquadAssignment ~= receipt.Floor then return end
+	local previous = Store.SquadReceipt
+	if previous and previous.Gold == receipt.Gold and previous.Gems == receipt.Gems then return end
+	Store.SquadReceipt = receipt
 	bump()
 end
 

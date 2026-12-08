@@ -26,7 +26,7 @@ local remotes: any
 local function remoteFolder(): any
 	local root=RS:WaitForChild("Remotes")
 	local f=root:FindFirstChild("TowerRemotes") or Instance.new("Folder");f.Name="TowerRemotes";f.Parent=root
-	for _,name in {"Request","Response","Context","Ready","Presence","TowerEntityState","TowerAction","TowerSnapshot","OpenSelector","FloorProgress","SquadDefeated","SquadStatus","LootContested","DuelState","RunState","RunSummary","GuideMoment","EventTravel"} do
+	for _,name in {"Request","Response","Context","Ready","Presence","TowerEntityState","TowerAction","TowerSnapshot","OpenSelector","FloorProgress","SquadDefeated","SquadStatus","SquadEarnings","LootContested","DuelState","RunState","RunSummary","GuideMoment","EventTravel"} do
 		if not f:FindFirstChild(name) then local e=Instance.new(name=="TowerSnapshot" and "UnreliableRemoteEvent" or "RemoteEvent");e.Name=name;e.Parent=f end
 	end
 	return f
@@ -47,6 +47,20 @@ local function createState(player: Player): any
 	return s
 end
 function Service.GetState(player: Player): any return createState(player) end
+-- Called after crediting an actual kill. Keep a running receipt for this assignment only.
+function Service.RecordSquadEarnings(player: Player, floorId: number, gold: number, gems: number)
+	local s = states[player]
+	if not s or s.SquadAssignment ~= floorId or s.FloorId == floorId then return end
+	local earnings = s.DispatchEarnings
+	if not earnings then return end
+	earnings.Gold += gold
+	earnings.Gems += gems
+	local now = os.clock()
+	if now < earnings.NextReport then return end
+	earnings.NextReport = now + 30
+	s.SquadReceipt = { Floor = floorId, Gold = earnings.Gold, Gems = earnings.Gems }
+	getRemotes().SquadEarnings:FireClient(player, s.SquadReceipt)
+end
 function Service.GetRoom(id: number): any return rooms[id] end
 function Service.IsTransitioning(player: Player): boolean local s=states[player];return s~=nil and s.Pending~=nil end
 -- Masters whose view is on this floor (at least 1); drives camp scaling in the encounter runtime.
@@ -136,7 +150,7 @@ function Service.GetPresence(player: Player): any
 	end
 	local s=createState(player)
 	return {ContractVersion=1,ServerSessionId=Service.SessionId,PresenceRevision=presenceRevision,Floors=floors,
-		Self={PlayerLocation={FloorId=s.FloorId,RoomGeneration=s.RoomGeneration},SquadAssignment=s.SquadAssignment,
+		Self={PlayerLocation={FloorId=s.FloorId,RoomGeneration=s.RoomGeneration},SquadAssignment=s.SquadAssignment,SquadReceipt=if s.SquadAssignment then s.SquadReceipt else nil,
 			SquadContext={FloorId=s.SquadFloorId,RoomGeneration=s.SquadRoomGeneration},CharacterGeneration=s.CharacterGeneration,
 			LocationRevision=s.LocationRevision,SquadRevision=s.SquadRevision,PendingRequestId=s.Pending and s.Pending.RequestId}}
 end
@@ -248,11 +262,12 @@ local function commit(player: Player)
 	local combat=adapters.Combat
 	if not combat then finish(player,"REJECTED","PROFILE_NOT_READY");return end
 	if not _G.DataManager or not _G.DataManager.GetProfile(player) then finish(player,"REJECTED","PROFILE_NOT_READY");return end
-	local movingSquad=not p.View or s.SquadAssignment==nil
+	local movingSquad=not p.View or s.SquadAssignment==nil or p.RecallSquad
 	if not combat.ValidateRoster(player) then finish(player,"REJECTED","ROSTER_CHANGED");return end
 	if p.Action=="ASSIGN" and combat.Count(player)==0 then finish(player,"REJECTED","NO_ELIGIBLE_SQUAD");return end
 	if p.Action=="RECALL" and s.SquadSize==0 and combat.Count(player)==0 then finish(player,"REJECTED","NO_ELIGIBLE_SQUAD");return end
-	if p.Action=="RECALL" and not combat.CanRecall(player) then finish(player,"REJECTED","RECALL_COOLDOWN");return end
+	if (p.Action=="RECALL" or p.RecallSquad) and not combat.CanRecall(player) then finish(player,"REJECTED","RECALL_COOLDOWN");return end
+	if p.RecallSquad and (not s.SquadAssignment or combat.Count(player)==0) then finish(player,"REJECTED","NO_ELIGIBLE_SQUAD");return end
 	-- Capture live cargo now. Preparation never snapshots HP, cooldowns, or item state.
 	local records={}
 	if p.View then
@@ -284,7 +299,7 @@ local function commit(player: Player)
 	if movingSquad then
 		if p.Action == "ASSIGN" then
 			s.SquadAssignment = r.FloorId
-		elseif p.Action == "RECALL" then
+		elseif p.Action == "RECALL" or p.RecallSquad then
 			s.SquadAssignment = nil
 		end
 	end
@@ -307,7 +322,7 @@ local function commit(player: Player)
 			end
 		end
 		if movingSquad then
-			local isStationRecall = p.Action == "RECALL" and prevSquadAssignment ~= nil
+			local isStationRecall = (p.Action == "RECALL" or p.RecallSquad == true) and prevSquadAssignment ~= nil
 			combat.Transfer(player, r, isStationRecall, (p.View or p.Action == "RECALL") and root.Position or nil)
 		end
 	end)
@@ -339,6 +354,8 @@ local function commit(player: Player)
 	end
 	if movingSquad then
 		s.SquadFloorId=r.FloorId;s.SquadRoomGeneration=r.RoomGeneration;s.SquadRevision+=1
+		s.SquadReceipt = nil
+		s.DispatchEarnings = if p.Action == "ASSIGN" then { Gold = 0, Gems = 0, NextReport = 0 } else nil
 	end
 	if p.View then
 		local c=Service.Context(player);c.Arrival=targetArrival;c.Stage="COMMIT";c.RequestId=p.RequestId
@@ -348,11 +365,13 @@ local function commit(player: Player)
 	combat.BootstrapAll()
 	finish(player,"COMMITTED")
 	local dm = _G.DataManager
-	if p.View and dm and dm.ReportProgress then
+	if p.Action == "ASSIGN" and dm and dm.ReportProgress then
+		dm.ReportProgress(player, "SquadStationed", r.FloorId)
+	elseif p.View and dm and dm.ReportProgress then
 		if p.Action == "VISIT" then
 			dm.ReportProgress(player, if r.FloorId > 50 then "RaidEntered" else "FloorVisited", r.FloorId)
 		elseif r.FloorId == 0 and sourceFloor > 0 and sourceFloor <= 50 then
-			dm.ReportProgress(player, "TowerReturned")
+			dm.ReportProgress(player, "TowerReturned", s.SquadAssignment)
 		end
 	end
 end
@@ -444,6 +463,7 @@ local function handleRequest(player: Player,r: any,serverInitiated: boolean?,spa
 	if not char then reject("CHARACTER_NOT_READY");return end
 	local profile = _G.DataManager and _G.DataManager.GetProfile(player)
 	if not profile then reject('PROFILE_NOT_READY');return end
+	if r.RecallSquad and (s.FloorId ~= 0 or not s.SquadAssignment) then reject("STALE_REVISION");return end
 	local id=r.Action=='HUB' and 0 or r.Action=='RECALL' and s.FloorId or r.FloorId
 	-- The raid arena only opens with a one-shot pass that RaidService issues after its own entry checks.
 	local raidEntry=r.Action=='VISIT' and id>50
@@ -459,7 +479,7 @@ local function handleRequest(player: Player,r: any,serverInitiated: boolean?,spa
 	-- Phase 6 boss lock: once you have hurt a summoned boss, travel and squad reassignment stay sealed until it dies or your squad wipes.
 	if (r.Action=='VISIT' or r.Action=='HUB' or r.Action=='ASSIGN' or r.Action=='RECALL') and adapters.Combat and adapters.Combat.BossLocked then
 		local lockedHere = s.FloorId > 0 and adapters.Combat.BossLocked(player, s.FloorId)
-		local lockedSquad = (r.Action=='ASSIGN' or r.Action=='RECALL') and s.SquadFloorId > 0 and adapters.Combat.BossLocked(player, s.SquadFloorId)
+		local lockedSquad = (r.Action=='ASSIGN' or r.Action=='RECALL' or r.RecallSquad) and s.SquadFloorId > 0 and adapters.Combat.BossLocked(player, s.SquadFloorId)
 		if lockedHere or lockedSquad then
 			if _G.DataManager and _G.DataManager.SendToast then _G.DataManager.SendToast(player,'Travel sealed|Defeat the boss first','WARN') end
 			reject('BOSS_LOCKED');return
@@ -504,7 +524,7 @@ local function handleRequest(player: Player,r: any,serverInitiated: boolean?,spa
 		end
 	end
 	if r.Action=="ASSIGN" and s.SquadAssignment==id and s.SquadSize>0 then saveResult(s,r.RequestId,fp,reply(player,r.RequestId,"COMMITTED"));return end
-	local p={RequestId=r.RequestId,Fingerprint=fp,Action=r.Action,View=r.Action=="VISIT" or r.Action=="HUB",ServerInitiated=trusted,SpawnAt=targetSpawn,Character=char,
+	local p={RequestId=r.RequestId,Fingerprint=fp,Action=r.Action,RecallSquad=r.RecallSquad,View=r.Action=="VISIT" or r.Action=="HUB",ServerInitiated=trusted,SpawnAt=targetSpawn,Character=char,
 		CharacterGeneration=s.CharacterGeneration,LocationRevision=s.LocationRevision,SquadRevision=s.SquadRevision,Deadline=os.clock()+READY_SECONDS,ViewEpoch=s.ViewEpoch+1}
 	s.Pending=p;reply(player,r.RequestId,"PENDING");publish()
 	-- A build that never returns must not leave the request pending for ever (the client waits on it).
@@ -662,7 +682,7 @@ function Service.ExitToOverworld(player: Player, targetPos: Vector3, isIsland: b
 	publish()
 	local dm = _G.DataManager
 	if prevFloor > 0 and prevFloor <= 50 and dm and dm.ReportProgress then
-		dm.ReportProgress(player, "TowerReturned")
+		dm.ReportProgress(player, "TowerReturned", s.SquadAssignment)
 	end
 end
 local function disconnectCargo(player: Player)

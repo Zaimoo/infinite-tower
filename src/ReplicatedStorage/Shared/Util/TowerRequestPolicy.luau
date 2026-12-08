@@ -10,7 +10,7 @@ function Policy.FloorLimit(action: string, profile: any, unlockAllForTesting: bo
 end
 local actions={VISIT=true,HUB=true,ASSIGN=true,RECALL=true,PRESENCE_SUBSCRIBE=true,PRESENCE_UNSUBSCRIBE=true,RESYNC=true,CANCEL=true,SPECTATE_SQUAD=true,UNSPECTATE_SQUAD=true}
 local fields={ContractVersion=true,RequestId=true,Action=true,FloorId=true,CharacterGeneration=true,ExpectedLocationRevision=true,ExpectedSquadRevision=true,
-	CancelRequestId=true,ServerSessionId=true,RoomGeneration=true,ViewEpoch=true}
+	CancelRequestId=true,ServerSessionId=true,RoomGeneration=true,ViewEpoch=true,RecallSquad=true}
 function Policy.Validate(r: any): (boolean,string?)
 	if type(r)~="table" then return false,"BAD_REQUEST" end
 	for k in pairs(r) do if not fields[k] then return false,"BAD_REQUEST" end end
@@ -24,6 +24,7 @@ function Policy.Validate(r: any): (boolean,string?)
 	-- Floor 60 is the raid arena: VISIT only, and TowerFloorService only honours it with a server-issued raid pass.
 	if (r.Action=="VISIT" or r.Action=="ASSIGN") and not P.Integer(r.FloorId,1,50) and not (r.Action=="VISIT" and r.FloorId==60) then return false,"INVALID_FLOOR" end
 	if r.Action~="VISIT" and r.Action~="ASSIGN" and r.Action~="RESYNC" and r.FloorId~=nil then return false,"BAD_REQUEST" end
+	if r.RecallSquad~=nil and (r.RecallSquad~=true or r.Action~="VISIT" or r.FloorId>50) then return false,"BAD_REQUEST" end
 	if r.Action=="VISIT" or r.Action=="HUB" or r.Action=="ASSIGN" or r.Action=="RECALL" then
 		for _,k in {"CharacterGeneration","ExpectedLocationRevision","ExpectedSquadRevision"} do if not P.Integer(r[k],0,4294967295) then return false,"BAD_REQUEST" end end
 	end

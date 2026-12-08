@@ -3804,6 +3804,7 @@ Encounters=EncounterRuntime.new({Tower=Tower,Heroes=ActiveHeroesByNetId,Mobs=Act
       local killGems = if reward.GemsFractional then TowerRewards.RoundGems(rawGems, math.random()) else math.round(rawGems)
       profile.Currencies.Gold += killGold
       profile.Currencies.Gems += killGems
+      Tower.RecordSquadEarnings(killer, mob.FloorId, killGold, killGems)
       TowerRuns.AddEarnings(killer, killGold, killGems, if masterHere then 1 else 0)
       -- Battle Pass XP by enemy role (GDD §4.9); it travels with the SyncLight below.
       if dm.AddPassXp then dm.AddPassXp(killer, if mob.Role == "ALPHA" then "KillAlpha" elseif mob.Role == "ELITE" then "KillElite" else "KillRegular") end
