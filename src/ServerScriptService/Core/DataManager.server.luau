@@ -312,7 +312,7 @@ export type PlayerProfile = {
 	HeroBannerPity: number?,
 	HeroPermanentPity: number?,
 	HeroLimitedPity: number?,
-	HeroLimitedFeaturedGuarantee: boolean?, -- 50/50 lost: the next A Star's Arrival pity is the featured hero
+	HeroLimitedFeaturedGuarantee: boolean?, -- retired: the A Star's Arrival 50/50 was removed; stripped on load
 	RiftLuresOwned: number?,
 	Heroes: { [string]: HeroInstance },
 	DeployedSquadOrder: { string },
@@ -560,7 +560,6 @@ local function createDefaultPlayerProfile(): PlayerProfile
 		HeroBannerPity = 0,
 		HeroPermanentPity = 0, -- Call of the Rift: Legendary+ hero guaranteed at HeroCatalog.PermanentBanner.MaxPity
 		HeroLimitedPity = 0, -- A Star's Arrival: Legendary+ hero guaranteed at HeroCatalog.LimitedBanner.MaxPity
-		HeroLimitedFeaturedGuarantee = false, -- 50/50: set when a Legendary+ pull is not the featured hero
 
 		Heroes = {
 			[gideUUID] = gideHero,
@@ -769,8 +768,8 @@ function DataManager.SyncProfile(player: Player, progressionOnly: boolean?)
 	profile.ArtifactBannerPity = math.max(0, math.floor(profile.ArtifactBannerPity))
 	if type(profile.ArtifactBanner10Pity) ~= "number" then profile.ArtifactBanner10Pity = 0 end
 	profile.ArtifactBanner10Pity = math.clamp(math.floor(profile.ArtifactBanner10Pity), 0, 9)
-	-- 50/50 rule (added with Legendary+ hero pity): older profiles have no flag yet.
-	if type(profile.HeroLimitedFeaturedGuarantee) ~= "boolean" then profile.HeroLimitedFeaturedGuarantee = false end
+	-- The A Star's Arrival 50/50 (and its guaranteed-Astrea pity) was removed: drop the old flag from saves.
+	profile.HeroLimitedFeaturedGuarantee = nil
 
 	-- Auto-migrate legacy SQUAD assignments or DeployedSquadOrder into the open squad slots
 	local openSlots = DataManager.MaxSquadSlots(profile)
@@ -1106,9 +1105,6 @@ function DataManager.RollSummons(player: Player, bannerId: string, count: number
 	local banner = if isLimited then HeroCatalog.LimitedBanner else HeroCatalog.PermanentBanner
 	local bannerKey = isLimited and "HeroLimitedPity" or "HeroPermanentPity"
 	local pityTier = banner.PityMinTier or 5
-	local featuredId = banner.FeaturedHeroId or banner.HeroesByStar[banner.MaxStar]
-	-- Economy Step 10: with BannerSoftPity on, every Legendary+ hit on A Star's Arrival is a 50/50 for the featured hero.
-	local fair5050 = isLimited and BannerFairness.Featured5050(banner)
 
 	if profile.HeroPermanentPity == nil then profile.HeroPermanentPity = profile.HeroBannerPity or 0 end
 	if profile.HeroLimitedPity == nil then profile.HeroLimitedPity = 0 end
@@ -1126,29 +1122,16 @@ function DataManager.RollSummons(player: Player, bannerId: string, count: number
 		local hero: HeroInstance
 		local tier: number
 
-		if currentPity >= banner.MaxPity and isLimited and profile.HeroLimitedFeaturedGuarantee then
-			-- 50/50 lost last time: this pity pull is the featured hero.
-			uuid, hero = DataManager.CreateHeroFromSeed(featuredId)
-			tier = banner.MaxStar
-		else
-			-- Hard pity: a Legendary or better hero, split by the luck-boosted rates of those tiers. Otherwise the 10th
-			-- pull of a 10x is forced to Rare or better if the first nine were not.
-			local floorTier = if currentPity >= banner.MaxPity then pityTier
-				elseif count == 10 and pull == count and bestTier < tenPullFloor then tenPullFloor
-				else nil
-			local rates: { number }
-			tier, rates = rollBannerTier(banner, luck, floorTier, currentPity)
-			if fair5050 and tier >= pityTier then
-				tier = BannerFairness.ResolveExalted(banner, rates, profile.HeroLimitedFeaturedGuarantee == true, math.random(), math.random())
-			end
-			uuid, hero = bannerHeroForTier(banner, tier)
-		end
+		-- Hard pity: a Legendary or better hero, split by the luck-boosted rates of those tiers. Otherwise the 10th
+		-- pull of a 10x is forced to Rare or better if the first nine were not. No banner has a 50/50 or a
+		-- guaranteed featured hero: the featured hero only ever comes from its own rate.
+		local floorTier = if currentPity >= banner.MaxPity then pityTier
+			elseif count == 10 and pull == count and bestTier < tenPullFloor then tenPullFloor
+			else nil
+		tier = rollBannerTier(banner, luck, floorTier, currentPity)
+		uuid, hero = bannerHeroForTier(banner, tier)
 		if tier >= pityTier then
 			profile[bannerKey] = 0 -- any Legendary+ hero, natural or pity, resets the counter
-			if isLimited then
-				-- 50/50: a Legendary+ hero that is not the featured one guarantees the featured hero at the next pity.
-				profile.HeroLimitedFeaturedGuarantee = hero.TemplateId ~= featuredId
-			end
 		end
 		bestTier = math.max(bestTier, tier)
 

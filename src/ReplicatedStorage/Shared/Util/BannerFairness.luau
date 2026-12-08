@@ -2,8 +2,8 @@
 -- ReplicatedStorage/Shared/Util/BannerFairness.luau
 -- Economy Step 10 (E3), docs/balance/ECONOMY_IMPLEMENTATION_PLAN.md §13 and GDD §4.1. Pure rules shared by
 -- DataManager's hero summons, the Summoning Altar, the odds window and the specs. Two global EconomyTuning keys:
---   * BannerSoftPity: each banner's FairRates, a soft-pity ramp from SoftPityStart, and on A Star's Arrival a 50/50
---     on every Legendary+ hit (live: only the hard-pity pull is a 50/50).
+--   * BannerSoftPity: each banner's FairRates and a soft-pity ramp from SoftPityStart. No banner has a 50/50 or a
+--     guaranteed featured hero.
 --   * WishlistSpark: every N Call of the Rift pulls bank one free pick of any Exalted or Mythical on that banner
 --     (0 = off). The Master keeps a wishlist choice; a banked pick is spent on it at the altar.
 -- Both default off, so the live banners are unchanged until a key is set.
@@ -64,35 +64,6 @@ function BannerFairness.SoftPityRates(rates: { number }, banner: any, pull: numb
 		out[tier] = rates[tier] * (if tier >= minTier then scaleHi else scaleLo)
 	end
 	return out
-end
-
--- Whether every Legendary+ hit on this banner is a 50/50 for its featured hero.
-function BannerFairness.Featured5050(banner: any): boolean
-	return BannerFairness.SoftPityOn() and banner.FairFeatured5050 == true and banner.FeaturedHeroId ~= nil
-end
-
--- A Legendary+ hit on a 50/50 banner: the featured tier when `guaranteed` (the last 50/50 was lost) or the coin wins
--- (`coin` < 0.5), else a non-featured Legendary+ tier picked by `rates` with `r`. Both rolls are in [0, 1).
--- Returns the tier and whether it is the featured hero. The featured hero is the banner's only top-tier hero.
-function BannerFairness.ResolveExalted(banner: any, rates: { number }, guaranteed: boolean, coin: number, r: number): (number, boolean)
-	local top = banner.MaxStar
-	if guaranteed or coin < 0.5 then
-		return top, true
-	end
-	local minTier = banner.PityMinTier or 5
-	local total = 0
-	for tier = minTier, top - 1 do
-		total += rates[tier]
-	end
-	if total <= 0 then return minTier, false end
-	local cumulative = 0
-	for tier = top - 1, minTier + 1, -1 do
-		cumulative += rates[tier] / total
-		if r < cumulative then
-			return tier, false
-		end
-	end
-	return minTier, false
 end
 
 -- Call of the Rift pulls per Wishlist pick; 0 when the Wishlist Spark is off.

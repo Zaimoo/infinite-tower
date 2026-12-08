@@ -45,7 +45,7 @@ EconomyTuning.Keys = table.freeze({
 	-- Step 9 (E3): Gems move from kills into first clears and quests; relic Gold inflation is compressed.
 	GemReanchor = table.freeze({ Default = false, Step = 9, Scope = "Global", Note = "Re-anchored kill Gems, relic payouts, first-clear and quest Gems" }),
 	-- Step 10 (E3): banner fairness.
-	BannerSoftPity = table.freeze({ Default = false, Step = 10, Scope = "Global", Note = "Soft pity, new rates, 50/50 on every Legendary+" }),
+	BannerSoftPity = table.freeze({ Default = false, Step = 10, Scope = "Global", Note = "Soft pity and new rates" }),
 	WishlistSpark = table.freeze({ Default = 0, Min = 0, Max = 1000, Step = 10, Scope = "Global", Note = "Call of the Rift pulls per Wishlist Spark; 0 = off" }),
 	-- Step 11 (E3): spare Common/Uncommon heroes feed The Pit.
 	AutoSynthFodder = table.freeze({ Default = false, Step = 11, Scope = "Player", Note = "Free auto-synthesis of Common/Uncommon fodder" }),
