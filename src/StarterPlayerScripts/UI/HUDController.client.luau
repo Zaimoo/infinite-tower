@@ -2643,15 +2643,29 @@ do
 	local StarterGuiService = game:GetService("StarterGui")
 	local peopleUserOverride: boolean? = nil
 	local peopleListShown = false
-	local function applyPlayerListState(show: boolean)
+	local function updatePeopleButtonStyle(show: boolean)
 		peopleListShown = show
-		pcall(function()
-			StarterGuiService:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, show)
-		end)
 		peopleStroke.Color = if show then Color3.fromRGB(229, 196, 112) else Color3.fromRGB(45, 45, 52)
 		peopleStroke.Transparency = if show then 0.1 else 0.55
 		peopleLabel.TextColor3 = if show then Color3.fromRGB(245, 216, 138) else Color3.fromRGB(215, 224, 236)
 	end
+
+	local function applyPlayerListState(show: boolean)
+		-- Never re-enable Roblox's default CoreGui PlayerList; our CustomLeaderboardGui is the default.
+		pcall(function()
+			StarterGuiService:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+		end)
+		updatePeopleButtonStyle(show)
+		if _G.SetCustomLeaderboardVisible then
+			_G.SetCustomLeaderboardVisible(show)
+		end
+	end
+
+	task.defer(function()
+		if _G.OnCustomLeaderboardVisibilityChanged then
+			_G.OnCustomLeaderboardVisibilityChanged(updatePeopleButtonStyle)
+		end
+	end)
 
 	local function refreshPeopleAuto()
 		local count = #Players:GetPlayers()
@@ -2662,7 +2676,7 @@ do
 		end
 		local cam = Workspace.CurrentCamera
 		local vpX = if cam then cam.ViewportSize.X else 1280
-		local autoShow = count > 1 and vpX >= 700
+		local autoShow = vpX >= 700
 		applyPlayerListState(autoShow)
 	end
 
