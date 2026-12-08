@@ -53,7 +53,7 @@ def frontier_per_minute(floor_id: int, cfg: I.ModelConfig, include_alpha_stones:
 
     kill_gems = 30.0 * _kill_gem("REGULAR") + 3.0 * _kill_gem("ELITE")
 
-    relic_gold_mult = 1.0 + I.RELIC_GOLD_FLOOR_SCALING * (floor_id - 1)
+    relic_gold_mult = I.relic_gold_floor_mult(floor_id)
     relic_gem_mult = 1.0 + I.RELIC_GEM_FLOOR_SCALING * (floor_id - 1)
     relic_gold = (geode[0] * (1.0 - urn_chance) + urn[0] * urn_chance) * relic_gold_mult
     relic_gems = (geode[1] * (1.0 - urn_chance) + urn[1] * urn_chance) * relic_gem_mult
@@ -86,13 +86,26 @@ def frontier_per_minute(floor_id: int, cfg: I.ModelConfig, include_alpha_stones:
     }
 
 
+def fortress_tree_node_cost(gold: int, gate: int, minutes, cfg: I.ModelConfig) -> int:
+    """Matches FortressTree.BaseCost: income-priced nodes cost max(Gold, round3(minutes x frontier Gold/min at gate))."""
+    if not minutes:
+        return gold
+    rate = frontier_per_minute(max(1, gate), cfg)["GoldPerMin"]
+    return max(gold, round_significant(minutes * rate))
+
+
+def fortress_tree_total_gold(cfg: I.ModelConfig) -> int:
+    """Every bought Fortress Tree node once (Eternal Stoking excluded)."""
+    return sum(fortress_tree_node_cost(g, gate, m, cfg) for _, g, gate, m in I.FORTRESS_TREE_NODES)
+
+
 def compute_open_forge_pedestal_costs(cfg: I.ModelConfig) -> Dict[int, Dict[str, float]]:
     """Matches ArtifactCatalog.luau:86-98 Open Forge Standard/Enhanced pedestal prices."""
     table: Dict[int, Dict[str, float]] = {}
     for tier_idx, target_floor in enumerate(I.FORGE_RARITY_TARGET_FLOOR, start=1):
         biome_idx = (target_floor - 1) // 5
         urn_gold = cfg.biome_relic_payouts[biome_idx][1][0]
-        gold_mult = 1.0 + I.RELIC_GOLD_FLOOR_SCALING * (target_floor - 1)
+        gold_mult = I.relic_gold_floor_mult(target_floor)
         std_cost = round_significant(urn_gold * gold_mult)
         enh_cost = round_significant(std_cost * I.FORGE_ENHANCED_COST_MULT)
         blended_cost = (1.0 - I.FORGE_ENHANCED_SHARE) * std_cost + I.FORGE_ENHANCED_SHARE * enh_cost
@@ -240,7 +253,7 @@ def build_economy_summary(cfg: I.ModelConfig) -> Dict:
         "StrictCheckTable": strict_check_table,
         "PedestalTable": pedestals,
         "GoldInflationRatio": gold_f50 / gold_f1,
-        "FortressTreeFixedGold": I.FORTRESS_TREE_TOTAL_FIXED_GOLD,
+        "FortressTreeFixedGold": fortress_tree_total_gold(cfg),
         "Floor50SquadHeroPromoGold": f50_hero_gold,
         "Floor50SquadHeroPromoStones": f50_hero_stones,
         "Floor50SingleWeaponSpec": (f50_wr, f50_ws),

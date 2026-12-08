@@ -29,7 +29,7 @@ test("Off: today's kill Gems, relic payouts, pedestal prices and first-clear Gem
 	assert(Floors.GetKillRewards(50,"BOSS").Gems==math.round(50*1.98))
 	local urn=Relics.Items[Relics.Biomes[2].DropTable[2]]
 	assert(Relics.PayoutOf(urn).Gold==1950 and Relics.PayoutOf(urn).Gems==152)
-	assert(Catalog.GetPedestalCost(seedOf(2,false))==2630 and Catalog.GetPedestalCost(seedOf(7,true))==2280000)
+	assert(Catalog.GetPedestalCost(seedOf(2,false))==2150 and Catalog.GetPedestalCost(seedOf(7,true))==790000)
 	assert(Floors.FirstClearGems(10)==30 and Floors.BiomeBossFirstClearGems(2)==600)
 end)
 
@@ -62,14 +62,14 @@ end)
 
 test("On: pedestal prices follow the re-anchored Urn (model StandardGold / EnhancedGold)",function()
 	Tuning.Override("GemReanchor",true)
-	local std={625,1820,4590,10500,44700,171000,559000}
-	local enh={813,2370,5970,13700,58100,222000,727000}
+	local std={625,1490,3240,6480,20900,69600,194000}
+	local enh={813,1940,4210,8420,27200,90500,252000}
 	for tier=1,7 do
 		assert(Catalog.GetPedestalCost(seedOf(tier,false))==std[tier],"Standard tier "..tier)
 		assert(Catalog.GetPedestalCost(seedOf(tier,true))==enh[tier],"Enhanced tier "..tier)
 	end
 	local s,e=Catalog.PedestalCostTables()
-	assert(s[7]==559000 and e[7]==727000)
+	assert(s[7]==194000 and e[7]==252000)
 end)
 
 test("On: first clears and the daily quests carry the Gems",function()

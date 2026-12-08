@@ -78,8 +78,9 @@ function RelicSatchel.BillboardOffsetY(count: number): number
 	return math.max(4.1, (topRelicY - 1.5) + 2.4)
 end
 
--- Floor-scaled base value of a single relic (before Market and climb-streak multipliers).
-function RelicSatchel.RelicValue(relic: any): (number, number, number)
+-- Floor-scaled base value of a single relic (before Market and climb-streak multipliers). With `highestClearedFloor`,
+-- the Gems a Master who has cleared that floor would bank (RelicConfig.GemScale); without it, the relic's own value.
+function RelicSatchel.RelicValue(relic: any, highestClearedFloor: number?): (number, number, number)
 	if type(relic) ~= "table" then
 		return 0, 0, 0
 	end
@@ -88,20 +89,20 @@ function RelicSatchel.RelicValue(relic: any): (number, number, number)
 		return relic.Gems or 0, relic.Gold or 0, relic.PromotionStones or 0
 	end
 	local payout = RelicConfig.PayoutOf(spec)
-	local gems = math.round((payout.Gems or 0) * (relic.GemMultiplier or 1))
+	local gems = math.round((payout.Gems or 0) * (relic.GemMultiplier or 1) * RelicConfig.GemScale(spec, highestClearedFloor))
 	local gold = math.round((payout.Gold or 0) * (relic.RewardMultiplier or 1))
 	local stones = payout.PromotionStones or 0
 	return gems, gold, stones
 end
 
 -- Total floor-scaled base (Gems, Gold, PromotionStones) across a list of carried relics.
-function RelicSatchel.Value(relics: { any }?): (number, number, number)
+function RelicSatchel.Value(relics: { any }?, highestClearedFloor: number?): (number, number, number)
 	local totalGems, totalGold, totalStones = 0, 0, 0
 	if not relics then
 		return 0, 0, 0
 	end
 	for _, relic in relics do
-		local gems, gold, stones = RelicSatchel.RelicValue(relic)
+		local gems, gold, stones = RelicSatchel.RelicValue(relic, highestClearedFloor)
 		totalGems += gems
 		totalGold += gold
 		totalStones += stones

@@ -1,6 +1,8 @@
 --!strict
 -- ReplicatedStorage/Shared/Config/FacilityConfig.luau
 -- Authoritative Fortress Outskirts & Facility Economy Tables (GDD Sections 2.4 & 4.3)
+-- Each level's Gold is the fixed price of its Fortress Tree node. Level 4 and 5 nodes are income-priced and cost at
+-- least this (FortressTreeConfig INCOME_MINUTES, FortressTree.BaseCost); the tree reads its own config, not this one.
 
 export type GuardPostLevelConfig = {
 	Gold: number,
@@ -170,7 +172,7 @@ FacilityConfig.UpgradeTable = {
 		},
 	} :: { [number]: TrainingLevelConfig },
 
-	-- The angel on the Plaza Fountain (Phase 4 §6). Gold is the cost of the matching tree node.
+	-- The angel on the Plaza Fountain (Phase 4 §6). Gold is the matching tree node's fixed price (see the header).
 	GodsBlessing = {
 		[1] = {
 			Gold = 2500,

@@ -24,7 +24,8 @@ export type Node = {
 	Level: number?, -- LEVEL nodes only
 	Name: string,
 	Description: string,
-	Gold: number,
+	Gold: number, -- the fixed price; for an income-priced node, the least it ever costs
+	IncomeMinutes: number?, -- priced as this many minutes of frontier Gold income at FloorGate (FortressTree.BaseCost)
 	Growth: number?, -- REPEATABLE cost multiplier per rank
 	LuckStep: number?, -- REPEATABLE roll luck added per rank
 	FloorGate: number, -- HighestClearedFloor required
@@ -180,6 +181,30 @@ table.insert(nodes, {
 	Gold = 50000, Growth = 1.22, LuckStep = 0.05, FloorGate = 20,
 	Requires = { "rl_4" }, System = "Forge",
 })
+
+-- Income pricing: the deep nodes cost minutes of the frontier Gold income at their own gate floor (Util/FrontierIncome,
+-- GDD §4.3), so their price keeps pace with relic Gold instead of shrinking to seconds of a late-floor run. Nodes not
+-- listed keep their fixed Gold price; listed nodes never cost less than it. The early nodes (gate 0 and 5) and the
+-- Command squad slots stay fixed so onboarding is untouched.
+local INCOME_MINUTES: { [string]: number } = {
+	rs_3 = 15, rl_3 = 15, -- gate 10
+	st_4 = 20, gp_4 = 20, mk_4 = 20, tg_4 = 20, gb_4 = 25, fp_3 = 20, -- gate 15
+	rs_4 = 30, rl_4 = 30, rl_endless = 20, -- gate 20 (rl_endless: the rank-0 price)
+	st_5 = 40, st_6 = 45, gp_5 = 45, mk_5 = 45, tg_5 = 45, gb_5 = 50, fp_4 = 45, -- gate 25 levels
+	gp_long_patrols = 60, mk_appraiser = 60, tg_veteran_drills = 60, gb_saints_favor = 60, -- gate 25 perks
+	rs_5 = 60, -- gate 30
+	fp_5 = 75, -- gate 35
+}
+for index, node in nodes do
+	local minutes = INCOME_MINUTES[node.Id]
+	if minutes then
+		local priced = table.clone(node)
+		priced.IncomeMinutes = minutes
+		nodes[index] = priced
+		INCOME_MINUTES[node.Id] = nil
+	end
+end
+assert(next(INCOME_MINUTES) == nil, "INCOME_MINUTES names a node that does not exist")
 
 local byId: { [string]: Node } = {}
 for _, node in nodes do

@@ -270,6 +270,28 @@ function RelicConfig.PayoutOf(spec: any): any
 	return spec.Payout
 end
 
+-- While GemReanchor is on, biome relic Gems are multiplied by their biome's scale: generous in the first biomes for new
+-- Masters, tapering toward the top. It steps once per biome, so a relic never pays fewer Gems than the same tier one
+-- floor lower (tests/tower-rework.spec.luau checks every floor). Floor 50 drop odds are trimmed to match (TowerFloorConfig.RelicDrops).
+RelicConfig.ReanchorGemScaleByBiome = table.freeze({ 3.50, 3.28, 3.06, 2.83, 2.61, 2.39, 2.17, 1.94, 1.72, 1.51 })
+
+local function biomeOfFloor(floor: any): number
+	if type(floor) ~= "number" or floor ~= floor or floor < 1 then return 1 end
+	return math.clamp(math.ceil(math.min(floor, 50) / 5), 1, #RelicConfig.ReanchorGemScaleByBiome)
+end
+
+-- The Gem multiplier for one relic (on top of floor scaling). 1 unless GemReanchor is on and it is a biome relic.
+-- `highestClearedFloor` is the banking Master's: a Master who has climbed past the relic's biome is paid their own
+-- biome's scale, so strong Masters gain nothing from the newcomer boost by farming low floors. Omit it for the
+-- relic's own value (billboards, duel prizes).
+function RelicConfig.GemScale(spec: any, highestClearedFloor: number?): number
+	if not (spec and spec.ReanchoredPayout and spec.BiomeIndex) or EconomyTuning.Read("GemReanchor") ~= true then
+		return 1
+	end
+	local biome = math.max(spec.BiomeIndex, if highestClearedFloor ~= nil then biomeOfFloor(highestClearedFloor) else 1)
+	return RelicConfig.ReanchorGemScaleByBiome[biome] * EconomyTuning.Read("ReanchorGemScale")
+end
+
 function RelicConfig.GetItem(itemId: string): RelicSpec?
 	return RelicConfig.Items[itemId] or RelicConfig[itemId]
 end
