@@ -988,7 +988,7 @@ local TOME_STYLES: { [string]: any }
 -- Per-artifact colour overrides and the rarity glow, applied to a cloned prefab.
 local DAGGER_STYLES: { [string]: any } = nil :: any
 
-function WeaponModelBuilder.Style(wModel: Model, weaponAssetId: string?, rarityIndex: number?)
+function WeaponModelBuilder.Style(wModel: Model, weaponAssetId: string?, rarityIndex: number?, stars: number?)
 	if weaponAssetId == "weapon_runic_longsword" then
 		for _, p in ipairs(wModel:GetDescendants()) do
 			if p:IsA("BasePart") then
@@ -1104,7 +1104,7 @@ function WeaponModelBuilder.Style(wModel: Model, weaponAssetId: string?, rarityI
 			local ArtifactCatalog = Shared and require(Shared:WaitForChild("Config"):WaitForChild("ArtifactCatalog")) :: any
 			local seed = weaponAssetId and ArtifactCatalog and ArtifactCatalog.Seeds and ArtifactCatalog.Seeds[weaponAssetId]
 			local resolvedType = (seed and seed.Type) or (if wModel:FindFirstChild("OffhandShield") then "SWORD_SHIELD" else "BOW")
-			WeaponVfx.Apply(wModel, resolvedType, rarityIndex, weaponAssetId)
+			WeaponVfx.Apply(wModel, resolvedType, rarityIndex, weaponAssetId, stars)
 		end
 	end
 end

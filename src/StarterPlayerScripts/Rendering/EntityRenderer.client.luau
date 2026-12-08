@@ -212,7 +212,7 @@ local function equipHero(model: Model, meta: any)
 	if artifactId == "" then artifactId = nil end
 	local ok, err = pcall(function()
 		if artifactId or (meta and meta.EquippedArtifactType and meta.EquippedArtifactType ~= "") then
-			HeroLoadout.Equip(model, rig, artifactId, meta.EquippedArtifactType, meta.EquippedArtifactRarity)
+			HeroLoadout.Equip(model, rig, artifactId, meta.EquippedArtifactType, meta.EquippedArtifactRarity, meta.EquippedArtifactStar)
 		else
 			HeroLoadout.Unequip(model, rig)
 		end
@@ -1240,7 +1240,9 @@ TowerRemotes.TowerEntityState.OnClientEvent:Connect(function(context,message)
      local currentArtId = node.Model:GetAttribute("EquippedArtifactId")
      local nextArtId = entry.EquippedArtifactId
      if nextArtId == "" then nextArtId = nil end
-     if currentArtId ~= nextArtId then
+     -- Re-equip on a new weapon or a promotion, so the star layers (WeaponVfxConfig.StarLayers) update.
+     local starChanged = nextArtId ~= nil and (node.Model:GetAttribute("EquippedArtifactStar") or 1) ~= (entry.EquippedArtifactStar or 1)
+     if currentArtId ~= nextArtId or starChanged then
       equipHero(node.Model, entry)
       local animator = (node :: any).HeroAnimator
       if animator then animator:SetWeaponType(node.Model:GetAttribute("EquippedArtifactType")) end

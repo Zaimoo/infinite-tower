@@ -24,7 +24,7 @@ local TowerRun = require(Shared.Util.TowerRun)
 local FortressTree = require(Shared:WaitForChild("Util"):WaitForChild("FortressTree"))
 local InventoryCapacity = require(Shared:WaitForChild("Util"):WaitForChild("InventoryCapacity"))
 local SummonLuck = require(Shared:WaitForChild("Util"):WaitForChild("SummonLuck"))
-local SummonCutsceneRules = require(Shared:WaitForChild("Util"):WaitForChild("SummonCutsceneRules"))
+local DiscoveryRules = require(Shared:WaitForChild("Util"):WaitForChild("DiscoveryRules"))
 local MirrorBanner = require(Shared:WaitForChild("Util"):WaitForChild("MirrorBanner"))
 local AnvilBanner = require(Shared:WaitForChild("Util"):WaitForChild("AnvilBanner"))
 local BannerFairness = require(Shared:WaitForChild("Util"):WaitForChild("BannerFairness"))
@@ -739,6 +739,8 @@ function DataManager.SyncProfile(player: Player, progressionOnly: boolean?)
 		end
 	end
 	DataManager.MigrateArtifactTypes(profile)
+	-- Discovery Codex safety net: grants that skip DiscoveryRules.Record (Battle Pass, wishlist, starters, /summon).
+	DiscoveryRules.Seed(profile)
 	-- Raid bosses (docs/raid-boss-plan.md §10): idempotent payout key and raid stats. Lazy, so old profiles gain it.
 	DataManager.EnsureRaidData(profile)
 	-- The Gilded Mirror and Gilded Anvil Spark counters: lazy, so old profiles gain them.
@@ -1234,6 +1236,8 @@ RequestSummonFunc.OnServerInvoke = function(player: Player, arg1: any, arg2: any
 
 	profile.Currencies.Gems -= gemCost
 	local summonedList, bestTier, luck, banner, bannerKey, isLimited = DataManager.RollSummons(player, bannerId, count)
+	-- First discoveries against the Codex, before SyncProfile sweeps the roster. Auto-fed heroes are still in the list.
+	local firstDiscovery = DiscoveryRules.Record(profile, "Heroes", summonedList)
 
 	local pityRemaining = math.max(1, banner.MaxPity - (profile[bannerKey] or 0))
 	BattlePassService.Progress(player, "Heroes", #summonedList) -- quests (GDD §4.9)
@@ -1255,6 +1259,7 @@ RequestSummonFunc.OnServerInvoke = function(player: Player, arg1: any, arg2: any
 	return {
 		Success = true,
 		Summoned = summonedList,
+		FirstDiscovery = firstDiscovery,
 		BannerId = isLimited and "A_STARS_ARRIVAL" or "CALL_OF_THE_RIFT",
 		PityRemaining = pityRemaining,
 		PermanentPityRemaining = math.max(1, HeroCatalog.PermanentBanner.MaxPity - profile.HeroPermanentPity),
@@ -1285,10 +1290,9 @@ ClaimMirrorSparkFunc.OnServerInvoke = function(player: Player, heroId: any)
 		return { Success = false, Message = "Hero inventory full" }
 	end
 	spark.Selections -= 1
-	local ownedBefore = SummonCutsceneRules.CollectOwnedTemplates(profile.Heroes)
 	local uuid, hero = DataManager.CreateHeroFromSeed(heroId :: string)
 	profile.Heroes[uuid] = hero
-	local newUUIDs = SummonCutsceneRules.StampNewMap(ownedBefore, { hero })
+	local newUUIDs = DiscoveryRules.Record(profile, "Heroes", { hero })
 	DataManager.PostBigPullNews(player, { hero })
 	DataManager.SendToast(player, string.format("Spark|%s joins your roster", hero.DisplayName), "SUCCESS")
 	DataManager.SyncProfile(player)
@@ -1386,10 +1390,9 @@ ClaimAnvilSparkFunc.OnServerInvoke = function(player: Player, choice: any)
 	if not claimed or not claimedId then
 		return { Success = false, Message = "Couldn't claim the Spark." }
 	end
-	local ownedBefore = SummonCutsceneRules.CollectOwnedTemplates(profile.Artifacts)
 	local uuid, artifact = DataManager.CreateArtifact(claimedId, 1, 8)
 	profile.Artifacts[uuid] = artifact
-	local newUUIDs = SummonCutsceneRules.StampNewMap(ownedBefore, { artifact })
+	local newUUIDs = DiscoveryRules.Record(profile, "Artifacts", { artifact })
 	DataManager.SendToast(player, string.format("Spark|%s forged in your armory", artifact.DisplayName), "SUCCESS")
 	DataManager.SyncProfile(player)
 	DataManager.FirePremiumPackReveal(player, {
@@ -2217,9 +2220,8 @@ if game:GetService("RunService"):IsStudio() then
 		local profile = player and ActiveProfiles[player]
 		if not player or not profile then return end
 		local count = if string.match(message, "^%S+%s+10") then 10 else 1
-		local ownedBefore = SummonCutsceneRules.CollectOwnedTemplates(profile.Heroes)
 		local summoned = DataManager.RollMirrorSummons(player, count)
-		local newUUIDs = SummonCutsceneRules.StampNewMap(ownedBefore, summoned)
+		local newUUIDs = DiscoveryRules.Record(profile, "Heroes", summoned)
 		local names = {}
 		for _, hero in summoned do table.insert(names, hero.DisplayName) end
 		local spark = MirrorBanner.EnsureSpark(profile)
@@ -2249,13 +2251,12 @@ if game:GetService("RunService"):IsStudio() then
 		if focusArg then
 			AnvilBanner.SetFocus(profile, string.upper(focusArg))
 		end
-		local ownedBefore = SummonCutsceneRules.CollectOwnedTemplates(profile.Artifacts)
 		local summoned, ok, err = DataManager.RollAnvilSummons(player, count)
 		if not ok then
 			DataManager.SendToast(player, "[Dev] " .. tostring(err), "WARN")
 			return
 		end
-		local newUUIDs = SummonCutsceneRules.StampNewMap(ownedBefore, summoned)
+		local newUUIDs = DiscoveryRules.Record(profile, "Artifacts", summoned)
 		local names = {}
 		for _, art in summoned do table.insert(names, art.DisplayName) end
 		local spark = AnvilBanner.EnsureSpark(profile)

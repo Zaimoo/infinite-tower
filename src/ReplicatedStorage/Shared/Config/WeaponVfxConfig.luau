@@ -15,8 +15,22 @@ export type ElementStyle = {
 	Sparks: boolean,
 }
 
+-- Persistent star-promotion layers (summon-ceremony-plan PR 5): what a weapon's ★ adds on top of its rarity look.
+export type StarLayer = {
+	Runes: boolean, -- 2★+: engraved neon rune line along the blade/shaft
+	RuneSegments: number,
+	Inlay: boolean, -- 4★+: glowing edge/fuller inlay
+	SecondTrail: boolean, -- 4★+: a second swing-trail layer
+	Motes: boolean, -- 6★+: motes orbiting the weapon (off with Reduce Motion)
+	Awakened: boolean, -- 7★: aura crown at the tip and its own hit spark
+	Glow: number, -- 0..1 brightness of the star layers
+}
+
 export type ArtifactVfxProfile = {
 	Band: VfxBand,
+	Stars: number,
+	BudgetBand: number, -- the band whose budget the rates come from: rarity band + capped star bonus
+	Layers: StarLayer,
 	Element: ElementType,
 	Color: Color3,
 	Accent: Color3,
@@ -311,28 +325,176 @@ WeaponVfxConfig.Budget = table.freeze({
 	Band6 = table.freeze({ MoteRate = 18, AuraRate = 18, LightRange = 8.5,  LightBrightness = 0.90 }),
 })
 
+WeaponVfxConfig.StarLayers = table.freeze({
+	[1] = table.freeze({ Runes = false, RuneSegments = 0, Inlay = false, SecondTrail = false, Motes = false, Awakened = false, Glow = 0 }),
+	[2] = table.freeze({ Runes = true, RuneSegments = 4, Inlay = false, SecondTrail = false, Motes = false, Awakened = false, Glow = 0.35 }),
+	[3] = table.freeze({ Runes = true, RuneSegments = 6, Inlay = false, SecondTrail = false, Motes = false, Awakened = false, Glow = 0.5 }),
+	[4] = table.freeze({ Runes = true, RuneSegments = 6, Inlay = true, SecondTrail = true, Motes = false, Awakened = false, Glow = 0.6 }),
+	[5] = table.freeze({ Runes = true, RuneSegments = 8, Inlay = true, SecondTrail = true, Motes = false, Awakened = false, Glow = 0.75 }),
+	[6] = table.freeze({ Runes = true, RuneSegments = 8, Inlay = true, SecondTrail = true, Motes = true, Awakened = false, Glow = 0.85 }),
+	[7] = table.freeze({ Runes = true, RuneSegments = 10, Inlay = true, SecondTrail = true, Motes = true, Awakened = true, Glow = 1 }),
+} :: { [number]: StarLayer })
+
+-- Stars at which the effect budget steps up one band (capped at +1, never past Band 5).
+WeaponVfxConfig.STAR_BUDGET_BONUS_AT = 4
+
+function WeaponVfxConfig.GetStarLayer(stars: number?, isGildforged: boolean?): StarLayer
+	local n = tonumber(stars) or 1
+	if n ~= n then
+		n = 1
+	end
+	local layer = WeaponVfxConfig.StarLayers[math.clamp(math.floor(n), 1, 7)]
+	if isGildforged then
+		-- Gildforged weapons keep their bespoke look: only the rune and inlay layers are added.
+		return {
+			Runes = layer.Runes,
+			RuneSegments = layer.RuneSegments,
+			Inlay = layer.Inlay,
+			SecondTrail = false,
+			Motes = false,
+			Awakened = false,
+			Glow = layer.Glow,
+		}
+	end
+	return layer
+end
+
+-- Tier signatures: one idle effect per launch tier that gives each rarity its own character on the weapon itself
+-- (pedestal, equipped heroes, workers), on top of the band glints/lights/auras above. Enhanced (high-stat)
+-- weapons add the EnhancedSignature layer. Gildforged weapons keep their bespoke Band 6 look and get neither.
+-- Anchor: "Tip" | "Core" | "Base" | "Span" (Span = base, core and tip, rate split three ways).
+-- Color: "Tier" (rarity colour), "Accent" (element accent), "White", or a Color3.
+export type EmitterSpec = {
+	Name: string,
+	Anchor: string,
+	Texture: string,
+	Rate: number,
+	Lifetime: { number },
+	Speed: { number },
+	Spread: number,
+	Size: { number }, -- start, peak, end
+	Transparency: { number }, -- start, mid, end
+	Color: any,
+	Color2: any?,
+	LightEmission: number,
+	Acceleration: Vector3?,
+	RotSpeed: number?,
+	Drag: number?,
+	Up: boolean?, -- emit upward (EmissionDirection Top) instead of all around
+	Locked: boolean?, -- LockedToPart
+}
+
+local SPARKLE = "rbxasset://textures/particles/sparkles_main.dds"
+local FIRE = "rbxasset://textures/particles/fire_main.dds"
+local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+local SPARK = "rbxassetid://243660364"
+WeaponVfxConfig.Textures = table.freeze({ Sparkle = SPARKLE, Fire = FIRE, Smoke = SMOKE, Spark = SPARK })
+
+WeaponVfxConfig.TierSignatures = table.freeze({
+	-- Common: a whetstone glint flashes along the edge now and then.
+	[1] = { Label = "Whetstone glint", Emitters = {
+		{ Name = "Vfx_SigGlint", Anchor = "Span", Texture = SPARKLE, Rate = 0.9, Lifetime = { 0.18, 0.3 }, Speed = { 0, 0 }, Spread = 0,
+			Size = { 0, 0.45, 0 }, Transparency = { 0, 0, 1 }, Color = "White", LightEmission = 1, RotSpeed = 180 },
+	} },
+	-- Uncommon: verdant wisps drift off the blade like leaves on a breeze.
+	[2] = { Label = "Verdant wisps", Emitters = {
+		{ Name = "Vfx_SigWisps", Anchor = "Span", Texture = SPARKLE, Rate = 3, Lifetime = { 1.2, 1.8 }, Speed = { 0.2, 0.5 }, Spread = 180,
+			Size = { 0.06, 0.16, 0 }, Transparency = { 1, 0.2, 1 }, Color = "Tier", Color2 = Color3.fromRGB(210, 255, 190), LightEmission = 0.8,
+			Acceleration = Vector3.new(0.4, -0.25, 0), RotSpeed = 90, Drag = 0.8 },
+	} },
+	-- Rare: static sparks crackle off the edge.
+	[3] = { Label = "Static sparks", Emitters = {
+		{ Name = "Vfx_SigSparks", Anchor = "Span", Texture = SPARK, Rate = 6, Lifetime = { 0.08, 0.16 }, Speed = { 3, 6 }, Spread = 180,
+			Size = { 0.12, 0.08, 0 }, Transparency = { 0, 0.1, 1 }, Color = "White", Color2 = "Tier", LightEmission = 1, Drag = 4 },
+	} },
+	-- Superior: arcane glyphs orbit the weapon in a slow halo.
+	[4] = { Label = "Arcane glyphs", Emitters = {
+		{ Name = "Vfx_SigGlyphs", Anchor = "Core", Texture = SPARKLE, Rate = 4, Lifetime = { 1.4, 2.0 }, Speed = { 0.4, 0.7 }, Spread = 180,
+			Size = { 0, 0.3, 0 }, Transparency = { 1, 0, 1 }, Color = "Tier", Color2 = "White", LightEmission = 1, RotSpeed = 120, Drag = 1.5, Locked = true },
+		{ Name = "Vfx_SigGlyphTip", Anchor = "Tip", Texture = SPARKLE, Rate = 1.5, Lifetime = { 0.6, 0.9 }, Speed = { 0, 0.2 }, Spread = 180,
+			Size = { 0, 0.5, 0 }, Transparency = { 1, 0, 1 }, Color = "White", Color2 = "Tier", LightEmission = 1, RotSpeed = 60 },
+	} },
+	-- Exalted: the blade burns, flames licking upward with embers.
+	[5] = { Label = "Living flame", Emitters = {
+		{ Name = "Vfx_SigFlame", Anchor = "Span", Texture = FIRE, Rate = 9, Lifetime = { 0.35, 0.6 }, Speed = { 0.6, 1.2 }, Spread = 12,
+			Size = { 0.35, 0.28, 0 }, Transparency = { 0.4, 0.55, 1 }, Color = Color3.fromRGB(255, 200, 90), Color2 = "Tier", LightEmission = 1, Up = true, RotSpeed = 40 },
+		{ Name = "Vfx_SigEmbers", Anchor = "Span", Texture = SPARK, Rate = 4, Lifetime = { 0.8, 1.3 }, Speed = { 1, 2 }, Spread = 25,
+			Size = { 0.1, 0.07, 0 }, Transparency = { 0, 0.2, 1 }, Color = Color3.fromRGB(255, 220, 140), Color2 = "Tier", LightEmission = 1, Up = true,
+			Acceleration = Vector3.new(0, 1.2, 0) },
+	} },
+	-- Legendary: a radiant halo, golden light motes rising and a slow pulse of glory.
+	[6] = { Label = "Radiant halo", Emitters = {
+		{ Name = "Vfx_SigHalo", Anchor = "Core", Texture = SPARKLE, Rate = 2, Lifetime = { 1.0, 1.4 }, Speed = { 0, 0 }, Spread = 0,
+			Size = { 1.2, 2.0, 1.6 }, Transparency = { 1, 0.78, 1 }, Color = "Tier", Color2 = "White", LightEmission = 1, Locked = true, RotSpeed = 20 },
+		{ Name = "Vfx_SigRadiance", Anchor = "Span", Texture = SPARKLE, Rate = 6, Lifetime = { 0.9, 1.4 }, Speed = { 0.8, 1.5 }, Spread = 30,
+			Size = { 0, 0.32, 0 }, Transparency = { 1, 0, 1 }, Color = Color3.fromRGB(255, 244, 200), Color2 = "Tier", LightEmission = 1, Up = true, RotSpeed = 90 },
+	} },
+	-- Mythical: a cosmic rift, dark smoke coiling around crimson lightning and star motes.
+	[7] = { Label = "Cosmic rift", Emitters = {
+		{ Name = "Vfx_SigVoid", Anchor = "Span", Texture = SMOKE, Rate = 5, Lifetime = { 0.9, 1.4 }, Speed = { 0.2, 0.5 }, Spread = 180,
+			Size = { 0.25, 0.6, 0.8 }, Transparency = { 1, 0.55, 1 }, Color = Color3.fromRGB(40, 10, 40), Color2 = Color3.fromRGB(90, 20, 60), LightEmission = 0,
+			RotSpeed = 45, Drag = 1 },
+		{ Name = "Vfx_SigLightning", Anchor = "Span", Texture = SPARK, Rate = 10, Lifetime = { 0.05, 0.1 }, Speed = { 5, 9 }, Spread = 180,
+			Size = { 0.16, 0.1, 0 }, Transparency = { 0, 0, 1 }, Color = "White", Color2 = "Tier", LightEmission = 1 },
+		{ Name = "Vfx_SigStars", Anchor = "Core", Texture = SPARKLE, Rate = 3, Lifetime = { 1.2, 1.8 }, Speed = { 0.3, 0.6 }, Spread = 180,
+			Size = { 0, 0.35, 0 }, Transparency = { 1, 0, 1 }, Color = Color3.fromRGB(255, 210, 240), Color2 = "Tier", LightEmission = 1, RotSpeed = 140, Locked = true },
+	} },
+} :: { [number]: { Label: string, Emitters: { EmitterSpec } } })
+
+-- Enhanced (high-stat) weapons: a cyan runic enchantment spiralling along the weapon, whatever the tier.
+WeaponVfxConfig.EnhancedColor = Color3.fromRGB(140, 220, 255)
+WeaponVfxConfig.EnhancedSignature = table.freeze({ Label = "Runic enchantment", Emitters = {
+	{ Name = "Vfx_EnchRunes", Anchor = "Span", Texture = SPARKLE, Rate = 4, Lifetime = { 0.7, 1.1 }, Speed = { 0.3, 0.6 }, Spread = 180,
+		Size = { 0, 0.26, 0 }, Transparency = { 1, 0, 1 }, Color = Color3.fromRGB(140, 220, 255), Color2 = "White", LightEmission = 1, RotSpeed = 200,
+		Drag = 2, Locked = true },
+	{ Name = "Vfx_EnchSheen", Anchor = "Core", Texture = SPARKLE, Rate = 0.8, Lifetime = { 0.8, 1.0 }, Speed = { 0, 0 }, Spread = 0,
+		Size = { 0.6, 1.3, 0.9 }, Transparency = { 1, 0.7, 1 }, Color = Color3.fromRGB(140, 220, 255), LightEmission = 1, Locked = true },
+} } :: { Label: string, Emitters: { EmitterSpec } })
+
+-- The signature layers for a weapon: its tier (Mythical and above share Mythical's) and, when Enhanced, the enchantment.
+function WeaponVfxConfig.GetSignatures(rarityTier: number?, isEnhanced: boolean?, isGildforged: boolean?): { { Label: string, Emitters: { EmitterSpec } } }
+	if isGildforged then
+		return {}
+	end
+	local n = tonumber(rarityTier) or 1
+	if n ~= n then
+		n = 1
+	end
+	local out = { WeaponVfxConfig.TierSignatures[math.clamp(math.floor(n), 1, 7)] }
+	if isEnhanced then
+		table.insert(out, WeaponVfxConfig.EnhancedSignature)
+	end
+	return out
+end
+
 function WeaponVfxConfig.IsGildforgedId(artifactId: string?): boolean
 	return artifactId ~= nil and GILDED_ARTIFACTS[artifactId] == true
 end
 
-function WeaponVfxConfig.GetProfile(artifactId: string?, rarityTier: number?): ArtifactVfxProfile
+function WeaponVfxConfig.GetProfile(artifactId: string?, rarityTier: number?, stars: number?): ArtifactVfxProfile
 	local tier = math.clamp(rarityTier or 1, 1, 16)
 	local isGilded = WeaponVfxConfig.IsGildforgedId(artifactId)
 	local band = if isGilded then 6 else (WeaponVfxConfig.RarityBands[tier] or 0)
+	local starCount = math.clamp(math.floor(tonumber(stars) or 1), 1, 7)
+	local starBonus = if not isGilded and starCount >= WeaponVfxConfig.STAR_BUDGET_BONUS_AT then 1 else 0
+	local budgetBand = if isGilded then 6 else math.min(band + starBonus, 5)
 	local rarityColor = WeaponVfxConfig.RarityColors[tier] or Color3.fromRGB(180, 180, 180)
 	local elemKey = (artifactId and WeaponVfxConfig.ArtifactElements[artifactId]) or "PHYSICAL"
 	local elemStyle = WeaponVfxConfig.Elements[elemKey] or WeaponVfxConfig.Elements.PHYSICAL
 
-	local bConfig = if band == 1 then WeaponVfxConfig.Budget.Band1
-		elseif band == 2 then WeaponVfxConfig.Budget.Band2
-		elseif band == 3 then WeaponVfxConfig.Budget.Band3
-		elseif band == 4 then WeaponVfxConfig.Budget.Band4
-		elseif band == 5 then WeaponVfxConfig.Budget.Band5
-		elseif band == 6 then WeaponVfxConfig.Budget.Band6
+	local bConfig = if budgetBand == 1 then WeaponVfxConfig.Budget.Band1
+		elseif budgetBand == 2 then WeaponVfxConfig.Budget.Band2
+		elseif budgetBand == 3 then WeaponVfxConfig.Budget.Band3
+		elseif budgetBand == 4 then WeaponVfxConfig.Budget.Band4
+		elseif budgetBand == 5 then WeaponVfxConfig.Budget.Band5
+		elseif budgetBand == 6 then WeaponVfxConfig.Budget.Band6
 		else nil
 
 	return {
 		Band = band,
+		Stars = starCount,
+		BudgetBand = budgetBand,
+		Layers = WeaponVfxConfig.GetStarLayer(starCount, isGilded),
 		Element = elemKey,
 		Color = if isGilded then elemStyle.PrimaryColor else rarityColor,
 		Accent = elemStyle.AccentColor,

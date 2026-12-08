@@ -373,6 +373,71 @@ function MusicController.PlayStinger(stingerKey: string, duckDuration: number?)
 	end)
 end
 
+-- Holds the current music down (to `level` of its volume, default 20%) until Unduck, or for `duration` seconds when
+-- given. Summon arrivals duck the hub music for the whole cinematic (docs/summon-ceremony-plan.md PR 4). Nested
+-- ducks share one hold: the music comes back when the last one is released.
+local duckHolds = 0
+local duckRecord: { Index: number, Key: string, Token: any, Player: Sound, Orig: number }? = nil
+
+function MusicController.Duck(duration: number?, level: number?)
+	duckHolds += 1
+	if duckHolds == 1 then
+		local index = musicChannel.activeIndex
+		local player = musicChannel.players[index]
+		if player and player.IsPlaying and musicChannel.activeKey ~= "" then
+			local orig = (player:GetAttribute("OrigVolume") :: number?) or 0.5
+			duckRecord = { Index = index, Key = musicChannel.activeKey, Token = musicChannel.tokens[index], Player = player, Orig = orig }
+			tweenChannelVolume(musicChannel, index, player, TweenInfo.new(0.35, Enum.EasingStyle.Quad), orig * math.clamp(level or 0.2, 0, 1))
+		end
+	end
+	if duration then
+		task.delay(duration, MusicController.Unduck)
+	end
+end
+
+function MusicController.Unduck(fade: number?)
+	if duckHolds <= 0 then return end
+	duckHolds -= 1
+	if duckHolds > 0 then return end
+	local rec = duckRecord
+	duckRecord = nil
+	if rec and rec.Player.IsPlaying and musicChannel.activeIndex == rec.Index and musicChannel.activeKey == rec.Key
+		and musicChannel.tokens[rec.Index] == rec.Token then
+		tweenChannelVolume(musicChannel, rec.Index, rec.Player, TweenInfo.new(fade or 1.2, Enum.EasingStyle.Quad), rec.Orig)
+	end
+end
+
+-- Plays a music cue over a duck (e.g. SummonShowcaseTheme under a FULL arrival) and returns a stop function that
+-- fades it out. Nothing plays for a cue without an uploaded id.
+function MusicController.PlayOverlay(key: string, fade: number?): () -> ()
+	local def = getDef(key)
+	local soundId, startAt = resolveDef(def)
+	if not def or not soundId or soundId == "" then
+		return function() end
+	end
+	local cue = Instance.new("Sound")
+	cue.Name = "Overlay_" .. key
+	cue.SoundId = soundId
+	cue.PlaybackSpeed = def.Pitch or 1.0
+	setStart(cue, startAt)
+	cue:SetAttribute("AudioCategory", "Music")
+	cue.SoundGroup = getMusicGroup()
+	local vol = def.Volume or 0.6
+	cue:SetAttribute("OrigVolume", vol)
+	cue.Volume = 0
+	cue.Parent = SoundService
+	cue:Play()
+	TweenService:Create(cue, TweenInfo.new(fade or 0.4), { Volume = vol }):Play()
+	local stopped = false
+	return function()
+		if stopped then return end
+		stopped = true
+		local t = TweenService:Create(cue, TweenInfo.new(fade or 0.8), { Volume = 0 })
+		t:Play()
+		t.Completed:Once(function() cue:Destroy() end)
+	end
+end
+
 function MusicController.Init()
 	if isInitialized then return end
 	isInitialized = true

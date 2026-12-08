@@ -16,8 +16,17 @@
 --      archetype (or weapon type), base stats and a NEW badge for first copies. Hero cards rise out
 --      of the circle, which stays turning behind them; artifact cards slam down over rising embers.
 --      Superior+ cards keep a foil shimmer and their rays turning behind them.
---   3. Tap anywhere to continue; a tap during a beat fast-forwards it. SKIP jumps to the results.
+--   3. Tap anywhere to continue; a tap during a beat fast-forwards it.
 --      Keyboard/gamepad: Space/Enter/A continue, B/Backspace skip or close.
+-- Ceremony pacing (docs/summon-ceremony-plan.md PR 2-3, GDD §4.1.1):
+--   * Each hero's arrival comes from SummonCutsceneRules.ResolveArrival (FULL / GLIMPSE / POSE / CARD) mapped by the
+--     Summons Ceremony level (CeremonyRules.ApplyLevel). A Quick or context-forced card offers "Watch arrival".
+--   * A 10x tease never promises more than Superior; Legendary+ cracks the circle to gold on its last charge step.
+--   * After the tease every pull plays its own summoning beat, in slot order (SummonPacing.Order). Plain repeat
+--     cards move on by themselves after a moment; shiny or new ones wait for a tap.
+--   * SKIP jumps past the repeat pulls to the next first discovery, which still plays its beat and its arrival
+--     cutscene (SummonPacing.NextNew); with no first discovery left it goes to the results.
+--   * Quick: one burst, then the results with the best card first.
 -- A 10x ends on a results grid that pops in card by card, with SUMMON AGAIN buttons when the caller
 -- passes OnAgain. Heroes and artifacts both work. Sounds/images come from UIAssets (all optional).
 
@@ -40,6 +49,9 @@ local GrimoireIcons = require(Shared:WaitForChild("Util"):WaitForChild("Grimoire
 local GrimoireSummonButton = require(Shared:WaitForChild("Util"):WaitForChild("GrimoireSummonButton"))
 local StatFormulas = require(Shared:WaitForChild("Util"):WaitForChild("StatFormulas"))
 local SummonCutsceneRules = require(Shared:WaitForChild("Util"):WaitForChild("SummonCutsceneRules"))
+local CeremonyRules = require(Shared:WaitForChild("Util"):WaitForChild("CeremonyRules"))
+local SummonPacing = require(Shared:WaitForChild("Util"):WaitForChild("SummonPacing"))
+local CeremonyClient = require(script.Parent:WaitForChild("CeremonyClient"))
 local HeroCatalog = require(Shared:WaitForChild("Config"):WaitForChild("HeroCatalog"))
 local ArtifactCatalog = require(Shared:WaitForChild("Config"):WaitForChild("ArtifactCatalog"))
 local WeaponVfxConfig = require(Shared:WaitForChild("Config"):WaitForChild("WeaponVfxConfig"))
@@ -82,6 +94,8 @@ export type Options = {
 	Currency: string?,
 	Icon: string?,
 	GetBalance: (() -> number)?,
+	CeremonyLevel: string?, -- overrides the Summons Ceremony setting
+	ForceQuick: boolean?, -- D6: a fight, bounty or duel (CeremonyClient.ForcesQuick() is also checked)
 }
 
 local function getPortalCutscene(): any
@@ -111,6 +125,10 @@ type Item = {
 	ArtifactTemplateId: string?,
 	Gildforged: boolean?,
 	Ladder: { Color3 }, -- colours the charge climbs through, ending on Color (Emphasis + 1 steps)
+	Rarity: number,
+	Arrival: string, -- after the Ceremony level: "FULL" | "GLIMPSE" | "POSE" | "CARD"
+	BaseArrival: string, -- before it, for "Watch arrival"
+	Watch: boolean, -- the card offers "Watch arrival" (a cinematic Quick or the context cut)
 }
 
 -- A shiny pull starts low and "upgrades" on the way: `low` first, `mid` only for jackpots.
@@ -168,6 +186,8 @@ local function describe(raw: any, isArtifact: boolean, isNew: boolean): Item
 				Sub = string.format("Gildforged  ·  Power %s", StatBalance.Format(math.round((ArtifactCatalog.CalculateEffectiveStats(star, rarity, nil, raw.TemplateId))))),
 				Emphasis = 2,
 				New = isNew,
+				Rarity = rarity,
+				Arrival = "CARD", BaseArrival = "CARD", Watch = false,
 			}
 		end
 		local starColor = ARTIFACT_STAR_COLOR[math.min(star, 5)]
@@ -188,6 +208,8 @@ local function describe(raw: any, isArtifact: boolean, isNew: boolean): Item
 			Sub = string.format("Weapon  ·  Power %d", math.round((ArtifactCatalog.CalculateEffectiveStats(star, rarity, nil, raw.TemplateId)))),
 			Emphasis = emphasis,
 			New = isNew,
+			Rarity = rarity,
+			Arrival = "CARD", BaseArrival = "CARD", Watch = false,
 		}
 	end
 	local tier = StatFormulas.GetHeroRarity(raw)
@@ -205,6 +227,8 @@ local function describe(raw: any, isArtifact: boolean, isNew: boolean): Item
 		Emphasis = heroEmphasis,
 		New = isNew,
 		Hero = raw,
+		Rarity = tier,
+		Arrival = "CARD", BaseArrival = "CARD", Watch = false,
 	}
 end
 
@@ -557,12 +581,19 @@ function SummonReveal.Tap(self: any)
 	end
 end
 
-function SummonReveal.WaitTap(self: any, run: number): boolean
+function SummonReveal.WaitTap(self: any, run: number, timeout: number?): boolean
 	self.WaitingForTap = true
 	self.Hint.Visible = true
 	self.Hint.TextTransparency = 1
 	tween(self.Hint, 0.4, { TextTransparency = 0 })
+	local timer: thread? = nil
+	if timeout then
+		timer = task.delay(timeout, function()
+			if self.WaitingForTap and self.Run == run then self.Advance:Fire() end
+		end)
+	end
 	self.Advance.Event:Wait()
+	if timer then pcall(task.cancel, timer) end
 	self.WaitingForTap = false
 	self.Hint.Visible = false
 	return self.Run == run
@@ -647,6 +678,16 @@ function SummonReveal.Tease(self: any, run: number, items: { Item }): boolean
 	local best = items[1]
 	for _, item in items do
 		if item.Emphasis > best.Emphasis then best = item end
+	end
+	-- Upgrade-only suspense: the hero tease never promises more than Superior (its colour and its line). A Legendary+
+	-- reveals itself through the crack at the end of its own charge instead.
+	if not self.IsArtifact then
+		local capped = SummonPacing.TeaseEmphasis(best.Emphasis)
+		if capped < best.Emphasis then
+			best = table.clone(best)
+			best.Emphasis = capped
+			best.Color = Theme.RarityColor(4)
+		end
 	end
 	local hint = 0.35 + 0.25 * best.Emphasis
 	if self.IsArtifact then
@@ -751,6 +792,17 @@ function SummonReveal.RiftCharge(self: any, run: number, item: Item, reduced: bo
 	local steps = #item.Ladder
 	for i, color in item.Ladder do
 		local last = i == steps
+		if last and item.Emphasis >= 2 and not reduced then
+			-- The crack: the circle settles on Superior purple, holds a beat, then breaks to gold.
+			if not self:Wait(run, 0.28) then return false end
+			self.Flash.BackgroundColor3 = Color3.new(1, 1, 1)
+			self.Flash.BackgroundTransparency = 0.35
+			tween(self.Flash, 0.25, { BackgroundTransparency = 1 })
+			Fx.Ring(self.Stage, CENTER, Color3.new(1, 1, 1), Z + 6, 60, 520, 0.3)
+			UIFeel.Shake(circle.Root, 6, 0.3)
+			self:Sfx("SummonPulse", 1.6)
+			UIFeel.Haptic("Impact")
+		end
 		Fx.Converge(self.Stage, CENTER, color, 8 + 2 * i, Z + 5, 230, 0.32)
 		if not self:Wait(run, 0.3) then return false end
 		circle.SetColor(color, 0.2)
@@ -850,7 +902,7 @@ function SummonReveal.Beat(self: any, run: number, item: Item, index: number?): 
 	if not charged then return false end
 
 	-- Non-walkout 10x Gilded Mirror pulls get an upgraded looking-glass crack & shatter card beat.
-	local wantsWalkout = (not self.IsArtifact) and self.WalkoutPlan ~= nil and index ~= nil and self.WalkoutPlan[index] == true
+	local wantsWalkout = (not self.IsArtifact) and item.Hero ~= nil and item.Arrival ~= "CARD"
 	local packTheme = self.Options and self.Options.PackTheme
 	if not wantsWalkout and not self.IsArtifact and (packTheme == "GILDED_MIRROR" or (self.Options and self.Options.PackKind == "GILDED_MIRROR")) then
 		Fx.MirrorFrame(self.Stage, item.Color, Color3.fromRGB(255, 224, 140), if reduced then 0.2 else 0.48, Z + 6)
@@ -870,6 +922,7 @@ function SummonReveal.Beat(self: any, run: number, item: Item, index: number?): 
 				BannerId = self.Options.BannerId,
 				IsNew = item.New,
 				ShowSkip = self.Items ~= nil and #self.Items > 1,
+				Arrival = item.Arrival :: any,
 			})
 			if self.Run ~= run then return false end
 			if self.RevealGui and self.RevealGui:IsA("ScreenGui") then
@@ -1042,11 +1095,46 @@ function SummonReveal.MiniCard(self: any, item: Item, order: number)
 		Text = item.TierName, ZIndex = Z + 7,
 	})
 	if item.New then newBadge(card, Z + 9, 18) end
+	if item.Watch and item.Hero then
+		-- "Watch arrival": the cinematic Quick (or the moment) cut, replayable from the card.
+		local watch = new("TextButton", {
+			Name = "WatchArrival", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 0, 112), Size = UDim2.fromOffset(104, 22), BorderSizePixel = 0, ZIndex = Z + 10,
+		}, card)
+		GildedGrimoire.Frame(watch, { Class = "Button", Tone = "Violet", ZIndex = Z + 10 })
+		label(watch, "Title", { Size = UDim2.fromScale(1, 1), TextSize = 11, TextColor3 = Color3.new(1, 1, 1), Text = "▶ WATCH ARRIVAL", ZIndex = Z + 12 })
+		watch.Activated:Connect(function() self:WatchArrival(item) end)
+	end
 	local pop = new("UIScale", { Scale = 0 }, card)
 	return pop, card
 end
 
-function SummonReveal.ShowResults(self: any, items: { Item })
+-- Replays a skipped or Quick-mode arrival from its results card.
+function SummonReveal.WatchArrival(self: any, item: Item)
+	local portalCutscene = getPortalCutscene()
+	if not portalCutscene or not portalCutscene.Play or self.Watching then return end
+	if CeremonyClient.ForcesQuick() then
+		UIFeel.Deny(nil)
+		return
+	end
+	self.Watching = true
+	if self.RevealGui and self.RevealGui:IsA("ScreenGui") then self.RevealGui.Enabled = false end
+	task.spawn(function()
+		pcall(function()
+			portalCutscene.Play(item.Hero, {
+				PackKind = self.Options and self.Options.PackKind,
+				BannerId = self.Options and self.Options.BannerId,
+				IsNew = item.New,
+				ShowSkip = true,
+				Arrival = (if item.BaseArrival == "CARD" then "GLIMPSE" else item.BaseArrival) :: any,
+			})
+		end)
+		self.Watching = false
+		if self.RevealGui and self.RevealGui:IsA("ScreenGui") and self.Scrim.Visible then self.RevealGui.Enabled = true end
+	end)
+end
+
+function SummonReveal.ShowResults(self: any, items: { Item }, order: { number }?)
 	local run = self.Run
 	self:StopFx()
 	self:HideRitual()
@@ -1056,9 +1144,14 @@ function SummonReveal.ShowResults(self: any, items: { Item })
 	clearGui(self.Grid)
 	local best: Item? = nil
 	local cards = {}
-	for i, item in items do
-		if not best or item.Emphasis > best.Emphasis then best = item end
-		local pop, card = self:MiniCard(item, i)
+	local slots = order or {}
+	if not order then
+		for i = 1, #items do slots[i] = i end
+	end
+	for pos, i in slots do
+		local item = items[i]
+		if not best or item.Emphasis > best.Emphasis or (item.Emphasis == best.Emphasis and item.Rarity > best.Rarity) then best = item end
+		local pop, card = self:MiniCard(item, pos)
 		table.insert(cards, { Pop = pop, Card = card, Item = item })
 	end
 	self.ResultsBest.Text = if best and best.Emphasis > 0
@@ -1218,13 +1311,34 @@ function SummonReveal.Play(self: any, list: { any }, isArtifact: boolean?, opts:
 		table.insert(items, describe(raw, isArtifact == true, markedNew))
 	end
 	self.Items = items
-	self.WalkoutPlan = if isArtifact == true
-		then nil
-		else SummonCutsceneRules.ComputeHeroWalkoutPlan(list, {
+	-- Arrivals (plan §3): the base matrix, then the Summons Ceremony level. Robux packs keep their own walk-out rules
+	-- (the level does not shorten a paid pack); a fight, bounty or duel always turns them into cards (D6).
+	local isPack = self.Options.PackKind ~= nil
+	local level = CeremonyRules.NormalizeLevel(if isPack then "FULL" else (self.Options.CeremonyLevel or CeremonyClient.Level("Summons")))
+	local forced = self.Options.ForceQuick == true or CeremonyClient.ForcesQuick()
+	self.Level = level
+	if isArtifact ~= true then
+		local arrivals = SummonCutsceneRules.ComputeArrivalPlan(list, {
 			PackKind = self.Options.PackKind,
 			BannerId = self.Options.BannerId,
 			IsNewMap = newMap,
 		})
+		for i, item in items do
+			local base = arrivals[i] or "CARD"
+			local mapped, watch = CeremonyRules.ApplyLevel(base, level, forced)
+			item.BaseArrival = base
+			item.Arrival = mapped
+			item.Watch = watch
+		end
+	end
+	local entries = {}
+	for i, item in items do
+		entries[i] = { Emphasis = item.Emphasis, Rarity = item.Rarity, Arrival = item.Arrival, New = item.New }
+	end
+	self.PacingEntries = entries
+	self.Order = SummonPacing.Order(entries)
+	self.BeatPos = 0
+	self.Watching = false
 
 	self.Results.Visible, self.Actions.Visible = false, false
 	self.Counter.Visible = #items > 1
@@ -1250,35 +1364,78 @@ function SummonReveal.Play(self: any, list: { any }, isArtifact: boolean?, opts:
 	end
 
 	task.spawn(function()
-		if #items > 1 then
-			self.Counter.Text = ""
-			if not self:Tease(run, items) then return end
-		end
-		for i, item in items do
-			if self.Run ~= run then return end
+		if #items == 1 then
 			self.Fast = false
-			self.Counter.Text = string.format("%d / %d", i, #items)
-			UIFeel.Pop(self.Counter, 0.25)
-			if not self:Beat(run, item, i) then return end
-			if #items == 1 then
-				self:ShowActions()
-				return
-			end
-			if not self.JustPlayedWalkout then
-				if not self:WaitTap(run) then return end
-			end
+			self.Counter.Text = "1 / 1"
+			if not self:Beat(run, items[1], 1) then return end
+			self:ShowActions()
+			return
 		end
-		if self.Run == run then self:ShowResults(items) end
+		self.Counter.Text = ""
+		if level == "QUICK" or forced then
+			-- Quick: one burst in the best colour, then the results with the best card first.
+			local best = items[SummonPacing.BestFirst(entries)[1]]
+			self.Flash.BackgroundColor3 = best.Color:Lerp(Color3.new(1, 1, 1), 0.45)
+			self.Flash.BackgroundTransparency = if UIFeel.ReducedMotion() then 0.6 else 0.15
+			tween(self.Flash, 0.45, { BackgroundTransparency = 1 })
+			Fx.Ring(self.Stage, CENTER, best.Color, Z + 5, 140, 900, 0.5)
+			UIFeel.Sfx(if best.Emphasis == 2 then "SummonBurstJackpot" elseif best.Emphasis == 1 then "SummonBurstRare" else "SummonBurstCommon")
+			UIFeel.Haptic(if best.Emphasis == 2 then "Impact" else "Notify")
+			if not self:Wait(run, 0.25) then return end
+			self:ShowResults(items, SummonPacing.BestFirst(entries))
+			return
+		end
+		if not self:Tease(run, items) then return end
+		self:RunBeats(run, 1)
 	end)
 end
 
--- SKIP: stop the beats and go straight to the results grid.
+-- Plays every pull's beat from position `fromPos` of self.Order, then the results.
+function SummonReveal.RunBeats(self: any, run: number, fromPos: number)
+	local items: { Item } = self.Items
+	local order: { number } = self.Order
+	for pos = fromPos, #order do
+		if self.Run ~= run then return end
+		local index = order[pos]
+		local item = items[index]
+		self.BeatPos = pos
+		self.Fast = false
+		self.Counter.Text = string.format("%d / %d", pos, #order)
+		UIFeel.Pop(self.Counter, 0.25)
+		if not self:Beat(run, item, index) then return end
+		if item.New and item.Arrival ~= "CARD" then
+			CeremonyClient.NoteSkip("Summons", false)
+		end
+		if not self.JustPlayedWalkout then
+			-- Plain repeats move on by themselves; shiny or new pulls wait for a tap.
+			local timeout = if item.Emphasis <= 0 and not item.New then 1.1 else nil
+			if not self:WaitTap(run, timeout) then return end
+		end
+	end
+	if self.Run == run then self:ShowResults(items) end
+end
+
+-- SKIP: jumps past the repeat pulls to the next first discovery (its beat and cutscene still play), or to the
+-- results when none is left (SummonPacing.NextNew).
 function SummonReveal.Skip(self: any)
 	if not self.Items or self.Actions.Visible then return end
+	CeremonyClient.NoteSkip("Summons", true)
 	self.Run += 1
 	self.Advance:Fire()
+	self.WaitingForTap = false
+	self.Hint.Visible = false
 	self.Flash.BackgroundTransparency = 1
-	self:ShowResults(self.Items)
+	self:StopFx()
+	local target = if self.Order then SummonPacing.NextNew(self.PacingEntries, self.Order, self.BeatPos) else 0
+	if target == 0 then
+		self:ShowResults(self.Items)
+		return
+	end
+	local run = self.Run
+	self.Results.Visible = false
+	clearGui(self.Grid)
+	self.Card.Visible, self.CardBack.Visible = false, false
+	task.spawn(function() self:RunBeats(run, target) end)
 end
 
 function SummonReveal.Close(self: any, isContinue: boolean?)

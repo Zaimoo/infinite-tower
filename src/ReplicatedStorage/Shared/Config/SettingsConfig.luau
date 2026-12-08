@@ -6,6 +6,8 @@ export type ThemeName = "Gold" | "Cyan" | "Purple" | "Green" | "Orange" | "Red"
 export type FontName = "Gotham" | "Arcade" | "Fredoka" | "SciFi"
 export type QualityName = "Low" | "Medium" | "High"
 export type TabName = "Overview" | "Audio" | "Graphics"
+-- How much ceremony a system plays (docs/summon-ceremony-plan.md §1 D4). Quick costs time, never information.
+export type CeremonyLevel = "FULL" | "NEW" | "QUICK"
 
 export type SettingsState = {
 	-- Audio
@@ -34,6 +36,12 @@ export type SettingsState = {
 	HighContrast: boolean,
 	LivePreview: boolean,
 	Scale: number,
+
+	-- Ceremonies (summons, Pit rituals, weapon promotions): Full, New only (default) or Quick
+	CeremonySummons: CeremonyLevel,
+	CeremonyPit: CeremonyLevel,
+	CeremonyForge: CeremonyLevel,
+	CeremonyHintShown: boolean, -- the one-time "switch to Quick?" toast after a skip streak
 
 	-- Style
 	Theme: ThemeName,
@@ -66,6 +74,11 @@ SettingsConfig.DEFAULTS = table.freeze({
 	HighContrast = false,
 	LivePreview = true,
 	Scale = 1.0,
+
+	CeremonySummons = "NEW" :: CeremonyLevel,
+	CeremonyPit = "NEW" :: CeremonyLevel,
+	CeremonyForge = "NEW" :: CeremonyLevel,
+	CeremonyHintShown = false,
 
 	Theme = "Gold" :: ThemeName, -- Gilded Grimoire antique gold
 	Font = "Fredoka" :: FontName,
@@ -125,6 +138,14 @@ SettingsConfig.FONTS = table.freeze({
 SettingsConfig.CLICK_SOUND_ID = "rbxassetid://139403951941162"
 SettingsConfig.GEAR_ICON_ID = "rbxassetid://127188165192727"
 
+SettingsConfig.CEREMONY_KEYS = table.freeze({ "CeremonySummons", "CeremonyPit", "CeremonyForge" })
+SettingsConfig.CEREMONY_LEVELS = table.freeze({ "FULL", "NEW", "QUICK" } :: { CeremonyLevel })
+SettingsConfig.CEREMONY_LABELS = table.freeze({ FULL = "Full", NEW = "New only", QUICK = "Quick" })
+
+function SettingsConfig.IsCeremonyLevel(v: any): boolean
+	return v == "FULL" or v == "NEW" or v == "QUICK"
+end
+
 local function isFiniteNumber(v: any): boolean
 	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
 end
@@ -165,6 +186,11 @@ function SettingsConfig.Sanitize(raw: any): SettingsState
 	if type(raw.LivePreview) == "boolean" then out.LivePreview = raw.LivePreview end
 
 	if isFiniteNumber(raw.Scale) then out.Scale = math.clamp(raw.Scale, 0.75, 1.25) end
+
+	for _, key in SettingsConfig.CEREMONY_KEYS do
+		if SettingsConfig.IsCeremonyLevel(raw[key]) then (out :: any)[key] = raw[key] end
+	end
+	if type(raw.CeremonyHintShown) == "boolean" then out.CeremonyHintShown = raw.CeremonyHintShown end
 
 	if raw.Theme and SettingsConfig.THEMES[raw.Theme] then
 		out.Theme = raw.Theme

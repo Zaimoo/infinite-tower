@@ -11,6 +11,8 @@ local ModalFit = require(script.Parent:WaitForChild("ModalFit"))
 local PitTabs = require(script.Parent:WaitForChild("PitTabs"))
 local UIAssets = require(script.Parent:WaitForChild("UIAssets"))
 local UIFeel = require(script.Parent:WaitForChild("UIFeel"))
+local CeremonyClient = require(script.Parent:WaitForChild("CeremonyClient"))
+local CeremonyRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("CeremonyRules"))
 local Kit = require(script.Parent:WaitForChild("Kit"))
 
 local function getPitCutscene(): any
@@ -913,13 +915,15 @@ function Promo.Confirm(self: any)
 			-- Launch the full 3D Celestial Ascension cutscene inside The Pit!
 			local cutscene = getPitCutscene()
 			local updatedHero = self.State.Heroes[recipientId] or hero
-			if cutscene and cutscene.PlayPromotion and self.Root.Parent and self.Root.Visible and updatedHero then
+			-- The Pit Ceremony level (GDD §4.1.1): Full and New only always play the ascension; Quick shows the 2D one.
+			local wantsRitual = CeremonyRules.ResolvePit(CeremonyClient.Level("Pit"), "PROMOTION", true, CeremonyClient.ForcesQuick())
+			if wantsRitual and cutscene and cutscene.PlayPromotion and self.Root.Parent and self.Root.Visible and updatedHero then
 				self.InCutscene = true
 				self:StopStoneOrbit()
 				self.Root.Visible = false
 				self.Scrim.Visible = false
 				local okCut, errCut = pcall(function()
-					cutscene.PlayPromotion({
+					local res = cutscene.PlayPromotion({
 						Hero = updatedHero,
 						StoneCount = stoneCount,
 						OldStars = oldStars,
@@ -929,6 +933,7 @@ function Promo.Confirm(self: any)
 						IsMirror = StatFormulas.IsMirror(updatedHero),
 						EquippedArtifact = equippedArt,
 					})
+					CeremonyClient.NoteSkip("Pit", type(res) == "table" and res.Skipped == true)
 				end)
 				if not okCut then
 					warn("[PromotionController] PitRitualCutscene.PlayPromotion failed:", errCut)

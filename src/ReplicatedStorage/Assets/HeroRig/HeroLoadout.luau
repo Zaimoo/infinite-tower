@@ -33,7 +33,7 @@ function HeroLoadout.Unequip(entity: Model, rig: Model)
 end
 
 -- Returns the equipped weapon type, or nil when nothing could be equipped.
-function HeroLoadout.Equip(entity: Model, rig: Model, artifactId: string?, weaponType: string?, rarityIndex: number?): string?
+function HeroLoadout.Equip(entity: Model, rig: Model, artifactId: string?, weaponType: string?, rarityIndex: number?, stars: number?): string?
 	local prefabName, resolvedType = HeroSockets.ResolvePrefab(artifactId, weaponType, ArtifactCatalog.Seeds)
 	if not prefabName or not resolvedType then
 		HeroLoadout.Unequip(entity, rig)
@@ -54,9 +54,10 @@ function HeroLoadout.Equip(entity: Model, rig: Model, artifactId: string?, weapo
 		return nil
 	end
 
-	WeaponModelBuilder.Style(weapon, artifactId, rarityIndex)
+	WeaponModelBuilder.Style(weapon, artifactId, rarityIndex, stars)
 	HeroSockets.Equip(rig, weapon, resolvedType)
 	entity:SetAttribute("EquippedArtifactId", if artifactId and artifactId ~= "" then artifactId else prefabName)
+	entity:SetAttribute("EquippedArtifactStar", stars or 1)
 	entity:SetAttribute("EquippedArtifactType", resolvedType)
 	return resolvedType
 end
