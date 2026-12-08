@@ -53,6 +53,12 @@ local ProfileMigrations = require(script.Parent:WaitForChild("ProfileMigrations"
 local ProfilePersistence = require(script.Parent:WaitForChild("ProfilePersistence"))
 local ForgeTransactions = require(script.Parent:WaitForChild("ForgeTransactions"))
 local TowerFloorService = require(script.Parent:WaitForChild("TowerFloorService"))
+local TowerActionLock = require(Shared:WaitForChild("Util"):WaitForChild("TowerActionLock"))
+-- The Master's floor from the server's own tower state (0 in the hub and on plots); hub-only remotes ask this.
+local function towerFloorOf(player: Player): number
+	local state = TowerFloorService.GetState(player)
+	return if state and type(state.FloorId) == "number" then state.FloorId else 0
+end
 local RaidConfig = require(Shared:WaitForChild("Config"):WaitForChild("RaidConfig"))
 local TowerFloorConfig = require(Shared:WaitForChild("Config"):WaitForChild("TowerFloorConfig"))
 local SettingsConfig = require(Shared:WaitForChild("Config"):WaitForChild("SettingsConfig"))
@@ -1174,6 +1180,11 @@ RequestSummonFunc.OnServerInvoke = function(player: Player, arg1: any, arg2: any
 	if not validateCallerPlotOwnership(player, targetPlot) then
 		return { Success = false, Message = "Plot ownership validation failed" }
 	end
+	-- Gem summons are hub-only (TowerActionLock): the server's floor, never the client's gate.
+	local summonOk, summonLockMessage, summonLockCode = TowerActionLock.Check("SUMMON", towerFloorOf(player))
+	if not summonOk then
+		return { Success = false, Message = summonLockMessage, Code = summonLockCode }
+	end
 	local nowSummon = os.clock()
 	if nowSummon - (lastSummonRequest[player] or -math.huge) < 0.4 then
 		return { Success = false, Message = "Slow down." }
@@ -1301,6 +1312,8 @@ WishlistSparkFunc.OnServerInvoke = function(player: Player, action: any, heroId:
 	lastWishlistRequest[player] = now
 	local profile = ActiveProfiles[player]
 	if not profile then return { Success = false, Message = "Profile not loaded" } end
+	local wishOk, wishLockMessage, wishLockCode = TowerActionLock.CheckWishlist(action, towerFloorOf(player))
+	if not wishOk then return { Success = false, Message = wishLockMessage, Code = wishLockCode } end
 	local state = BannerFairness.EnsureWishlist(profile)
 	if action == "SET" then
 		if not BannerFairness.IsWishlistChoice(heroId) then
@@ -1666,6 +1679,8 @@ RequestUpgradeArtifactFunc.OnServerInvoke = function(player: Player, targetUUID:
 	if type(targetUUID) ~= "string" or type(fodderUUIDs) ~= "table" then
 		return false, "Invalid parameters", nil
 	end
+	local forgeOk, forgeLockMessage = TowerActionLock.Check("FORGE", towerFloorOf(player))
+	if not forgeOk then return false, forgeLockMessage, nil end
 	if not OnboardingService.Require(player, "Forge") then -- toasts the unlock hint
 		return false, OnboardingService.LockedMessage("Forge", player), nil
 	end
@@ -1689,7 +1704,10 @@ end
 	elseif action ~= "EXECUTE" then
 		error("Invalid Forge action")
 	end
-	local result, committed = forgeTransactions.Execute(profile, payload, OnboardingService.IsUnlocked(player, "Forge"))
+	-- STATE / RECONCILE stay open everywhere; every EXECUTE is refused on a tower floor with a normal receipt.
+	local forgeOk, forgeLockMessage = TowerActionLock.CheckWorkbench(action, towerFloorOf(player))
+	local result, committed = forgeTransactions.Execute(profile, payload, OnboardingService.IsUnlocked(player, "Forge"),
+		if forgeOk then nil else forgeLockMessage)
 	-- The mutation and its receipt are complete before synchronization can yield or call other systems.
 	if committed then
 		task.defer(function()
@@ -2479,6 +2497,7 @@ ReforgeService.Init({
 })
 
 ForgeRollService.Init({
+	TowerFloorOf = towerFloorOf,
 	GetProfile = function(player: Player) return ActiveProfiles[player] end,
 	SyncProfile = function(player: Player, progressionOnly: boolean?) DataManager.SyncProfile(player, progressionOnly) end,
 	SendToast = DataManager.SendToast,
