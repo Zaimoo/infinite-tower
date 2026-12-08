@@ -134,6 +134,7 @@ type PedestalVisual = {
 	IdleEmitters: { ParticleEmitter },
 	IdleBeams: { Beam },
 	IdleShown: number, -- -1 unknown, 0 hidden, 1 static (Reduce Motion), 2 full
+	GlowShown: number, -- -1 unknown, 0 culled (far), 1 shown: the weapon Highlight and pedestal light
 	Phase: number,
 	Connections: { RBXScriptConnection },
 }
@@ -271,6 +272,14 @@ local function prepareWeaponForPedestal(model: Model): (number, number, { Partic
 			desc:Destroy()
 		elseif desc:IsA("ParticleEmitter") then
 			table.insert(emitters, desc)
+		elseif desc:IsA("Highlight") then
+			-- Imported weapon art can carry its own Highlight; keep it behind walls like the mesh.
+			desc.DepthMode = Enum.HighlightDepthMode.Occluded
+		elseif desc:IsA("BillboardGui") then
+			desc.AlwaysOnTop = false
+		elseif desc:IsA("Light") then
+			-- WeaponVfx / WeaponModelBuilder glows are shadowless; unshadowed they light the far side of a wall.
+			desc.Shadows = true
 		elseif desc:IsA("BasePart") then
 			desc.Anchored = true
 			desc.CanCollide = false
@@ -1146,6 +1155,7 @@ local function revealPedestalWeapon(state: PedestalVisual, playVfx: boolean)
 		state.Light.Brightness = if playVfx then state.TargetLightBrightness * 2.4 else state.TargetLightBrightness
 		state.Light.Enabled = true
 	end
+	state.GlowShown = -1 -- re-apply the distance cull to the new weapon next frame
 
 	local reduced = UIFeel.ReducedMotion()
 	if reduced or not playVfx then
@@ -1251,6 +1261,8 @@ end
 local function applyTierHighlight(cloned: Model, tier: number, targetColor: Color3)
 	if tier >= 5 then
 		local hl = Instance.new("Highlight")
+		-- Highlight defaults to AlwaysOnTop, which drew Exalted+ weapons through the castle walls.
+		hl.DepthMode = Enum.HighlightDepthMode.Occluded
 		hl.FillColor = targetColor
 		hl.OutlineColor = targetColor:Lerp(Color3.new(1, 1, 1), 0.35)
 		hl.FillTransparency = 0.88
@@ -1482,7 +1494,8 @@ local function attachPedestal(pedestal: Model)
 
 	local light = Instance.new("PointLight")
 	light.Enabled = false
-	light.Shadows = false
+	-- Shadowed so the rarity glow stops at the forge walls instead of bleeding onto their outer faces.
+	light.Shadows = true
 	light.Parent = burstPart
 
 	local burstEmitter = Instance.new("ParticleEmitter")
@@ -1619,6 +1632,7 @@ local function attachPedestal(pedestal: Model)
 		IdleEmitters = {},
 		IdleBeams = {},
 		IdleShown = -1,
+		GlowShown = -1,
 		Phase = slotIdx * 0.95,
 		Connections = {},
 	}
@@ -1867,6 +1881,18 @@ RunService.RenderStepped:Connect(function()
 		local model = state.WeaponModel
 		if not model then
 			continue
+		end
+		-- Far pedestals drop their tier Highlight and rarity light (cheap; only flips on change).
+		local glow = if dist <= VFX_CULL_DISTANCE then 1 else 0
+		if glow ~= state.GlowShown then
+			state.GlowShown = glow
+			local hl = model:FindFirstChildOfClass("Highlight")
+			if hl then
+				hl.Enabled = glow == 1
+			end
+			if state.Light then
+				state.Light.Enabled = glow == 1
+			end
 		end
 		if dist > MAX_RENDER_DISTANCE then
 			continue
