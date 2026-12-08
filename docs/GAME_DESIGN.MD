@@ -1125,6 +1125,8 @@ Potions are consumables kept in the Backpack's **Potions** tab. Drinking one sta
 ### 4.10 Store Gold Packs
 The three Robux Gold packs (`ShopConfig.Gold`: Coin Purse 19 R$, Gold Strongbox 79 R$, Dragon's Hoard 199 R$) grant the **larger** of their listed amount (100K / 520K / 1.68M) and **10 / 52 / 168 minutes of the buyer's frontier income**, so a pack keeps its value as the Master climbs instead of becoming worth less than one relic. Frontier income (`Util/FrontierIncome`) is a fixed model of base tower Gold per minute on the Master's highest cleared floor: 30 Regular and 3 Elite kills plus one banked Regular relic (the floor's Geode/Urn mix), without Market, streak, friend or potion bonuses; Floor 50 is about 1.6M Gold per minute. The server works out the amount when the receipt is granted (`ShopConfig.GrantAmount`), and the Store card shows the same number. Gem packs do not scale.
 
+**Store pack cards on small screens:** the summon packs (Star's Arrival, the Gilded Mirror, the Gilded Anvil) are laid out for the width the Store window really gets (`Util/ShopLayoutMath`, used by `Hud/ShopPanel`). A pack's hero or relic tiles stay on one row while they can be drawn at 70% of their size or more (75% for Anvil relics); below that they wrap onto more rows at full size, with the featured hero still last. Buy buttons wrap the same way (85%), the subtitle drops under the tag pill when it doesn't fit beside it, the odds and the Spark picks wrap, and each pack panel grows to fit, so nothing is cut off on a 667×375 or portrait phone. Desktop keeps the single-row layout.
+
 ## 5. BIOME BOSS ENCOUNTER DESIGN (MILESTONE FLOORS)
 
 ### 5.1 Architecture & Biome Milestone Cadence
