@@ -260,10 +260,13 @@ end
 
 -- Drop odds use three anchors: Floor 1, the start of Biome 3, and Floor 50.
 -- Tier shares use the two end floors. Whatever share is left over is the biome's shard.
+-- The Floor 50 anchors of Regulars and Elites were trimmed (0.085 -> 0.055, 0.34 -> 0.22) so late-floor grinding banks
+-- fewer, richer relics (RelicConfig.ReanchorGemScaleByBiome); Floors 1-11 are unchanged, and Alphas and Biome Bosses keep
+-- their odds.
 local RELIC_DROP_STEP = 11
 Config.RelicDrops = table.freeze({
-	REGULAR = table.freeze({ Drop = { 0.04, 0.065, 0.085 }, Heart = { 0, 0 }, Core = { 0, 0 }, Urn = { 0.12, 0.25 } }),
-	ELITE = table.freeze({ Drop = { 0.16, 0.24, 0.34 }, Heart = { 0, 0 }, Core = { 0.06, 0.15 }, Urn = { 0.30, 0.40 } }),
+	REGULAR = table.freeze({ Drop = { 0.04, 0.065, 0.055 }, Heart = { 0, 0 }, Core = { 0, 0 }, Urn = { 0.12, 0.25 } }),
+	ELITE = table.freeze({ Drop = { 0.16, 0.24, 0.22 }, Heart = { 0, 0 }, Core = { 0.06, 0.15 }, Urn = { 0.30, 0.40 } }),
 	ALPHA = table.freeze({ Drop = { 0.32, 0.40, 0.45 }, Heart = { 0.02, 0.05 }, Core = { 0, 0 }, Urn = { 0.45, 0.55 } }),
 	BOSS = table.freeze({ Drop = { 0.38, 0.44, 0.49 }, Heart = { 0.04, 0.10 }, Core = { 0, 0 }, Urn = { 0.45, 0.55 } }),
 })
@@ -307,13 +310,16 @@ function Config.RollPromotionStones(floorId: number, role: string, roll: number,
 	return drops.Min
 end
 
--- Relic payouts scale from the drop floor. Gold gains 5% and Gems gain 1% of base value per floor above Floor 1.
+-- Relic payouts scale from the drop floor. Gold gains 5% of base value per floor above the first floor of its biome
+-- (x1.00 to x1.20, restarting each biome: the biome payout table already climbs between biomes, so a tower-wide
+-- multiplier on top of it compounded to x3.45 at Floor 50). Gems gain 1% per floor above Floor 1.
 Config.RelicGoldFloorScaling = 0.05
 Config.RelicGemFloorScaling = 0.01
 
 function Config.RelicFloorMultipliers(floorId: number): (number, number)
 	if not Config.IsFloorId(floorId) then return 1, 1 end
-	return 1 + Config.RelicGoldFloorScaling * (floorId - 1), 1 + Config.RelicGemFloorScaling * (floorId - 1)
+	local floorInBiome = (floorId - 1) % Config.FloorsPerBiome
+	return 1 + Config.RelicGoldFloorScaling * floorInBiome, 1 + Config.RelicGemFloorScaling * (floorId - 1)
 end
 
 -- Gems paid straight to the killer per kill, before the floor multiplier 1 + KillGemFloorScaling * (floor - 1).

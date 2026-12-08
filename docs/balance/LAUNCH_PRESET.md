@@ -26,6 +26,7 @@ Global keys apply to every player. "At start" keys are read when a server starts
 | `RestedXpMinutesPerDay` | Player | `30` | `30` | 8 | Already at the v3 value. |
 | `RestedXpCapMinutes` | Player | `90` | `90` | 8 | Already at the v3 value. |
 | `GemReanchor` | Global | `false` | `true` | 9 | |
+| `ReanchorGemScale` | Global | `1` | `1` | 9 | Multiplier on the per-biome relic Gem scale (×3.5 to ×1.51). Raise or lower it to tune Gem income live; `0` turns the scale off. |
 | `BannerSoftPity` | Global | `false` | `true` | 10 | Updates the odds window too (`FairRates`). |
 | `WishlistSpark` | Global | `0` | `300` | 10 | |
 | `AutoSynthFodder` | Player | `false` | `true` | 11 | |

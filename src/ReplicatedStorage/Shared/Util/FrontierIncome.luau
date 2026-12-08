@@ -14,7 +14,9 @@ FrontierIncome.KillsPerMinute = table.freeze({ REGULAR = 30, ELITE = 3 })
 FrontierIncome.RelicsPerMinute = 1
 
 -- `floor` is the Master's highest cleared floor; 0, nil or anything invalid counts as Floor 1.
-function FrontierIncome.GoldPerMinute(floor: any): number
+-- `baseRelics` prices relics from their base payout table even while GemReanchor is on (the Fortress Tree uses
+-- it, so flipping GemReanchor never makes the tree cheaper).
+function FrontierIncome.GoldPerMinute(floor: any, baseRelics: boolean?): number
 	local f = if type(floor) == "number" and floor == floor then math.clamp(math.floor(floor), 1, TowerFloorConfig.FloorCount) else 1
 	local gold = 0
 	for role, kills in FrontierIncome.KillsPerMinute do
@@ -23,8 +25,9 @@ function FrontierIncome.GoldPerMinute(floor: any): number
 	local regular = TowerFloorConfig.GetKillRewards(f, "REGULAR")
 	local biome = RelicConfig.GetBiomeForFloor(f)
 	if biome then
-		local geode = RelicConfig.PayoutOf(RelicConfig.Items[biome.DropTable[1]]).Gold
-		local urn = RelicConfig.PayoutOf(RelicConfig.Items[biome.DropTable[2]]).Gold
+		local geodeSpec, urnSpec = RelicConfig.Items[biome.DropTable[1]], RelicConfig.Items[biome.DropTable[2]]
+		local geode = (if baseRelics then geodeSpec.Payout else RelicConfig.PayoutOf(geodeSpec)).Gold
+		local urn = (if baseRelics then urnSpec.Payout else RelicConfig.PayoutOf(urnSpec)).Gold
 		gold += (geode * (1 - regular.UrnChance) + urn * regular.UrnChance) * regular.RelicMultiplier * FrontierIncome.RelicsPerMinute
 	end
 	return gold

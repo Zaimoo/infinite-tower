@@ -426,7 +426,7 @@ test("Robux Gold packs grant minutes of frontier income and never less than thei
 		last = rate
 	end
 	local late = ShopConfig.GrantAmount(purse, 50)
-	assert(late == Income.Round(10 * Income.GoldPerMinute(50)) and late > 10000000, "a Floor 50 purse is ten minutes of Floor 50 income")
+	assert(late == Income.Round(10 * Income.GoldPerMinute(50)) and late > 5000000, "a Floor 50 purse is ten minutes of Floor 50 income")
 	assert(ShopConfig.GrantAmount(hoard, 50) > 16 * late, "the bigger packs keep their bonus")
 	assert(ShopConfig.GrantAmount(ShopConfig.ById("gems_15700") :: any, 50) == 15700, "Gem packs never scale")
 end)

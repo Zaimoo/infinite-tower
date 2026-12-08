@@ -10,6 +10,7 @@ from .economy import (
     apply_roll_luck,
     cumulative_hero_xp,
     expected_fodder_xp_per_pull,
+    fortress_tree_total_gold,
     frontier_per_minute,
     guard_post_rates,
     hero_promotion_cost_to_star,
@@ -478,6 +479,7 @@ def simulate_progression(cfg: I.ModelConfig, attempts: Dict[str, Dict[int, float
 
     anchors = cfg.expected_squads
     step_rows = []
+    tree_total_gold = fortress_tree_total_gold(cfg)
 
     # Track carried-over squad state [(rarity, stars, level)] and weapon (rarity, star)
     prev_floor = 0
@@ -536,7 +538,7 @@ def simulate_progression(cfg: I.ModelConfig, attempts: Dict[str, Dict[int, float
 
         # Fortress Tree slice gated by floor depth (FortressTreeConfig.FloorGate: 0, 5, 10, 15, 20, 25, 35)
         tree_share_by_floor = {1: 0.00, 5: 0.004, 10: 0.015, 15: 0.045, 20: 0.09, 25: 0.25, 30: 0.28, 35: 0.30, 40: 0.02, 45: 0.00, 50: 0.00}
-        tree_gold = I.FORTRESS_TREE_TOTAL_FIXED_GOLD * tree_share_by_floor.get(fl, 0.05)
+        tree_gold = tree_total_gold * tree_share_by_floor.get(fl, 0.05)
 
         # Forge reroll time for `copies_needed`
         pedestals = min(6, 1 + fl // 8)

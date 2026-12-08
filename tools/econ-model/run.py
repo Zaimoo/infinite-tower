@@ -153,14 +153,15 @@ def verify_live_baseline(live: Dict, prop: Dict) -> None:
     diff = live["difficulty"]
     prog = live["progression"]
 
-    # 1. Frontier income table (Floors 1, 10, 20, 30, 40, 50)
+    # 1. Frontier income table (Floors 1, 10, 20, 30, 40, 50). Gold reflects the per-biome relic Gold scaling
+    #    (TowerFloorConfig.RelicFloorMultipliers restarts each biome), which replaced the 474x-compounding curve.
     expected_income = {
         1: (3391, 144, 0.12),
-        10: (7127, 167, 0.29),
-        20: (26754, 213, 1.34),
-        30: (97077, 306, 2.39),
-        40: (422963, 377, 3.44),
-        50: (1605919, 457, 4.49),
+        10: (6746, 167, 0.29),
+        20: (19684, 213, 1.34),
+        30: (54852, 306, 2.39),
+        40: (186566, 377, 3.44),
+        50: (585825, 457, 4.49),
     }
     for row in econ["StrictCheckTable"]:
         fl = row["Floor"]
@@ -187,7 +188,7 @@ def verify_live_baseline(live: Dict, prop: Dict) -> None:
 
     # 4. XP & Fortress Tree & Banner Monte Carlo
     assert live["xp_7_10"] == 664744
-    assert econ["FortressTreeFixedGold"] == 2072700
+    assert econ["FortressTreeFixedGold"] == 35138700  # FortressTree.BaseCost over every node, live tables
     assert prog["HanMonteCarlo"]["P50Pulls"] == 1091 and prog["HanMonteCarlo"]["P90Pulls"] == 3428
     assert prog["AstreaMonteCarlo"]["P50Pulls"] == 216
 
@@ -652,7 +653,7 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         "| Sink | Live Baseline | Proposed (Option A) | Notes |",
         "| --- | ---: | ---: | --- |",
         f"| **Gold inflation (`F50 / F1`)** | **`{le['GoldInflationRatio']:.1f}x`** | **`{pe['GoldInflationRatio']:.1f}x`** | Compressed Relic Gold table keeps Hub costs meaningful |",
-        f"| **Fortress Tree fixed nodes (8 branches)** | `{_fmt(le['FortressTreeFixedGold'])}` Gold | `{_fmt(pe['FortressTreeFixedGold'])}` Gold | `{pe['FortressTreeFixedGold'] / f50_gold_min:.1f} min` of F50 income in proposed (`{le['FortressTreeFixedGold'] / l_f50_gold_min * 60:.0f} s` in live) |",
+        f"| **Fortress Tree, every node once (9 branches)** | `{_fmt(le['FortressTreeFixedGold'])}` Gold | `{_fmt(pe['FortressTreeFixedGold'])}` Gold | `{pe['FortressTreeFixedGold'] / f50_gold_min:.1f} min` of F50 income in proposed (`{le['FortressTreeFixedGold'] / l_f50_gold_min * 60:.0f} s` in live) |",
         f"| **Core Gold left unspent at F50** | `{_fmt(lp['PersonaSurplus']['Core']['Gold'])}` | `{_fmt(pp['PersonaSurplus']['Core']['Gold'])}` | `{pp['PersonaSurplus']['Core']['Gold'] / f50_gold_min / 60:.1f}h` of F50 income: Gold needs a late sink (endless `rl_endless`, Reforge, cosmetics) or a smaller late Relic curve |",
         f"| **Floor-50 squad hero promotions (5 heroes)** | `{_fmt(le['Floor50SquadHeroPromoGold'])}` G + `{le['Floor50SquadHeroPromoStones']}` Stones | `{_fmt(pe['Floor50SquadHeroPromoGold'])}` G + `{pe['Floor50SquadHeroPromoStones']}` Stones | Squad at its Floor 50 anchor |",
         f"| **Floor-50 squad weapons (5 weapons)** | **`{le['Floor50FiveWeaponsCost']['TotalCopies']}` copies** (`{_fmt(le['Floor50FiveWeaponsCost']['PedestalGold'] + le['Floor50FiveWeaponsCost']['PromoGold'])}` G) | **`{pe['Floor50FiveWeaponsCost']['TotalCopies']}` copies** (`{_fmt(pe['Floor50FiveWeaponsCost']['PedestalGold'] + pe['Floor50FiveWeaponsCost']['PromoGold'])}` G) | Option A (shipped, economy Step 6): `11` copies per weapon to `5★` (was `600` copies); the Gold gap is the pedestal price curve |",

@@ -55,8 +55,11 @@ test("Satchel tree branch chains rs_1..rs_5 with rising costs, gates, and icon",
 		if spec.Gate > 0 then
 			assert(not FortressTree.CanUnlock(tree, spec.Id, 1e9, spec.Gate - 1, unlocks), spec.Id .. " floor gate")
 		end
-		assert(not FortressTree.CanUnlock(tree, spec.Id, spec.Gold - 1, 50, unlocks), spec.Id .. " gold gate")
-		assert(FortressTree.CanUnlock(tree, spec.Id, spec.Gold, spec.Gate, unlocks), spec.Id .. " unlockable")
+		-- rs_3..rs_5 are income-priced: they cost at least their fixed Gold (FortressTree.BaseCost).
+		local cost = FortressTree.NodeCost(tree, spec.Id)
+		assert(cost >= spec.Gold and (cost == spec.Gold) == (node.IncomeMinutes == nil), spec.Id .. " price")
+		assert(not FortressTree.CanUnlock(tree, spec.Id, cost - 1, 50, unlocks), spec.Id .. " gold gate")
+		assert(FortressTree.CanUnlock(tree, spec.Id, cost, spec.Gate, unlocks), spec.Id .. " unlockable")
 		tree.Nodes[spec.Id] = true
 		assert(FortressTree.RelicSatchel(tree) == i + 1, "RelicSatchel grows to " .. (i + 1))
 		assert(RelicSatchel.Capacity(tree) == i + 1, "Capacity grows to " .. (i + 1))
@@ -201,6 +204,20 @@ test("satchel-keyed contests accumulate stolen relics and resolve over a prize l
 
 	-- Removing the last stolen id reports empty
 	assert(LootDuel.RemoveStolen(contest, 102) and not LootDuel.HasStolen(contest))
+end)
+
+test("re-anchored satchel value uses the biome Gem scale, capped by the carrier's progress", function()
+	local Tuning = require(nodes["ReplicatedStorage.Shared.Config.EconomyTuning"])
+	Tuning.Override("GemReanchor", true)
+	local urnId = RelicConfig.Biomes[1].DropTable[2]
+	local relic = { TierId = urnId, GemMultiplier = 1, RewardMultiplier = 1 }
+	local base = RelicConfig.PayoutOf(RelicConfig.GetItem(urnId)).Gems
+	assert(RelicSatchel.RelicValue(relic) == math.round(base * 3.5), "the relic's own value carries its biome's scale")
+	assert(RelicSatchel.RelicValue(relic, 3) == math.round(base * 3.5), "a newcomer banks the full scale")
+	assert(RelicSatchel.RelicValue(relic, 50) == math.round(base * 1.51), "a Floor 50 Master banks the top biome's scale")
+	assert(RelicSatchel.Value({ relic, relic }, 50) == 2 * math.round(base * 1.51))
+	Tuning.Override("GemReanchor", nil)
+	assert(RelicSatchel.RelicValue(relic, 50) == RelicConfig.GetItem(urnId).Payout.Gems, "unchanged while GemReanchor is off")
 end)
 
 print(string.format("relic-satchel.spec: %d passed", passed))
