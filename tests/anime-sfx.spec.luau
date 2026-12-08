@@ -206,4 +206,38 @@ test("Hover is its own quiet tick, not the click sample", function()
 	assert((hover.Cooldown or 0) >= 0.1, "Hover needs a cooldown so sweeping a grid does not machine-gun")
 end)
 
+test("All 6 archetypes have dedicated Basic, Special, and Skill attack SFX", function()
+	local archetypes = { "Vanguard", "Striker", "Marksman", "Berserker", "Healer", "Scholar" }
+	local tiers = {
+		{ Title = "Basic", Upper = "BASIC" },
+		{ Title = "Special", Upper = "SPECIAL" },
+		{ Title = "Skill", Upper = "SKILL" },
+	}
+	local seenKeys: { [string]: boolean } = {}
+	local seenAssetIds: { [string]: boolean } = {}
+	for _, archetype in ipairs(archetypes) do
+		for _, tier in ipairs(tiers) do
+			local key = SoundCatalog.GetArchetypeAttackKey(archetype, tier.Title)
+			assert(type(key) == "string" and key ~= "", "missing attack SFX key for " .. archetype .. " " .. tier.Title)
+			assert(SoundCatalog.GetArchetypeAttackKey(archetype, tier.Upper) == key, "uppercase tier alias mismatch for " .. archetype .. " " .. tier.Upper)
+			assert(not seenKeys[key], "duplicate archetype attack SFX key: " .. key)
+			seenKeys[key] = true
+
+			local def = SoundCatalog.Get(key)
+			assert(def ~= nil, "missing SoundCatalog entry for " .. key)
+			assert(def.Category == "SFX", "expected SFX category for " .. key)
+			assert(def.Volume > 0, "expected positive volume for " .. key)
+
+			local studioId = SoundCatalog.ResolveId(key, true)
+			local liveId = SoundCatalog.ResolveId(key, false)
+			assert(type(studioId) == "string" and string.match(studioId, "^rbxassetid://%d+$") ~= nil, "expected uploaded rbxassetid Studio ID for " .. key)
+			assert(liveId == studioId, "Studio and live IDs should match for uploaded " .. key)
+			assert(not seenAssetIds[liveId], "duplicate archetype attack asset ID " .. tostring(liveId) .. " for " .. key)
+			seenAssetIds[liveId] = true
+		end
+	end
+	assert(SoundCatalog.GetArchetypeAttackKey("Unknown", "Basic") == nil, "unknown archetype should return nil")
+	assert(SoundCatalog.GetArchetypeAttackKey("Vanguard", "Unknown") == nil, "unknown tier should return nil")
+end)
+
 print(string.format("anime-sfx: %d passed", passed))

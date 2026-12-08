@@ -40,6 +40,9 @@ local WARM_BATCH_WAIT = 2 -- seconds to let a batch decode before starting the n
 local PRELOAD_FIRST = {
 	"Click", "Hover", "WindowOpen", "TabSwitch", "Error", "ToastIn", "Reward",
 	"HitLight", "HitHeavy", "HitCrit", "HitWeak", "HitSkill", "HitIncoming", "MobDeath",
+	"VanguardBasic", "VanguardSpecial", "StrikerBasic", "StrikerSpecial",
+	"MarksmanBasic", "MarksmanSpecial", "BerserkerBasic", "BerserkerSpecial",
+	"HealerBasic", "HealerSpecial", "ScholarBasic", "ScholarSpecial",
 	"SlashSword", "SlashDagger", "BowDraw", "AirWhoosh", "KatanaUnsheath", "SwordUnsheath",
 	"MagicSpark", "LightningArc", "Heal", "AbilityActivation", "HeroSpawnLanding",
 	"FloorTeleportTransition", "BiomeBannerReveal", "CoinClink",
