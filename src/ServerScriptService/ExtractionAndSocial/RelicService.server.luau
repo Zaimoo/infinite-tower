@@ -568,6 +568,20 @@ function RelicService.GetCarriedRelicInfo(player: Player): { RelicId: number, Ti
 	return if #info > 0 then info[#info] else nil
 end
 
+-- True when any relic in this player's satchel originally belonged to someone else (a Rival or another Master).
+function RelicService.IsCarryingStolenRelic(player: Player): boolean
+	local satchel = Satchels[player]
+	if not satchel then
+		return false
+	end
+	for _, relic in ipairs(satchel) do
+		if relic.OriginalOwnerUserId ~= 0 and relic.OriginalOwnerUserId ~= player.UserId then
+			return true
+		end
+	end
+	return false
+end
+
 -- A relic this player owns lies on the ground on their floor (the guide's Bank step points at it).
 function RelicService.HasOwnRelicOnFloor(player: Player): boolean
 	local state = Tower.GetState(player)
@@ -789,6 +803,7 @@ local function bankSatchel(carrier: Player, event: string): boolean
 	local totalGems, totalGold, totalStones = 0, 0, 0
 	local totalStreakGems, totalStreakGold = 0, 0
 	local singleSpecName = ""
+	local bankedReports: { boolean } = {}
 
 	for _, relic in ipairs(snapshot) do
 		local spec = RelicConfig[relic.TierId] or RelicConfig.MANA_GEODE
@@ -809,8 +824,8 @@ local function bankSatchel(carrier: Player, event: string): boolean
 		if dm.AddPassXp and (gold > 0 or gems > 0 or stones > 0) then
 			dm.AddPassXp(carrier, "RelicBanked")
 		end
-		if dm.ReportProgress and (gold > 0 or gems > 0 or stones > 0) then
-			dm.ReportProgress(carrier, "RelicBanked", if stolen then "Stolen" else nil)
+		if gold > 0 or gems > 0 or stones > 0 then
+			table.insert(bankedReports, stolen)
 		end
 
 		-- Apex Cores / Calamity Heart: Heart news + small chance of a free Exalted Archon
@@ -845,6 +860,13 @@ local function bankSatchel(carrier: Player, event: string): boolean
 	syncCarrierAttributes(carrier)
 	refreshSatchelVisuals(carrier)
 	updateMasterMovementAttributes(carrier, os.clock())
+
+	-- Report banking after CarryingRelic attributes are cleared so OnboardingService.Push sees an empty satchel.
+	if dm.ReportProgress then
+		for _, wasStolen in ipairs(bankedReports) do
+			dm.ReportProgress(carrier, "RelicBanked", if wasStolen then "Stolen" else nil)
+		end
+	end
 
 	local count = #snapshot
 	local stoneText = if totalStones > 0

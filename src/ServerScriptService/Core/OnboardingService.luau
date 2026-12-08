@@ -194,6 +194,10 @@ function OnboardingService.Init(dependencies: Dependencies)
 				end
 			end
 			guide.Facts.Ready = true
+			if chainId == "v5" then
+				guide.Facts.Climb = true
+				guide.Facts.Haul = true
+			end
 			OnboardingService.Push(player, true)
 			dependencies.SyncProfile(player)
 		elseif guide and guide.Enabled and action == "Snooze" and type(id) == "string"
@@ -423,6 +427,7 @@ function OnboardingService.Push(player: Player, force: boolean?)
 			RivalSoon = if rivalLesson and rivalLesson.CanStart then rivalLesson.CanStart(player) else nil,
 			Floor = floor,
 			Carrying = carrying,
+			CarryingStolen = carrying and relics ~= nil and relics.IsCarryingStolenRelic ~= nil and relics.IsCarryingStolenRelic(player),
 			Wiped = floor > 0 and character ~= nil and character:GetAttribute("SquadWiped") == true,
 			BountyNearby = floor > 0 and floor <= 50 and bountyOnFloor(player, floor),
 			TravelSealed = carrying and floor > 0 and combat ~= nil and combat.IsBossLocked ~= nil and combat.IsBossLocked(player, floor),
@@ -501,10 +506,17 @@ function OnboardingService.Report(player: Player, eventName: string, detail: (st
 		id = FORGE_TREE_LESSONS[detail]
 	end
 	-- A stolen (or duel-won) relic banked after the first bank completes the Haul lesson.
-	if eventName == "RelicBanked" and detail == "Stolen" and guide.Facts.Bank then id = "Haul" end
+	-- Once Bank and Duel are both done, banking any relic also closes Haul so it cannot linger
+	-- if the Rival's relic was dropped, lost, or skipped before banking.
+	if eventName == "RelicBanked" and guide.Facts.Bank and (detail == "Stolen" or guide.Facts.Duel) then id = "Haul" end
 	if eventName == "FacilityAssigned" and type(detail) == "string" and WORKERS[detail] then id = detail end
 	local chainId = OnboardingService.ChainOf(profile)
-	local first = id ~= nil and mark(player, guide.Facts, id, if guide.Enabled then chainId else "legacy")
+	local version = if guide.Enabled then chainId else "legacy"
+	local first = id ~= nil and mark(player, guide.Facts, id, version)
+	-- Banking a stolen relic after the Rival duel satisfies Haul as well, even if Bank was not done yet.
+	if eventName == "RelicBanked" and id == "Bank" and detail == "Stolen" and guide.Facts.Duel then
+		mark(player, guide.Facts, "Haul", version)
+	end
 	if guide.Enabled then
 		if not id or not first then
 			OnboardingService.Push(player)

@@ -187,4 +187,16 @@ test("Every beat of the Rival lesson says what is happening and points at it", f
 	assert(dueling.Id == "Duel" and string.find(dueling.Description, "keep the relic", 1, true), "the duel says what winning does")
 end)
 
+test("Haul only appears for a stolen relic and never repeats on own drops after Bank is done", function()
+	local profile, guide = veteran()
+	guide.Facts.Haul = nil
+	assert(GuideLessons.Select(profile, context({ Floor = 3, Carrying = true, CarryingStolen = false })) == nil,
+		"carrying your own relic must not re-show Haul after Bank is completed")
+	local haul = GuideLessons.Select(profile, context({ Floor = 3, Carrying = true, CarryingStolen = true }))
+	assert(haul and haul.Id == "Haul", "carrying a stolen relic after Duel still shows Haul")
+	guide.Facts.Haul = true
+	assert(GuideLessons.Select(profile, context({ Floor = 3, Carrying = true, CarryingStolen = true })) == nil,
+		"once Haul is completed it never reappears")
+end)
+
 print(string.format("onboarding-guide.spec: %d passed", passed))
