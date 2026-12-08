@@ -24,6 +24,7 @@ export type Lesson = Config.Lesson
 export type Context = {
 	Floor: number,
 	Carrying: boolean,
+	CarryingStolen: boolean?, -- true when carrying a stolen relic (nil defaults to Carrying for unit tests)
 	TravelSealed: boolean?,
 	Ready: boolean,
 	CanRaid: boolean,
@@ -178,8 +179,9 @@ local function selectLesson(profile: any, context: Context): Lesson?
 		return open(lesson) and (guide.Snoozed[lesson.Id] or 0) <= now
 	end
 
-	-- v5: the relic won from the Rival goes home too.
-	if context.Carrying and rival and facts.Duel and not context.RivalActive and available(Config.Haul) then
+	-- v5: the relic won from the Rival goes home too (only while carrying a stolen relic, never own drops).
+	local carryingStolen = if context.CarryingStolen ~= nil then context.CarryingStolen else context.Carrying
+	if context.Carrying and carryingStolen and rival and facts.Duel and not context.RivalActive and available(Config.Haul) then
 		if context.TravelSealed then
 			return with(Config.Haul, { Description = "Bank it on this floor." })
 		end

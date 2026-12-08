@@ -3539,12 +3539,7 @@ local function spawnFloorAscensionPortal(floorId: number, _position: Vector3?)
 			if isMaxFloor then
 				Tower.ReturnToHub(player, travelRequest(state), true)
 			else
-				local carrying = if _G.RelicService and _G.RelicService.GetSatchel then #_G.RelicService.GetSatchel(player) else 0
-				if carrying > 0 then
-					getDataManager().SendToast(player, string.format("Ascending to Floor %d|Carrying %d %s · Bank at Sanctuary", nextFloorId, carrying, if carrying == 1 then "relic" else "relics"), "INFO")
-				end
-				-- Land on the next floor's boss platform (ApexArrival) so carried relics stay in the satchel instead of auto-banking.
-				Tower.VisitFloor(player, nextFloorId, travelRequest(state), true, "APEX")
+				Tower.VisitFloor(player, nextFloorId, travelRequest(state), true)
 			end
 		end)
 
@@ -3552,8 +3547,7 @@ local function spawnFloorAscensionPortal(floorId: number, _position: Vector3?)
 		function(player, state)
 			-- Rerunning the floor revives KO'd heroes just like transitioning floors.
 			reviveDownedOnTransition(player)
-			-- A fresh kill counter for this floor, no leftover surge pack, landing on the boss platform (ApexArrival)
-			-- so carried relics stay in the satchel until hauled back to the Sanctuary.
+			-- A fresh kill counter for this floor, no leftover surge pack, then back to the Sanctuary.
 			local progress = TowerProgress.CreateProgress(floorId)
 			ActivePlayerProgress[player] = progress
 			if FloorProgressRemote then FloorProgressRemote:FireClient(player, progress) end
@@ -3567,10 +3561,8 @@ local function spawnFloorAscensionPortal(floorId: number, _position: Vector3?)
 					end
 				end
 			end
-			local carrying = if _G.RelicService and _G.RelicService.GetSatchel then #_G.RelicService.GetSatchel(player) else 0
-			local detail = if carrying > 0 then "Kill counter reset · Haul relics to Sanctuary to bank" else "Kill counter reset"
-			getDataManager().SendToast(player, string.format("Floor %d again|%s", floorId, detail), "INFO")
-			Tower.VisitFloor(player, floorId, travelRequest(state), true, "APEX")
+			getDataManager().SendToast(player, string.format("Floor %d again|Kill counter reset", floorId), "INFO")
+			Tower.VisitFloor(player, floorId, travelRequest(state), true)
 		end)
 
 	for _, p in Players:GetPlayers() do
