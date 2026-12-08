@@ -6,8 +6,14 @@
 -- action and object text, a gold hold bar for HoldDuration prompts, and a tap/click target when
 -- the prompt is ClickablePrompt. Triggering still goes through the prompt itself, so every
 -- PromptTriggered listener (TowerController, MasterController, ...) works unchanged.
+-- Placement: the card is drawn on top of the world (AlwaysOnTop) and, every frame it is shown,
+-- pulled toward the player onto the near edge of its facility's footprint (Util/PromptPlacement),
+-- so prompts anchored inside a model (the fountain, the portals) read in front of it instead of
+-- being hidden by it. A prompt's numeric "PromptReach" attribute overrides the footprint reach.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -17,6 +23,7 @@ local Kit = require(UI:WaitForChild("Kit"))
 local UIFeel = require(UI:WaitForChild("UIFeel"))
 local Tokens = Kit.Tokens
 local New = Tokens.New
+local PromptPlacement = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("PromptPlacement"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -47,8 +54,56 @@ local function keyLabel(prompt: ProximityPrompt, inputType: Enum.ProximityPrompt
 	return string.upper(text)
 end
 
-type View = { Billboard: BillboardGui, Cleanup: { RBXScriptConnection }, ReleaseHold: (() -> ())? }
+type View = {
+	Billboard: BillboardGui,
+	Cleanup: { RBXScriptConnection },
+	ReleaseHold: (() -> ())?,
+	Anchor: Instance,
+	Box: CFrame?, -- the facility footprint (nearest Model's bounding box), captured on show
+	BoxHalf: Vector3?,
+	ReachOverride: number?,
+}
 local views: { [ProximityPrompt]: View } = {}
+
+local function anchorPosition(anchor: Instance): Vector3?
+	if anchor:IsA("Attachment") then
+		return anchor.WorldPosition
+	elseif anchor:IsA("BasePart") then
+		return anchor.Position
+	end
+	return nil
+end
+
+local function viewerPosition(): Vector3?
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then
+		return root.Position
+	end
+	local camera = workspace.CurrentCamera
+	return camera and camera.CFrame.Position
+end
+
+-- Slides the card toward the player, out of the facility it belongs to (see PromptPlacement).
+local function place(view: View)
+	local at, viewer = anchorPosition(view.Anchor), viewerPosition()
+	if not at or not viewer then
+		return
+	end
+	local reach = view.ReachOverride
+	if reach == nil then
+		local box, half = view.Box, view.BoxHalf
+		if box and half then
+			local p = box:PointToObjectSpace(at)
+			local d = box:VectorToObjectSpace(Vector3.new(viewer.X - at.X, 0, viewer.Z - at.Z))
+			reach = PromptPlacement.Reach(PromptPlacement.ExitDistance(p.X, p.Z, d.X, d.Z, half.X, half.Z))
+		else
+			reach = 0
+		end
+	end
+	local dx, dz = PromptPlacement.Offset(at.X, at.Z, viewer.X, viewer.Z, reach :: number)
+	view.Billboard.StudsOffsetWorldSpace = Vector3.new(dx, 0, dz)
+end
 
 local function hide(prompt: ProximityPrompt)
 	local view = views[prompt]
@@ -84,7 +139,7 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 
 	local touch = inputType == Enum.ProximityPromptInputType.Touch
 	local billboard = New("BillboardGui", {
-		Name = "Prompt_" .. prompt.Name, Adornee = adornee, AlwaysOnTop = false, Active = true,
+		Name = "Prompt_" .. prompt.Name, Adornee = adornee, AlwaysOnTop = true, Active = true,
 		Size = UDim2.fromOffset(360, 82), SizeOffset = Vector2.new(0, 0.5),
 		StudsOffset = Vector3.new(0, 1.8, 0), LightInfluence = 0, MaxDistance = prompt.MaxActivationDistance + 30,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling, ResetOnSpawn = false,
@@ -196,11 +251,32 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 		end))
 	end
 
-	views[prompt] = { Billboard = billboard, Cleanup = cleanup, ReleaseHold = releaseHold }
+	-- The facility's footprint: the nearest Model around the anchor (static, so measured once).
+	local box: CFrame?, boxHalf: Vector3? = nil, nil
+	local owner = (adornee :: Instance):FindFirstAncestorWhichIsA("Model")
+	if owner then
+		local ok, cf, size = pcall(owner.GetBoundingBox, owner)
+		if ok then
+			box, boxHalf = cf, size / 2
+		end
+	end
+	local override = prompt:GetAttribute("PromptReach")
+	local view: View = {
+		Billboard = billboard, Cleanup = cleanup, ReleaseHold = releaseHold, Anchor = adornee :: Instance,
+		Box = box, BoxHalf = boxHalf, ReachOverride = if type(override) == "number" then math.max(0, override) else nil,
+	}
+	views[prompt] = view
+	place(view)
 	if not UIFeel.ReducedMotion() then
 		TweenService:Create(scale, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 	end
 end
+
+RunService.Heartbeat:Connect(function()
+	for _, view in views do
+		place(view)
+	end
+end)
 
 ProximityPromptService.PromptShown:Connect(function(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInputType)
 	if prompt.Style ~= Enum.ProximityPromptStyle.Custom then return end

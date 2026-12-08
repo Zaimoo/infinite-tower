@@ -9,7 +9,7 @@
 local AngelStatue = {}
 
 local MODEL_NAME = "Facility_GodsBlessing"
-local PROMPT_VERSION = 2
+local PROMPT_VERSION = 3 -- 3: PromptReach puts the [F] card on the basin rim nearest the player
 local MARBLE = Color3.fromRGB(232, 228, 220)
 local GOLD = Color3.fromRGB(240, 196, 92)
 local LIGHT = Color3.fromRGB(255, 232, 170)
@@ -281,6 +281,11 @@ local function build(plot: Instance, level: number): Model?
 	prompt.KeyboardKeyCode, prompt.GamepadKeyCode = Enum.KeyCode.F, Enum.KeyCode.ButtonX
 	prompt.ClickablePrompt = true
 	prompt.Exclusivity = Enum.ProximityPromptExclusivity.OnePerButton
+	-- The anchor is the fountain's centre, inside the goddess statue: the client's prompt card
+	-- slides this far toward the player, to just outside the lower basin rim (UI/ActionPrompt).
+	if rim and rim:IsA("BasePart") then
+		prompt:SetAttribute("PromptReach", rim.Size.Y / 2 + 1.5)
+	end
 	prompt.Parent = interaction
 
 	model.Parent = plot
