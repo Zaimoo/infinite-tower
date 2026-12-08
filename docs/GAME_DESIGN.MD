@@ -1120,7 +1120,7 @@ Potions are consumables kept in the Backpack's **Potions** tab. Drinking one sta
 
 - **Sources:** both Battle Pass rows, and any reward that lists `Potions` (promo codes, for example). A profile holds at most 999 of each.
 - **Odds disclosure:** every odds display (`SummonLuck.ForProfile`: the summon screen, the odds modal, the Index and the Forge) includes a running Luck Potion, so the shown odds always match the roll.
-- **HUD:** each running boost shows a chip with its flask and time left beside the currency bar; tapping it opens the Backpack. The server sets each boost's end time on a player attribute (`Boost<Effect>Until`, server clock), so the client counts down without messages.
+- **HUD:** each running boost shows a compact card with its flask, bonus (`+50% GOLD`) and time left beside the currency bar; tapping it opens the Backpack. Cards share one width sized to their text (`HudLayoutMath.BoostCardWidth`, 84 to 150 px) and sit side by side, never wider than they need; when the room runs out (it always stops short of the event badge and Squad Power column), extra cards stack in rows upward, away from the squad drawer and Send Squad (`HudLayoutMath.BoostGrid`, `BoostMaxWidth`). The server sets each boost's end time on a player attribute (`Boost<Effect>Until`, server clock), so the client counts down without messages.
 - **Remote:** `Remotes.PotionRemotes.PotionRequest` (`USE` + potion id; 4 requests per second) returns `{ Ok, Message }`.
 - **Save data:** `profile.Potions = { [potionId] = count }` and `profile.Boosts = { [effect] = seconds left }` (schema v11). Loading a save repairs both: unknown ids are dropped and numbers are clamped.
 
