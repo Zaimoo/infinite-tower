@@ -99,11 +99,10 @@ HeroCatalog.LimitedBanner = {
 		[6] = 0.0030, -- 0.30% Legendary (Solaris or Rhyman): the tier's heroes split its rate evenly
 		[7] = 0.0006, -- 0.06% Mythical Astrea (Featured)
 	},
-	-- Economy Step 10 (BannerSoftPity, BannerFairness): the rates in force while the key is on, the soft-pity ramp
-	-- start, and a 50/50 for Astrea on every Exalted+ hit (live: only at hard pity).
+	-- Economy Step 10 (BannerSoftPity, BannerFairness): the rates in force while the key is on, and the soft-pity
+	-- ramp start. There is no 50/50 and no guaranteed Astrea: she only comes from her own rate.
 	FairRates = { 0.6000, 0.2450, 0.0980, 0.0400, 0.0130, 0.0032, 0.0008 },
 	SoftPityStart = 75,
-	FairFeatured5050 = true,
 	HeroesByStar = {
 		[1] = "hero_jenna",
 		[2] = "hero_velkist",

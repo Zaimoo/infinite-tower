@@ -124,7 +124,7 @@ function HeroOddsModal.new(gui: ScreenGui, banners: { [string]: any }, getProfil
 	GrimoireIcons.CloseGlyph(closeBtn, 16)
 	closeBtn.Activated:Connect(function() self:Close() end)
 
-	-- Rates box: one pill per tier, then the banner's rules and live state (50/50, Blessing).
+	-- Rates box: one pill per tier, then the banner's rules and live state (Blessing).
 	local ratesBox = new("Frame", {
 		Name = "RatesBox", Position = UDim2.fromOffset(18, 56), Size = UDim2.new(1, -36, 0, 80),
 		BackgroundColor3 = Color3.fromRGB(16, 25, 40), BorderSizePixel = 0, ZIndex = Z + 1,
@@ -203,15 +203,14 @@ function HeroOddsModal:Signature(): string
 	local banner = self.Banners[self.BannerKey]
 	local profile = self.GetProfile()
 	local copies = ownership(profile)
-	local parts = { tostring(self.BannerKey), string.format("%.6f", SummonLuck.ForProfile(profile)),
-		tostring(profile ~= nil and profile.HeroLimitedFeaturedGuarantee == true) }
+	local parts = { tostring(self.BannerKey), string.format("%.6f", SummonLuck.ForProfile(profile)) }
 	for _, id in HeroBannerOdds.Heroes(banner) do
 		table.insert(parts, tostring(copies[id] or 0))
 	end
 	return table.concat(parts, "|")
 end
 
--- Re-renders while open, but only when owned copies, Blessing luck or the 50/50 state changed.
+-- Re-renders while open, but only when owned copies or Blessing luck changed.
 function HeroOddsModal:Refresh()
 	if self.Scrim.Visible and self:Signature() ~= self.RenderedSignature then self:Render() end
 end
@@ -236,8 +235,6 @@ function HeroOddsModal:Render()
 	local tiers = HeroBannerOdds.Tiers(banner, luck)
 	local copies = ownership(profile)
 	local featuredId = banner.FeaturedHeroId or banner.HeroesByStar[banner.MaxStar]
-	local featuredSeed = HeroCatalog.Seeds[featuredId]
-	local featuredName = featuredSeed and featuredSeed.DisplayName or "the featured hero"
 
 	self.Title.Text = string.format("%s  ·  HEROES & ODDS", banner.Title)
 
@@ -267,16 +264,6 @@ function HeroOddsModal:Render()
 		banner.Cost1X, StatBalance.Format(banner.Cost10X))
 
 	local stateParts = {}
-	if banner.FeaturedHeroId then
-		if profile and profile.HeroLimitedFeaturedGuarantee == true then
-			table.insert(stateParts, string.format("<font color=\"#FFD678\"><b>Your next %s is guaranteed %s.</b></font>",
-				if BannerFairness.Featured5050(banner) then HeroCatalog.RarityName(banner.PityMinTier or 5) .. "+ hero" else "pity", featuredName))
-		else
-			table.insert(stateParts, if BannerFairness.Featured5050(banner)
-				then string.format("50/50: every %s+ hero is %s half the time; lose it and the next %s+ hero is %s.", HeroCatalog.RarityName(banner.PityMinTier or 5), featuredName, HeroCatalog.RarityName(banner.PityMinTier or 5), featuredName)
-				else string.format("50/50: an %s+ hero that isn't %s makes your next pity %s.", HeroCatalog.RarityName(banner.PityMinTier or 5), featuredName, featuredName))
-		end
-	end
 	table.insert(stateParts, if luck > 0
 		then string.format("<font color=\"#FFE296\">God's Blessing: +%s%% on every tier above Common</font>", formatPercent(luck * 100))
 		else "No God's Blessing luck active")

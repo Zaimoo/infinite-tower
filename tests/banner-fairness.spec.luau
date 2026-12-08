@@ -2,7 +2,7 @@
 -- tests/banner-fairness.spec.luau
 -- Economy Step 10 (E3, docs/balance/ECONOMY_IMPLEMENTATION_PLAN.md §13): with EconomyTuning BannerSoftPity on, the
 -- hero banners use the model's FairRates, Exalted+ odds ramp from pull 90 (Call of the Rift) and 75 (A Star's Arrival)
--- towards 50% before hard pity, and every Exalted+ hit on A Star's Arrival is a 50/50 for Astrea. WishlistSpark banks a
+-- towards 50% before hard pity. No banner has a 50/50 or a guaranteed featured hero. WishlistSpark banks a
 -- pick of any Call of the Rift Legendary or Mythical every N pulls (schema 14 saves the counter and the choice).
 -- Off, the live banners are unchanged.
 local Tuning = require(nodes["ReplicatedStorage.Shared.Config.EconomyTuning"])
@@ -26,11 +26,11 @@ local function sum(t: { number }, from: number?, to: number?): number
 	return s
 end
 
-test("Off: live rates, no soft pity, no 50/50 on every hit, no Wishlist Spark", function()
+test("Off: live rates, no soft pity, no Wishlist Spark", function()
 	assert(Tuning.Default("BannerSoftPity") == false and Tuning.Default("WishlistSpark") == 0)
 	assert(Fair.Rates(Perm) == Perm.Rates and Fair.Rates(Lim) == Lim.Rates)
 	assert(Fair.SoftPityStart(Perm) == nil and Fair.SoftPityRates(Perm.Rates, Perm, 110) == Perm.Rates)
-	assert(not Fair.Featured5050(Lim) and Fair.SparkPulls() == 0)
+	assert(Fair.SparkPulls() == 0)
 	assert(near(Odds.Tiers(Lim)[1].Rate, Lim.Rates[7]), "odds window shows the live Astrea rate")
 end)
 
@@ -40,7 +40,6 @@ test("On: FairRates are the model's v3 rates and sum to 1", function()
 	assert(near(sum(p), 1) and near(sum(l), 1))
 	assert(near(p[5], 0.0040) and near(p[7], 0.0005) and near(l[5], 0.0130) and near(l[7], 0.0008))
 	assert(Fair.SoftPityStart(Perm) == 90 and Fair.SoftPityStart(Lim) == 75)
-	assert(Fair.Featured5050(Lim) and not Fair.Featured5050(Perm))
 end)
 
 test("On: soft pity ramps Exalted+ from the start pull and stops at hard pity", function()
@@ -58,21 +57,17 @@ test("On: soft pity ramps Exalted+ from the start pull and stops at hard pity", 
 	assert(near(sum(Fair.SoftPityRates(lim, Lim, 87), 5), sum(lim, 5) + 0.42 * 13 / 25), "A Star's Arrival ramps over 25 pulls")
 end)
 
-test("On: an Exalted+ hit on A Star's Arrival is a 50/50 for Astrea", function()
-	Tuning.Override("BannerSoftPity", true)
-	local rates = Fair.Rates(Lim)
-	assert(select(1, Fair.ResolveExalted(Lim, rates, true, 0.99, 0.5)) == 7, "a lost 50/50 guarantees the featured hero")
-	local tier, featured = Fair.ResolveExalted(Lim, rates, false, 0.3, 0.5)
-	assert(tier == 7 and featured, "coin < 0.5 wins")
-	local share6 = rates[6] / (rates[5] + rates[6])
-	assert(select(1, Fair.ResolveExalted(Lim, rates, false, 0.7, share6 - 1e-6)) == 6)
-	tier, featured = Fair.ResolveExalted(Lim, rates, false, 0.7, share6 + 1e-6)
-	assert(tier == 5 and not featured)
-	-- The odds window discloses the fresh-50/50 split: Astrea holds half of the Exalted+ share.
-	local tiers = Odds.Tiers(Lim)
-	local total = 0
-	for _, t in tiers do total += t.Rate end
-	assert(near(total, 1) and near(tiers[1].Rate, 0.5 * sum(rates, 5)), "Astrea is half the Exalted+ share")
+test("No 50/50: Astrea is only ever her own rate on A Star's Arrival", function()
+	assert((Fair :: any).Featured5050 == nil and (Fair :: any).ResolveExalted == nil and (Lim :: any).FairFeatured5050 == nil)
+	for _, on in { false, true } do
+		Tuning.Override("BannerSoftPity", on)
+		local rates = Fair.Rates(Lim)
+		local tiers = Odds.Tiers(Lim)
+		local total = 0
+		for _, t in tiers do total += t.Rate end
+		assert(near(total, 1) and near(tiers[1].Rate, rates[7]), "the odds window shows Astrea's plain rate")
+		assert(near(tiers[2].Rate, rates[6]) and near(tiers[3].Rate, rates[5]), "Exalted and Legendary keep their rates")
+	end
 end)
 
 test("On: Exalted+ arrives sooner (Monte Carlo, Call of the Rift)", function()
