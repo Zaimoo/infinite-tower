@@ -62,7 +62,11 @@ test("A wipe on Floor 1 before the first clear sends the player to travel, not a
 	guide.Facts.Summon, guide.Facts.Limited, guide.Facts.Squad, guide.Facts.Visit = true, true, true, true
 	local profile: any = { Onboarding = state, Unlocks = { Tower = true }, Currencies = { Gold = 0, Gems = 0 }, Heroes = {}, Artifacts = {} }
 	local lesson = GuideLessons.Select(profile, context({ Floor = 1 }))
-	assert(lesson.Id == "Clear", "a standing squad on Floor 1 is told to clear it")
+	assert(lesson.Id == "Overdrive" and not lesson.Core)
+	guide.Facts.Recall = true -- a player may use the whistles in either order
+	assert(GuideLessons.Select(profile, context({ Floor = 1 })).Id == "Overdrive")
+	guide.Facts.Overdrive = true
+	assert(GuideLessons.Select(profile, context({ Floor = 1 })).Id == "Clear")
 	lesson = GuideLessons.Select(profile, context({ Floor = 1, Wiped = true }))
 	assert(lesson.Id == "Regroup" and lesson.Target == "Hub" and not lesson.Core, "a downed squad is told to travel")
 	guide.Snoozed.Regroup = 1000

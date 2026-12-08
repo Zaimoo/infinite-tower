@@ -17,6 +17,7 @@ export type Dependencies = {
 	GetProfile: (Player) -> any,
 	SendToast: (Player, string, string?) -> (),
 	SyncProfile: (Player) -> (),
+	SyncLight: (Player) -> (),
 	SyncRemote: RemoteEvent,
 	PitLesson: (any, boolean, boolean) -> string?,
 }
@@ -469,6 +470,7 @@ end
 
 local GUIDE_EVENTS: { [string]: string } = {
 	HeroSummoned = "Summon", LimitedSummoned = "Limited", SquadDeployed = "Squad",
+	OverdriveUsed = "Overdrive", RecallUsed = "Recall",
 	RelicStolen = "Steal", DuelWon = "Duel", DuelLesson = "Duel", ArtifactSummoned = "Roll", ArtifactUpgraded = "Upgrade",
 	ArtifactEquipped = "Equip", TreeNodeUnlocked = "Tree", RelicBanked = "Bank", RaidEntered = "Raid",
 	BountyChallenged = "Hunt", ArtifactsSold = "Sell", ArtifactReforged = "Reforge",
@@ -519,6 +521,12 @@ function OnboardingService.Report(player: Player, eventName: string, detail: (st
 	end
 	if guide.Enabled then
 		if not id or not first then
+			OnboardingService.Push(player)
+			return
+		end
+		if id == "Overdrive" or id == "Recall" then
+			-- Only a guide fact changed. Keep the combat squad in its current whistle state.
+			d.SyncLight(player)
 			OnboardingService.Push(player)
 			return
 		end

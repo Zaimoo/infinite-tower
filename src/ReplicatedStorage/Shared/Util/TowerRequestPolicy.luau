@@ -1,6 +1,13 @@
 --!strict
 local P=require(script.Parent.TowerProtocol)
 local Policy={}
+function Policy.FloorLimit(action: string, profile: any, unlockAllForTesting: boolean, floorCount: number): number
+	if unlockAllForTesting then return floorCount end
+	local cleared = if profile then profile.HighestClearedFloor or 0 else 0
+	if action == "ASSIGN" then return math.clamp(cleared, 0, floorCount) end
+	local reached = if profile then profile.MaxFloorReached else nil
+	return math.clamp(reached or (cleared + 1), 1, floorCount)
+end
 local actions={VISIT=true,HUB=true,ASSIGN=true,RECALL=true,PRESENCE_SUBSCRIBE=true,PRESENCE_UNSUBSCRIBE=true,RESYNC=true,CANCEL=true,SPECTATE_SQUAD=true,UNSPECTATE_SQUAD=true}
 local fields={ContractVersion=true,RequestId=true,Action=true,FloorId=true,CharacterGeneration=true,ExpectedLocationRevision=true,ExpectedSquadRevision=true,
 	CancelRequestId=true,ServerSessionId=true,RoomGeneration=true,ViewEpoch=true}

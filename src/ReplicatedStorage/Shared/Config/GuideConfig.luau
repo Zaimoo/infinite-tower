@@ -49,6 +49,8 @@ local Lessons: { [string]: Lesson } = {
 	Synthesis = lesson("Synthesis", "Level up a hero", "Go to The Pit.", "Feed a spare hero", "ThePit", { Gems = 250 }),
 
 	-- Conditional --------------------------------------------------------------------------------
+	Overdrive = lesson("Overdrive", "Use Overdrive", "Speed up your squad's attacks.", "Use Overdrive"),
+	Recall = lesson("Recall", "Use Recall", "Call your squad back to dodge hits.", "Use Recall"),
 	Ready = lesson("Ready", "Ready your squad", "Place a rested hero.", "Pick a hero", "Squad"),
 	Recruit = lesson("Recruit", "Summon a spare hero", "Go to the Summoning Altar.", "Summon here", "Summoning"),
 	Bank = lesson("Bank", "Bank your relic", "Carry it to a sanctuary.", nil, "Bank"),
@@ -123,7 +125,7 @@ local ordered: { Lesson } = {}
 for _, id in Chains.v5 do
 	if id ~= "Bank" then table.insert(ordered, Lessons[id]) end
 end
-for _, id in { "Bank", "Climb", "Haul", "Regroup", "Ascend", "Hunt", "Banner", "Upgrade", "Pedestal", "RollLuck", "Promotion",
+for _, id in { "Overdrive", "Recall", "Bank", "Climb", "Haul", "Regroup", "Ascend", "Hunt", "Banner", "Upgrade", "Pedestal", "RollLuck", "Promotion",
 	"Market", "TrainingGrounds", "GodsBlessing", "Raid", "Sell", "Reforge" } do table.insert(ordered, Lessons[id]) end
 GuideConfig.Ordered = table.freeze(ordered)
 

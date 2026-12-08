@@ -2425,6 +2425,7 @@ end
 OnboardingService.Init({
 	GetProfile = function(player: Player) return ActiveProfiles[player] end,
 	SendToast = DataManager.SendToast,
+	SyncLight = DataManager.SyncLight,
 	SyncProfile = function(player: Player) DataManager.SyncProfile(player) end,
 	SyncRemote = OnboardingSyncEvent,
 	PitLesson = function(profile: any, promotion: boolean, synthesis: boolean): string?

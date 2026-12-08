@@ -35,7 +35,7 @@ local Steps: { Step } = {
 	{
 		Id = "step_floor1",
 		Title = "Clear Floor 1 of the Tower",
-		Description = "Defeat the Floor 1 boss in the Infinite Tower",
+		Description = "Use Overdrive to attack faster and Recall to dodge the boss.",
 		Event = "FloorCleared",
 		TargetCount = 1,
 		Unlocks = { "Forge" },
