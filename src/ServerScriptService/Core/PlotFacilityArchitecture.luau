@@ -460,147 +460,359 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 	if importedTemplate and importedTemplate:IsA("Model") then
 		local clonedMeshModel = importedTemplate:Clone()
-		-- Imported FBX has front along -Z and rear corner wedge along +Z; rotate 180 deg so Front is +Z (facing Plot Center)
+
+		-- Detect v2 multi-mesh Gothic Astral Gateway vs legacy single-mesh FBX
+		local v2Center = clonedMeshModel:FindFirstChild("Portal_Frame_CenterArch", true)
+		local v2LeftSpire = clonedMeshModel:FindFirstChild("Portal_Frame_LeftSpire", true)
+		local v2RightSpire = clonedMeshModel:FindFirstChild("Portal_Frame_RightSpire", true)
+		local isV2Gothic = (v2Center ~= nil) or (v2LeftSpire ~= nil) or (v2RightSpire ~= nil)
+
+		-- Place at centerCF with default 180-deg flip (FBX front -Z -> Roblox front +Z)
 		clonedMeshModel:PivotTo(centerCF * CFrame.Angles(0, math.pi, 0))
 
-		local frameMesh = clonedMeshModel:FindFirstChild("Portal_Frame_StaticMesh", true)
-		local doorsGroup = clonedMeshModel:FindFirstChild("Portal_Doors_ClosedMesh", true)
-		local vortexMesh = clonedMeshModel:FindFirstChild("Portal_Active_VortexMesh", true)
+		-- Auto-verify facing & align ground/center/wall-contact cleanly regardless of Studio import pivot
+		local conduitsProbe = clonedMeshModel:FindFirstChild("Portal_Rune_Conduits", true)
+		local backingProbe = clonedMeshModel:FindFirstChild("Portal_Backing_Shield", true)
+		if conduitsProbe and conduitsProbe:IsA("BasePart") and backingProbe and backingProbe:IsA("BasePart") then
+			local conduitsLocalZ = centerCF:PointToObjectSpace(conduitsProbe.Position).Z
+			local backingLocalZ = centerCF:PointToObjectSpace(backingProbe.Position).Z
+			if conduitsLocalZ < backingLocalZ then
+				clonedMeshModel:PivotTo(clonedMeshModel:GetPivot() * CFrame.Angles(0, math.pi, 0))
+			end
+		end
 
-		if doorsGroup then
-			doorsGroup.Parent = model
-			for _, leafInfo in ipairs({
-				{ Name = "Portal_Door_Left", IsLeft = true, HingeX = -5.5 },
-				{ Name = "Portal_Door_Right", IsLeft = false, HingeX = 5.5 },
-			}) do
-				local leaf = doorsGroup:FindFirstChild(leafInfo.Name, true)
-				if leaf and leaf:IsA("BasePart") then
-					leaf.Anchored = true
-					leaf.CanCollide = false
-					leaf.Material = Enum.Material.Metal
-					leaf.Color = zone2Obsidian
-
-					local closedCF = leaf.CFrame
-					local hingeCF = centerCF * CFrame.new(leafInfo.HingeX, closedCF.Position.Y - centerCF.Position.Y, 3.6)
-					local relToHinge = hingeCF:ToObjectSpace(closedCF)
-					-- Swing outwards (+Z toward courtyard): Left door (-X hinge, dx>0) uses -80 deg, Right door (+X hinge, dx<0) uses +80 deg
-					local openAngle = math.rad(if leafInfo.IsLeft then -80 else 80)
-					local openCF = (hingeCF * CFrame.Angles(0, openAngle, 0)) * relToHinge
-
-					leaf:SetAttribute("ClosedCFrame", closedCF)
-					leaf:SetAttribute("OpenCFrame", openCF)
-					leaf:SetAttribute("HingeCFrame", hingeCF)
-					leaf:SetAttribute("OpenAngleRad", openAngle)
+		if isV2Gothic then
+			local minX, maxX = math.huge, -math.huge
+			local minY = math.huge
+			for _, desc in ipairs(clonedMeshModel:GetDescendants()) do
+				if desc:IsA("BasePart") then
+					local relCF = centerCF:ToObjectSpace(desc.CFrame)
+					local hs = desc.Size * 0.5
+					for _, sx in ipairs({ -1, 1 }) do
+						for _, sy in ipairs({ -1, 1 }) do
+							for _, sz in ipairs({ -1, 1 }) do
+								local pt = relCF:PointToWorldSpace(V(sx * hs.X, sy * hs.Y, sz * hs.Z))
+								if pt.X < minX then minX = pt.X end
+								if pt.X > maxX then maxX = pt.X end
+								if pt.Y < minY then minY = pt.Y end
+							end
+						end
+					end
 				end
 			end
-			-- Glowing vertical center seam between the closed MeshPart doors
-			part(doorsGroup, "CenterSeamNeon", V(0.18, 18.8, 1.12), centerCF * CFrame.new(0, 11.4, 3.70), zone4Vortex, Enum.Material.Neon, false)
+
+			local targetBackZ = -0.85
+			local curBackZ = if backingProbe and backingProbe:IsA("BasePart")
+				then centerCF:PointToObjectSpace(backingProbe.Position).Z
+				else targetBackZ
+			local shiftLocal = V(
+				if minX < math.huge then -((minX + maxX) * 0.5) else 0,
+				if minY < math.huge then -minY else 0,
+				targetBackZ - curBackZ
+			)
+			if shiftLocal.Magnitude > 0.001 then
+				local worldDelta = centerCF:VectorToWorldSpace(shiftLocal)
+				for _, desc in ipairs(clonedMeshModel:GetDescendants()) do
+					if desc:IsA("BasePart") then
+						desc.CFrame = desc.CFrame + worldDelta
+					end
+				end
+			end
 		end
 
+		local frameGroup = Instance.new("Model")
+		frameGroup.Name = "Portal_Frame_StaticMesh"
+		frameGroup.Parent = model
+
+		local function hasPBRAppearance(bp: BasePart): boolean
+			if bp:FindFirstChildOfClass("SurfaceAppearance") ~= nil then
+				return true
+			end
+			if bp:IsA("MeshPart") and bp.TextureID ~= "" then
+				return true
+			end
+			return false
+		end
+
+		local frameNames = {
+			"Portal_Frame_StaticMesh",
+			"Portal_Frame_CenterArch",
+			"Portal_Frame_LeftSpire",
+			"Portal_Frame_RightSpire",
+		}
+		for _, fname in ipairs(frameNames) do
+			local fPart = clonedMeshModel:FindFirstChild(fname, true)
+			if fPart and fPart:IsA("BasePart") then
+				fPart.Anchored = true
+				fPart.CanCollide = true
+				fPart.CastShadow = true
+				if not hasPBRAppearance(fPart) then
+					fPart.Material = Enum.Material.Slate
+					fPart.Color = zone1Ashlar
+				else
+					fPart.Material = Enum.Material.SmoothPlastic
+					fPart.Color = Color3.fromRGB(255, 255, 255)
+				end
+				fPart.Parent = frameGroup
+				if not frameGroup.PrimaryPart then
+					frameGroup.PrimaryPart = fPart
+				end
+			end
+		end
+
+		local conduitsPart = clonedMeshModel:FindFirstChild("Portal_Rune_Conduits", true)
+		if conduitsPart and conduitsPart:IsA("BasePart") then
+			for _, sa in ipairs(conduitsPart:GetChildren()) do
+				if sa:IsA("SurfaceAppearance") then
+					sa:Destroy()
+				end
+			end
+			conduitsPart.Anchored = true
+			conduitsPart.CanCollide = false
+			conduitsPart.CastShadow = false
+			conduitsPart.Material = Enum.Material.Neon
+			conduitsPart.Color = zone4Vortex
+			conduitsPart.Parent = frameGroup
+		end
+
+		local doorsGroup = Instance.new("Model")
+		doorsGroup.Name = "Portal_Doors_ClosedMesh"
+		doorsGroup.Parent = model
+
+		for _, leafInfo in ipairs({
+			{ Name = "Portal_Door_Left", IsLeft = true, DefaultHingeX = -5.38 },
+			{ Name = "Portal_Door_Right", IsLeft = false, DefaultHingeX = 5.38 },
+		}) do
+			local leaf = clonedMeshModel:FindFirstChild(leafInfo.Name, true)
+			if leaf and leaf:IsA("BasePart") then
+				leaf.Anchored = true
+				leaf.CanCollide = false
+				leaf.CastShadow = true
+				if not hasPBRAppearance(leaf) then
+					leaf.Material = Enum.Material.Metal
+					leaf.Color = zone2Obsidian
+				else
+					leaf.Material = Enum.Material.SmoothPlastic
+					leaf.Color = Color3.fromRGB(255, 255, 255)
+				end
+				leaf.Parent = doorsGroup
+
+				local closedCF = leaf.CFrame
+				local relCenter = centerCF:PointToObjectSpace(closedCF.Position)
+				local relCF = centerCF:ToObjectSpace(closedCF)
+				local hs = leaf.Size * 0.5
+				local outerX = if leafInfo.IsLeft then math.huge else -math.huge
+				for _, sx in ipairs({ -1, 1 }) do
+					for _, sz in ipairs({ -1, 1 }) do
+						local pt = relCF:PointToWorldSpace(V(sx * hs.X, 0, sz * hs.Z))
+						if leafInfo.IsLeft then
+							if pt.X < outerX then outerX = pt.X end
+						else
+							if pt.X > outerX then outerX = pt.X end
+						end
+					end
+				end
+				local hingeX = if math.abs(outerX) < 100 then outerX else leafInfo.DefaultHingeX
+				local hingeCF = centerCF * CFrame.new(hingeX, relCenter.Y, relCenter.Z)
+				local relToHinge = hingeCF:ToObjectSpace(closedCF)
+				local openAngle = math.rad(if leafInfo.IsLeft then -78 else 78)
+				local openCF = (hingeCF * CFrame.Angles(0, openAngle, 0)) * relToHinge
+
+				leaf:SetAttribute("ClosedCFrame", closedCF)
+				leaf:SetAttribute("OpenCFrame", openCF)
+				leaf:SetAttribute("HingeCFrame", hingeCF)
+				leaf:SetAttribute("OpenAngleRad", openAngle)
+			end
+		end
+
+		local seamZ = if isV2Gothic then 3.45 else 3.70
+		part(doorsGroup, "CenterSeamNeon", V(0.14, 18.4, 0.58), centerCF * CFrame.new(0, 11.3, seamZ), zone4Vortex, Enum.Material.Neon, false)
+
+		local vortexContainer = Instance.new("Model")
+		vortexContainer.Name = "Portal_Active_VortexMesh"
+		vortexContainer.Parent = model
+
+		local backingMesh = clonedMeshModel:FindFirstChild("Portal_Backing_Shield", true)
+		if backingMesh and backingMesh:IsA("BasePart") then
+			backingMesh.Name = "BackingWallShield"
+			backingMesh.Anchored = true
+			backingMesh.CanCollide = false
+			backingMesh.Material = Enum.Material.Slate
+			backingMesh.Color = zone1Slate
+			backingMesh.Parent = vortexContainer
+		else
+			part(vortexContainer, "BackingWallShield", V(12.6, 19.8, 0.45), centerCF * CFrame.new(0, 11.4, -1.65), zone1Slate, Enum.Material.Slate, false)
+		end
+
+		local vortexMesh = clonedMeshModel:FindFirstChild("Portal_Active_VortexMesh", true)
 		if vortexMesh and vortexMesh:IsA("BasePart") then
+			vortexMesh.Name = "PortalVortexSurface"
 			vortexMesh.Anchored = true
 			vortexMesh.CanCollide = false
-			vortexMesh.Material = Enum.Material.Neon
-			vortexMesh.Color = zone4Vortex
-			vortexMesh.Transparency = 0.12
-			vortexMesh.Parent = model
+			vortexMesh.CastShadow = false
+			if hasPBRAppearance(vortexMesh) then
+				vortexMesh.Material = Enum.Material.SmoothPlastic
+				vortexMesh.Color = Color3.fromRGB(255, 255, 255)
+				vortexMesh.Transparency = 0.02
+			else
+				vortexMesh.Material = Enum.Material.Neon
+				vortexMesh.Color = zone4Vortex
+				vortexMesh.Transparency = 0.12
+			end
+			vortexMesh.Parent = vortexContainer
+			vortexContainer.PrimaryPart = vortexMesh
 		end
 
-		if frameMesh and frameMesh:IsA("BasePart") then
-			frameMesh.Anchored = true
-			frameMesh.CanCollide = true
-			frameMesh.Material = Enum.Material.Slate
-			frameMesh.Color = zone1Ashlar
-			frameMesh.Parent = model
+		local runeRingMesh = clonedMeshModel:FindFirstChild("Portal_RuneRing_Disc", true)
+		if runeRingMesh and runeRingMesh:IsA("BasePart") then
+			runeRingMesh.Anchored = true
+			runeRingMesh.CanCollide = false
+			runeRingMesh.CastShadow = false
+			local ringSA = runeRingMesh:FindFirstChildOfClass("SurfaceAppearance")
+			local ringImageId = if ringSA and ringSA.ColorMap ~= "" then ringSA.ColorMap else ""
+			if ringSA then
+				ringSA.AlphaMode = Enum.AlphaMode.Transparency
+			end
+			if ringImageId ~= "" then
+				runeRingMesh.Transparency = 1
+				if ringSA then
+					ringSA:Destroy()
+				end
+				for _, face in ipairs({ Enum.NormalId.Front, Enum.NormalId.Back }) do
+					local sg = Instance.new("SurfaceGui")
+					sg.Name = "RuneRingGlowGui_" .. face.Name
+					sg.Face = face
+					sg.LightInfluence = 0
+					sg.Brightness = 2.8
+					sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+					sg.CanvasSize = Vector2.new(512, 512)
+					sg.AlwaysOnTop = false
+					sg.Parent = runeRingMesh
+
+					local img = Instance.new("ImageLabel")
+					img.Name = "RuneHaloImage"
+					img.Size = UDim2.fromScale(1, 1)
+					img.BackgroundTransparency = 1
+					img.Image = ringImageId
+					img.ImageColor3 = Color3.fromRGB(165, 245, 255)
+					img.Parent = sg
+				end
+			else
+				runeRingMesh.Material = Enum.Material.SmoothPlastic
+				runeRingMesh.Color = Color3.fromRGB(255, 255, 255)
+			end
+			runeRingMesh.Parent = vortexContainer
+			runeRingMesh:SetAttribute("SpinAxis", "PortalForward")
 		end
 
 		clonedMeshModel:Destroy()
 
-		-- Add Neon Rune Inlays, Floor Conduits & Light-Tight Backing Shield around the imported 3D MeshParts
-		local inlaysGroup = Instance.new("Folder")
-		inlaysGroup.Name = "Portal_Neon_Inlays"
-		inlaysGroup.Parent = model
+		if isV2Gothic then
+			local vfxHost = part(vortexContainer, "VortexBeamHost", V(0.2, 0.2, 0.2), centerCF * CFrame.new(0, 11.4, 0.75), zone4Vortex, Enum.Material.SmoothPlastic, false)
+			vfxHost.Transparency = 1
+			vfxHost.CastShadow = false
 
-		-- Light-tight dark backing shield behind the vortex so players never see behind the corner wall
-		part(inlaysGroup, "BackingWallShield", V(13.2, 20.2, 0.50), centerCF * CFrame.new(0, 11.6, -2.35), zone1Slate, Enum.Material.Slate, false)
+			local arcSpecs = {
+				{ A = V(-4.8,  5.6, 0.1), B = V(-1.6,  8.4, 0.1), Curve0 =  2.4, Curve1 = -1.8 },
+				{ A = V( 4.8,  5.6, 0.1), B = V( 1.6,  8.4, 0.1), Curve0 = -2.4, Curve1 =  1.8 },
+				{ A = V(-5.1, -1.5, 0.1), B = V(-4.4,  4.8, 0.1), Curve0 =  1.8, Curve1 = -2.2 },
+				{ A = V( 5.1, -1.5, 0.1), B = V( 4.4,  4.8, 0.1), Curve0 = -1.8, Curve1 =  2.2 },
+				{ A = V(-4.7, -8.2, 0.1), B = V(-3.8, -2.0, 0.1), Curve0 =  2.0, Curve1 = -1.4 },
+				{ A = V( 4.7, -8.2, 0.1), B = V( 3.8, -2.0, 0.1), Curve0 = -2.0, Curve1 =  1.4 },
+			}
+			for idx, spec in ipairs(arcSpecs) do
+				local att0 = Instance.new("Attachment")
+				att0.Name = "LightningAttA_" .. idx
+				att0.Position = spec.A
+				att0.Parent = vfxHost
 
-		-- Central Astral Core & Crackling Lightning Ribbons inside the vortex recess
-		local vortexCenterCF = centerCF * CFrame.new(0, 11.4, -1.05)
-		local eyeCore = sphere(
-			inlaysGroup,
-			"PortalEyeCore",
-			3.8,
-			vortexCenterCF * CFrame.new(0, 0, 0.25),
-			Color3.fromRGB(224, 248, 255),
-			Enum.Material.Neon
-		)
-		eyeCore.Transparency = 0.15
-		for b = 1, 8 do
-			local angle = ((b - 1) / 8) * math.pi * 2 + 0.35
-			local rx = math.cos(angle) * 3.4
-			local ry = math.sin(angle) * 5.8
-			part(
-				inlaysGroup,
-				"VortexLightningArc_" .. b,
-				V(0.18, 4.2, 0.18),
-				vortexCenterCF * CFrame.new(rx, ry, 0.35) * CFrame.Angles(0, 0, angle + 0.65),
-				zone4Vortex,
-				Enum.Material.Neon,
-				false
-			)
-		end
+				local att1 = Instance.new("Attachment")
+				att1.Name = "LightningAttB_" .. idx
+				att1.Position = spec.B
+				att1.Parent = vfxHost
 
-		-- Step & Side Floor Neon Conduits
-		for step = 1, 3 do
-			local idx = step - 1
-			local stepH = 0.62
-			local cy = (idx + 0.5) * stepH
-			local cz = 8.8 - idx * 1.45
-			local sw = 13.6 - idx * 0.6
-			part(inlaysGroup, "StepRuneConduit_" .. step, V(sw - 1.2, 0.14, 0.14), centerCF * CFrame.new(0, cy + 0.18, cz + 0.86), zone4Vortex, Enum.Material.Neon, false)
-		end
-		for _, sideSign in ipairs({ -1, 1 }) do
-			local conduitCF = centerCF * CFrame.new(sideSign * 8.4, 0.35, 7.4) * CFrame.Angles(0, sideSign * 0.28, 0)
-			part(inlaysGroup, "SideConduitGlow", V(0.85, 0.18, 4.0), conduitCF * CFrame.new(0, 0.38, 0), zone4Vortex, Enum.Material.Neon, false)
-			part(inlaysGroup, "PilasterRuneStrip", V(0.44, 9.8, 0.28), centerCF * CFrame.new(sideSign * 6.45, 8.2, 4.72), zone3RuneGlow, Enum.Material.Neon, false)
-			part(inlaysGroup, "SpandrelRune", V(1.4, 1.0, 0.26), centerCF * CFrame.new(sideSign * 8.2, 22.1, 4.95), zone3RuneGlow, Enum.Material.Neon, false)
-		end
-		for i = 1, 8 do
-			local a = -0.60 + ((i - 0.5) / 8) * 1.20
-			local r = 10.15
-			part(
+				local beam = Instance.new("Beam")
+				beam.Name = "VortexLightningBeam_" .. idx
+				beam.Attachment0 = att0
+				beam.Attachment1 = att1
+				beam.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, Color3.fromRGB(160, 245, 255)),
+					ColorSequenceKeypoint.new(0.5, zone4Vortex),
+					ColorSequenceKeypoint.new(1, Color3.fromRGB(160, 245, 255)),
+				})
+				beam.LightEmission = 1
+				beam.LightInfluence = 0
+				beam.Width0 = 0.10
+				beam.Width1 = 0.22
+				beam.Segments = 10
+				beam.CurveSize0 = spec.Curve0
+				beam.CurveSize1 = spec.Curve1
+				beam.Transparency = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 0.85),
+					NumberSequenceKeypoint.new(0.35, 0.12),
+					NumberSequenceKeypoint.new(0.65, 0.12),
+					NumberSequenceKeypoint.new(1, 0.85),
+				})
+				beam.FaceCamera = true
+				beam.Parent = vfxHost
+			end
+
+			local sparkAtt = Instance.new("Attachment")
+			sparkAtt.Name = "ManaSparkSocket"
+			sparkAtt.Position = V(0, -2.0, 0.6)
+			sparkAtt.Parent = vfxHost
+
+			local manaSparks = Instance.new("ParticleEmitter")
+			manaSparks.Name = "PortalManaSparks"
+			manaSparks.Texture = "rbxassetid://243660364"
+			manaSparks.Color = ColorSequence.new(Color3.fromRGB(220, 252, 255), zone4Vortex)
+			manaSparks.LightEmission = 1
+			manaSparks.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.18),
+				NumberSequenceKeypoint.new(0.5, 0.42),
+				NumberSequenceKeypoint.new(1, 0.05),
+			})
+			manaSparks.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.8),
+				NumberSequenceKeypoint.new(0.25, 0.1),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			manaSparks.Lifetime = NumberRange.new(1.8, 3.2)
+			manaSparks.Rate = 22
+			manaSparks.Speed = NumberRange.new(0.8, 2.6)
+			manaSparks.SpreadAngle = Vector2.new(65, 65)
+			manaSparks.Acceleration = V(0, 1.4, 0.6)
+			manaSparks.Parent = sparkAtt
+		else
+			local inlaysGroup = Instance.new("Folder")
+			inlaysGroup.Name = "Portal_Neon_Inlays"
+			inlaysGroup.Parent = model
+
+			local vortexCenterCF = centerCF * CFrame.new(0, 11.4, -1.05)
+			local eyeCore = sphere(
 				inlaysGroup,
-				"ThresholdRuneArc_" .. i,
-				V(1.55, 0.16, 0.55),
-				centerCF * CFrame.new(math.sin(a) * r, 0.08, math.cos(a) * r) * CFrame.Angles(0, a, 0),
-				zone4Vortex,
-				Enum.Material.Neon,
-				false
+				"PortalEyeCore",
+				3.8,
+				vortexCenterCF * CFrame.new(0, 0, 0.25),
+				Color3.fromRGB(224, 248, 255),
+				Enum.Material.Neon
 			)
+			eyeCore.Transparency = 0.15
+			for b = 1, 8 do
+				local angle = ((b - 1) / 8) * math.pi * 2 + 0.35
+				local rx = math.cos(angle) * 3.4
+				local ry = math.sin(angle) * 5.8
+				part(
+					inlaysGroup,
+					"VortexLightningArc_" .. b,
+					V(0.18, 4.2, 0.18),
+					vortexCenterCF * CFrame.new(rx, ry, 0.35) * CFrame.Angles(0, 0, angle + 0.65),
+					zone4Vortex,
+					Enum.Material.Neon,
+					false
+				)
+			end
 		end
-		for i = 1, 16 do
-			local t = (i - 0.5) / 16
-			local isRight = t <= 0.5
-			local u = if isRight then (t * 2.0) else ((1.0 - t) * 2.0)
-			local angle = u * (math.pi * 0.5)
-			local signX = if isRight then 1 else -1
-			local innerX = signX * 5.5 * (math.cos(angle) ^ 0.82)
-			local innerY = 13.5 + (21.2 - 13.5) * (math.sin(angle) ^ 0.92)
-			local outerX = signX * 9.4 * (math.cos(angle) ^ 0.82)
-			local outerY = 13.5 + (24.2 - 13.5) * (math.sin(angle) ^ 0.92)
-			local roll = math.atan2(outerY - innerY, outerX - innerX)
-			part(
-				inlaysGroup,
-				"ArchRuneTrim_" .. i,
-				V(0.45, 1.75, 0.55),
-				centerCF * CFrame.new(innerX * 1.08, innerY + 0.35, 4.82) * CFrame.Angles(0, 0, roll),
-				zone3RuneGlow,
-				Enum.Material.Neon,
-				false
-			)
-		end
-		part(inlaysGroup, "KeystoneRuneGem", V(1.1, 2.1, 0.42), centerCF * CFrame.new(0, 22.5, 5.42), zone3RuneGlow, Enum.Material.Neon, false)
-		part(inlaysGroup, "TopFriezeRuneStrip", V(18.0, 0.28, 0.26), centerCF * CFrame.new(0, 24.3, 5.10), zone3RuneGlow, Enum.Material.Neon, false)
 	else
 		-- Sub-Mesh 1 Container: Portal_Frame_StaticMesh (Procedural Fallback)
 		local frameGroup = Instance.new("Model")
@@ -1821,7 +2033,7 @@ function Arch.EnsureFacilityPrefabs(): Folder
 	end
 
 	-- 33: only SummoningPortal replicates; the other prefabs live in ServerStorage.PlotFacilities.
-	local PREFAB_VERSION = 33
+	local PREFAB_VERSION = 34
 	local existing = assetsFolder:FindFirstChild("PlotFacilities")
 	local existingServer = ServerStorage:FindFirstChild("PlotFacilities")
 	if existing and existing:GetAttribute("PrefabVersion") == PREFAB_VERSION
