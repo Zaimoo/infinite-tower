@@ -791,7 +791,9 @@ function SummonPortalCutscene.Play(heroItem: any, options: PlayOptions?): PlayRe
 		masterStandIn = buildMasterStandIn(vfxFolder, CFrame.lookAt(masterPos, facing))
 	end
 
-	local hud = buildCutsceneHud(theme, displayName, rarity, isNew, opts.ShowSkip ~= false, archPres.SplashSubtitle)
+	-- ShowSkip = false (single pulls, Legendary+ arrivals in a 10x) also locks the Escape key.
+	local canSkip = opts.ShowSkip ~= false
+	local hud = buildCutsceneHud(theme, displayName, rarity, isNew, canSkip, archPres.SplashSubtitle)
 	TweenService:Create(hud.TopBar, TweenInfo.new(0.25), { Position = UDim2.new(0, 0, 0, 0) }):Play()
 	TweenService:Create(hud.BottomBar, TweenInfo.new(0.25), { Position = UDim2.new(0, 0, 1, -64) }):Play()
 
@@ -805,7 +807,7 @@ function SummonPortalCutscene.Play(heroItem: any, options: PlayOptions?): PlayRe
 	end)
 	local inputConn = UserInputService.InputBegan:Connect(function(input, gp)
 		if gp then return end
-		if input.KeyCode == Enum.KeyCode.Escape then
+		if input.KeyCode == Enum.KeyCode.Escape and canSkip then
 			skipped = true
 		elseif input.KeyCode == Enum.KeyCode.Space then
 			fastForward = true

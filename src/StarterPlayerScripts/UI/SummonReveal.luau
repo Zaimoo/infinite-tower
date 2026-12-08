@@ -24,8 +24,9 @@
 --   * A 10x tease never promises more than Superior; Exalted+ cracks the circle to gold on its last charge step.
 --   * After the tease every pull plays its own summoning beat, in slot order (SummonPacing.Order). Plain repeat
 --     cards move on by themselves after a moment; shiny or new ones wait for a tap.
---   * SKIP jumps past the repeat pulls to the next first discovery, which still plays its beat and its arrival
---     cutscene (SummonPacing.NextNew); with no first discovery left it goes to the results.
+--   * SKIP jumps past the repeat pulls to the next first discovery or Legendary+ arrival, which still plays its beat
+--     and its arrival cutscene (SummonPacing.NextNew); with none left it goes to the results. A Legendary+ arrival
+--     cutscene hides its own SKIP and ignores Escape (SummonPacing.IsUnskippable).
 --   * Quick: one burst, then the results with the best card first.
 -- A 10x ends on a results grid that pops in card by card, with SUMMON AGAIN buttons when the caller
 -- passes OnAgain. Heroes and artifacts both work. Sounds/images come from UIAssets (all optional).
@@ -921,7 +922,7 @@ function SummonReveal.Beat(self: any, run: number, item: Item, index: number?): 
 				PackKind = self.Options.PackKind,
 				BannerId = self.Options.BannerId,
 				IsNew = item.New,
-				ShowSkip = self.Items ~= nil and #self.Items > 1,
+				ShowSkip = self.Items ~= nil and #self.Items > 1 and not SummonPacing.IsUnskippable(item),
 				Arrival = item.Arrival :: any,
 			})
 			if self.Run ~= run then return false end
@@ -1415,8 +1416,8 @@ function SummonReveal.RunBeats(self: any, run: number, fromPos: number)
 	if self.Run == run then self:ShowResults(items) end
 end
 
--- SKIP: jumps past the repeat pulls to the next first discovery (its beat and cutscene still play), or to the
--- results when none is left (SummonPacing.NextNew).
+-- SKIP: jumps past the repeat pulls to the next first discovery or Legendary+ arrival (its beat and cutscene still
+-- play), or to the results when none is left (SummonPacing.NextNew).
 function SummonReveal.Skip(self: any)
 	if not self.Items or self.Actions.Visible then return end
 	CeremonyClient.NoteSkip("Summons", true)
