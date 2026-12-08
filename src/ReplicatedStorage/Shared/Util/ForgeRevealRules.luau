@@ -5,7 +5,7 @@
 -- ForgePedestalController (colour climb, reveal motion, tier VFX), so both sides agree on timing.
 -- No Roblox types or services: the spec suite runs it under the plain Luau CLI.
 
-export type Grade = "COMMON" | "UNCOMMON" | "RARE" | "SUPERIOR" | "EXALTED" | "LEGENDARY" | "MYTHIC"
+export type Grade = "COMMON" | "UNCOMMON" | "RARE" | "SUPERIOR" | "LEGENDARY" | "EXALTED" | "MYTHIC"
 export type Motion = "STAB" | "TWIN_SPIN" | "DRAW" | "SLAM" | "LEVITATE" | "PAGE_FAN"
 export type Variant = "Standard" | "Enhanced" | "Gildforged"
 
@@ -42,7 +42,7 @@ ForgeRevealRules.AUTO_SETTLE_SECONDS = 0.28
 ForgeRevealRules.REDUCED_SLOT_SECONDS = 0.06
 ForgeRevealRules.MAX_SLOTS = 6
 
-local GRADES: { Grade } = { "COMMON", "UNCOMMON", "RARE", "SUPERIOR", "EXALTED", "LEGENDARY", "MYTHIC" }
+local GRADES: { Grade } = { "COMMON", "UNCOMMON", "RARE", "SUPERIOR", "LEGENDARY", "EXALTED", "MYTHIC" }
 ForgeRevealRules.Grades = table.freeze(table.clone(GRADES))
 
 -- Manual roll seconds per rank. Junk rolls are quicker than before (0.42 s flat); good rolls get suspense.

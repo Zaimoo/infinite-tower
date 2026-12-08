@@ -678,7 +678,7 @@ def get_preset(name: str) -> ModelConfig:
         ]
 
         # 3. Compressed Relic Gold curve (~149x total Gold inflation vs 474x) + re-anchored Gem & Stone pacing
-        #    (12-25 pulls/hr active play vs 96-305 pulls/hr spam, paired with Soft Pity, 50/50 on all Exalted+, & 300-pull Spark).
+        #    (12-25 pulls/hr active play vs 96-305 pulls/hr spam, paired with Soft Pity, 50/50 on all Legendary+, & 300-pull Spark).
         proposed_relics: List[List[Tuple[int, int, int]]] = [
             [(325, 10, 0), (625, 18, 0), (950, 60, 0), (1300, 180, 0)],
             [(850, 12, 0), (1350, 22, 0), (1900, 75, 1), (2600, 220, 1)],
@@ -694,12 +694,12 @@ def get_preset(name: str) -> ModelConfig:
 
         perm_banner = copy.deepcopy(PERMANENT_BANNER_LIVE)
         perm_banner["SoftPityStart"] = 90
-        perm_banner["WishlistSpark"] = 300  # Guaranteed chosen Legendary/Mythical every 300 pulls!
+        perm_banner["WishlistSpark"] = 300  # Guaranteed chosen Exalted/Mythical every 300 pulls!
         perm_banner["Rates"] = [0.7420, 0.1840, 0.0500, 0.0180, 0.0040, 0.0015, 0.0005]
 
         lim_banner = copy.deepcopy(LIMITED_BANNER_LIVE)
         lim_banner["SoftPityStart"] = 75
-        lim_banner["Featured5050OnAnyExalted"] = True  # Standard 50/50 on EVERY Exalted+ hit (not only hard pity 100!)
+        lim_banner["Featured5050OnAnyLegendary"] = True  # Standard 50/50 on EVERY Legendary+ hit (not only hard pity 100!)
         lim_banner["Rates"] = [0.6000, 0.2450, 0.0980, 0.0400, 0.0130, 0.0032, 0.0008]
 
         bp = copy.deepcopy(BATTLE_PASS_LIVE)

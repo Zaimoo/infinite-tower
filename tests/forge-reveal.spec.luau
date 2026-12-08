@@ -17,7 +17,7 @@ local function near(a: number, b: number): boolean
 end
 
 -- Grades and monotonic scaling.
-check(ForgeRevealRules.Grade(1) == "COMMON" and ForgeRevealRules.Grade(5) == "EXALTED" and ForgeRevealRules.Grade(7) == "MYTHIC", "grade names")
+check(ForgeRevealRules.Grade(1) == "COMMON" and ForgeRevealRules.Grade(5) == "LEGENDARY" and ForgeRevealRules.Grade(7) == "MYTHIC", "grade names")
 check(ForgeRevealRules.Grade(12) == "MYTHIC", "past Mythical rolls as Mythical")
 check(ForgeRevealRules.Grade(0 / 0) == "COMMON" and ForgeRevealRules.Grade(-3) == "COMMON", "bad tiers clamp to Common")
 local prev = ForgeRevealRules.Profile(1, "BOW")
@@ -31,18 +31,18 @@ for tier = 2, 7 do
 	prev = p
 end
 
--- Exalted+ flags.
+-- Legendary+ flags.
 do
 	local rare = ForgeRevealRules.Profile(3, "AXE")
-	check(not rare.Crack and not rare.Pillar and rare.IdleAura == 0, "Rare has no Exalted+ effects")
-	local exalted = ForgeRevealRules.Profile(5, "AXE")
-	check(exalted.Crack and exalted.Pillar and exalted.Embers and exalted.IdleAura > 0, "Exalted cracks, pillars and keeps an aura")
-	check(not exalted.GodRays and not exalted.Lightning, "Exalted has no Legendary/Mythic extras")
-	local legendary = ForgeRevealRules.Profile(6, "AXE")
-	check(legendary.GodRays and legendary.Crown and not legendary.Lightning, "Legendary adds rays and crown")
+	check(not rare.Crack and not rare.Pillar and rare.IdleAura == 0, "Rare has no Legendary+ effects")
+	local legendary = ForgeRevealRules.Profile(5, "AXE")
+	check(legendary.Crack and legendary.Pillar and legendary.Embers and legendary.IdleAura > 0, "Legendary cracks, pillars and keeps an aura")
+	check(not legendary.GodRays and not legendary.Lightning, "Legendary has no Exalted/Mythic extras")
+	local exalted = ForgeRevealRules.Profile(6, "AXE")
+	check(exalted.GodRays and exalted.Crown and not exalted.Lightning, "Exalted adds rays and crown")
 	local mythic = ForgeRevealRules.Profile(7, "AXE")
 	check(mythic.Lightning and mythic.RiftFlash and mythic.Shards, "Mythical adds lightning, rift and shards")
-	check(mythic.Shake > legendary.Shake and legendary.Shake > exalted.Shake and rare.Shake == 0, "shake scales")
+	check(mythic.Shake > exalted.Shake and exalted.Shake > legendary.Shake and rare.Shake == 0, "shake scales")
 end
 
 -- Variants: Enhanced gets a rune ring, Gildforged gold filigree.

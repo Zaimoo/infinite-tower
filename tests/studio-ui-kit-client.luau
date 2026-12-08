@@ -43,7 +43,7 @@ Kit.Callout.Create(body, { Severity = "warn", Text = "You're 8.3M under the reco
 Kit.Callout.Create(body, { Severity = "block", Text = "Need 67 more Gems", ActionText = "Get Gems", OnAction = function() Kit.Notify.Push("info", "Store would open") end, LayoutOrder = 9 })
 
 Kit.Tooltip.Bind(header, function()
-	return { Title = "Holy Claymore", Tag = "Exalted · 2★ · Equipped by Ignis", Lines = { { Label = "Power", Before = 1680, After = 2240 }, { Label = "Speed", Value = "+13.0%" } }, Key = "F" }
+	return { Title = "Holy Claymore", Tag = "Legendary · 2★ · Equipped by Ignis", Lines = { { Label = "Power", Before = 1680, After = 2240 }, { Label = "Speed", Value = "+13.0%" } }, Key = "F" }
 end)
 
 Kit.Notify.Push("info", "Welcome to the kit showcase")

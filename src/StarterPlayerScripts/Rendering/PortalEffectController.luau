@@ -61,7 +61,7 @@ local LIGHT_TWEEN_INFO = TweenInfo.new(0.85, Enum.EasingStyle.Sine, Enum.EasingD
 
 local COLOR_CYAN_VORTEX = Color3.fromRGB(0, 229, 255)   -- #00E5FF Zone 4
 local COLOR_RUNE_GLOW   = Color3.fromRGB(34, 211, 238)  -- #22D3EE Zone 3
-local COLOR_EXALTED_GOLD = Color3.fromRGB(255, 215, 90)
+local COLOR_LEGENDARY_GOLD = Color3.fromRGB(255, 215, 90)
 
 local function setInstancePivot(inst: Instance, cf: CFrame)
 	if inst:IsA("Model") then
@@ -358,7 +358,7 @@ function PortalEffectController.TriggerSummonBurst(portalModel: Model?, rarityTi
 	end
 	if managed.PointLight then
 		local isHighTier = (rarityTier or 1) >= 5
-		managed.PointLight.Color = if isHighTier then COLOR_EXALTED_GOLD else COLOR_CYAN_VORTEX
+		managed.PointLight.Color = if isHighTier then COLOR_LEGENDARY_GOLD else COLOR_CYAN_VORTEX
 		managed.PointLight.Brightness = 7.5
 		managed.PointLight.Range = 56
 		TweenService:Create(managed.PointLight, TweenInfo.new(1.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {

@@ -518,7 +518,7 @@ function Controller:BuildBannerView(root: Frame, key: string)
 	end)
 
 	-- Wishlist Spark (Call of the Rift, economy Step 10): the counter, the wishlist hero (CHANGE cycles the
-	-- Legendary and Mythical heroes) and CLAIM once a pick is banked. Hidden while the Spark is off and nothing is banked.
+	-- Exalted and Mythical heroes) and CLAIM once a pick is banked. Hidden while the Spark is off and nothing is banked.
 	local wishlist = nil
 	if key == "CALL_OF_THE_RIFT" then
 		local row = new("Frame", {
@@ -1209,7 +1209,7 @@ function Controller:WishlistRequest(action: string, heroId: string?)
 	end)
 end
 
--- CHANGE: the next Legendary or Mythical in the Wishlist list.
+-- CHANGE: the next Exalted or Mythical in the Wishlist list.
 function Controller:CycleWishlist()
 	local w = self.BannerViews and self.BannerViews.CALL_OF_THE_RIFT and self.BannerViews.CALL_OF_THE_RIFT.Wishlist
 	if not w then return end

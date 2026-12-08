@@ -52,7 +52,7 @@ function SummonPacing.BestFirst(entries: { Entry }): { number }
 	return order
 end
 
--- The teaser's colour and line never promise more than Superior (upgrade-only suspense). Legendary+ is revealed by
+-- The teaser's colour and line never promise more than Superior (upgrade-only suspense). Exalted+ is revealed by
 -- the late "crack" step of the charge instead.
 function SummonPacing.TeaseEmphasis(bestEmphasis: number): number
 	return math.min(bestEmphasis, 1)

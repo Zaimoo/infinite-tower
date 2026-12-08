@@ -7,7 +7,7 @@
 --   Critical  as Hard, but Confirm must be held for 1.2 s.
 -- On gamepad, focus starts on Cancel; Backspace, gamepad B and the scrim cancel. Only one dialog shows at a time.
 --
---   ConfirmDialog.Ask({ Tier = "Hard", Title = "Sell 3 weapons?", Body = "...", Items = { "Holy Claymore · Exalted 2★" },
+--   ConfirmDialog.Ask({ Tier = "Hard", Title = "Sell 3 weapons?", Body = "...", Items = { "Holy Claymore · Legendary 2★" },
 --     ConfirmText = "Sell", OnConfirm = sell })
 --   if ConfirmDialog.AskAsync({ Tier = "Soft", Title = "Spend 45,000 Gold?", SessionKey = "SUMMON_10X" }) then ... end
 

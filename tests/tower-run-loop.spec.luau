@@ -145,14 +145,14 @@ local function highestCleared(templates: { string }, stars: number, level: numbe
 	return cleared
 end
 
-test("Floor 50 needs a full 7-star Legendary/Mythical squad and Floor 10 needs promotion", function()
+test("Floor 50 needs a full 7-star Exalted/Mythical squad and Floor 10 needs promotion", function()
 	local hybrid = { "hero_han", "hero_astrea", "hero_edis", "hero_solaris", "hero_rhyman" }
-	local exalted = { "hero_archon", "hero_ignis", "hero_diran", "hero_valeria", "hero_archon" }
+	local legendary = { "hero_archon", "hero_ignis", "hero_diran", "hero_valeria", "hero_archon" }
 	local rare = { "hero_catio", "hero_eolka", "hero_aaron", "hero_velkist", "hero_catio" }
-	assert(highestCleared(hybrid, 7, 10, { 6, 5 }) == 50, "7★ Legendary/Mythical squad clears Floor 50")
-	assert(highestCleared(hybrid, 6, 10, { 6, 5 }) < 50, "a 6★ squad on Legendary 5★ weapons cannot clear Floor 50")
+	assert(highestCleared(hybrid, 7, 10, { 6, 5 }) == 50, "7★ Exalted/Mythical squad clears Floor 50")
+	assert(highestCleared(hybrid, 6, 10, { 6, 5 }) < 50, "a 6★ squad on Exalted 5★ weapons cannot clear Floor 50")
 	assert(highestCleared(hybrid, 5, 10, { 6, 3 }) < 48, "a 5★ squad stalls in the last biome")
-	assert(highestCleared(exalted, 4, 10, { 5, 3 }) < 45, "a 4★ Exalted squad stalls before the last biome")
+	assert(highestCleared(legendary, 4, 10, { 5, 3 }) < 45, "a 4★ Legendary squad stalls before the last biome")
 	assert(highestCleared(rare, 1, 10, { 3, 1 }) < 10, "an unpromoted Rare/Uncommon squad cannot clear Floor 10")
 	assert(highestCleared(rare, 2, 5, { 3, 1 }) >= 10, "promoting to 2★ opens Floor 10")
 end)

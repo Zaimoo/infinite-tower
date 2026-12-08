@@ -2,7 +2,7 @@
 -- tests/forge.spec.luau
 -- Authoritative unit and regression tests for Blacksmith Forge System:
 --   1. 84-Weapon Catalog (6 archetypes x 7 rarity tiers x 2 variants)
---   2. Gold Gacha Summon Banner & 120-pull Hard Pity (Exalted+)
+--   2. Gold Gacha Summon Banner & 120-pull Hard Pity (Legendary+)
 --   3. God's Blessing luck integration across 7 tiers
 --   4. Baseline 50 inventory limits for Heroes & Artifacts
 --   5. Artifact selling valuation formula

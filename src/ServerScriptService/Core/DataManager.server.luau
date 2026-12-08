@@ -558,9 +558,9 @@ local function createDefaultPlayerProfile(): PlayerProfile
 		ArtifactBannerPity = 0,
 		ArtifactBanner10Pity = 0,
 		HeroBannerPity = 0,
-		HeroPermanentPity = 0, -- Call of the Rift: Exalted+ hero guaranteed at HeroCatalog.PermanentBanner.MaxPity
-		HeroLimitedPity = 0, -- A Star's Arrival: Exalted+ hero guaranteed at HeroCatalog.LimitedBanner.MaxPity
-		HeroLimitedFeaturedGuarantee = false, -- 50/50: set when an Exalted+ pull is not the featured hero
+		HeroPermanentPity = 0, -- Call of the Rift: Legendary+ hero guaranteed at HeroCatalog.PermanentBanner.MaxPity
+		HeroLimitedPity = 0, -- A Star's Arrival: Legendary+ hero guaranteed at HeroCatalog.LimitedBanner.MaxPity
+		HeroLimitedFeaturedGuarantee = false, -- 50/50: set when a Legendary+ pull is not the featured hero
 
 		Heroes = {
 			[gideUUID] = gideHero,
@@ -769,7 +769,7 @@ function DataManager.SyncProfile(player: Player, progressionOnly: boolean?)
 	profile.ArtifactBannerPity = math.max(0, math.floor(profile.ArtifactBannerPity))
 	if type(profile.ArtifactBanner10Pity) ~= "number" then profile.ArtifactBanner10Pity = 0 end
 	profile.ArtifactBanner10Pity = math.clamp(math.floor(profile.ArtifactBanner10Pity), 0, 9)
-	-- 50/50 rule (added with Exalted+ hero pity): older profiles have no flag yet.
+	-- 50/50 rule (added with Legendary+ hero pity): older profiles have no flag yet.
 	if type(profile.HeroLimitedFeaturedGuarantee) ~= "boolean" then profile.HeroLimitedFeaturedGuarantee = false end
 
 	-- Auto-migrate legacy SQUAD assignments or DeployedSquadOrder into the open squad slots
@@ -1107,7 +1107,7 @@ function DataManager.RollSummons(player: Player, bannerId: string, count: number
 	local bannerKey = isLimited and "HeroLimitedPity" or "HeroPermanentPity"
 	local pityTier = banner.PityMinTier or 5
 	local featuredId = banner.FeaturedHeroId or banner.HeroesByStar[banner.MaxStar]
-	-- Economy Step 10: with BannerSoftPity on, every Exalted+ hit on A Star's Arrival is a 50/50 for the featured hero.
+	-- Economy Step 10: with BannerSoftPity on, every Legendary+ hit on A Star's Arrival is a 50/50 for the featured hero.
 	local fair5050 = isLimited and BannerFairness.Featured5050(banner)
 
 	if profile.HeroPermanentPity == nil then profile.HeroPermanentPity = profile.HeroBannerPity or 0 end
@@ -1131,7 +1131,7 @@ function DataManager.RollSummons(player: Player, bannerId: string, count: number
 			uuid, hero = DataManager.CreateHeroFromSeed(featuredId)
 			tier = banner.MaxStar
 		else
-			-- Hard pity: an Exalted or better hero, split by the luck-boosted rates of those tiers. Otherwise the 10th
+			-- Hard pity: a Legendary or better hero, split by the luck-boosted rates of those tiers. Otherwise the 10th
 			-- pull of a 10x is forced to Rare or better if the first nine were not.
 			local floorTier = if currentPity >= banner.MaxPity then pityTier
 				elseif count == 10 and pull == count and bestTier < tenPullFloor then tenPullFloor
@@ -1144,9 +1144,9 @@ function DataManager.RollSummons(player: Player, bannerId: string, count: number
 			uuid, hero = bannerHeroForTier(banner, tier)
 		end
 		if tier >= pityTier then
-			profile[bannerKey] = 0 -- any Exalted+ hero, natural or pity, resets the counter
+			profile[bannerKey] = 0 -- any Legendary+ hero, natural or pity, resets the counter
 			if isLimited then
-				-- 50/50: an Exalted+ hero that is not the featured one guarantees the featured hero at the next pity.
+				-- 50/50: a Legendary+ hero that is not the featured one guarantees the featured hero at the next pity.
 				profile.HeroLimitedFeaturedGuarantee = hero.TemplateId ~= featuredId
 			end
 		end
@@ -1244,7 +1244,7 @@ RequestSummonFunc.OnServerInvoke = function(player: Player, arg1: any, arg2: any
 	DataManager.SyncProfile(player)
 	OnboardingService.Report(player, "HeroSummoned")
 	if isLimited then OnboardingService.Report(player, "LimitedSummoned") end
-	-- A Legendary or Mythical hero is server news (B3); a ten-pull's legends merge into one headline.
+	-- An Exalted or Mythical hero is server news (B3); a ten-pull's legends merge into one headline.
 	for _, hero in summonedList do
 		if (hero.Rarity or 1) >= 6 then
 			NewsService.Post({ Kind = "BIG_PULL", ActorUserId = player.UserId, ActorName = player.DisplayName,
@@ -1321,7 +1321,7 @@ WishlistSparkFunc.OnServerInvoke = function(player: Player, action: any, heroId:
 	local state = BannerFairness.EnsureWishlist(profile)
 	if action == "SET" then
 		if not BannerFairness.IsWishlistChoice(heroId) then
-			return { Success = false, Message = "Choose a Call of the Rift Legendary or Mythical hero." }
+			return { Success = false, Message = "Choose a Call of the Rift Exalted or Mythical hero." }
 		end
 		state.Choice = heroId :: string
 		DataManager.SyncProfile(player)
