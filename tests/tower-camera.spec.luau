@@ -1,6 +1,6 @@
 --!strict
 -- tests/tower-camera.spec.luau
--- Pure math checks for the two semi-cinematic tower cameras (navigation + squad command).
+-- Pure math checks for the two dynamic tower cameras (navigation + squad command).
 
 local TowerCameraMath = require(nodes["ReplicatedStorage.Shared.Util.TowerCameraMath"])
 
@@ -32,42 +32,11 @@ test("smoothstep clamps and handles a degenerate range", function()
 	assert(TowerCameraMath.SmoothStep(1, 3, 3) == 0)
 end)
 
-test("intro starts fully offset and lands exactly neutral", function()
-	assert(TowerCameraMath.IntroRemaining(0, 1.7) == 1)
-	assert(TowerCameraMath.IntroRemaining(1.7, 1.7) == 0)
-	assert(TowerCameraMath.IntroRemaining(9, 1.7) == 0)
-	assert(TowerCameraMath.IntroRemaining(1, 0) == 0, "a zero-length intro must not divide by zero")
-	local prev = 1
-	for i = 1, 17 do
-		local r = TowerCameraMath.IntroRemaining(i * 0.1, 1.7)
-		assert(r <= prev, "the intro must only ever move toward neutral")
-		prev = r
+test("no scripted cinematic shots remain", function()
+	local m = TowerCameraMath :: any
+	for _, name in { "IntroRemaining", "NavIntro", "SquadIntro", "Sway", "SquadDrift", "SquadRoll" } do
+		assert(m[name] == nil, `{name} should be gone: the cameras only react to play`)
 	end
-	local az, mul, lift, fov = TowerCameraMath.NavIntro(0)
-	assert(az == 0 and mul == 1 and lift == 0 and fov == 0, "nav intro must be neutral at 0")
-	local sAz, sMul, sFov = TowerCameraMath.SquadIntro(0)
-	assert(sAz == 0 and sMul == 1 and sFov == 0, "squad intro must be neutral at 0")
-	local _, startMul, startLift = TowerCameraMath.NavIntro(1)
-	assert(startMul > 1 and startLift > 0, "nav intro must start wide and high")
-	local _, squadMul = TowerCameraMath.SquadIntro(1)
-	assert(squadMul > 1, "squad intro must start wide")
-end)
-
-test("intro inputs outside 0..1 are clamped", function()
-	local _, mulA = TowerCameraMath.NavIntro(5)
-	local _, mulB = TowerCameraMath.NavIntro(1)
-	assert(mulA == mulB)
-	local _, mulC = TowerCameraMath.NavIntro(-3)
-	assert(mulC == 1)
-end)
-
-test("sway is deterministic and scales with amplitude", function()
-	local y1, p1, r1 = TowerCameraMath.Sway(3.2, 0.01)
-	local y2, p2, r2 = TowerCameraMath.Sway(3.2, 0.01)
-	assert(y1 == y2 and p1 == p2 and r1 == r2)
-	local y0, p0, r0 = TowerCameraMath.Sway(3.2, 0)
-	assert(y0 == 0 and p0 == 0 and r0 == 0, "zero amplitude must not move the camera")
-	assert(math.abs(y1) <= 0.01 and math.abs(p1) <= 0.007 and math.abs(r1) <= 0.005)
 end)
 
 test("navigation speed ratio is capped and never negative", function()
@@ -81,8 +50,7 @@ test("fight intensity rises as enemies close in, and a boss reaches further", fu
 	assert(TowerCameraMath.NavThreat(nil, false) == 0)
 	assert(TowerCameraMath.NavThreat(10, false) == 1)
 	assert(TowerCameraMath.NavThreat(200, false) == 0)
-	local mid = 50
-	assert(TowerCameraMath.NavThreat(mid, true) > TowerCameraMath.NavThreat(mid, false), "a boss counts from further away")
+	assert(TowerCameraMath.NavThreat(50, true) > TowerCameraMath.NavThreat(50, false), "a boss counts from further away")
 	local prev = 1
 	for d = 38, 64, 2 do
 		local t = TowerCameraMath.NavThreat(d, false)
@@ -92,25 +60,34 @@ test("fight intensity rises as enemies close in, and a boss reaches further", fu
 end)
 
 test("navigation targets: standing still is neutral, a run kicks the lens, a fight opens it further", function()
-	local fov0, pull0, roll0 = TowerCameraMath.NavTargets(0, 0, 0)
-	assert(fov0 == 0 and pull0 == 0 and roll0 == 0, "idle must add nothing")
-	local fovRun, pullRun = TowerCameraMath.NavTargets(1, 0, 0)
+	local fov0, pull0 = TowerCameraMath.NavTargets(0, 0)
+	assert(fov0 == 0 and pull0 == 0, "idle must add nothing")
+	local fovRun, pullRun = TowerCameraMath.NavTargets(1, 0)
 	assert(fovRun > 5 and pullRun > 1)
-	local fovFight, pullFight = TowerCameraMath.NavTargets(0, 0, 1)
+	local fovFight, pullFight = TowerCameraMath.NavTargets(0, 1)
 	assert(fovFight > 0 and pullFight > pullRun, "a fight backs off further than a run")
-	local fovBoth = TowerCameraMath.NavTargets(1, 0, 1)
+	local fovBoth = TowerCameraMath.NavTargets(1, 1)
 	assert(fovBoth > fovRun and fovBoth > fovFight)
 	assert(fovBoth <= TowerCameraMath.NAV_FOV_RUN + TowerCameraMath.NAV_FOV_THREAT + 1e-9, "kick must stay inside its caps")
+	local fovOver = TowerCameraMath.NavTargets(1, 5)
+	assert(near(fovOver, fovBoth), "threat is clamped to 1")
 end)
 
-test("banking leans with sideways speed, is bounded and fades at low speed", function()
-	local _, _, rollRight = TowerCameraMath.NavTargets(1, 1, 0)
-	local _, _, rollLeft = TowerCameraMath.NavTargets(1, -1, 0)
-	assert(rollRight > 0 and rollLeft < 0 and near(rollRight, -rollLeft))
-	local _, _, rollHuge = TowerCameraMath.NavTargets(1.6, 9, 0)
-	assert(near(rollHuge, TowerCameraMath.NAV_MAX_ROLL), "roll must not exceed its cap")
-	local _, _, rollSlow = TowerCameraMath.NavTargets(0.2, 1, 0)
-	assert(rollSlow < rollRight)
+test("a hit kicks the camera in proportion to the damage and settles quickly", function()
+	assert(TowerCameraMath.ImpactStrength(0) == 0, "no damage, no kick")
+	assert(TowerCameraMath.ImpactStrength(-0.2) == 0, "healing is not a hit")
+	assert(near(TowerCameraMath.ImpactStrength(0.01), 0.15), "chip damage still registers")
+	assert(TowerCameraMath.ImpactStrength(0.1) > TowerCameraMath.ImpactStrength(0.05))
+	assert(TowerCameraMath.ImpactStrength(0.9) == 1, "a heavy hit is capped")
+	assert(TowerCameraMath.ImpactDecay(1, 0) == 1)
+	assert(TowerCameraMath.ImpactDecay(1, 0.3) < 0.1, "a kick is nearly gone after 0.3 s")
+	assert(TowerCameraMath.ImpactDecay(-1, 0.1) == 0)
+	local x0, y0 = TowerCameraMath.ImpactShake(3.1, 0)
+	assert(x0 == 0 and y0 == 0, "no kick, no shake")
+	local x1, y1 = TowerCameraMath.ImpactShake(3.1, 1)
+	local x2, y2 = TowerCameraMath.ImpactShake(3.1, 1)
+	assert(x1 == x2 and y1 == y2, "shake is deterministic")
+	assert(math.abs(x1) <= TowerCameraMath.IMPACT_SHAKE_STUDS and math.abs(y1) <= TowerCameraMath.IMPACT_SHAKE_STUDS)
 end)
 
 test("squad zoom is clamped and the fit distance grows with spread", function()
@@ -142,29 +119,13 @@ test("squad focus leans toward the threat but never further than the cap", funct
 	assert(near(fz / fx, 400 / 300, 1e-6), "the cap must keep the direction")
 end)
 
-test("squad angle drops and widens in a fight and stays ahead of the ground", function()
+test("squad angle drops and widens in a fight and stays above the squad", function()
 	local calmH, calmV = TowerCameraMath.SquadOffset(24, 0)
 	local fightH, fightV = TowerCameraMath.SquadOffset(24, 1)
 	assert(fightV < calmV and fightH > calmH)
 	assert(fightV > 0, "the camera must stay above the squad")
 	local overH, overV = TowerCameraMath.SquadOffset(24, 7)
 	assert(overH == fightH and overV == fightV, "fight level is clamped")
-end)
-
-test("squad drift waits for the player to stop steering", function()
-	assert(TowerCameraMath.SquadDrift(0, 12.7) == 0)
-	assert(TowerCameraMath.SquadDrift(TowerCameraMath.SQUAD_IDLE_BEFORE_DRIFT, 12.7) == 0)
-	local early = math.abs(TowerCameraMath.SquadDrift(3.2, 12.7))
-	local settled = math.abs(TowerCameraMath.SquadDrift(30, 12.7))
-	assert(settled >= early)
-	assert(settled <= 0.12 + 1e-9, "drift amplitude is capped")
-end)
-
-test("squad roll is signed, bounded and zero when the shot is still", function()
-	assert(TowerCameraMath.SquadRoll(0) == 0)
-	assert(TowerCameraMath.SquadRoll(8) > 0 and TowerCameraMath.SquadRoll(-8) < 0)
-	assert(near(TowerCameraMath.SquadRoll(1e6), math.rad(1.6)))
-	assert(near(TowerCameraMath.SquadRoll(-1e6), -math.rad(1.6)))
 end)
 
 print(string.format("tower-camera.spec: %d tests passed", passed))
