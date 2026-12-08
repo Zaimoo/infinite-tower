@@ -1,11 +1,11 @@
 --!strict
 -- StarterPlayerScripts/UI/LeaderboardController.client.luau
--- 1:1 replica of the Roblox CoreGui PlayerList / "People" modal:
--- - Exact Roblox pixel measurements: 18px dismiss bar (9x9 X at 7,7), 20px TitleBar (no header divider), 40px rows
--- - Regular weight BuilderSans font throughout (no bold, exact TextSize 11 headers / 14 rows)
--- - Circular avatar headshot thumbnail next to each player name
--- - 1px subtle divider between player rows
--- - Smooth slide animation from the right
+-- 1:1 replica of the native Roblox CoreGui PlayerList ("People" panel):
+-- - Permanently disables default CoreGui PlayerList so Roblox never renders a duplicate leaderboard
+-- - Opts out of TextReadability (NoTextReadability = true) to keep crisp Regular-weight BuilderSans
+--   with zero bolding and zero text outline, matching Roblox's native leaderboard typography
+-- - Exact header-to-row column alignment, top-right margins, spacing, and slide animation
+-- - Exposes _G.SetCustomLeaderboardVisible / _G.ToggleCustomLeaderboard for HUD topbar toggle
 
 local Players = game:GetService("Players")
 local StarterGui = game:GetService("StarterGui")
@@ -15,21 +15,38 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
--- 1. Disable default Roblox CoreGui player list with retries
+-- 1. Permanently disable default Roblox CoreGui PlayerList so no duplicate leaderboard ever appears
+local function disableCorePlayerList()
+	pcall(function()
+		if StarterGui:GetCoreGuiEnabled(Enum.CoreGuiType.PlayerList) then
+			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+		end
+	end)
+end
+
 task.spawn(function()
-	for _ = 1, 10 do
+	for _ = 1, 15 do
 		local ok = pcall(function()
 			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
 		end)
-		if ok then break end
+		if ok then
+			break
+		end
+		task.wait(0.25)
+	end
+	-- Keep guarding briefly during client boot in case another init script touches CoreGui
+	for _ = 1, 10 do
 		task.wait(0.5)
+		disableCorePlayerList()
 	end
 end)
 
--- 2. Number formatting helper
+-- 2. Number formatting helper (compact K/M/B/T for high Endgame Power values)
 local function formatPower(val: number?): string
 	local n = tonumber(val) or 0
-	if n <= 0 then return "0" end
+	if n <= 0 then
+		return "0"
+	end
 	if n >= 1e12 then
 		local s = string.format("%.1fT", n / 1e12)
 		return s:gsub("%.0T", "T")
@@ -47,18 +64,35 @@ local function formatPower(val: number?): string
 	end
 end
 
--- Regular weight font (never bold, matching Roblox default PlayerList)
-local REGULAR_FONT: Enum.Font = (function(): Enum.Font
-	local ok, f = pcall(function() return Enum.Font.BuilderSans end)
-	return if ok then f else Enum.Font.Gotham
-end)()
+-- Exact native Roblox PlayerList font: BuilderSans Regular (never bold, no outline)
+local ROBLOX_PLAYERLIST_FONT = Font.new(
+	"rbxasset://fonts/families/BuilderSans.json",
+	Enum.FontWeight.Regular,
+	Enum.FontStyle.Normal
+)
+
+local function styleRobloxText(label: TextLabel, size: number, transparency: number, xAlign: Enum.TextXAlignment)
+	label:SetAttribute("NoTextReadability", true)
+	label:SetAttribute("KeepFont", true)
+	label.BackgroundTransparency = 1
+	label.TextColor3 = Color3.fromRGB(255, 255, 255)
+	label.TextTransparency = transparency
+	label.TextStrokeTransparency = 1
+	label.TextSize = size
+	label.FontFace = ROBLOX_PLAYERLIST_FONT
+	label.TextXAlignment = xAlign
+	label.TextYAlignment = Enum.TextYAlignment.Center
+end
 
 -- 3. ScreenGui Container
 local oldGui = PlayerGui:FindFirstChild("CustomLeaderboardGui")
-if oldGui then oldGui:Destroy() end
+if oldGui then
+	oldGui:Destroy()
+end
 
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "CustomLeaderboardGui"
+screenGui:SetAttribute("NoTextReadability", true)
 screenGui.ResetOnSpawn = false
 screenGui.DisplayOrder = 8
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
@@ -67,33 +101,41 @@ if _G.IsModalFocusMode and _G.IsModalFocusMode() then
 	screenGui.Enabled = false
 end
 
--- 4. Main Leaderboard Card (Exact Roblox PlayerList dimensions)
-local CARD_WIDTH = 318
-local DISMISS_BAR_HEIGHT = 18
-local TITLE_BAR_HEIGHT = 20
-local HEADER_TOTAL_HEIGHT = DISMISS_BAR_HEIGHT + TITLE_BAR_HEIGHT -- 38px
-local ROW_HEIGHT = 41 -- 40px content + 1px bottom divider
-local NAME_COL_WIDTH = 172
-local STAT_COL_WIDTH = 66
+-- 4. Main Leaderboard Card (Exact native Roblox PlayerList geometry & column alignment)
+local CARD_WIDTH = 316
+local DISMISS_BAR_HEIGHT = 20
+local TITLE_BAR_HEIGHT = 22
+local HEADER_TOTAL_HEIGHT = DISMISS_BAR_HEIGHT + TITLE_BAR_HEIGHT -- 42px
+local ROW_HEIGHT = 44 -- 43px content + 1px hairline divider
+local LEFT_PAD = 16
+local AVATAR_SIZE = 22
+local NAME_START_X = LEFT_PAD + AVATAR_SIZE + 10 -- 48px
+local NAME_COL_WIDTH = 176
+local FLOOR_COL_X = NAME_COL_WIDTH
+local FLOOR_COL_WIDTH = 64
+local POWER_COL_X = FLOOR_COL_X + FLOOR_COL_WIDTH -- 240
+local POWER_COL_WIDTH = CARD_WIDTH - POWER_COL_X - 8 -- 68 (clean 8px right margin)
 
 local modal = Instance.new("Frame")
 modal.Name = "LeaderboardModal"
 modal.AnchorPoint = Vector2.new(1, 0)
-modal.Size = UDim2.fromOffset(CARD_WIDTH, HEADER_TOTAL_HEIGHT + ROW_HEIGHT + 6)
-modal.BackgroundColor3 = Color3.fromRGB(18, 18, 21)
-modal.BackgroundTransparency = 0.16
+modal.Size = UDim2.fromOffset(CARD_WIDTH, HEADER_TOTAL_HEIGHT + ROW_HEIGHT + 4)
+modal.BackgroundColor3 = Color3.fromRGB(25, 27, 29)
+modal.BackgroundTransparency = 0.2
 modal.BorderSizePixel = 0
 modal.ClipsDescendants = true
 modal.Parent = screenGui
 
 local modalCorner = Instance.new("UICorner")
-modalCorner.CornerRadius = UDim.new(0, 7)
+modalCorner.CornerRadius = UDim.new(0, 8)
 modalCorner.Parent = modal
 
--- Dismiss Button (Small 9x9 X at offset 7,7 inside a 24x22 hit area)
+-- Dismiss Button (Exact native Roblox thin X at top-left)
 local closeBtn = Instance.new("TextButton")
 closeBtn.Name = "CloseButton"
-closeBtn.Size = UDim2.fromOffset(24, 22)
+closeBtn:SetAttribute("NoTextReadability", true)
+closeBtn:SetAttribute("NoFeel", true)
+closeBtn.Size = UDim2.fromOffset(28, 24)
 closeBtn.Position = UDim2.fromOffset(0, 0)
 closeBtn.BackgroundTransparency = 1
 closeBtn.Text = ""
@@ -102,22 +144,22 @@ closeBtn.Parent = modal
 
 local closeIcon = Instance.new("ImageLabel")
 closeIcon.Name = "CloseIcon"
-closeIcon.Size = UDim2.fromOffset(9, 9)
-closeIcon.Position = UDim2.fromOffset(7, 7)
+closeIcon.Size = UDim2.fromOffset(11, 11)
+closeIcon.Position = UDim2.fromOffset(10, 7)
 closeIcon.BackgroundTransparency = 1
 closeIcon.Image = "rbxasset://textures/ui/InspectMenu/x.png"
 closeIcon.ImageColor3 = Color3.fromRGB(255, 255, 255)
-closeIcon.ImageTransparency = 0.08
+closeIcon.ImageTransparency = 0.1
 closeIcon.Parent = closeBtn
 
 closeBtn.MouseEnter:Connect(function()
 	closeIcon.ImageTransparency = 0
 end)
 closeBtn.MouseLeave:Connect(function()
-	closeIcon.ImageTransparency = 0.08
+	closeIcon.ImageTransparency = 0.1
 end)
 
--- TitleBar Row (People | Floor | Power directly below X at Y = 18, NO divider line below)
+-- TitleBar Row (People | Floor | Power — exact column X alignment with player rows!)
 local header = Instance.new("Frame")
 header.Name = "Header"
 header.Position = UDim2.fromOffset(0, DISMISS_BAR_HEIGHT)
@@ -125,59 +167,38 @@ header.Size = UDim2.new(1, 0, 0, TITLE_BAR_HEIGHT)
 header.BackgroundTransparency = 1
 header.Parent = modal
 
--- Column: People
 local peopleHeader = Instance.new("TextLabel")
 peopleHeader.Name = "PeopleHeader"
-peopleHeader.Position = UDim2.fromOffset(16, 0)
-peopleHeader.Size = UDim2.new(0, NAME_COL_WIDTH - 16, 1, 0)
-peopleHeader.BackgroundTransparency = 1
+peopleHeader.Position = UDim2.fromOffset(LEFT_PAD, 0)
+peopleHeader.Size = UDim2.new(0, NAME_COL_WIDTH - LEFT_PAD, 1, 0)
 peopleHeader.Text = "People"
-peopleHeader.TextColor3 = Color3.fromRGB(255, 255, 255)
-peopleHeader.TextTransparency = 0.3
-peopleHeader.TextSize = 14
-peopleHeader.Font = REGULAR_FONT
-peopleHeader.TextXAlignment = Enum.TextXAlignment.Left
-peopleHeader.TextYAlignment = Enum.TextYAlignment.Center
+styleRobloxText(peopleHeader, 14, 0.28, Enum.TextXAlignment.Left)
 peopleHeader.Parent = header
 
--- Column: Floor
 local floorHeader = Instance.new("TextLabel")
 floorHeader.Name = "FloorHeader"
-floorHeader.Position = UDim2.fromOffset(NAME_COL_WIDTH, 0)
-floorHeader.Size = UDim2.new(0, STAT_COL_WIDTH, 1, 0)
-floorHeader.BackgroundTransparency = 1
+floorHeader.Position = UDim2.fromOffset(FLOOR_COL_X, 0)
+floorHeader.Size = UDim2.new(0, FLOOR_COL_WIDTH, 1, 0)
 floorHeader.Text = "Floor"
-floorHeader.TextColor3 = Color3.fromRGB(255, 255, 255)
-floorHeader.TextTransparency = 0.3
-floorHeader.TextSize = 14
-floorHeader.Font = REGULAR_FONT
-floorHeader.TextXAlignment = Enum.TextXAlignment.Center
-floorHeader.TextYAlignment = Enum.TextYAlignment.Center
+styleRobloxText(floorHeader, 14, 0.28, Enum.TextXAlignment.Center)
 floorHeader.Parent = header
 
--- Column: Power
 local powerHeader = Instance.new("TextLabel")
 powerHeader.Name = "PowerHeader"
-powerHeader.Position = UDim2.fromOffset(NAME_COL_WIDTH + STAT_COL_WIDTH, 0)
-powerHeader.Size = UDim2.new(0, STAT_COL_WIDTH, 1, 0)
-powerHeader.BackgroundTransparency = 1
+powerHeader.Position = UDim2.fromOffset(POWER_COL_X, 0)
+powerHeader.Size = UDim2.new(0, POWER_COL_WIDTH, 1, 0)
 powerHeader.Text = "Power"
-powerHeader.TextColor3 = Color3.fromRGB(255, 255, 255)
-powerHeader.TextTransparency = 0.3
-powerHeader.TextSize = 14
-powerHeader.Font = REGULAR_FONT
-powerHeader.TextXAlignment = Enum.TextXAlignment.Center
-powerHeader.TextYAlignment = Enum.TextYAlignment.Center
+styleRobloxText(powerHeader, 14, 0.28, Enum.TextXAlignment.Center)
 powerHeader.Parent = header
 
--- 5. Scrolling Player List (Starts at Y = 38, no line above first row)
+-- 5. Scrolling Player List (Zero horizontal offset so every stat column aligns 1:1 with headers!)
 local scrollList = Instance.new("ScrollingFrame")
 scrollList.Name = "PlayerScrollList"
 scrollList.Position = UDim2.fromOffset(0, HEADER_TOTAL_HEIGHT)
-scrollList.Size = UDim2.new(1, -4, 1, -HEADER_TOTAL_HEIGHT - 4)
+scrollList.Size = UDim2.new(1, 0, 1, -HEADER_TOTAL_HEIGHT - 2)
 scrollList.BackgroundTransparency = 1
 scrollList.BorderSizePixel = 0
-scrollList.ScrollBarThickness = 6
+scrollList.ScrollBarThickness = 4
 scrollList.ScrollBarImageColor3 = Color3.fromRGB(255, 255, 255)
 scrollList.ScrollBarImageTransparency = 0.65
 scrollList.CanvasSize = UDim2.new(0, 0, 0, 0)
@@ -191,16 +212,16 @@ listLayout.SortOrder = Enum.SortOrder.LayoutOrder
 listLayout.Padding = UDim.new(0, 0)
 listLayout.Parent = scrollList
 
--- Dynamic Height adjustment matching player count
 local function updateModalHeight(playerCount: number)
 	local count = math.max(1, playerCount)
-	local targetH = math.clamp(HEADER_TOTAL_HEIGHT + count * ROW_HEIGHT + 6, 85, 360)
+	local targetH = math.clamp(HEADER_TOTAL_HEIGHT + count * ROW_HEIGHT + 4, HEADER_TOTAL_HEIGHT + ROW_HEIGHT + 4, 360)
 	modal.Size = UDim2.fromOffset(CARD_WIDTH, targetH)
 end
 
 -- 6. Player Tracking & Row Building
 type PlayerRowData = {
 	Frame: Frame,
+	Divider: Frame,
 	Player: Player,
 	FloorLabel: TextLabel,
 	PowerLabel: TextLabel,
@@ -227,34 +248,39 @@ local function refreshSorting()
 		return a.Player.Name < b.Player.Name
 	end)
 
+	local total = #entries
 	for order, row in ipairs(entries) do
 		row.Frame.LayoutOrder = order
+		row.Divider.Visible = order < total
 	end
 
-	updateModalHeight(#entries)
+	updateModalHeight(total)
 end
 
 local function createPlayerRow(player: Player): PlayerRowData
+	local isLocal = player == LocalPlayer
+	local baseBgTransparency = if isLocal then 0.94 else 1
+
 	local row = Instance.new("Frame")
 	row.Name = `Row_{player.UserId}`
-	row.Size = UDim2.new(1, 4, 0, ROW_HEIGHT)
-	row.BackgroundTransparency = 1
+	row.Size = UDim2.new(1, 0, 0, ROW_HEIGHT)
+	row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	row.BackgroundTransparency = baseBgTransparency
 	row.BorderSizePixel = 0
 	row.Parent = scrollList
 
 	row.MouseEnter:Connect(function()
-		row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-		row.BackgroundTransparency = 0.94
+		row.BackgroundTransparency = 0.90
 	end)
 	row.MouseLeave:Connect(function()
-		row.BackgroundTransparency = 1
+		row.BackgroundTransparency = baseBgTransparency
 	end)
 
-	-- Avatar Headshot Icon (22x22 circle aligned with the icon slot before the player name)
+	-- Circular Avatar Headshot aligned cleanly under People header left edge
 	local avatar = Instance.new("ImageLabel")
 	avatar.Name = "Avatar"
-	avatar.Size = UDim2.fromOffset(22, 22)
-	avatar.Position = UDim2.new(0, 12, 0.5, -11)
+	avatar.Size = UDim2.fromOffset(AVATAR_SIZE, AVATAR_SIZE)
+	avatar.Position = UDim2.new(0, LEFT_PAD, 0.5, -math.floor(AVATAR_SIZE / 2))
 	avatar.BackgroundTransparency = 1
 	avatar.Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", player.UserId)
 	avatar.Parent = row
@@ -263,57 +289,39 @@ local function createPlayerRow(player: Player): PlayerRowData
 	avatarCorner.CornerRadius = UDim.new(1, 0)
 	avatarCorner.Parent = avatar
 
-	-- Player Display Name Label (Regular weight, TextSize 14, starts at X = 41)
+	-- Player Display Name (BuilderSans Regular 15px, exact Roblox feel)
 	local nameLabel = Instance.new("TextLabel")
 	nameLabel.Name = "NameLabel"
-	nameLabel.Position = UDim2.fromOffset(41, 0)
-	nameLabel.Size = UDim2.new(0, NAME_COL_WIDTH - 45, 1, -1)
-	nameLabel.BackgroundTransparency = 1
+	nameLabel.Position = UDim2.fromOffset(NAME_START_X, 0)
+	nameLabel.Size = UDim2.new(0, NAME_COL_WIDTH - NAME_START_X - 4, 1, -1)
 	nameLabel.Text = player.DisplayName
-	nameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-	nameLabel.TextTransparency = 0.04
-	nameLabel.TextSize = 14
-	nameLabel.Font = REGULAR_FONT
-	nameLabel.TextXAlignment = Enum.TextXAlignment.Left
-	nameLabel.TextYAlignment = Enum.TextYAlignment.Center
 	nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	styleRobloxText(nameLabel, 15, 0.04, Enum.TextXAlignment.Left)
 	nameLabel.Parent = row
 
-	-- Floor Stat Label (Regular weight, TextSize 14, Center-aligned in stat column 1)
+	-- Floor Stat Label (centered on exact FLOOR_COL_X / FLOOR_COL_WIDTH)
 	local floorLabel = Instance.new("TextLabel")
 	floorLabel.Name = "FloorLabel"
-	floorLabel.Position = UDim2.fromOffset(NAME_COL_WIDTH, 0)
-	floorLabel.Size = UDim2.new(0, STAT_COL_WIDTH, 1, -1)
-	floorLabel.BackgroundTransparency = 1
+	floorLabel.Position = UDim2.fromOffset(FLOOR_COL_X, 0)
+	floorLabel.Size = UDim2.new(0, FLOOR_COL_WIDTH, 1, -1)
 	floorLabel.Text = "0"
-	floorLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-	floorLabel.TextTransparency = 0.04
-	floorLabel.TextSize = 14
-	floorLabel.Font = REGULAR_FONT
-	floorLabel.TextXAlignment = Enum.TextXAlignment.Center
-	floorLabel.TextYAlignment = Enum.TextYAlignment.Center
+	styleRobloxText(floorLabel, 15, 0.04, Enum.TextXAlignment.Center)
 	floorLabel.Parent = row
 
-	-- Power Stat Label (Regular weight, TextSize 14, Center-aligned in stat column 2)
+	-- Power Stat Label (centered on exact POWER_COL_X / POWER_COL_WIDTH)
 	local powerLabel = Instance.new("TextLabel")
 	powerLabel.Name = "PowerLabel"
-	powerLabel.Position = UDim2.fromOffset(NAME_COL_WIDTH + STAT_COL_WIDTH, 0)
-	powerLabel.Size = UDim2.new(0, STAT_COL_WIDTH, 1, -1)
-	powerLabel.BackgroundTransparency = 1
+	powerLabel.Position = UDim2.fromOffset(POWER_COL_X, 0)
+	powerLabel.Size = UDim2.new(0, POWER_COL_WIDTH, 1, -1)
 	powerLabel.Text = "0"
-	powerLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-	powerLabel.TextTransparency = 0.04
-	powerLabel.TextSize = 14
-	powerLabel.Font = REGULAR_FONT
-	powerLabel.TextXAlignment = Enum.TextXAlignment.Center
-	powerLabel.TextYAlignment = Enum.TextYAlignment.Center
+	styleRobloxText(powerLabel, 15, 0.04, Enum.TextXAlignment.Center)
 	powerLabel.Parent = row
 
-	-- 1px Horizontal Divider at the bottom of the row
+	-- Subtle 1px horizontal divider between rows (hidden on last row)
 	local rowDivider = Instance.new("Frame")
 	rowDivider.Name = "RowDivider"
-	rowDivider.Position = UDim2.new(0, 0, 1, -1)
-	rowDivider.Size = UDim2.new(1, 0, 0, 1)
+	rowDivider.Position = UDim2.new(0, LEFT_PAD, 1, -1)
+	rowDivider.Size = UDim2.new(1, -LEFT_PAD * 2, 0, 1)
 	rowDivider.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	rowDivider.BackgroundTransparency = 0.88
 	rowDivider.BorderSizePixel = 0
@@ -321,6 +329,7 @@ local function createPlayerRow(player: Player): PlayerRowData
 
 	local rowData: PlayerRowData = {
 		Frame = row,
+		Divider = rowDivider,
 		Player = player,
 		FloorLabel = floorLabel,
 		PowerLabel = powerLabel,
@@ -329,7 +338,6 @@ local function createPlayerRow(player: Player): PlayerRowData
 		Connections = {},
 	}
 
-	-- Listen for leaderstats changes
 	local function bindLeaderstats(leaderstats: Folder)
 		local floorVal = leaderstats:FindFirstChild("Floor") :: IntValue?
 		local powerVal = leaderstats:FindFirstChild("Power") :: NumberValue?
@@ -390,7 +398,9 @@ local function createPlayerRow(player: Player): PlayerRowData
 end
 
 local function addPlayer(player: Player)
-	if playerRows[player] then return end
+	if playerRows[player] then
+		return
+	end
 	local rowData = createPlayerRow(player)
 	playerRows[player] = rowData
 	refreshSorting()
@@ -398,7 +408,9 @@ end
 
 local function removePlayer(player: Player)
 	local rowData = playerRows[player]
-	if not rowData then return end
+	if not rowData then
+		return
+	end
 	for _, conn in pairs(rowData.Connections) do
 		conn:Disconnect()
 	end
@@ -414,12 +426,13 @@ end
 Players.PlayerAdded:Connect(addPlayer)
 Players.PlayerRemoving:Connect(removePlayer)
 
--- 7. Smooth Slide Animation from the right (matching Roblox PlayerListApp motor)
+-- 7. Smooth Slide Animation from the right (exact native Roblox top-right offset)
 local isOpen = true
 local currentTween: Tween? = nil
+local onVisibilityChangedCallbacks: { (boolean) -> () } = {}
 
-local TOP_MARGIN = 6
-local RIGHT_MARGIN = 16
+local TOP_MARGIN = 4
+local RIGHT_MARGIN = 4
 
 local function getTargetPositions(): (UDim2, UDim2)
 	local camera = workspace.CurrentCamera
@@ -440,26 +453,31 @@ modal.Position = openPos
 modal.Visible = true
 
 local function setVisibility(visible: boolean)
+	disableCorePlayerList()
 	if currentTween then
 		currentTween:Cancel()
 		currentTween = nil
 	end
 
 	isOpen = visible
+	for _, cb in ipairs(onVisibilityChangedCallbacks) do
+		pcall(cb, isOpen)
+	end
+
 	local currentOpenPos, currentClosedPos = getTargetPositions()
 
 	if visible then
 		modal.Visible = true
 		currentTween = TweenService:Create(
 			modal,
-			TweenInfo.new(0.26, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out),
+			TweenInfo.new(0.24, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out),
 			{ Position = currentOpenPos }
 		)
 		currentTween:Play()
 	else
 		currentTween = TweenService:Create(
 			modal,
-			TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+			TweenInfo.new(0.20, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
 			{ Position = currentClosedPos }
 		)
 		currentTween.Completed:Connect(function(playbackState)
@@ -469,6 +487,20 @@ local function setVisibility(visible: boolean)
 		end)
 		currentTween:Play()
 	end
+end
+
+-- Expose clean hooks so HUDController's topbar People button controls THIS leaderboard (never CoreGui PlayerList!)
+_G.SetCustomLeaderboardVisible = setVisibility
+_G.ToggleCustomLeaderboard = function(): boolean
+	setVisibility(not isOpen)
+	return isOpen
+end
+_G.IsCustomLeaderboardVisible = function(): boolean
+	return isOpen
+end
+_G.OnCustomLeaderboardVisibilityChanged = function(cb: (boolean) -> ())
+	table.insert(onVisibilityChangedCallbacks, cb)
+	pcall(cb, isOpen)
 end
 
 closeBtn.Activated:Connect(function()
@@ -519,11 +551,15 @@ screenGui.Parent = PlayerGui
 
 -- Clean up when script is destroyed
 script.Destroying:Connect(function()
-	if currentTween then currentTween:Cancel() end
+	if currentTween then
+		currentTween:Cancel()
+	end
 	for _, row in pairs(playerRows) do
 		for _, conn in pairs(row.Connections) do
 			conn:Disconnect()
 		end
 	end
-	if screenGui then screenGui:Destroy() end
+	if screenGui then
+		screenGui:Destroy()
+	end
 end)

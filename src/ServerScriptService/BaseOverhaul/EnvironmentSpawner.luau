@@ -327,7 +327,20 @@ local function wrapAsModel(cloned: Instance, name: string): Model
 	return m
 end
 
-local function configureFoliageMeshPart(part: BasePart, isFoliage: boolean, isTurf: boolean, tintColor: Color3?)
+local ALPHA_CARD_TREES: { [string]: boolean } = {
+	HeroOakTree = true,
+	HighlandPineTree = true,
+	SakuraBlossomTree = true,
+	WeepingWillowTree = true,
+}
+
+local function configureFoliageMeshPart(
+	part: BasePart,
+	isFoliage: boolean,
+	isTurf: boolean,
+	tintColor: Color3?,
+	useAlphaCutout: boolean?
+)
 	part.Anchored = true
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
@@ -341,7 +354,14 @@ local function configureFoliageMeshPart(part: BasePart, isFoliage: boolean, isTu
 		if part:IsA("MeshPart") then
 			part.DoubleSided = true
 		end
-		part.Material = Enum.Material.Grass
+		if useAlphaCutout then
+			-- Keep Transparency = 0 so Roblox renders SurfaceAppearance AlphaMode.Transparency
+			-- with crisp depth-sorted alpha-cutout and leaf-shaped shadows (no Z-sort flicker).
+			part.Transparency = 0
+			part.Material = Enum.Material.SmoothPlastic
+		else
+			part.Material = Enum.Material.Grass
+		end
 	else
 		local pname = part.Name
 		local isCollar = pname:find("Collar", 1, true) ~= nil
@@ -358,7 +378,7 @@ local function configureFoliageMeshPart(part: BasePart, isFoliage: boolean, isTu
 
 	local sa = part:FindFirstChildWhichIsA("SurfaceAppearance", true)
 	if sa and sa:IsA("SurfaceAppearance") then
-		sa.AlphaMode = Enum.AlphaMode.Opaque
+		sa.AlphaMode = if useAlphaCutout then Enum.AlphaMode.Transparency else Enum.AlphaMode.Opaque
 		if (isFoliage or isTurf) and tintColor then
 			sa.Color = tintColor
 		end
@@ -398,7 +418,8 @@ local function spawnPrefabModel(
 				or n:find("Fern", 1, true) ~= nil
 			local isTurf = n:find("Turf", 1, true) ~= nil
 				or n:find("GrassTuft", 1, true) ~= nil
-			configureFoliageMeshPart(desc, isFol, isTurf, tintColor)
+			local useAlpha = isFol and ALPHA_CARD_TREES[templateName] == true
+			configureFoliageMeshPart(desc, isFol, isTurf, tintColor, useAlpha)
 			local half = desc.Size * 0.5
 			local pMin = desc.Position - half
 			local pMax = desc.Position + half
@@ -641,7 +662,8 @@ function EnvironmentSpawner.SpawnSakura(
 	local r = rng or Random.new()
 	local s = scale or r:NextNumber(0.90, 1.15)
 	local yaw = r:NextNumber(0, math.tau)
-	local tint = blossomColor or Color3.fromRGB(255, 186, 204)
+	-- Subtle orchard tint blended toward white so pre-painted pink sakura textures stay luminous
+	local tint = if blossomColor then blossomColor:Lerp(Color3.new(1, 1, 1), 0.65) else nil
 	local m = spawnPrefabModel(
 		"SakuraBlossomTree",
 		parent,
