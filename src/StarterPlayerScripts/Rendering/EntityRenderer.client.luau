@@ -465,12 +465,12 @@ local function playAttackVfx(rig: Model, animator: any, meta: any, cue: any)
 	local played = SkillVfx.Play(CombatVfxPool, args)
 	if not played and args.Origin then
 		local weapon = string.upper(tostring(animator.WeaponType or ""))
-		local fallbackKey = if weapon == "BOW" then "BowRelease"
-			elseif weapon == "DAGGERS" or weapon == "DAGGER" or weapon == "DUAL_DAGGER" then "SlashDagger"
-			elseif weapon == "TOME" then "LightChimeSparkle"
-			elseif weapon == "STAFF" or weapon == "ORB" then "MagicSpark"
-			elseif weapon == "AXE" or weapon == "HAMMER" then "AirWhoosh"
-			else "SlashSword"
+		local fallbackKey = if weapon == "BOW" then "MarksmanBasic"
+			elseif weapon == "DAGGERS" or weapon == "DAGGER" or weapon == "DUAL_DAGGER" then "StrikerBasic"
+			elseif weapon == "TOME" then "HealerBasic"
+			elseif weapon == "STAFF" or weapon == "ORB" then "ScholarBasic"
+			elseif weapon == "AXE" or weapon == "HAMMER" then "BerserkerBasic"
+			else "VanguardBasic"
 		AudioManager.Play3D(fallbackKey, args.Origin, nil, 0.72 * 0.8) -- weapon attacks sit 20% lower (SkillVfx)
 	end
 	if _G.GildedAnvilCombatFx and _G.GildedAnvilCombatFx.OnRelease then

@@ -425,6 +425,271 @@ SoundCatalog.Entries = freezeCatalog({
 	},
 
 	-- =========================================================================
+	-- ARCHETYPE ATTACK SFX (6 Archetypes x 3 Tiers: Basic / Special / Skill)
+	-- Custom synthesized cues rendered by tools/generate_archetype_attack_sfx.py
+	-- into assets/audio/archetype_attacks/<archetype>_<tier>.wav and uploaded as
+	-- Roblox Audio assets (mapped in assets/audio/archetype_attacks/sound_ids.json).
+	-- =========================================================================
+
+	-- Vanguard (Sword & Shield): Shield Strike / Shield Bash / Fortress Aegis
+	VanguardBasic = {
+		-- assets/audio/archetype_attacks/vanguard_basic.wav
+		Id = "rbxassetid://87636401677218",
+		Category = "SFX",
+		Volume = 0.66,
+		Pitch = 1.0,
+		PitchVariance = 0.06,
+		RollOffMin = 8,
+		RollOffMax = 65,
+		Cooldown = 0.05,
+		MaxVoices = 3,
+		MaxDuration = 0.55,
+		FadeOutSeconds = 0.08,
+	},
+	VanguardSpecial = {
+		-- assets/audio/archetype_attacks/vanguard_special.wav
+		Id = "rbxassetid://136356643691190",
+		Category = "SFX",
+		Volume = 0.78,
+		Pitch = 1.0,
+		PitchVariance = 0.05,
+		RollOffMin = 12,
+		RollOffMax = 80,
+		Cooldown = 0.08,
+		MaxVoices = 3,
+		MaxDuration = 0.9,
+		FadeOutSeconds = 0.12,
+	},
+	VanguardSkill = {
+		-- assets/audio/archetype_attacks/vanguard_skill.wav
+		Id = "rbxassetid://112655492218282",
+		Category = "SFX",
+		Volume = 0.88,
+		Pitch = 1.0,
+		PitchVariance = 0.02,
+		RollOffMin = 16,
+		RollOffMax = 105,
+		Cooldown = 0.15,
+		MaxDuration = 1.95,
+		FadeOutSeconds = 0.2,
+	},
+
+	-- Striker (Daggers): Twin Slash / Flurry Cross / Blade Tempest
+	StrikerBasic = {
+		-- assets/audio/archetype_attacks/striker_basic.wav
+		Id = "rbxassetid://125821164060500",
+		Category = "SFX",
+		Volume = 0.58,
+		Pitch = 1.0,
+		PitchVariance = 0.07,
+		RollOffMin = 6,
+		RollOffMax = 55,
+		Cooldown = 0.04,
+		MaxVoices = 3,
+		MaxDuration = 0.45,
+		FadeOutSeconds = 0.06,
+	},
+	StrikerSpecial = {
+		-- assets/audio/archetype_attacks/striker_special.wav
+		Id = "rbxassetid://114455623394848",
+		Category = "SFX",
+		Volume = 0.74,
+		Pitch = 1.0,
+		PitchVariance = 0.05,
+		RollOffMin = 10,
+		RollOffMax = 75,
+		Cooldown = 0.06,
+		MaxVoices = 3,
+		MaxDuration = 0.75,
+		FadeOutSeconds = 0.1,
+	},
+	StrikerSkill = {
+		-- assets/audio/archetype_attacks/striker_skill.wav
+		Id = "rbxassetid://96080183987139",
+		Category = "SFX",
+		Volume = 0.88,
+		Pitch = 1.0,
+		PitchVariance = 0.03,
+		RollOffMin = 15,
+		RollOffMax = 100,
+		Cooldown = 0.15,
+		MaxDuration = 1.7,
+		FadeOutSeconds = 0.2,
+	},
+
+	-- Marksman (Bow): Precision Shot / Piercing Volley / Rain of Arrows
+	MarksmanBasic = {
+		-- assets/audio/archetype_attacks/marksman_basic.wav
+		Id = "rbxassetid://124098971658169",
+		Category = "SFX",
+		Volume = 0.64,
+		Pitch = 1.0,
+		PitchVariance = 0.06,
+		RollOffMin = 10,
+		RollOffMax = 70,
+		Cooldown = 0.05,
+		MaxVoices = 3,
+		MaxDuration = 0.5,
+		FadeOutSeconds = 0.08,
+	},
+	MarksmanSpecial = {
+		-- assets/audio/archetype_attacks/marksman_special.wav
+		Id = "rbxassetid://130346655361227",
+		Category = "SFX",
+		Volume = 0.76,
+		Pitch = 1.0,
+		PitchVariance = 0.05,
+		RollOffMin = 12,
+		RollOffMax = 85,
+		Cooldown = 0.08,
+		MaxVoices = 3,
+		MaxDuration = 0.95,
+		FadeOutSeconds = 0.12,
+	},
+	MarksmanSkill = {
+		-- assets/audio/archetype_attacks/marksman_skill.wav
+		Id = "rbxassetid://82752537679302",
+		Category = "SFX",
+		Volume = 0.88,
+		Pitch = 1.0,
+		PitchVariance = 0.02,
+		RollOffMin = 16,
+		RollOffMax = 110,
+		Cooldown = 0.15,
+		MaxDuration = 2.02,
+		FadeOutSeconds = 0.2,
+	},
+
+	-- Berserker (Greataxe): Greataxe Cleave / Seismic Slam / Crystalline Cataclysm
+	BerserkerBasic = {
+		-- assets/audio/archetype_attacks/berserker_basic.wav
+		Id = "rbxassetid://79129589835167",
+		Category = "SFX",
+		Volume = 0.70,
+		Pitch = 1.0,
+		PitchVariance = 0.06,
+		RollOffMin = 10,
+		RollOffMax = 75,
+		Cooldown = 0.06,
+		MaxVoices = 3,
+		MaxDuration = 0.65,
+		FadeOutSeconds = 0.1,
+	},
+	BerserkerSpecial = {
+		-- assets/audio/archetype_attacks/berserker_special.wav
+		Id = "rbxassetid://107023515684171",
+		Category = "SFX",
+		Volume = 0.82,
+		Pitch = 1.0,
+		PitchVariance = 0.04,
+		RollOffMin = 14,
+		RollOffMax = 95,
+		Cooldown = 0.08,
+		MaxVoices = 3,
+		MaxDuration = 1.2,
+		FadeOutSeconds = 0.15,
+	},
+	BerserkerSkill = {
+		-- assets/audio/archetype_attacks/berserker_skill.wav
+		Id = "rbxassetid://78465094159254",
+		Category = "SFX",
+		Volume = 0.92,
+		Pitch = 1.0,
+		PitchVariance = 0.02,
+		RollOffMin = 20,
+		RollOffMax = 120,
+		Cooldown = 0.18,
+		MaxDuration = 2.05,
+		FadeOutSeconds = 0.22,
+	},
+
+	-- Healer (Tome): Holy Bolt / Radiant Pulse / Sanctuary Miracle
+	HealerBasic = {
+		-- assets/audio/archetype_attacks/healer_basic.wav
+		Id = "rbxassetid://116624707257593",
+		Category = "SFX",
+		Volume = 0.60,
+		Pitch = 1.0,
+		PitchVariance = 0.05,
+		RollOffMin = 8,
+		RollOffMax = 65,
+		Cooldown = 0.06,
+		MaxVoices = 3,
+		MaxDuration = 0.58,
+		FadeOutSeconds = 0.1,
+	},
+	HealerSpecial = {
+		-- assets/audio/archetype_attacks/healer_special.wav
+		Id = "rbxassetid://98331753649692",
+		Category = "SFX",
+		Volume = 0.74,
+		Pitch = 1.0,
+		PitchVariance = 0.03,
+		RollOffMin = 12,
+		RollOffMax = 80,
+		Cooldown = 0.1,
+		MaxVoices = 3,
+		MaxDuration = 1.08,
+		FadeOutSeconds = 0.16,
+	},
+	HealerSkill = {
+		-- assets/audio/archetype_attacks/healer_skill.wav
+		Id = "rbxassetid://95390579010257",
+		Category = "SFX",
+		Volume = 0.88,
+		Pitch = 1.0,
+		PitchVariance = 0.02,
+		RollOffMin = 18,
+		RollOffMax = 115,
+		Cooldown = 0.2,
+		MaxDuration = 2.25,
+		FadeOutSeconds = 0.25,
+	},
+
+	-- Scholar (Staff): Arcane Spark / Chain Lightning / Supernova Cataclysm
+	ScholarBasic = {
+		-- assets/audio/archetype_attacks/scholar_basic.wav
+		Id = "rbxassetid://136163627684695",
+		Category = "SFX",
+		Volume = 0.64,
+		Pitch = 1.0,
+		PitchVariance = 0.06,
+		RollOffMin = 8,
+		RollOffMax = 70,
+		Cooldown = 0.06,
+		MaxVoices = 3,
+		MaxDuration = 0.55,
+		FadeOutSeconds = 0.08,
+	},
+	ScholarSpecial = {
+		-- assets/audio/archetype_attacks/scholar_special.wav
+		Id = "rbxassetid://74573875251279",
+		Category = "SFX",
+		Volume = 0.78,
+		Pitch = 1.0,
+		PitchVariance = 0.04,
+		RollOffMin = 12,
+		RollOffMax = 90,
+		Cooldown = 0.08,
+		MaxVoices = 3,
+		MaxDuration = 1.1,
+		FadeOutSeconds = 0.15,
+	},
+	ScholarSkill = {
+		-- assets/audio/archetype_attacks/scholar_skill.wav
+		Id = "rbxassetid://93628241975419",
+		Category = "SFX",
+		Volume = 0.94,
+		Pitch = 1.0,
+		PitchVariance = 0.02,
+		RollOffMin = 20,
+		RollOffMax = 130,
+		Cooldown = 0.22,
+		MaxDuration = 2.4,
+		FadeOutSeconds = 0.25,
+	},
+
+	-- =========================================================================
 	-- SIGNATURE ULTIMATES, SPELLS & COMBOS
 	-- =========================================================================
 	AbilityActivation = {
@@ -1735,6 +2000,34 @@ end
 
 function SoundCatalog.GetBiomeAmbienceKey(biomeIndex: number): string?
 	return BIOME_AMBIENCE_MAP[biomeIndex]
+end
+
+-- Archetype x Tier -> SoundCatalog attack cue key (Basic / Special / Skill).
+SoundCatalog.ArchetypeAttackKeys = table.freeze({
+	Vanguard = table.freeze({ Basic = "VanguardBasic", Special = "VanguardSpecial", Skill = "VanguardSkill" }),
+	Striker = table.freeze({ Basic = "StrikerBasic", Special = "StrikerSpecial", Skill = "StrikerSkill" }),
+	Marksman = table.freeze({ Basic = "MarksmanBasic", Special = "MarksmanSpecial", Skill = "MarksmanSkill" }),
+	Berserker = table.freeze({ Basic = "BerserkerBasic", Special = "BerserkerSpecial", Skill = "BerserkerSkill" }),
+	Healer = table.freeze({ Basic = "HealerBasic", Special = "HealerSpecial", Skill = "HealerSkill" }),
+	Scholar = table.freeze({ Basic = "ScholarBasic", Special = "ScholarSpecial", Skill = "ScholarSkill" }),
+})
+
+local ARCHETYPE_TIER_ALIASES: { [string]: string } = table.freeze({
+	BASIC = "Basic",
+	Basic = "Basic",
+	SPECIAL = "Special",
+	Special = "Special",
+	SKILL = "Skill",
+	Skill = "Skill",
+})
+
+function SoundCatalog.GetArchetypeAttackKey(archetype: string, tier: string): string?
+	local tiers = (SoundCatalog.ArchetypeAttackKeys :: any)[archetype]
+	local normalizedTier = ARCHETYPE_TIER_ALIASES[tier]
+	if not tiers or not normalizedTier then
+		return nil
+	end
+	return tiers[normalizedTier]
 end
 
 function SoundCatalog.Get(name: string): SoundDefinition?

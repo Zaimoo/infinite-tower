@@ -2631,49 +2631,39 @@ local SILENT_CHARGE: { [string]: boolean } = {
 local WEAPON_ATTACK_VOLUME = 0.8
 
 local STYLE_SFX: { [string]: StyleSfxSpec } = {
-	BOLT = { Cast = "ArcaneBoltPew", CastVolume = 0.85 },
-	-- Bow-only styles: arrows, not gunfire.
-	VOLLEY = {
-		Cast = "BowRelease",
-		CastVolume = 0.9,
-		Extra = {
-			{ Key = "BowRelease", DelayFromStart = 0.06, Pitch = 1.08, VolumeScale = 0.75 },
-			{ Key = "BowRelease", DelayFromStart = 0.12, Pitch = 0.94, VolumeScale = 0.7 },
-		},
-	},
+	BOLT = { Cast = "ScholarBasic", CastVolume = 0.85 },
+	-- Marksman (Bow): Piercing Volley & Rain of Arrows
+	VOLLEY = { Cast = "MarksmanSpecial", CastVolume = 0.92 },
 	PIERCER = { Cast = "RailBeamPierce", CastVolume = 0.95, Impact = "VoidBeamDetonation", ImpactVolume = 0.85 },
 	WHIRL = { Cast = "WhirlwindSpin", CastVolume = 0.9 },
-	CLEAVE = { Cast = "SlashSword", CastPitch = 0.84, CastVolume = 0.9 },
-	CROSS = { -- daggers only
-		Cast = "SlashDagger",
-		CastVolume = 0.88,
-		Extra = { { Key = "SlashDagger", DelayFromStart = 0.14, Pitch = 1.15, VolumeScale = 0.8 } },
-	},
+	-- Vanguard (Sword & Shield): Shield Bash
+	CLEAVE = { Cast = "VanguardSpecial", CastVolume = 0.92 },
+	-- Striker (Daggers): Flurry Cross
+	CROSS = { Cast = "StrikerSpecial", CastVolume = 0.90 },
 	PLUNGE = { Cast = "HeroDashJump", CastVolume = 0.8, Impact = "HammerImpact", ImpactVolume = 0.95 },
 	BEAM = { Cast = "AstralLaserBurst", CastVolume = 0.95, Impact = "VoidBeamDetonation", ImpactVolume = 0.85 },
-	TREMOR = { Cast = "HammerImpact", CastVolume = 0.9, Impact = "ExplosiveWaveShock", ImpactVolume = 0.9 },
-	CHAIN = { Cast = "LightningArc", CastVolume = 0.92, Impact = "SilenceDisruptPulse", ImpactVolume = 0.78 },
+	-- Berserker (Greataxe): Seismic Slam
+	TREMOR = { Cast = "BerserkerSpecial", CastVolume = 0.94 },
+	-- Scholar (Staff): Chain Lightning
+	CHAIN = { Cast = "ScholarSpecial", CastVolume = 0.94 },
 	RICOCHET = { Cast = "KunaiThrow", CastVolume = 0.85, Impact = "MirrorShatterEmp", ImpactVolume = 0.75 },
 	TWIN = {
-		Cast = "BowRelease",
+		Cast = "MarksmanBasic",
 		CastVolume = 0.9,
-		Extra = { { Key = "BowRelease", DelayFromStart = 0.12, Pitch = 1.12, VolumeScale = 0.85 } },
+		Extra = { { Key = "MarksmanBasic", DelayFromStart = 0.12, Pitch = 1.12, VolumeScale = 0.85 } },
 		Impact = "MarkDetonation",
 		ImpactVolume = 0.82,
 	},
-	MEND = { Cast = "LightChimeSparkle", CastVolume = 0.88 },
-	STORM = {
-		Cast = "BowRelease",
-		CastPitch = 0.9,
-		CastVolume = 0.95,
-		Extra = { { Key = "AirWhoosh", DelayFromStart = 0.35, Pitch = 1.1, VolumeScale = 0.8 } }, -- the volley whistling down
-		Impact = "ExplosiveWaveShock",
-		ImpactVolume = 0.88,
-	},
+	-- Healer (Tome): Radiant Pulse
+	MEND = { Cast = "HealerSpecial", CastVolume = 0.90 },
+	-- Marksman (Bow): Rain of Arrows
+	STORM = { Cast = "MarksmanSkill", CastVolume = 0.96 },
 	CONSTELLATION = { Cast = "HeroAscensionTransform", CastVolume = 0.88, Impact = "MarkDetonation", ImpactVolume = 0.95 },
 	EXECUTE = { Cast = "KatanaUnsheath", CastVolume = 0.95, Impact = "MarkDetonation", ImpactVolume = 0.95 },
-	BULWARK = { Cast = "FortressAegis", CastVolume = 0.95 },
-	TEMPEST = { Cast = "TwinBladeTempest", CastVolume = 0.95, Impact = "FlurryEightStrikes", ImpactVolume = 0.85 },
+	-- Vanguard (Sword & Shield): Fortress Aegis
+	BULWARK = { Cast = "VanguardSkill", CastVolume = 0.96 },
+	-- Striker (Daggers): Blade Tempest
+	TEMPEST = { Cast = "StrikerSkill", CastVolume = 0.96 },
 	GILT_CUT = { Cast = "SlashSword", CastPitch = 1.12, CastVolume = 0.88 },
 	GILT_CLEAVE = { Cast = "SlashSword", CastPitch = 0.88, CastVolume = 0.9, Impact = "HammerImpact", ImpactVolume = 0.8 },
 	LAST_STAND = { Cast = "HeroDashJump", CastVolume = 0.85, Impact = "SeismicCataclysm", ImpactVolume = 0.98 },
@@ -2684,12 +2674,12 @@ local STYLE_SFX: { [string]: StyleSfxSpec } = {
 		Impact = "LargeExplosion",
 		ImpactVolume = 0.95,
 	},
-	POLISHED_BASH = { Cast = "HitHeavy", CastVolume = 0.88, Impact = "FortressAegis", ImpactVolume = 0.78 },
+	POLISHED_BASH = { Cast = "VanguardSpecial", CastVolume = 0.88, Impact = "FortressAegis", ImpactVolume = 0.78 },
 	DIAGONAL_SLASH = { Cast = "WhipCrack", CastVolume = 0.9 },
 	LOOKING_GLASS = { Cast = "EyeFocusTrigger", CastVolume = 0.9, Impact = "DimensionalShiftGlitch", ImpactVolume = 0.85 },
-	BEACON_BASH = { Cast = "HitHeavy", CastVolume = 0.88, Impact = "FortressAegis", ImpactVolume = 0.78 },
-	LIGHTHOUSE = { Cast = "LightChimeSparkle", CastVolume = 0.92, Impact = "FortressAegis", ImpactVolume = 0.85 },
-	MIRROR_STEP = { Cast = "ShadowStepTechnique", CastVolume = 0.9, Impact = "SlashDagger", ImpactVolume = 0.82 },
+	BEACON_BASH = { Cast = "VanguardSpecial", CastVolume = 0.88, Impact = "FortressAegis", ImpactVolume = 0.78 },
+	LIGHTHOUSE = { Cast = "LightChimeSparkle", CastVolume = 0.92, Impact = "VanguardSkill", ImpactVolume = 0.85 },
+	MIRROR_STEP = { Cast = "ShadowStepTechnique", CastVolume = 0.9, Impact = "StrikerBasic", ImpactVolume = 0.82 },
 	SHATTERDANCE = {
 		Cast = "MirrorShatterEmp",
 		CastVolume = 0.95,
@@ -2700,9 +2690,12 @@ local STYLE_SFX: { [string]: StyleSfxSpec } = {
 	REFRACTION = { Cast = "WhipCrack", CastVolume = 0.88, Impact = "MirrorShatterEmp", ImpactVolume = 0.82 },
 	HALL_OF_MIRRORS = { Cast = "ChronoEchoChime", CastVolume = 0.95, Impact = "AbyssalNukeDetonation", ImpactVolume = 0.98 },
 	WAKE = { Cast = "ShadowStepTechnique", CastVolume = 0.92, Impact = "ExplosiveWaveShock", ImpactVolume = 0.92 },
-	CRYSTALS = { Cast = "SeismicCataclysm", CastVolume = 0.92, Impact = "ExplosiveWaveShock", ImpactVolume = 0.88 },
-	PILLAR = { Cast = "BeamChargeBlast", CastVolume = 0.92, Impact = "SupernovaCataclysm", ImpactVolume = 0.98 },
-	SANCTUARY = { Cast = "SanctuaryMiracle", CastVolume = 0.95 },
+	-- Berserker (Greataxe): Crystalline Cataclysm
+	CRYSTALS = { Cast = "BerserkerSkill", CastVolume = 0.96 },
+	-- Scholar (Staff): Supernova Cataclysm
+	PILLAR = { Cast = "ScholarSkill", CastVolume = 0.98 },
+	-- Healer (Tome): Sanctuary Miracle
+	SANCTUARY = { Cast = "HealerSkill", CastVolume = 0.96 },
 	TWIN_WICKS = { Cast = "LightChimeSparkle", CastPitch = 0.92, CastVolume = 0.88 },
 	ROAD_HOME = { Cast = "SanctuaryMiracle", CastPitch = 0.94, CastVolume = 0.95 },
 	SINGULARITY = {
@@ -2735,28 +2728,27 @@ local function resolveWeaponStyleSfx(style: string, weaponType: string?): StyleS
 	local weapon = string.upper(tostring(weaponType or ""))
 	if style == "SHOT" then
 		if weapon == "BOW" then
-			return { Cast = "BowRelease", CastVolume = 0.85 }
+			return { Cast = "MarksmanBasic", CastVolume = 0.85 }
 		elseif weapon == "CROSSBOW" or weapon == "PISTOL" or weapon == "GUN" then
 			return { Cast = "GunShotCannon", CastVolume = 0.82 }
 		end
 		return { Cast = "KunaiThrow", CastVolume = 0.82 }
 	elseif style == "SLASH" then
 		if weapon == "DAGGERS" or weapon == "DAGGER" or weapon == "DUAL_DAGGER" or weapon == "CLAW" then
-			return { Cast = "SlashDagger", CastVolume = 0.85 }
+			return { Cast = "StrikerBasic", CastVolume = 0.85 }
 		elseif weapon == "AXE" then
-			-- A two-handed greataxe: a heavy swing and a chop that lands, not a blade's slice.
-			return { Cast = "AirWhoosh", CastPitch = 0.8, CastVolume = 0.85, Impact = "HammerImpact", ImpactPitch = 1.1, ImpactVolume = 0.7 }
+			return { Cast = "BerserkerBasic", CastVolume = 0.88 }
 		elseif weapon == "GREATSWORD" then
-			return { Cast = "SlashSword", CastPitch = 0.85, CastVolume = 0.9 }
+			return { Cast = "VanguardBasic", CastPitch = 0.86, CastVolume = 0.9 }
 		elseif weapon == "HAMMER" or weapon == "MACE" then
-			return { Cast = "AirWhoosh", CastPitch = 0.85, CastVolume = 0.85, Impact = "HammerImpact", ImpactVolume = 0.85 }
+			return { Cast = "BerserkerBasic", CastPitch = 0.92, CastVolume = 0.88 }
 		end
-		return { Cast = "SlashSword", CastVolume = 0.85 }
+		return { Cast = "VanguardBasic", CastVolume = 0.85 }
 	elseif style == "BOLT" then
-		if weapon == "STAFF" then
-			return { Cast = "MagicSpark", CastPitch = 0.95, CastVolume = 0.85 } -- an arcane bolt off the staff
+		if weapon == "STAFF" or weapon == "ORB" then
+			return { Cast = "ScholarBasic", CastVolume = 0.85 }
 		elseif weapon == "TOME" then
-			return { Cast = "LightChimeSparkle", CastPitch = 1.1, CastVolume = 0.8 } -- the tome's holy orb
+			return { Cast = "HealerBasic", CastVolume = 0.82 }
 		end
 	end
 	return STYLE_SFX[style]
