@@ -9,12 +9,12 @@
 --   Season  = season number the rest of the state belongs to
 --   Xp      = XP earned this season (capped at MaxLevel * XpPerLevel)
 --   Premium = the premium row is unlocked this season
---   Free    = bitmask of claimed free rewards (bit level - 1)
+--   Free    = bitmask of claimed free rewards (bit level - 1), kept as a whole number (50 levels don't fit bit32)
 --   Paid    = bitmask of claimed premium rewards
 --   Quests  = { Day, Week, Progress = { [questId] = count }, Claimed = { [questId] = true } }:
 --             the UTC day and week the quest progress belongs to (a new day or week clears it)
 --   ChestXp = XP earned past the last level, not yet opened as Bonus Chests (PassV3 only)
---   CombatDay, CombatXp = the UTC day and the combat XP counted towards that day's soft cap (PassV3 only)
+--   CombatDay, CombatXp = the UTC day and the combat XP counted towards that day's soft cap
 -- Economy Step 13: the global EconomyTuning key PassV3 switches the level size, XP sources, quest XP and reward rows
 -- to BattlePassConfig.V3; read them through XpPerLevel, XpFor, QuestXp and Rows, never from the config directly.
 -- The claims are bitmasks, not arrays, because XP changes on every kill and profile sync resends a
@@ -48,9 +48,10 @@ export type State = {
 local DAY = 86400
 local WEEK = 7 * DAY
 local SEASON = Config.SeasonDays * DAY
-assert(Config.MaxLevel <= 32, "BattlePassRules: claims are 32-bit masks")
--- Every level's bit set.
-local ALL_LEVELS = if Config.MaxLevel == 32 then 0xFFFFFFFF else bit32.lshift(1, Config.MaxLevel) - 1
+-- Claims are whole-number masks: a double holds every integer up to 2^53 exactly.
+assert(Config.MaxLevel <= 52, "BattlePassRules: claims are 52-bit masks")
+-- One past the highest mask (every level's bit set is MASK_SIZE - 1).
+local MASK_SIZE = 2 ^ Config.MaxLevel
 
 local BattlePassRules = {}
 
@@ -75,7 +76,7 @@ function BattlePassRules.XpFor(source: string): number?
 end
 
 function BattlePassRules.IsCombatSource(source: string): boolean
-	return BattlePassRules.V3() and Config.V3.CombatSources[source] == true
+	return (if BattlePassRules.V3() then Config.V3.CombatSources else Config.CombatSources)[source] == true
 end
 
 function BattlePassRules.QuestXp(quest: Config.Quest): number
@@ -169,12 +170,24 @@ local function ensureQuests(raw: any, now: number)
 end
 
 local function mask(saved: any): number
-	if type(saved) ~= "number" or saved ~= saved or saved < 0 or saved > 0xFFFFFFFF then return 0 end
-	return bit32.band(math.floor(saved), ALL_LEVELS)
+	if type(saved) ~= "number" or saved ~= saved or saved < 0 or saved >= 2 ^ 53 then return 0 end
+	return math.floor(saved) % MASK_SIZE
 end
 
 local function bitOf(level: number): number
-	return bit32.lshift(1, level - 1)
+	return 2 ^ (level - 1)
+end
+
+local function hasBit(m: number, level: number): boolean
+	return math.floor(m / bitOf(level)) % 2 == 1
+end
+
+local function withBit(m: number, level: number): number
+	return if hasBit(m, level) then m else m + bitOf(level)
+end
+
+local function withoutBit(m: number, level: number): number
+	return if hasBit(m, level) then m - bitOf(level) else m
 end
 
 -- Creates or repairs profile.BattlePass. Old saves have no table; a damaged one is rebuilt field
@@ -223,7 +236,7 @@ function BattlePassRules.AddXp(state: State, amount: number): number
 	return BattlePassRules.LevelOf(state.Xp) - before
 end
 
--- PassV3 daily soft cap: combat XP (kills and relics) past DailyCombatSoftCap in a UTC day pays PostCapRate.
+-- Daily soft cap: combat XP (kills and relics) past DailyCombatSoftCap in a UTC day pays PostCapRate.
 -- `amount` is this action's combat XP; returns the XP it actually pays. The day's raw total is kept, so fractions
 -- after the cap add up across kills instead of rounding to nothing.
 function BattlePassRules.CapCombatXp(state: State, amount: number, now: number): number
@@ -233,7 +246,8 @@ function BattlePassRules.CapCombatXp(state: State, amount: number, now: number):
 		state.CombatDay = day
 		state.CombatXp = 0
 	end
-	local cap, rate = Config.V3.DailyCombatSoftCap, Config.V3.PostCapRate
+	local rows = if BattlePassRules.V3() then Config.V3 else Config
+	local cap, rate = rows.DailyCombatSoftCap, rows.PostCapRate
 	local function paid(raw: number): number
 		return math.floor(math.min(raw, cap) + math.max(0, raw - cap) * rate)
 	end
@@ -267,14 +281,14 @@ function BattlePassRules.ClaimChests(state: State): { Reward }
 end
 
 local function isClaimed(state: State, track: Track, level: number): boolean
-	return bit32.btest(if track == "Premium" then state.Paid else state.Free, bitOf(level))
+	return hasBit(if track == "Premium" then state.Paid else state.Free, level)
 end
 
 local function markClaimed(state: State, track: Track, level: number)
 	if track == "Premium" then
-		state.Paid = bit32.bor(state.Paid, bitOf(level))
+		state.Paid = withBit(state.Paid, level)
 	else
-		state.Free = bit32.bor(state.Free, bitOf(level))
+		state.Free = withBit(state.Free, level)
 	end
 end
 
@@ -481,6 +495,21 @@ function BattlePassRules.QuestReset(state: State, now: number): (boolean, number
 		changed = true
 	end
 	return changed, owed
+end
+
+-- Save migration (ProfileMigrations v19): the pass grew from 30 levels of `oldXpPerLevel` to MaxLevel levels. XP is
+-- scaled so the player keeps the same share of the track (finishing the old track still finishes the new one), and
+-- the old Lv.30 claims (the heroes) move to the new top level, so a hero is never paid twice. Levels 1-29 kept their
+-- rewards, so those claims stay where they are; the new Lv.30 reward is unclaimed.
+function BattlePassRules.MigrateToLongTrack(state: State, oldXpPerLevel: number)
+	local OLD_MAX = 30
+	local top = Config.MaxLevel
+	if top <= OLD_MAX then return end
+	state.Xp = math.clamp(math.floor(state.Xp * BattlePassRules.MaxXp() / (OLD_MAX * oldXpPerLevel)), 0, BattlePassRules.MaxXp())
+	for _, key in { "Free", "Paid" } do
+		local m = (state :: any)[key]
+		if hasBit(m, OLD_MAX) then (state :: any)[key] = withBit(withoutBit(m, OLD_MAX), top) end
+	end
 end
 
 -- Read-only version of EnsureState for the client: nil until the profile carries a state.

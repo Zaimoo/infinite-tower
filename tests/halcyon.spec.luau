@@ -1,5 +1,5 @@
 -- tests/halcyon.spec.luau
--- Halcyon, the Lighthouse Warden (GDD §4.1, §4.4, §4.9): the Premium Battle Pass's Lv.30 hero. His seed, his
+-- Halcyon, the Lighthouse Warden (GDD §4.1, §4.4, §4.9): the Premium Battle Pass's Lv.50 hero. His seed, his
 -- kit (the Vanguard numbers), The Last Lighthouse's barrier-to-healing release and Keeper's Watch.
 local Catalog = require(nodes["ReplicatedStorage.Shared.Config.HeroCatalog"])
 local Skills = require(nodes["ReplicatedStorage.Shared.Config.ArchetypeCombatSkills"])
@@ -39,7 +39,7 @@ local function castSkill(ctx, hero, target)
 		Attacker = hero, Profile = profile, Tier = "SKILL", Tick = 1, Primary = target, Center = target.Position })
 end
 
-test("Halcyon is a Mythical Vanguard on no banner, and the Premium row's Lv.30 reward", function()
+test("Halcyon is a Mythical Vanguard on no banner, and the Premium row's Lv.50 reward", function()
 	local seed = Catalog.Seeds.hero_halcyon
 	check(seed and seed.Rarity == 7 and seed.Archetype == "Vanguard" and seed.BannerOrigin == "BATTLE_PASS", "seed")
 	check(not seed.Mirror and seed.DropWeight == 0, "a normal hero with no banner weight")
@@ -56,7 +56,7 @@ test("Halcyon is a Mythical Vanguard on no banner, and the Premium row's Lv.30 r
 	check(seed.NativeATK / seed.AttackInterval < 0.75 * han.NativeATK / han.AttackInterval, "a tank: well under Han's damage")
 	check(seed.NativeHP > han.NativeHP, "and tougher than him")
 	local top = PassConfig.Premium[PassConfig.MaxLevel]
-	check(top.Heroes and top.Heroes[1] == "hero_halcyon", "Premium Lv.30")
+	check(top.Heroes and top.Heroes[1] == "hero_halcyon", "Premium Lv.50")
 end)
 
 test("his kit keeps the Vanguard numbers under his own names", function()

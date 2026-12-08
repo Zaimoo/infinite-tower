@@ -19,7 +19,7 @@ local DiscoveryRules = require(ReplicatedStorage.Shared.Util.DiscoveryRules)
 
 local ProfileMigrations = {}
 
-ProfileMigrations.CurrentSchema = 18
+ProfileMigrations.CurrentSchema = 19
 
 -- Rarity a template had when these old saves were written, where it differs from today's catalog.
 -- Han was the Common starter before he became Mythical; Valeria was Superior before moving to Legendary.
@@ -226,6 +226,16 @@ function ProfileMigrations.ToV18(profile: any)
 	profile.SchemaVersion = 18
 end
 
+-- v19 (GDD §4.9): the Battle Pass grew from 30 levels to 50, and the heroes moved from Lv.30 to Lv.50. XP is scaled
+-- to the same share of the track (from 1,000 XP levels, or 2,500 under PassV3), and a hero already claimed at Lv.30
+-- stays claimed at Lv.50 (BattlePassRules.MigrateToLongTrack).
+function ProfileMigrations.ToV19(profile: any)
+	if (profile.SchemaVersion or 1) >= 19 then return end
+	local state = BattlePassRules.EnsureState(profile, os.time())
+	BattlePassRules.MigrateToLongTrack(state, if BattlePassRules.V3() then 2500 else 1000)
+	profile.SchemaVersion = 19
+end
+
 -- Hero template ids that were renamed: old id -> new id. Saved heroes keep their template id, so
 -- every load moves them to the new one (cheap and idempotent, so it isn't tied to a schema
 -- version). Rourke became Rook.
@@ -264,6 +274,7 @@ function ProfileMigrations.Run(profile: any)
 	ProfileMigrations.ToV16(profile)
 	ProfileMigrations.ToV17(profile)
 	ProfileMigrations.ToV18(profile)
+	ProfileMigrations.ToV19(profile)
 	DiscoveryRules.EnsureCodex(profile) -- repairs a damaged Codex every load
 	ForgeRollRules.EnsureState(profile)
 	RestedXpRules.EnsureState(profile, os.time()) -- repairs a damaged pool; new profiles start at the current schema
