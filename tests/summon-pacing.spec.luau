@@ -50,6 +50,6 @@ end
 
 -- Upgrade-only tease never promises past Superior.
 check(SummonPacing.TeaseEmphasis(0) == 0, "plain tease")
-check(SummonPacing.TeaseEmphasis(3) == 1, "Legendary+ is capped to Superior in the tease")
+check(SummonPacing.TeaseEmphasis(3) == 1, "Exalted+ is capped to Superior in the tease")
 
 print("[PASS] summon-pacing")

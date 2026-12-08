@@ -882,6 +882,237 @@ local function applyImportedFountainMeshes(fountainModel: Model, template: Model
 	end
 end
 
+export type ColliderSpec = {
+	Name: string,
+	Kind: "Cylinder" | "Box",
+	RootPart: boolean?, -- updates an existing root collider on PlazaFountain when invisible
+	Position: Vector3, -- fountain-local position relative to PlazaFountain pivot
+	YawDeg: number?,
+	Diameter: number?,
+	Height: number?,
+	Size: Vector3?,
+}
+
+-- Authoritative fountain-local collision envelope matching assets/models/facilities/GoddessFountain.fbx
+-- (tools/blender/generate_goddess_fountain.py) from ground plinth (Y = 0) to Goddess crown (Y = 23.55).
+local function buildColliderSpecs(cfg: { [string]: any }): { ColliderSpec }
+	local specs: { ColliderSpec } = {
+		-- Ground plinth & primary basin tiers (flush with imported mesh rims)
+		{
+			Name = "PlazaBase",
+			Kind = "Cylinder",
+			RootPart = true,
+			Position = Vector3.new(0, cfg.PlazaHeight * 0.5, 0),
+			Diameter = cfg.PlazaDiameter,
+			Height = cfg.PlazaHeight,
+		},
+		{
+			Name = "Tier1_OuterWall",
+			Kind = "Cylinder",
+			RootPart = true,
+			Position = Vector3.new(0, 2.00, 0),
+			Diameter = cfg.Tier1BasinDiameter,
+			Height = 2.90, -- Y = 0.55 .. 3.45
+		},
+		{
+			Name = "Tier2_BasinBody",
+			Kind = "Cylinder",
+			RootPart = true,
+			Position = Vector3.new(0, 4.85, 0),
+			Diameter = cfg.Tier2BasinDiameter,
+			Height = 3.30, -- Y = 3.20 .. 6.50
+		},
+		{
+			Name = "Tier3_CorePillarCollider",
+			Kind = "Cylinder",
+			Position = Vector3.new(0, 8.40, 0),
+			Diameter = 5.10,
+			Height = 4.40, -- Y = 6.20 .. 10.60
+		},
+		{
+			Name = "Tier3_TopBasin",
+			Kind = "Cylinder",
+			RootPart = true,
+			Position = Vector3.new(0, 11.10, 0),
+			Diameter = cfg.Tier3BasinDiameter + 0.2,
+			Height = 1.50, -- Y = 10.35 .. 11.85
+		},
+		{
+			Name = "Tier4_PedestalCollider",
+			Kind = "Cylinder",
+			Position = Vector3.new(0, 13.025, 0),
+			Diameter = 4.00,
+			Height = 2.75, -- Y = 11.65 .. 14.40
+		},
+		{
+			Name = "Tier4_CrownBasinCollider",
+			Kind = "Cylinder",
+			Position = Vector3.new(0, 14.875, 0),
+			Diameter = cfg.Tier4BasinDiameter + 0.2,
+			Height = 1.05, -- Y = 14.35 .. 15.40
+		},
+		{
+			Name = "StatuePlinthCollider",
+			Kind = "Cylinder",
+			Position = Vector3.new(0, 15.30, 0),
+			Diameter = 2.90,
+			Height = 1.10, -- Y = 14.75 .. 15.85
+		},
+		{
+			Name = "GoddessStatue_SkirtCollider",
+			Kind = "Cylinder",
+			Position = Vector3.new(0, 17.65, 0),
+			Diameter = 2.35,
+			Height = 3.60, -- Y = 15.85 .. 19.45
+		},
+		{
+			Name = "GoddessStatue_TorsoCollider",
+			Kind = "Cylinder",
+			Position = Vector3.new(0, 20.55, 0),
+			Diameter = 1.90,
+			Height = 2.20, -- Y = 19.45 .. 21.65
+		},
+		{
+			Name = "GoddessStatue_HeadCollider",
+			Kind = "Cylinder",
+			Position = Vector3.new(0, 22.60, 0),
+			Diameter = 1.30,
+			Height = 1.90, -- Y = 21.65 .. 23.55
+		},
+	}
+
+	-- 4 Tier 1 square corner piers (0, 90, 180, 270 deg)
+	for k = 0, 3 do
+		local angDeg = k * 90
+		local a = math.rad(angDeg)
+		table.insert(specs, {
+			Name = "Tier1_CornerPierCollider_" .. tostring(k + 1),
+			Kind = "Box",
+			Position = Vector3.new(math.sin(a) * 11.45, 2.18, math.cos(a) * 11.45),
+			YawDeg = angDeg,
+			Size = Vector3.new(2.20, 3.25, 2.20), -- Y = 0.555 .. 3.805
+		})
+	end
+
+	-- 4 Tier 1 outer catch basins (45, 135, 225, 315 deg)
+	for k = 0, 3 do
+		local a = math.rad(45 + k * 90)
+		table.insert(specs, {
+			Name = "CatchBasin_Collider_" .. tostring(k + 1),
+			Kind = "Cylinder",
+			Position = Vector3.new(math.sin(a) * cfg.CatchBasinRadius, 1.925, math.cos(a) * cfg.CatchBasinRadius),
+			Diameter = cfg.CatchBasinDiameter + 0.2,
+			Height = 2.75, -- Y = 0.55 .. 3.30
+		})
+	end
+
+	-- 8 Gothic colonnade columns supporting Tier 3 (0, 45, ..., 315 deg)
+	local colR = 4.45
+	for k = 0, 7 do
+		local a = math.rad(k * 45)
+		table.insert(specs, {
+			Name = "GothicColCollider_" .. tostring(k + 1),
+			Kind = "Cylinder",
+			Position = Vector3.new(math.sin(a) * colR, 8.40, math.cos(a) * colR),
+			Diameter = 1.10,
+			Height = 4.20, -- Y = 6.30 .. 10.50
+		})
+	end
+
+	return specs
+end
+
+function FountainBuilder.GetColliderSpecs(customConfig: { [string]: any }?): { ColliderSpec }
+	local cfg = FountainBuilder.Config
+	if customConfig then
+		cfg = table.clone(FountainBuilder.Config)
+		for k, v in pairs(customConfig) do
+			(cfg :: any)[k] = v
+		end
+	end
+	return buildColliderSpecs(cfg)
+end
+
+-- Idempotently creates or updates solid invisible colliders for every tier, colonnade column,
+-- outer pier/catch basin, and the Goddess Statue on a built or pre-baked PlazaFountain.
+function FountainBuilder.EnsureColliders(fountainModel: Model, customConfig: { [string]: any }?): Folder
+	local pivotCF = fountainModel:GetPivot()
+	local specs = FountainBuilder.GetColliderSpecs(customConfig)
+
+	local folder = fountainModel:FindFirstChild("FountainColliders")
+	if not (folder and folder:IsA("Folder")) then
+		local created = Instance.new("Folder")
+		created.Name = "FountainColliders"
+		created.Parent = fountainModel
+		folder = created
+	end
+	local collidersFolder = folder :: Folder
+
+	for _, spec in ipairs(specs) do
+		local localCF: CFrame
+		local partSize: Vector3
+		local partShape: Enum.PartType
+		if spec.Kind == "Cylinder" then
+			local h = spec.Height or 1
+			local d = spec.Diameter or 2
+			partShape = Enum.PartType.Cylinder
+			partSize = Vector3.new(h, d, d)
+			localCF = CFrame.new(spec.Position) * CFrame.Angles(0, 0, math.rad(90))
+		else
+			partShape = Enum.PartType.Block
+			partSize = spec.Size or Vector3.new(1, 1, 1)
+			localCF = CFrame.new(spec.Position) * CFrame.Angles(0, math.rad(spec.YawDeg or 0), 0)
+		end
+
+		local existing: BasePart? = nil
+		if spec.RootPart then
+			local rootCandidate = fountainModel:FindFirstChild(spec.Name)
+			if rootCandidate and rootCandidate:IsA("BasePart") then
+				existing = rootCandidate
+			end
+		else
+			local folderCandidate = collidersFolder:FindFirstChild(spec.Name)
+			if folderCandidate and folderCandidate:IsA("BasePart") then
+				existing = folderCandidate
+			end
+		end
+
+		if existing then
+			-- Preserve visible procedural parts in fallback mode; only resize/reposition invisible colliders.
+			if not spec.RootPart or existing.Transparency >= 1 then
+				if existing:IsA("Part") then
+					existing.Shape = partShape
+				end
+				existing.Size = partSize
+				existing.CFrame = pivotCF * localCF
+				existing.Transparency = 1
+				existing.CastShadow = false
+			end
+			existing.Anchored = true
+			existing.CanCollide = true
+			existing.CanQuery = true
+			existing.CanTouch = false
+		else
+			local p = Instance.new("Part")
+			p.Name = spec.Name
+			p.Shape = partShape
+			p.Size = partSize
+			p.CFrame = pivotCF * localCF
+			p.Anchored = true
+			p.CanCollide = true
+			p.CanQuery = true
+			p.CanTouch = false
+			p.CastShadow = false
+			p.Transparency = 1
+			p.TopSurface = Enum.SurfaceType.Smooth
+			p.BottomSurface = Enum.SurfaceType.Smooth
+			p.Parent = if spec.RootPart then fountainModel else collidersFolder
+		end
+	end
+
+	return collidersFolder
+end
+
 --============================================================================
 -- 4. MAIN BUILDER
 --============================================================================
@@ -1460,6 +1691,7 @@ function FountainBuilder.Build(parentIsland: Instance?, customConfig: { [string]
 	if importedTemplate then
 		applyImportedFountainMeshes(fountainModel, importedTemplate, cfg)
 	end
+	FountainBuilder.EnsureColliders(fountainModel, cfg)
 
 	if parentIsland then
 		fountainModel.Parent = parentIsland

@@ -1095,6 +1095,7 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 			Width = layout.PowerWidth,
 			Height = layout.PowerHeight,
 			Bottom = layout.PowerBottom,
+			TooltipMaxWidth = layout.Rects.Power.X - L.Edge - 8,
 		}) else nil,
 		-- Screens and the Pit tabs render above the building screens; the zones above stay behind them.
 		Overlay = ReactRoblox.createPortal({

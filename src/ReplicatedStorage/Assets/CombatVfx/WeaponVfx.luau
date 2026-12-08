@@ -539,7 +539,7 @@ function WeaponVfx.Apply(model: Model, weaponType: string?, rarityIndex: number?
 				shieldGlint.Parent = vfxShieldCenter
 			end
 
-			-- Band 4+: Gentle ambient shield wisp for Exalted+
+			-- Band 4+: Gentle ambient shield wisp for Legendary+
 			if band >= 4 and profile.AuraRate > 0 then
 				local shieldAura = Instance.new("ParticleEmitter")
 				shieldAura.Name = "Vfx_ShieldAura"

@@ -558,8 +558,8 @@ local function createDefaultPlayerProfile(): PlayerProfile
 		ArtifactBannerPity = 0,
 		ArtifactBanner10Pity = 0,
 		HeroBannerPity = 0,
-		HeroPermanentPity = 0, -- Call of the Rift: Exalted+ hero guaranteed at HeroCatalog.PermanentBanner.MaxPity
-		HeroLimitedPity = 0, -- A Star's Arrival: Exalted+ hero guaranteed at HeroCatalog.LimitedBanner.MaxPity
+		HeroPermanentPity = 0, -- Call of the Rift: Legendary+ hero guaranteed at HeroCatalog.PermanentBanner.MaxPity
+		HeroLimitedPity = 0, -- A Star's Arrival: Legendary+ hero guaranteed at HeroCatalog.LimitedBanner.MaxPity
 
 		Heroes = {
 			[gideUUID] = gideHero,
@@ -1122,7 +1122,7 @@ function DataManager.RollSummons(player: Player, bannerId: string, count: number
 		local hero: HeroInstance
 		local tier: number
 
-		-- Hard pity: an Exalted or better hero, split by the luck-boosted rates of those tiers. Otherwise the 10th
+		-- Hard pity: a Legendary or better hero, split by the luck-boosted rates of those tiers. Otherwise the 10th
 		-- pull of a 10x is forced to Rare or better if the first nine were not. No banner has a 50/50 or a
 		-- guaranteed featured hero: the featured hero only ever comes from its own rate.
 		local floorTier = if currentPity >= banner.MaxPity then pityTier
@@ -1131,7 +1131,7 @@ function DataManager.RollSummons(player: Player, bannerId: string, count: number
 		tier = rollBannerTier(banner, luck, floorTier, currentPity)
 		uuid, hero = bannerHeroForTier(banner, tier)
 		if tier >= pityTier then
-			profile[bannerKey] = 0 -- any Exalted+ hero, natural or pity, resets the counter
+			profile[bannerKey] = 0 -- any Legendary+ hero, natural or pity, resets the counter
 		end
 		bestTier = math.max(bestTier, tier)
 
@@ -1227,7 +1227,7 @@ RequestSummonFunc.OnServerInvoke = function(player: Player, arg1: any, arg2: any
 	DataManager.SyncProfile(player)
 	OnboardingService.Report(player, "HeroSummoned")
 	if isLimited then OnboardingService.Report(player, "LimitedSummoned") end
-	-- A Legendary or Mythical hero is server news (B3); a ten-pull's legends merge into one headline.
+	-- An Exalted or Mythical hero is server news (B3); a ten-pull's legends merge into one headline.
 	for _, hero in summonedList do
 		if (hero.Rarity or 1) >= 6 then
 			NewsService.Post({ Kind = "BIG_PULL", ActorUserId = player.UserId, ActorName = player.DisplayName,
@@ -1304,7 +1304,7 @@ WishlistSparkFunc.OnServerInvoke = function(player: Player, action: any, heroId:
 	local state = BannerFairness.EnsureWishlist(profile)
 	if action == "SET" then
 		if not BannerFairness.IsWishlistChoice(heroId) then
-			return { Success = false, Message = "Choose a Call of the Rift Legendary or Mythical hero." }
+			return { Success = false, Message = "Choose a Call of the Rift Exalted or Mythical hero." }
 		end
 		state.Choice = heroId :: string
 		DataManager.SyncProfile(player)

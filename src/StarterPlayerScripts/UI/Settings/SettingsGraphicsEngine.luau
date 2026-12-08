@@ -15,6 +15,10 @@ local TweenService = game:GetService("TweenService")
 local SettingsGraphicsEngine = {}
 
 local currentFOV = 70
+-- Degrees the tower cameras (TowerNavigationCamera, SquadCommandCamera) add on top of the player's FOV
+-- setting. The guard below keeps the camera at currentFOV, so anything else writing FieldOfView is
+-- reverted; cinematic lens changes go through setCinematicFov instead.
+local cinematicFovOffset = 0
 local currentBrightnessAlpha = 0.20
 local currentGlobalShadows = true
 local currentBloom = true
@@ -57,12 +61,27 @@ local function applyLightShadow(light: Light)
 	light.Shadows = currentGlobalShadows and (light:GetAttribute("OrigShadows") == true)
 end
 
+local function targetFov(): number
+	return math.clamp(currentFOV + cinematicFovOffset, 20, 120)
+end
+
 function SettingsGraphicsEngine.updateFOV(fov: number)
 	currentFOV = math.clamp(fov, 50, 100)
 	local cam = workspace.CurrentCamera
 	if cam then
 		isSettingFOV = true
-		cam.FieldOfView = currentFOV
+		cam.FieldOfView = targetFov()
+		isSettingFOV = false
+	end
+end
+
+-- Adds `offset` degrees to the player's FOV (0 clears it). Called every frame by the tower cameras.
+function SettingsGraphicsEngine.setCinematicFov(offset: number)
+	cinematicFovOffset = math.clamp(offset, -30, 30)
+	local cam = workspace.CurrentCamera
+	if cam then
+		isSettingFOV = true
+		cam.FieldOfView = targetFov()
 		isSettingFOV = false
 	end
 end
@@ -198,12 +217,12 @@ function SettingsGraphicsEngine.init()
 
 	-- Camera guard for FOV
 	local function bindCamera(cam: Camera)
-		cam.FieldOfView = currentFOV
+		cam.FieldOfView = targetFov()
 		cam:GetPropertyChangedSignal("FieldOfView"):Connect(function()
-			if not isSettingFOV and math.abs(cam.FieldOfView - currentFOV) > 0.01 then
-				-- If camera FOV changed externally (e.g. respawn or teleport), re-assert currentFOV
+			if not isSettingFOV and math.abs(cam.FieldOfView - targetFov()) > 0.01 then
+				-- If camera FOV changed externally (e.g. respawn or teleport), re-assert the target FOV
 				isSettingFOV = true
-				cam.FieldOfView = currentFOV
+				cam.FieldOfView = targetFov()
 				isSettingFOV = false
 			end
 		end)

@@ -27,6 +27,8 @@ local StatFormulas = require(RS.Shared.Util.StatFormulas)
 local remotes = RS:WaitForChild("Remotes"):WaitForChild("TowerRemotes")
 local Store = require(script.Parent:WaitForChild("Hud"):WaitForChild("Store"))
 local WindowManager = require(script.Parent:WaitForChild("WindowManager"))
+local SquadCommandCamera = require(script.Parent:WaitForChild("SquadCommandCamera"))
+local SettingsGraphicsEngine = require(script.Parent:WaitForChild("Settings"):WaitForChild("SettingsGraphicsEngine"))
 
 local selfState: any = nil
 local context: any = nil
@@ -1186,13 +1188,11 @@ end
 -- ============================================================================
 -- BIRD'S-EYE SQUAD FOLLOW CAMERA
 -- ============================================================================
+-- Framing (crane-in, follow, threat lean, drift) lives in SquadCommandCamera; this section owns the
+-- Scriptable camera type, the squad/threat lookups and the input.
 local prevCameraType: Enum.CameraType? = nil
 local prevCameraSubject: Instance? = nil
-local zoomDist: number = 24
-local orbitAngle: number = 0
-local currentCamPos: Vector3? = nil
-local currentCamLook: Vector3? = nil
-local lockedOntoSquad = false
+local lastSquadSpread = 0 -- largest hero distance from the centroid, set by getSquadCentroid
 local isSpectatingRemoteFloor = false
 local lastCharHealth: number? = nil
 local camera = Workspace.CurrentCamera
@@ -1247,6 +1247,7 @@ local function getSquadCentroid(): Vector3?
 	end
 	local pool = if #aliveEntries > 0 then aliveEntries else allEntries
 	if #pool == 0 then
+		lastSquadSpread = 0
 		return nil
 	end
 	table.sort(pool, function(a, b)
@@ -1264,15 +1265,43 @@ local function getSquadCentroid(): Vector3?
 		end
 	end
 	local center = if clusterCount > 0 then (clusterSum / clusterCount) else anchor
+	local spread = 0
+	for _, item in ipairs(pool) do
+		spread = math.max(spread, (item.Pos - center).Magnitude)
+	end
+	lastSquadSpread = spread
 	return center + Vector3.new(0, 2.5, 0)
 end
 
-local function computeCameraOffset(): Vector3
-	local horiz = zoomDist * 0.65
-	local offX = horiz * math.sin(orbitAngle)
-	local offZ = horiz * math.cos(orbitAngle)
-	local offY = zoomDist * 0.72
-	return Vector3.new(offX, offY, offZ)
+local THREAT_SCAN_RANGE = 70 -- studs from the squad; further enemies don't pull the framing
+
+-- Where the enemies are, for the camera to lean toward: the nearest living enemy blended with the
+-- next two (a lone straggler shouldn't drag the frame off a pack), and whether a boss is in reach.
+local function getSquadThreat(center: Vector3): (Vector3?, boolean)
+	local state = _G.ClientCombatState
+	if not state or not state.VisualNodes then return nil, false end
+	local bossNetId: number? = nil
+	local floorBoss = state.FloorBoss
+	if floorBoss and floorBoss.Enabled == true then
+		bossNetId = floorBoss.NetId
+	end
+	local nearest: { { Pos: Vector3, Dist: number } } = {}
+	local bossPos: Vector3? = nil
+	for netId, node in pairs(state.VisualNodes) do
+		if node.IsHero or node.StateEnum == 4 or (node.HpPermille ~= nil and node.HpPermille <= 0) then continue end
+		local pos = node.CurrentPos or node.GoalPos
+		if typeof(pos) ~= "Vector3" then continue end
+		local dist = (pos - center).Magnitude
+		if dist > THREAT_SCAN_RANGE then continue end
+		if netId == bossNetId then bossPos = pos end
+		table.insert(nearest, { Pos = pos, Dist = dist })
+	end
+	if bossPos then return bossPos, true end
+	if #nearest == 0 then return nil, false end
+	table.sort(nearest, function(a, b) return a.Dist < b.Dist end)
+	local sum, count = Vector3.zero, math.min(#nearest, 3)
+	for i = 1, count do sum += nearest[i].Pos end
+	return sum / count, false
 end
 
 setViewSquad = function(active: boolean)
@@ -1316,11 +1345,12 @@ setViewSquad = function(active: boolean)
 		camera.CameraType = Enum.CameraType.Scriptable
 
 		local centroid = getSquadCentroid()
-		lockedOntoSquad = (centroid ~= nil)
 		local initialLook = centroid or getFloorFallbackPos(assignedFloor)
-		currentCamLook = initialLook
-		currentCamPos = initialLook + computeCameraOffset()
-		camera.CFrame = CFrame.lookAt(currentCamPos, currentCamLook)
+		SquadCommandCamera.Begin(initialLook)
+		local firstThreat, firstBoss = getSquadThreat(initialLook)
+		local firstCFrame, firstFov = SquadCommandCamera.Step(0, centroid, lastSquadSpread, firstThreat, firstBoss)
+		camera.CFrame = firstCFrame
+		SettingsGraphicsEngine.setCinematicFov(firstFov)
 
 		RunService:BindToRenderStep("SquadBirdsEyeCam", Enum.RenderPriority.Camera.Value + 1, function(dt: number)
 			if _G.IsDuelActive and _G.IsDuelActive() then
@@ -1345,26 +1375,18 @@ setViewSquad = function(active: boolean)
 				end
 			end
 
+			-- No hero position known: the camera holds its last focus (SquadCommandCamera keeps it).
 			local liveCentroid = getSquadCentroid()
-			local targetLook = liveCentroid or currentCamLook or getFloorFallbackPos(selfState.SquadAssignment)
-			local offset = computeCameraOffset()
-			local targetPos = targetLook + offset
-
-			if liveCentroid and (not lockedOntoSquad or (currentCamLook and (liveCentroid - currentCamLook).Magnitude > 60)) then
-				lockedOntoSquad = true
-				currentCamLook = liveCentroid
-				currentCamPos = targetPos
-			else
-				local alpha = 1 - math.exp(-10 * dt)
-				currentCamPos = if currentCamPos then currentCamPos:Lerp(targetPos, alpha) else targetPos
-				currentCamLook = if currentCamLook then currentCamLook:Lerp(targetLook, alpha) else targetLook
+			local threat, bossActive = nil, false
+			if liveCentroid then
+				threat, bossActive = getSquadThreat(liveCentroid)
 			end
-
-			camera.CFrame = CFrame.lookAt(currentCamPos, currentCamLook)
+			local cframe, fov = SquadCommandCamera.Step(dt, liveCentroid, lastSquadSpread, threat, bossActive)
+			camera.CFrame = cframe
+			SettingsGraphicsEngine.setCinematicFov(fov)
 		end)
 	else
 		isViewingSquad = false
-		lockedOntoSquad = false
 		Store.SetViewingSquad(false)
 		pcall(function()
 			RunService:UnbindFromRenderStep("SquadBirdsEyeCam")
@@ -1382,8 +1404,7 @@ setViewSquad = function(active: boolean)
 		local char = player.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		camera.CameraSubject = hum or prevCameraSubject
-		currentCamPos = nil
-		currentCamLook = nil
+		SettingsGraphicsEngine.setCinematicFov(0)
 	end
 end
 
@@ -1400,10 +1421,10 @@ end
 UserInputService.PointerAction:Connect(function(wheel: number, _pan: Vector2, pinch: number, processed: boolean)
 	if not isViewingSquad or processed then return end
 	if wheel ~= 0 then
-		zoomDist = math.clamp(zoomDist - wheel * 2.5, 10, 36)
+		SquadCommandCamera.Zoom(-wheel * 2.5)
 	end
 	if pinch ~= 0 then
-		zoomDist = math.clamp(zoomDist - pinch * 14, 10, 36)
+		SquadCommandCamera.Zoom(-pinch * 14)
 	end
 end)
 
@@ -1424,9 +1445,9 @@ end)
 UserInputService.InputChanged:Connect(function(input: InputObject, processed: boolean)
 	if not isViewingSquad then return end
 	if input.UserInputType == Enum.UserInputType.MouseMovement and isOrbitDragging then
-		orbitAngle = orbitAngle - input.Delta.X * 0.006
+		SquadCommandCamera.Orbit(-input.Delta.X * 0.006)
 	elseif input.UserInputType == Enum.UserInputType.Touch and not processed then
-		orbitAngle = orbitAngle - input.Delta.X * 0.006
+		SquadCommandCamera.Orbit(-input.Delta.X * 0.006)
 	end
 end)
 

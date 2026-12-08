@@ -1,5 +1,5 @@
 --!strict
--- Client-side 3D Portal Walk-Out & Signature Pose Cutscene for Legendary/Mythical summons and
+-- Client-side 3D Portal Walk-Out & Signature Pose Cutscene for Exalted/Mythical summons and
 -- upgraded Robux Premium Packs (Star's Arrival Pack & The Gilded Mirror).
 
 local CollectionService = game:GetService("CollectionService")

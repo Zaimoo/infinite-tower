@@ -256,7 +256,7 @@ function HeroOddsModal:Render()
 		plainText(t1)
 	end
 
-	-- Soft pity (economy Step 10, BannerFairness): Exalted+ odds climb from SoftPityStart to hard pity.
+	-- Soft pity (economy Step 10, BannerFairness): Legendary+ odds climb from SoftPityStart to hard pity.
 	local softStart = BannerFairness.SoftPityStart(banner)
 	self.Rules.Text = string.format("%s+ guaranteed by pull %d%s  ·  %s+ in every 10x  ·  every hero drops at 1★  ·  %d / %s Gems",
 		HeroCatalog.RarityName(banner.PityMinTier or 5), banner.MaxPity,

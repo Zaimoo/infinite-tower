@@ -2,11 +2,11 @@
 -- StarterPlayerScripts/UI/SummonReveal.luau
 -- Per-pull summon reveal (Gilded Grimoire). Plays one beat per summoned item:
 --   0. A 10x opens with a rift tease: the orb glows faintly in the batch's best colour, and a line
---      hints when something Legendary+ is inside ("A blinding light answers…").
+--      hints when something Exalted+ is inside ("A blinding light answers…").
 --   1. The charge, which differs by kind (set pieces in SummonRevealFx.luau):
 --        Heroes: a summoning circle spins up around the rift orb. Motes are pulled into it, and with
 --        each pulse the circle climbs one colour of the item's Ladder and spins faster, so a
---        Legendary+ pull visibly "upgrades" twice before it lands.
+--        Exalted+ pull visibly "upgrades" twice before it lands.
 --        Artifacts: a cold ingot sits on an anvil and a hammer strikes it once per Ladder colour;
 --        every strike throws sparks, bumps the anvil and heats the ingot towards its final colour.
 --      Superior (4) / 4★ and higher pulls get more steps and spin light rays on the last one.
@@ -21,7 +21,7 @@
 -- Ceremony pacing (docs/summon-ceremony-plan.md PR 2-3, GDD §4.1.1):
 --   * Each hero's arrival comes from SummonCutsceneRules.ResolveArrival (FULL / GLIMPSE / POSE / CARD) mapped by the
 --     Summons Ceremony level (CeremonyRules.ApplyLevel). A Quick or context-forced card offers "Watch arrival".
---   * A 10x tease never promises more than Superior; Legendary+ cracks the circle to gold on its last charge step.
+--   * A 10x tease never promises more than Superior; Exalted+ cracks the circle to gold on its last charge step.
 --   * After the tease every pull plays its own summoning beat, in slot order (SummonPacing.Order). Plain repeat
 --     cards move on by themselves after a moment; shiny or new ones wait for a tap.
 --   * SKIP jumps past the repeat pulls to the next first discovery, which still plays its beat and its arrival
@@ -119,7 +119,7 @@ type Item = {
 	Icon: string,
 	Kind: string,
 	Sub: string,
-	Emphasis: number, -- 0 common beat, 1 shiny (Superior+ / 4★ artifact), 2 jackpot (Legendary+ / 5★ artifact)
+	Emphasis: number, -- 0 common beat, 1 shiny (Superior+ / 4★ artifact), 2 jackpot (Exalted+ / 5★ artifact)
 	New: boolean,
 	Hero: any?,
 	ArtifactTemplateId: string?,
@@ -679,7 +679,7 @@ function SummonReveal.Tease(self: any, run: number, items: { Item }): boolean
 	for _, item in items do
 		if item.Emphasis > best.Emphasis then best = item end
 	end
-	-- Upgrade-only suspense: the hero tease never promises more than Superior (its colour and its line). A Legendary+
+	-- Upgrade-only suspense: the hero tease never promises more than Superior (its colour and its line). An Exalted+
 	-- reveals itself through the crack at the end of its own charge instead.
 	if not self.IsArtifact then
 		local capped = SummonPacing.TeaseEmphasis(best.Emphasis)
@@ -909,7 +909,7 @@ function SummonReveal.Beat(self: any, run: number, item: Item, index: number?): 
 		if not self:Wait(run, if reduced then 0.14 else 0.32) then return false end
 	end
 
-	-- Eligible Legendary/Mythical pulls & Premium Pack climaxes launch the 3D Portal Walk-Out & SummonPose.
+	-- Eligible Exalted/Mythical pulls & Premium Pack climaxes launch the 3D Portal Walk-Out & SummonPose.
 	if wantsWalkout then
 		local portalCutscene = getPortalCutscene()
 		if portalCutscene and portalCutscene.Play then

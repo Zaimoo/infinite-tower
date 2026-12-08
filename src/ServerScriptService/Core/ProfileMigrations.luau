@@ -22,7 +22,7 @@ local ProfileMigrations = {}
 ProfileMigrations.CurrentSchema = 18
 
 -- Rarity a template had when these old saves were written, where it differs from today's catalog.
--- Han was the Common starter before he became Mythical; Valeria was Superior before moving to Exalted.
+-- Han was the Common starter before he became Mythical; Valeria was Superior before moving to Legendary.
 local LEGACY_RARITY: { [string]: number } = { hero_han = 1, hero_valeria = 4 }
 
 local function legacyRarity(templateId: string?): number

@@ -1,9 +1,9 @@
 --!strict
 -- tests/banner-fairness.spec.luau
 -- Economy Step 10 (E3, docs/balance/ECONOMY_IMPLEMENTATION_PLAN.md §13): with EconomyTuning BannerSoftPity on, the
--- hero banners use the model's FairRates, Exalted+ odds ramp from pull 90 (Call of the Rift) and 75 (A Star's Arrival)
+-- hero banners use the model's FairRates, Legendary+ odds ramp from pull 90 (Call of the Rift) and 75 (A Star's Arrival)
 -- towards 50% before hard pity. No banner has a 50/50 or a guaranteed featured hero. WishlistSpark banks a
--- pick of any Call of the Rift Legendary or Mythical every N pulls (schema 14 saves the counter and the choice).
+-- pick of any Call of the Rift Exalted or Mythical every N pulls (schema 14 saves the counter and the choice).
 -- Off, the live banners are unchanged.
 local Tuning = require(nodes["ReplicatedStorage.Shared.Config.EconomyTuning"])
 local HeroCatalog = require(nodes["ReplicatedStorage.Shared.Config.HeroCatalog"])
@@ -42,7 +42,7 @@ test("On: FairRates are the model's v3 rates and sum to 1", function()
 	assert(Fair.SoftPityStart(Perm) == 90 and Fair.SoftPityStart(Lim) == 75)
 end)
 
-test("On: soft pity ramps Exalted+ from the start pull and stops at hard pity", function()
+test("On: soft pity ramps Legendary+ from the start pull and stops at hard pity", function()
 	Tuning.Override("BannerSoftPity", true)
 	local base = Fair.Rates(Perm)
 	local hi = sum(base, 5)
@@ -70,7 +70,7 @@ test("No 50/50: Astrea is only ever her own rate on A Star's Arrival", function(
 	end
 end)
 
-test("On: Exalted+ arrives sooner (Monte Carlo, Call of the Rift)", function()
+test("On: Legendary+ arrives sooner (Monte Carlo, Call of the Rift)", function()
 	local function meanPulls(on: boolean): number
 		Tuning.Override("BannerSoftPity", on)
 		local rng = Random.new(7)
@@ -88,7 +88,7 @@ test("On: Exalted+ arrives sooner (Monte Carlo, Call of the Rift)", function()
 		return total / trials
 	end
 	local off, on = meanPulls(false), meanPulls(true)
-	assert(on < off - 5 and on > 60 and on < 95, string.format("mean pulls to Exalted+ %.1f -> %.1f", off, on))
+	assert(on < off - 5 and on > 60 and on < 95, string.format("mean pulls to Legendary+ %.1f -> %.1f", off, on))
 end)
 
 test("Wishlist Spark: choices, counter and repair", function()

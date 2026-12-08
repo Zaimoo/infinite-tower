@@ -4,7 +4,7 @@
 -- DataManager's hero summons, the Summoning Altar, the odds window and the specs. Two global EconomyTuning keys:
 --   * BannerSoftPity: each banner's FairRates and a soft-pity ramp from SoftPityStart. No banner has a 50/50 or a
 --     guaranteed featured hero.
---   * WishlistSpark: every N Call of the Rift pulls bank one free pick of any Legendary or Mythical on that banner
+--   * WishlistSpark: every N Call of the Rift pulls bank one free pick of any Exalted or Mythical on that banner
 --     (0 = off). The Master keeps a wishlist choice; a banked pick is spent on it at the altar.
 -- Both default off, so the live banners are unchanged until a key is set.
 
@@ -14,7 +14,7 @@ local EconomyTuning = require(ReplicatedStorage.Shared.Config.EconomyTuning)
 
 local BannerFairness = {}
 
--- Soft pity raises the Exalted+ share by up to SOFT_PITY_BOOST across the ramp, never above SOFT_PITY_CEILING
+-- Soft pity raises the Legendary+ share by up to SOFT_PITY_BOOST across the ramp, never above SOFT_PITY_CEILING
 -- (tools/econ-model/progression.py _roll_tier_with_soft_pity).
 BannerFairness.SOFT_PITY_BOOST = 0.42
 BannerFairness.SOFT_PITY_CEILING = 0.50
@@ -41,8 +41,8 @@ function BannerFairness.SoftPityStart(banner: any): number?
 	return if type(banner.SoftPityStart) == "number" then banner.SoftPityStart else nil
 end
 
--- Soft pity: from SoftPityStart until hard pity, the Exalted+ share ramps linearly towards SOFT_PITY_CEILING. Tiers
--- keep their proportions inside each band (Exalted+ and below). `pull` counts this pull (1 = first after a reset).
+-- Soft pity: from SoftPityStart until hard pity, the Legendary+ share ramps linearly towards SOFT_PITY_CEILING. Tiers
+-- keep their proportions inside each band (Legendary+ and below). `pull` counts this pull (1 = first after a reset).
 -- Returns `rates` itself when no ramp applies; never modifies it.
 function BannerFairness.SoftPityRates(rates: { number }, banner: any, pull: number): { number }
 	local start = BannerFairness.SoftPityStart(banner)
@@ -71,7 +71,7 @@ function BannerFairness.SparkPulls(): number
 	return math.floor(EconomyTuning.Read("WishlistSpark"))
 end
 
--- The heroes a Wishlist pick may name: every Legendary and Mythical on Call of the Rift, rarest first.
+-- The heroes a Wishlist pick may name: every Exalted and Mythical on Call of the Rift, rarest first.
 function BannerFairness.WishlistChoices(): { string }
 	local banner = HeroCatalog.PermanentBanner
 	local list = {}

@@ -112,7 +112,7 @@ BattlePassConfig.Free = table.freeze({
 	{ Gold = 22000 },
 	{ Gems = 80 },
 	{ Potions = { GemPotion = 1 } },
-	-- Lv.30: Liora, the Lantern Pilgrim (a Legendary Healer on no banner, GDD §4.1), on top of the old bundle.
+	-- Lv.30: Liora, the Lantern Pilgrim (an Exalted Healer on no banner, GDD §4.1), on top of the old bundle.
 	{ Heroes = { "hero_liora" }, Gems = 300, PromotionStones = 5 },
 } :: { Reward })
 

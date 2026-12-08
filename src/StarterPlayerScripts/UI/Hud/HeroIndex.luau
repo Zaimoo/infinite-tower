@@ -120,12 +120,12 @@ local ARTIFACT_CATEGORIES = {
 }
 
 local WIELDERS_BY_TYPE = {
-	SWORD_SHIELD = "Aaron (Uncommon), Morrigan (Superior), Ignis (Exalted)",
-	DAGGERS = "Han (Mythical), Velkist (Uncommon), Sovereign Archon (Exalted)",
-	AXE = "Gide (Common), Catio (Rare), Rhyman (Legendary)",
+	SWORD_SHIELD = "Aaron (Uncommon), Morrigan (Superior), Ignis (Legendary)",
+	DAGGERS = "Han (Mythical), Velkist (Uncommon), Sovereign Archon (Legendary)",
+	AXE = "Gide (Common), Catio (Rare), Rhyman (Exalted)",
 	BOW = "Jenna (Common), Astrea (Mythical)",
-	STAFF = "Shurn (Common), Eolka (Rare), Solaris (Legendary)",
-	TOME = "Valeria (Exalted), Diran (Exalted)",
+	STAFF = "Shurn (Common), Eolka (Rare), Solaris (Exalted)",
+	TOME = "Valeria (Legendary), Diran (Legendary)",
 }
 
 local ARTIFACT_BADGE: { [string]: string } = {
@@ -554,7 +554,7 @@ local function HeroIndex(props: { Profile: any, Width: number, OnClose: () -> ()
 				Text = if mirrorBanner
 					then string.format("Every 10x: %s or better · Spark: pick any hero every %d pulls",
 						HeroCatalog.Seeds[heroEntry.Banner.HeroesByStar[heroEntry.Banner.TenPullMinTier]].DisplayName, heroEntry.Banner.SparkPulls)
-					else string.format("Exalted+ guaranteed within %d summons (pity)", heroEntry.Banner.MaxPity), ZIndex = 3 }) else nil,
+					else string.format("Legendary+ guaranteed within %d summons (pity)", heroEntry.Banner.MaxPity), ZIndex = 3 }) else nil,
 		})
 		heroDetail.Summon = button({ LayoutOrder = 8, Size = UDim2.new(1, 0, 0, 46), ZIndex = 3,
 			[React.Event.Activated] = function()
