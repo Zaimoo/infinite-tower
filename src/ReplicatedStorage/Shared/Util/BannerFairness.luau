@@ -3,8 +3,8 @@
 -- Economy Step 10 (E3), docs/balance/ECONOMY_IMPLEMENTATION_PLAN.md §13 and GDD §4.1. Pure rules shared by
 -- DataManager's hero summons, the Summoning Altar, the odds window and the specs. Two global EconomyTuning keys:
 --   * BannerSoftPity: each banner's FairRates, a soft-pity ramp from SoftPityStart, and on A Star's Arrival a 50/50
---     on every Exalted+ hit (live: only the hard-pity pull is a 50/50).
---   * WishlistSpark: every N Call of the Rift pulls bank one free pick of any Legendary or Mythical on that banner
+--     on every Legendary+ hit (live: only the hard-pity pull is a 50/50).
+--   * WishlistSpark: every N Call of the Rift pulls bank one free pick of any Exalted or Mythical on that banner
 --     (0 = off). The Master keeps a wishlist choice; a banked pick is spent on it at the altar.
 -- Both default off, so the live banners are unchanged until a key is set.
 
@@ -14,7 +14,7 @@ local EconomyTuning = require(ReplicatedStorage.Shared.Config.EconomyTuning)
 
 local BannerFairness = {}
 
--- Soft pity raises the Exalted+ share by up to SOFT_PITY_BOOST across the ramp, never above SOFT_PITY_CEILING
+-- Soft pity raises the Legendary+ share by up to SOFT_PITY_BOOST across the ramp, never above SOFT_PITY_CEILING
 -- (tools/econ-model/progression.py _roll_tier_with_soft_pity).
 BannerFairness.SOFT_PITY_BOOST = 0.42
 BannerFairness.SOFT_PITY_CEILING = 0.50
@@ -41,8 +41,8 @@ function BannerFairness.SoftPityStart(banner: any): number?
 	return if type(banner.SoftPityStart) == "number" then banner.SoftPityStart else nil
 end
 
--- Soft pity: from SoftPityStart until hard pity, the Exalted+ share ramps linearly towards SOFT_PITY_CEILING. Tiers
--- keep their proportions inside each band (Exalted+ and below). `pull` counts this pull (1 = first after a reset).
+-- Soft pity: from SoftPityStart until hard pity, the Legendary+ share ramps linearly towards SOFT_PITY_CEILING. Tiers
+-- keep their proportions inside each band (Legendary+ and below). `pull` counts this pull (1 = first after a reset).
 -- Returns `rates` itself when no ramp applies; never modifies it.
 function BannerFairness.SoftPityRates(rates: { number }, banner: any, pull: number): { number }
 	local start = BannerFairness.SoftPityStart(banner)
@@ -66,13 +66,13 @@ function BannerFairness.SoftPityRates(rates: { number }, banner: any, pull: numb
 	return out
 end
 
--- Whether every Exalted+ hit on this banner is a 50/50 for its featured hero.
+-- Whether every Legendary+ hit on this banner is a 50/50 for its featured hero.
 function BannerFairness.Featured5050(banner: any): boolean
 	return BannerFairness.SoftPityOn() and banner.FairFeatured5050 == true and banner.FeaturedHeroId ~= nil
 end
 
--- An Exalted+ hit on a 50/50 banner: the featured tier when `guaranteed` (the last 50/50 was lost) or the coin wins
--- (`coin` < 0.5), else a non-featured Exalted+ tier picked by `rates` with `r`. Both rolls are in [0, 1).
+-- A Legendary+ hit on a 50/50 banner: the featured tier when `guaranteed` (the last 50/50 was lost) or the coin wins
+-- (`coin` < 0.5), else a non-featured Legendary+ tier picked by `rates` with `r`. Both rolls are in [0, 1).
 -- Returns the tier and whether it is the featured hero. The featured hero is the banner's only top-tier hero.
 function BannerFairness.ResolveExalted(banner: any, rates: { number }, guaranteed: boolean, coin: number, r: number): (number, boolean)
 	local top = banner.MaxStar
@@ -100,7 +100,7 @@ function BannerFairness.SparkPulls(): number
 	return math.floor(EconomyTuning.Read("WishlistSpark"))
 end
 
--- The heroes a Wishlist pick may name: every Legendary and Mythical on Call of the Rift, rarest first.
+-- The heroes a Wishlist pick may name: every Exalted and Mythical on Call of the Rift, rarest first.
 function BannerFairness.WishlistChoices(): { string }
 	local banner = HeroCatalog.PermanentBanner
 	local list = {}

@@ -2,7 +2,7 @@
 -- StarterPlayerScripts/UI/ForgeController.luau
 -- Blacksmith Forge, in Gilded Grimoire (docs/ui/GILDED_GRIMOIRE.md). Three tabs:
 --   1. ASSIGN: owned weapons with archetype filters, sort, lock, equip, and sell mode (quick picks + confirm).
---   2. SUMMON: the Gold artifact banner with a carousel of every Mythical weapon, 120-pull Exalted+
+--   2. SUMMON: the Gold artifact banner with a carousel of every Mythical weapon, 120-pull Legendary+
 --      and 10-pull Rare+ counters, and inventory-aware 1x/10x buttons. "View all weapons & odds" opens
 --      the catalog window grouped by tier with per-weapon chances.
 --   3. UPGRADE: star promotion with up to six donors of the same rarity tier and weapon type.
@@ -1468,7 +1468,7 @@ function Forge:BuildSummonView(root: Frame)
 	end)
 
 	-- 2. Pity and status.
-	local pityLabel = label(summonView, "Exalted+ guaranteed in <b>120</b>", 13, C.TextLavender, Enum.Font.GothamMedium)
+	local pityLabel = label(summonView, "Legendary+ guaranteed in <b>120</b>", 13, C.TextLavender, Enum.Font.GothamMedium)
 	pityLabel.Position = UDim2.fromOffset(2, 234)
 	pityLabel.Size = UDim2.fromOffset(300, 18)
 	pityLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -1669,7 +1669,7 @@ function Forge:RenderSummonView()
 	local progress = math.clamp((maxPity - remaining) / maxPity, 0.02, 1)
 
 	if self.PityLabel then
-		self.PityLabel.Text = string.format("Exalted+ guaranteed in <b>%d</b>", remaining)
+		self.PityLabel.Text = string.format("Legendary+ guaranteed in <b>%d</b>", remaining)
 	end
 	if self.PityFill then
 		self.PityFill.Size = UDim2.new(progress, 0, 1, 0)
@@ -1762,7 +1762,7 @@ function Forge:PerformSummon(count: number, confirmed: boolean?): boolean?
 		self.Busy = false
 		if ok and success and summonedList and #summonedList > 0 then
 			if pityRemaining and self.PityLabel then
-				self.PityLabel.Text = string.format("Exalted+ guaranteed in <b>%d</b>", pityRemaining)
+				self.PityLabel.Text = string.format("Legendary+ guaranteed in <b>%d</b>", pityRemaining)
 			end
 			if not self.SummonHosted then self.Root.Visible = false end
 			if not self.SummonHosted then self.Scrim.Visible = false end
@@ -2893,7 +2893,7 @@ function Forge:SelectAllUnequippedForSell(maxRarity: number?)
 	self:RenderAssignView(true)
 end
 
--- Asks before selling. The dialog turns red when the selection includes Exalted or better.
+-- Asks before selling. The dialog turns red when the selection includes Legendary or better.
 function Forge:ConfirmSellArtifacts()
 	if self.Busy then return end
 	local profile = self:ResolveProfile()
@@ -3112,7 +3112,7 @@ function Forge:BuildArtifactsModal(gui: ScreenGui)
 	}, ratesRow)
 	self.ModalRatesRow = ratesRow
 
-	local rulesLabel = label(ratesBox, "Exalted+ guaranteed by pull 120  ·  Rare+ in every 10  ·  60% Standard / 40% Enhanced  ·  all drop at 1★", 12, C.TextLavender, Enum.Font.GothamMedium)
+	local rulesLabel = label(ratesBox, "Legendary+ guaranteed by pull 120  ·  Rare+ in every 10  ·  60% Standard / 40% Enhanced  ·  all drop at 1★", 12, C.TextLavender, Enum.Font.GothamMedium)
 	rulesLabel.Position = UDim2.fromOffset(12, 38)
 	rulesLabel.Size = UDim2.new(1, -24, 0, 22)
 	rulesLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -3246,7 +3246,7 @@ function Forge:RenderArtifactsRates()
 	end
 
 	if luck > 0 and self.ModalRulesLabel then
-		self.ModalRulesLabel.Text = string.format("God's Blessing: +%s%% above Common  ·  Exalted+ by pull 120  ·  Rare+ in every 10  ·  60/40 Standard/Enhanced", formatPercent(luck * 100))
+		self.ModalRulesLabel.Text = string.format("God's Blessing: +%s%% above Common  ·  Legendary+ by pull 120  ·  Rare+ in every 10  ·  60/40 Standard/Enhanced", formatPercent(luck * 100))
 	end
 end
 

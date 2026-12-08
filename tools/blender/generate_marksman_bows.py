@@ -100,28 +100,28 @@ SPECS = [
          col=dict(Handle=M("Metal", 120, 112, 150), GripWrap=M("Leather", 45, 38, 60), LimbUpper=M("Glass", 175, 150, 255), LimbLower=M("Glass", 175, 150, 255),
                   Fittings=M("Metal", 205, 195, 225), Ornament=M("Glass", 210, 170, 255), RuneInlay=M("Neon", 210, 140, 255), BowString=M("Neon", 220, 180, 255),
                   ArrowShaft=M("Metal", 205, 195, 225), ArrowHead=M("Glass", 210, 170, 255), ArrowFletch=M("Glass", 175, 150, 255))),
-    # T5 Exalted / Standard - FIRE. Wide crimson-gold flat limbs sculpted as phoenix wings, layered flame feathers.
+    # T5 Legendary / Standard - FIRE. Wide crimson-gold flat limbs sculpted as phoenix wings, layered flame feathers.
     dict(id="art_phoenix_flatbow", tier=5, T=2.3, S=0.55, zr=0.48, r=0.115,
          limb=dict(w0=0.32, w1=0.13, t0=0.075, t1=0.045, reflex=0.12, recurve=0.36, prof="rect", segs=8), riser="ornate",
          wraps=[0.04], tips="flame", orn="phoenix", rune="limb_lines", string=0.019, arrow=dict(L=2.15, head="flame"),
          col=dict(Handle=M("Metal", 238, 180, 62), GripWrap=M("Leather", 120, 28, 30), LimbUpper=M("Metal", 192, 42, 36), LimbLower=M("Metal", 192, 42, 36),
                   Fittings=M("Metal", 240, 185, 65), Ornament=M("Metal", 245, 150, 50), RuneInlay=M("Neon", 255, 140, 40), BowString=M("Fabric", 255, 220, 160),
                   ArrowShaft=M("Metal", 240, 185, 65), ArrowHead=M("Metal", 220, 60, 40), ArrowFletch=M("Metal", 245, 150, 50))),
-    # T5 Exalted / Enhanced - CELESTIAL. Incandescent gold recurve with floating corona rings and a sun disc riser.
+    # T5 Legendary / Enhanced - CELESTIAL. Incandescent gold recurve with floating corona rings and a sun disc riser.
     dict(id="art_solar_flare_recurve", tier=5, T=2.25, S=0.56, zr=0.48, r=0.115,
          limb=dict(w0=0.24, w1=0.1, t0=0.11, t1=0.06, reflex=0.1, recurve=0.34, prof="rect", segs=8), riser="ornate",
          wraps=[0.04, 0.5], tips="flame", orn="corona", rune="limb_lines", string=0.019, arrow=dict(L=2.15, head="flame"),
          col=dict(Handle=M("Metal", 250, 225, 150), GripWrap=M("Leather", 150, 90, 40), LimbUpper=M("Metal", 250, 212, 118), LimbLower=M("Metal", 250, 212, 118),
                   Fittings=M("Metal", 255, 236, 170), Ornament=M("Metal", 255, 200, 90), RuneInlay=M("Neon", 255, 200, 80), BowString=M("Neon", 255, 235, 170),
                   ArrowShaft=M("Metal", 255, 236, 170), ArrowHead=M("Metal", 255, 200, 90), ArrowFletch=M("Metal", 255, 210, 120))),
-    # T6 Legendary / Standard - CELESTIAL. White marble and polished gold, orbital ring sights, starlight string.
+    # T6 Exalted / Standard - CELESTIAL. White marble and polished gold, orbital ring sights, starlight string.
     dict(id="art_celestial_zenith", tier=6, T=2.4, S=0.6, zr=0.5, r=0.12,
          limb=dict(w0=0.24, w1=0.1, t0=0.12, t1=0.065, reflex=0.1, recurve=0.36, prof="rect", segs=10), riser="ornate",
          wraps=[0.04, 0.33, 0.66], trims=True, tips="blade", orn="orbits", rune="star_pips", string=0.02, arrow=dict(L=2.2, head="crystal"),
          col=dict(Handle=M("Marble", 242, 240, 234), GripWrap=M("Leather", 60, 75, 120), LimbUpper=M("Marble", 240, 238, 232), LimbLower=M("Marble", 240, 238, 232),
                   Fittings=M("Metal", 245, 200, 85), Ornament=M("Metal", 248, 210, 100), RuneInlay=M("Neon", 255, 238, 170), BowString=M("Neon", 232, 240, 255),
                   ArrowShaft=M("Metal", 245, 200, 85), ArrowHead=M("Glass", 225, 235, 255), ArrowFletch=M("Marble", 240, 238, 232))),
-    # T6 Legendary / Enhanced - FIRE. Colossal cosmic recurve radiating stellar flares; plasma bolt.
+    # T6 Exalted / Enhanced - FIRE. Colossal cosmic recurve radiating stellar flares; plasma bolt.
     dict(id="art_supernova_greatbow", tier=6, T=2.55, S=0.66, zr=0.52, r=0.125,
          limb=dict(w0=0.27, w1=0.11, t0=0.13, t1=0.07, reflex=0.14, recurve=0.4, prof="rect", segs=10), riser="ornate",
          wraps=[0.04, 0.5], trims=True, tips="flare", orn="flares", rune="limb_lines", string=0.021, arrow=dict(L=2.25, head="flame"),

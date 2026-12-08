@@ -41,9 +41,9 @@ test("tiers are listed rarest first and match the banner rates", function()
 end)
 
 test("pool tiers split their rate evenly", function()
-	local exalted = HeroBannerOdds.Tiers(HeroCatalog.PermanentBanner)[HeroCatalog.PermanentBanner.MaxStar - 5 + 1]
-	assert(exalted.Tier == 5 and #exalted.Heroes == 2, "Call of the Rift Exalted holds Ignis and Diran")
-	assert(exalted.Heroes[1].Chance == exalted.Heroes[2].Chance, "even split")
+	local legendary = HeroBannerOdds.Tiers(HeroCatalog.PermanentBanner)[HeroCatalog.PermanentBanner.MaxStar - 5 + 1]
+	assert(legendary.Tier == 5 and #legendary.Heroes == 2, "Call of the Rift Legendary holds Ignis and Diran")
+	assert(legendary.Heroes[1].Chance == legendary.Heroes[2].Chance, "even split")
 	local ids = HeroBannerOdds.Heroes(HeroCatalog.LimitedBanner)
 	assert(table.find(ids, "hero_valeria") and table.find(ids, "hero_archon"), "Valeria and Archon both listed")
 	assert(table.find(HeroBannerOdds.Heroes(HeroCatalog.PermanentBanner), "hero_shurn"), "Shurn listed")

@@ -137,7 +137,7 @@ SPECS = [
                   RuneInlay=M("Neon", 80, 220, 255),
                   HandleS=M("Leather", 40, 44, 52), ShieldPlate=M("Metal", 82, 92, 110), ShieldRim=M("Metal", 165, 175, 192),
                   ShieldBoss=M("Metal", 120, 132, 150), ShieldRune=M("Neon", 80, 220, 255))),
-    # T5 Exalted / Standard - CELESTIAL. White-silver executioner claymore (broad, parallel, blunt
+    # T5 Legendary / Standard - CELESTIAL. White-silver executioner claymore (broad, parallel, blunt
     # rounded point), angelic wing quillons; large kite shield with a gold sunburst.
     dict(id="art_paladin_claymore", tier=5,
          grip=dict(L=1.05, r=0.1, ribs=8), pommel="sun", guard=dict(kind="angel", span=0.8, h=0.18),
@@ -149,7 +149,7 @@ SPECS = [
                   RuneInlay=M("Neon", 255, 225, 120),
                   HandleS=M("Leather", 150, 110, 70), ShieldPlate=M("SmoothPlastic", 238, 236, 230), ShieldRim=M("Metal", 240, 195, 80),
                   ShieldBoss=M("Metal", 245, 200, 85), ShieldRune=M("Neon", 255, 225, 120))),
-    # T5 Exalted / Enhanced - CELESTIAL. Gilded royal arming sword with scroll-ended guard;
+    # T5 Legendary / Enhanced - CELESTIAL. Gilded royal arming sword with scroll-ended guard;
     # round solar shield with corona rays beyond the rim and a domed sun boss.
     dict(id="art_aegis_of_valor", tier=5,
          grip=dict(L=0.95, r=0.092, ribs=8), pommel="lobed", guard=dict(kind="royal", span=0.7, h=0.16),
@@ -161,7 +161,7 @@ SPECS = [
                   RuneInlay=M("Neon", 255, 235, 150),
                   HandleS=M("Leather", 120, 30, 38), ShieldPlate=M("Metal", 238, 190, 72), ShieldRim=M("Metal", 250, 225, 140),
                   ShieldBoss=M("Metal", 255, 215, 100), ShieldRune=M("Neon", 255, 235, 150))),
-    # T6 Legendary / Standard - COSMIC. Dimensional glass blade with a nebula core and drifting
+    # T6 Exalted / Standard - COSMIC. Dimensional glass blade with a nebula core and drifting
     # star pips, fractured tip shards; antique gothic portal shield with rose-window tracery.
     dict(id="art_blade_of_the_rift", tier=6,
          grip=dict(L=1.0, r=0.095, ribs=8), pommel="crystal", guard=dict(kind="cathedral", span=0.76, h=0.2),
@@ -173,7 +173,7 @@ SPECS = [
                   RuneInlay=M("Neon", 225, 200, 255),
                   HandleS=M("Leather", 30, 26, 46), ShieldPlate=M("Slate", 40, 34, 62), ShieldRim=M("Metal", 190, 160, 95),
                   ShieldBoss=M("Metal", 200, 170, 105), ShieldRune=M("Neon", 170, 110, 255))),
-    # T6 Legendary / Enhanced - VOID. Segmented hard-light blade (hex gold plates floating on a
+    # T6 Exalted / Enhanced - VOID. Segmented hard-light blade (hex gold plates floating on a
     # glowing core spine), orbit-ring guard; six floating gold plates around a rift power core.
     dict(id="art_aegis_core", tier=6,
          grip=dict(L=1.0, r=0.1, ribs=8), pommel="orb", guard=dict(kind="orbit", span=0.66, h=0.18),

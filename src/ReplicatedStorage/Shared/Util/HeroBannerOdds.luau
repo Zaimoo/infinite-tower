@@ -5,7 +5,7 @@
 -- rolled with the luck-boosted rates, then a hero is picked evenly from HeroesPoolByStar[tier]
 -- (or HeroesByStar[tier] when the tier has no pool). Pity, soft pity and the 10-pull floor are not modelled.
 -- While BannerSoftPity is on (economy Step 10, BannerFairness) the rates are the banner's FairRates, and on a 50/50
--- banner half of the Exalted+ share is the featured hero (a fresh 50/50, before any lost coin flip).
+-- banner half of the Legendary+ share is the featured hero (a fresh 50/50, before any lost coin flip).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SummonLuck = require(ReplicatedStorage.Shared.Util.SummonLuck)

@@ -146,7 +146,7 @@ test("battle pass: Liora is the free Lv.30 hero on both free rows; room for one 
 	for _, row in { PassConfig.Free, PassConfig.V3.Free } do
 		assert(row[top].Heroes and row[top].Heroes[1] == "hero_liora", "Liora is the free Lv.30 reward")
 	end
-	assert(string.find(RewardRules.Describe(PassConfig.Free[top]), "Liora · Legendary hero", 1, true) == 1, "she leads the description")
+	assert(string.find(RewardRules.Describe(PassConfig.Free[top]), "Liora · Exalted hero", 1, true) == 1, "she leads the description")
 	local state = Pass.NewState(EPOCH)
 	Pass.AddXp(state, 1e9)
 	Pass.UnlockPremium(state)
