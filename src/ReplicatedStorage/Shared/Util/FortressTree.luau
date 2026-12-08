@@ -56,12 +56,12 @@ function FortressTree.RollLuckRank(tree: Tree?): number
 end
 
 -- A node's price before repeat ranks: its fixed Gold, or for an income-priced node `IncomeMinutes` of frontier Gold
--- income at its gate floor (never below the fixed Gold). Same on client and server: FrontierIncome reads only shared
--- config and the global EconomyTuning mirror, so the price follows GemReanchor's relic table.
+-- income at its gate floor (never below the fixed Gold). Income is measured on the base relic payout table, so the
+-- price is the same whether GemReanchor is on or off, and the same on client and server.
 function FortressTree.BaseCost(node: any): number
 	local minutes = node.IncomeMinutes
 	if type(minutes) == "number" and minutes > 0 then
-		return math.max(node.Gold, roundSignificant(minutes * FrontierIncome.GoldPerMinute(node.FloorGate)))
+		return math.max(node.Gold, roundSignificant(minutes * FrontierIncome.GoldPerMinute(node.FloorGate, true)))
 	end
 	return node.Gold
 end

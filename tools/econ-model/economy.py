@@ -1,6 +1,7 @@
 """Module 3: Economy Faucets, Sinks, Open Forge Pedestals, Weapon Costs & Inflation."""
 from __future__ import annotations
 
+import dataclasses
 import math
 from typing import Dict, List, Tuple
 
@@ -87,10 +88,12 @@ def frontier_per_minute(floor_id: int, cfg: I.ModelConfig, include_alpha_stones:
 
 
 def fortress_tree_node_cost(gold: int, gate: int, minutes, cfg: I.ModelConfig) -> int:
-    """Matches FortressTree.BaseCost: income-priced nodes cost max(Gold, round3(minutes x frontier Gold/min at gate))."""
+    """Matches FortressTree.BaseCost: income-priced nodes cost max(Gold, round3(minutes x frontier Gold/min at gate)).
+    Income is measured on the live (base) relic table in every preset, so GemReanchor never lowers tree prices."""
     if not minutes:
         return gold
-    rate = frontier_per_minute(max(1, gate), cfg)["GoldPerMin"]
+    base = dataclasses.replace(cfg, biome_relic_payouts=I.BIOME_RELIC_PAYOUTS_LIVE)
+    rate = frontier_per_minute(max(1, gate), base)["GoldPerMin"]
     return max(gold, round_significant(minutes * rate))
 
 

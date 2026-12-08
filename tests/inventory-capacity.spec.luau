@@ -81,7 +81,7 @@ test("deep tree nodes cost minutes of frontier income at their gate; early nodes
 		if node.IncomeMinutes then
 			priced += 1
 			assert(node.FloorGate >= 10 and node.Branch ~= "Command", node.Id .. " income pricing is for deep nodes only")
-			local expected = FrontierIncome.Round(node.IncomeMinutes * FrontierIncome.GoldPerMinute(node.FloorGate))
+			local expected = FrontierIncome.Round(node.IncomeMinutes * FrontierIncome.GoldPerMinute(node.FloorGate, true))
 			assert(cost == math.max(node.Gold, expected), node.Id .. " costs its income minutes")
 		else
 			assert(cost == node.Gold, node.Id .. " keeps its fixed price")
@@ -89,16 +89,27 @@ test("deep tree nodes cost minutes of frontier income at their gate; early nodes
 	end
 	assert(priced == 24, "24 income-priced nodes, got " .. priced)
 	assert(FortressTree.NodeCost(nil, "sq_4") == 15000, "the fifth squad slot stays at 15,000")
-	assert(FortressTree.NodeCost(nil, "gb_5") == FrontierIncome.Round(50 * FrontierIncome.GoldPerMinute(25)))
+	assert(FortressTree.NodeCost(nil, "gb_5") == FrontierIncome.Round(50 * FrontierIncome.GoldPerMinute(25, true)))
 	-- Eternal Stoking grows from its income-priced rank-0 cost.
 	local base = FortressTree.NodeCost({ Nodes = {}, RollLuckRank = 0 }, "rl_endless")
 	local rank3 = FortressTree.NodeCost({ Nodes = {}, RollLuckRank = 3 }, "rl_endless")
 	assert(base == FortressTree.BaseCost(TreeConfig.ById.rl_endless) and rank3 == FrontierIncome.Round(base * 1.22 ^ 3))
-	-- Prices follow the payout table in force, so re-anchoring relic Gold re-prices the tree with it.
+	-- Prices are measured on the base relic table, so turning GemReanchor on never makes the tree cheaper,
+	-- even though the frontier income it re-anchors does drop.
+	local before = {}
+	for _, node in TreeConfig.Nodes do
+		before[node.Id] = FortressTree.BaseCost(node)
+	end
+	local liveIncome = FrontierIncome.GoldPerMinute(25)
 	Tuning.Override("GemReanchor", true)
-	local reanchored = FortressTree.NodeCost(nil, "fp_5")
+	local reanchoredIncome = FrontierIncome.GoldPerMinute(25)
+	local unchanged = true
+	for _, node in TreeConfig.Nodes do
+		unchanged = unchanged and FortressTree.BaseCost(node) == before[node.Id]
+	end
 	Tuning.Override("GemReanchor", nil)
-	assert(reanchored < FortressTree.NodeCost(nil, "fp_5") and reanchored >= TreeConfig.ById.fp_5.Gold)
+	assert(unchanged, "GemReanchor leaves every tree price unchanged")
+	assert(reanchoredIncome < liveIncome, "GemReanchor still re-anchors frontier income for other prices")
 end)
 
 print(string.format("inventory-capacity: %d passed", passed))
