@@ -1,6 +1,6 @@
 --!strict
 -- ReplicatedStorage/Shared/Config/BattlePassConfig.luau
--- The Battle Pass (GDD §4.9): a seasonal track of 30 levels with two reward rows.
+-- The Battle Pass (GDD §4.9): a seasonal track of 50 levels with two reward rows.
 --   * Free row: every player.
 --   * Premium row: unlocked for the current season by a Robux purchase (ShopConfig.Pass). Buying it
 --     late still pays every premium reward up to the level already reached.
@@ -23,23 +23,32 @@ BattlePassConfig.SeasonDays = 28
 -- Season names cycle in this order.
 BattlePassConfig.SeasonNames = table.freeze({ "Rift Awakening", "Ashen Crown", "Tidebound", "Starfall Vigil" })
 
-BattlePassConfig.MaxLevel = 30
-BattlePassConfig.XpPerLevel = 1000
+-- 50 levels of 1,500 XP (75,000 for Lv.50). Paced with tools/econ-model: Core (85 min a day) reaches Lv.50 around
+-- Day 25, a Grinder around Day 16, and Casual about Lv.32 by the season's end. Claims are kept as whole-number bitmasks
+-- (BattlePassRules), so MaxLevel can go up to 52.
+BattlePassConfig.MaxLevel = 50
+BattlePassConfig.XpPerLevel = 1500
 
 -- Battle Pass XP per action. The Pass XP Potion multiplies all of them.
 BattlePassConfig.Xp = table.freeze({
-	KillRegular = 5,
-	KillElite = 20,
-	KillAlpha = 60,
+	KillRegular = 1,
+	KillElite = 4,
+	KillAlpha = 15,
 	FloorBoss = 60, -- a floor's boss (floors 1-4 of a biome)
 	BiomeBoss = 150, -- every fifth floor
 	FirstClear = 100, -- added the first time a floor is cleared
-	RelicBanked = 25,
+	RelicBanked = 8,
 	Raid = 200, -- a raid the player qualified for
 	DailyClaim = 150,
 	WeeklyClaim = 500,
 	PlaytimeClaim = 30,
 } :: { [string]: number })
+
+-- Kills and banked relics soft-cap at DailyCombatSoftCap XP a UTC day (after the Pass XP Potion); past the cap they
+-- pay PostCapRate. Bosses, first clears, quests and claims are never capped.
+BattlePassConfig.CombatSources = table.freeze({ KillRegular = true, KillElite = true, KillAlpha = true, RelicBanked = true } :: { [string]: boolean })
+BattlePassConfig.DailyCombatSoftCap = 750
+BattlePassConfig.PostCapRate = 0.20
 
 -- Quests (GDD §4.9): small goals that pay Battle Pass XP when claimed. Every player has the same
 -- list. Daily quests reset at 00:00 UTC, weekly quests on Monday 00:00 UTC. `Metric` is what the
@@ -112,7 +121,27 @@ BattlePassConfig.Free = table.freeze({
 	{ Gold = 22000 },
 	{ Gems = 80 },
 	{ Potions = { GemPotion = 1 } },
-	-- Lv.30: Liora, the Lantern Pilgrim (an Exalted Healer on no banner, GDD §4.1), on top of the old bundle.
+	{ Gems = 200, PromotionStones = 4 }, -- Lv.30
+	{ Gold = 25000 },
+	{ Potions = { XpPotion = 1 } },
+	{ Gems = 90 },
+	{ Gold = 28000 },
+	{ PromotionStones = 3 },
+	{ Potions = { GoldPotion = 1 } },
+	{ Gold = 32000 },
+	{ Gems = 100 },
+	{ Potions = { LuckPotion = 1 } },
+	{ Gems = 200, PromotionStones = 4 }, -- Lv.40
+	{ Gold = 36000 },
+	{ Potions = { GemPotion = 1 } },
+	{ Gems = 110 },
+	{ Gold = 40000 },
+	{ PromotionStones = 4 },
+	{ Potions = { XpPotion = 1 } },
+	{ Gold = 45000 },
+	{ Gems = 120 },
+	{ Potions = { LuckPotion = 1 } },
+	-- Lv.50: Liora, the Lantern Pilgrim (an Exalted Healer on no banner, GDD §4.1), with a bundle.
 	{ Heroes = { "hero_liora" }, Gems = 300, PromotionStones = 5 },
 } :: { Reward })
 
@@ -146,19 +175,39 @@ BattlePassConfig.Premium = table.freeze({
 	{ Gold = 60000 },
 	{ Potions = { GoldPotion = 3, GemPotion = 3 } },
 	{ Gems = 300 },
-	-- Lv.30: Halcyon, the Lighthouse Warden (a Mythical Vanguard on no banner, GDD §4.9), on top of the old bundle.
+	{ Gems = 600, PromotionStones = 10 }, -- Lv.30
+	{ Gold = 70000 },
+	{ Potions = { LuckPotion = 2 } },
+	{ Gems = 320 },
+	{ Potions = { XpPotion = 2 } },
+	{ PromotionStones = 10 },
+	{ Gems = 350 },
+	{ Gold = 80000 },
+	{ Potions = { GemPotion = 2 } },
+	{ Gems = 380 },
+	{ Gems = 700, PromotionStones = 12 }, -- Lv.40
+	{ Gold = 90000 },
+	{ Potions = { GoldPotion = 3 } },
+	{ Gems = 400 },
+	{ Potions = { PassXpPotion = 2 } },
+	{ PromotionStones = 12 },
+	{ Gems = 450 },
+	{ Gold = 100000 },
+	{ Potions = { GoldPotion = 3, GemPotion = 3 } },
+	{ Gems = 500 },
+	-- Lv.50: Halcyon, the Lighthouse Warden (a Mythical Vanguard on no banner, GDD §4.9), with a bundle.
 	{ Heroes = { "hero_halcyon" }, Gems = 1000, PromotionStones = 12, Potions = { LuckPotion = 3 } },
 } :: { Reward })
 
 -- Economy Step 13 (E6, docs/balance/ECONOMY_IMPLEMENTATION_PLAN.md §16): the quest-weighted pass, used while the
--- global EconomyTuning key PassV3 is on (tools/econ-model inputs.py, `proposed` preset). Levels cost 2,500 XP; kills
--- and relics pay less and soft-cap at DailyCombatSoftCap XP a UTC day (PostCapRate after it); quests pay XpV3. Past
--- Lv.30, every ChestXp XP earns a repeatable Bonus Chest. Gold on the rows is paid as minutes of the Master's
+-- global EconomyTuning key PassV3 is on (tools/econ-model inputs.py, `proposed` preset). Levels cost 1,500 XP (75,000
+-- for Lv.50, what Lv.30 cost before the pass grew to 50 levels); kills and relics soft-cap like the live pass; quests
+-- pay XpV3 and first clears more. Past Lv.50, every ChestXp XP earns a repeatable Bonus Chest. Gold on the rows is paid as minutes of the Master's
 -- frontier income (IncomeMinutes, resolved by the server). There is no v3 Premium row: the paid row stays
 -- BattlePassConfig.Premium, whose contents are the store owner's call. Flip the key at a season rollover: XP already earned is
 -- re-read against the new level size, and claimed rewards stay claimed.
 BattlePassConfig.V3 = table.freeze({
-	XpPerLevel = 2500,
+	XpPerLevel = 1500,
 	Xp = table.freeze({
 		KillRegular = 1,
 		KillElite = 4,
@@ -178,7 +227,7 @@ BattlePassConfig.V3 = table.freeze({
 	PostCapRate = 0.20,
 	ChestXp = 2000,
 	Chest = table.freeze({ IncomeMinutes = 10, Gems = 50 } :: Reward),
-	-- 2,700 Gems, 28 Promotion Stones, 180 income minutes, 2 Hero XP Potions, and Liora at Lv.30.
+	-- 3,910 Gems, 45 Promotion Stones, 310 income minutes, 4 Hero XP Potions, and Liora at Lv.50.
 	Free = table.freeze({
 		{ IncomeMinutes = 5 },
 		{ Potions = { GoldPotion = 1 } },
@@ -209,7 +258,27 @@ BattlePassConfig.V3 = table.freeze({
 		{ IncomeMinutes = 40 },
 		{ Gems = 245 },
 		{ Potions = { GemPotion = 1 } },
-		{ Heroes = { "hero_liora" }, Gems = 920, PromotionStones = 8 }, -- Liora, as on the v1 free row
+		{ Gems = 300, PromotionStones = 5 }, -- Lv.30
+		{ IncomeMinutes = 15 },
+		{ Potions = { XpPotion = 1 } },
+		{ Gems = 140 },
+		{ IncomeMinutes = 15 },
+		{ PromotionStones = 3 },
+		{ Potions = { GoldPotion = 1 } },
+		{ IncomeMinutes = 20 },
+		{ Gems = 150 },
+		{ Potions = { LuckPotion = 1 } },
+		{ Gems = 300, PromotionStones = 5 }, -- Lv.40
+		{ IncomeMinutes = 25 },
+		{ Potions = { GemPotion = 1 } },
+		{ Gems = 160 },
+		{ IncomeMinutes = 25 },
+		{ PromotionStones = 4 },
+		{ Potions = { XpPotion = 1 } },
+		{ IncomeMinutes = 30 },
+		{ Gems = 160 },
+		{ Potions = { LuckPotion = 1 } },
+		{ Heroes = { "hero_liora" }, Gems = 920, PromotionStones = 8 }, -- Lv.50: Liora, as on the v1 free row
 	} :: { Reward }),
 })
 

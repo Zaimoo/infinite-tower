@@ -214,8 +214,9 @@ def verify_live_baseline(live: Dict, prop: Dict) -> None:
     grinder_f50 = _days(prop["progression"], "Grinder")[50]
     assert grinder_f50 is not None and grinder_f50 >= VERIFY_GRINDER_MIN_F50_DAY, f"Proposed Grinder exhausts F50 on D{grinder_f50}"
     bp = prop["retention"]["BattlePass28d"]
-    assert bp["Core"]["DayReachedLv30"] and 18 <= bp["Core"]["DayReachedLv30"] <= 22, f"Core Pass Lv.30 on day {bp['Core']['DayReachedLv30']}"
-    assert bp["Casual"]["LevelAtDay28"] >= 22, f"Casual Pass only reaches Lv.{bp['Casual']['LevelAtDay28']}"
+    bp_max = I.get_preset("proposed").battle_pass["MaxLevel"]
+    assert bp["Core"]["DayReachedMax"] and 18 <= bp["Core"]["DayReachedMax"] <= 22, f"Core Pass Lv.{bp_max} on day {bp['Core']['DayReachedMax']}"
+    assert bp["Casual"]["LevelAtDay28"] >= 22 * bp_max // 30, f"Casual Pass only reaches Lv.{bp['Casual']['LevelAtDay28']}"
 
     # 7. Proposed store: no traps, no offer that cannibalises the Vault (social gifts exempt)
     assert not prop["shop"]["FlaggedOffers"], f"Proposed store has flagged offers: {prop['shop']['FlaggedOffers']}"
@@ -530,7 +531,7 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         f"| **Mid/endgame Tower Flow Ratio** | #1 Retention | **`{min(x['TowerFlowRatio'] for x in lr['FlowStages']):.0%}`** | **`{min(x['TowerFlowRatio'] for x in pr['FlowStages']):.0%}`** | Auto-synth (Step 11); Option A shipped in Step 6 |",
         f"| **Overnight return weight (F30 / F50)** | #1 Retention | `{lr['ReturnHooks'][3]['TotalReturnHookMinutes']:.0f}m` / `{lr['ReturnHooks'][5]['TotalReturnHookMinutes']:.0f}m` | **`{pr['ReturnHooks'][3]['TotalReturnHookMinutes']:.0f}m` / `{pr['ReturnHooks'][5]['TotalReturnHookMinutes']:.0f}m`** | Logging back in is worth playing for at every floor |",
         f"| **Casual Day-7 calendar hits / season** | #1 Retention | `{lr['CasualDay7CompletionsPerSeason']}` | **`{pr['CasualDay7CompletionsPerSeason']}`** | Non-resetting calendar |",
-        f"| **Battle Pass Lv.30 (Grinder / Core / Casual)** | #1 / #2 | Day {lr['BattlePass28d']['Grinder']['DayReachedLv30']} / Day {lr['BattlePass28d']['Core']['DayReachedLv30']} / Lv.{lr['BattlePass28d']['Casual']['LevelAtDay28']} | **Day {pr['BattlePass28d']['Grinder']['DayReachedLv30']} / Day {pr['BattlePass28d']['Core']['DayReachedLv30']} / Lv.{pr['BattlePass28d']['Casual']['LevelAtDay28']}** | 28-day habit |",
+        f"| **Battle Pass Lv.50 (Grinder / Core / Casual)** | #1 / #2 | Day {lr['BattlePass28d']['Grinder']['DayReachedMax']} / Day {lr['BattlePass28d']['Core']['DayReachedMax']} / Lv.{lr['BattlePass28d']['Casual']['LevelAtDay28']} | **Day {pr['BattlePass28d']['Grinder']['DayReachedMax']} / Day {pr['BattlePass28d']['Core']['DayReachedMax']} / Lv.{pr['BattlePass28d']['Casual']['LevelAtDay28']}** | 28-day habit |",
         f"| **Call of the Rift Mythical `P90`** | #1 Variance | `{lp['HanMonteCarlo']['P90Pulls']:,}` pulls | **`{pp['HanMonteCarlo']['P90Pulls']:,}` pulls** | Tail cut `{han_cut:.1f}x` by the 300-pull Wishlist Spark |",
         f"| **Light Payer F50 vs Core** | #2 Fairness | {ldays['Core'][50] - ldays['LightPayer'][50]} days sooner | **{lp_speedup} days sooner** | Paying is comfort, not a skip (but see §7, limitation 1) |",
         f"| **Gilded Anvil `7★` cost** | #2 Whale | `{ls['Anvil7StarWhaleCheck']['ExpectedRobux']:,} R$` | **`{ps['Anvil7StarWhaleCheck']['ExpectedRobux']:,} R$`** | Option A shipped in economy Step 6 (was `474,747 R$` in the v2 audit); the difference left is the Relic Gold curve |",
@@ -576,16 +577,16 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         "",
         "### 1.3 28-Day Battle Pass Pacing Across Personas",
         "",
-        "| Persona | Live Uncapped Grind | Live Finishes Lv.30 | Proposed Finishes Lv.30 | Proposed Day-28 Level | Post-30 Bonus Chests |",
+        "| Persona | Live Uncapped Grind | Live Finishes Lv.50 | Proposed Finishes Lv.50 | Proposed Day-28 Level | Post-50 Bonus Chests |",
         "| --- | ---: | :---: | :---: | :---: | ---: |",
     ]
     for p_name in ("Casual", "Core", "Grinder"):
         lbp = lr["BattlePass28d"][p_name]
         pbp = pr["BattlePass28d"][p_name]
-        l_fin = f"Day {lbp['DayReachedLv30']}" if lbp["DayReachedLv30"] else f"DNF (Lv.{lbp['LevelAtDay28']})"
-        p_fin = f"Day {pbp['DayReachedLv30']}" if pbp["DayReachedLv30"] else f"Lv.{pbp['LevelAtDay28']} (Lv.30 w/ 2x wknd)"
+        l_fin = f"Day {lbp['DayReachedMax']}" if lbp["DayReachedMax"] else f"DNF (Lv.{lbp['LevelAtDay28']})"
+        p_fin = f"Day {pbp['DayReachedMax']}" if pbp["DayReachedMax"] else f"Lv.{pbp['LevelAtDay28']}"
         lines.append(
-            f"| **{p_name}** | `{lbp['PureGrindHoursUncapped']}h` | {l_fin} | **{p_fin}** | Lv.{pbp['LevelAtDay28']} (`{pbp['TotalSeasonXp']:,}` XP) | `{pbp['Post30BonusChests']}` |"
+            f"| **{p_name}** | `{lbp['PureGrindHoursUncapped']}h` | {l_fin} | **{p_fin}** | Lv.{pbp['LevelAtDay28']} (`{pbp['TotalSeasonXp']:,}` XP) | `{pbp['PostMaxBonusChests']}` |"
         )
 
     lines += [
@@ -806,7 +807,7 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         "| new `RestedXp` (Profile + `CombatSimulation`) | Rested Hero XP pool | none | **+200% combat XP, 30 min accrued per day away, banked to 90 min** (needs a `SyncProfile` migration) | #1 |",
         "| `PitService` / `ForgeRollService` | Fodder QoL & batch reroll | Manual 50-cap Pit trips; manual 1x anvil | **Free Auto-Synthesize Common/Uncommon + `2m`-income 10x Instant Forge Reroll** | #1 |",
         "| `StatFormulas.luau:257` & `RewardsConfig:17` | Guard Post & Daily Calendar | Flat Guard Post (`<2%` at F50); calendar resets on 1 miss | **`10%/12%/14%/16%/18%` of `FrontierIncome` by level + non-resetting calendar + `IncomeMinutes` Gold** | #1 |",
-        f"| `BattlePassConfig.luau:27-145` | Pass XP & reward rows | `1,000 XP/lv`, `235 XP/min` (`2.7h` finish); `3,520` Premium Gems | **`2,500 XP/lv`, `1/4/15/8` combat XP (`750/day` soft cap), `1,200/day` quests, Premium `{prem['Gems']:,}` Gems + `{prem['XpPotionMinutes']}m` XP Potions + post-30 chests** | #1 & #2 |",
+        f"| `BattlePassConfig.luau` | Pass XP & reward rows | 50 levels of `1,500 XP`, `1/4/15/8` combat XP (`750/day` soft cap), `600/day` quests; `7,220` Premium Gems | **`1,500 XP/lv`, same combat XP and cap, `1,200/day` quests, Premium `{prem['Gems']:,}` Gems + `{prem['XpPotionMinutes']}m` XP Potions + post-50 chests** | #1 & #2 |",
         "| `ShopConfig.luau` & `ShopService.server.luau` | Store ladder, overflow & `PolicyService` | `10.5x` Star's Arrival trap; `3 Gems/R$` restricted; full-bag `NotProcessedYet` | **Vault-anchored ladder (`99 R$` Starter, `2x` first-buy, `499`/`999 R$` Gem tiers, Gold packs at `10/52/168` min, VIP/Speed passes, `149 R$` server gift), paid soft-cap overflow, GamePass leaderboard credit, `PaidGems` / restricted guard** | #2 |",
         "| `ProfilePersistence.luau:46,62` | Studio playtest fallback | `available=true` on Studio 403, stalls 14s and kicks | **Fall back to an unsaved session when `RunService:IsStudio()` and `UpdateAsync` lacks API access** | Blocker |",
         "",

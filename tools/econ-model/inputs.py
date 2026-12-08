@@ -365,26 +365,26 @@ ONBOARDING_GUIDE_REWARDS = {"Gold": 6750, "Gems": 1050, "Stones": 0}  # GuideCon
 # src/ReplicatedStorage/Shared/Config/BattlePassConfig.luau:21-145
 BATTLE_PASS_LIVE = {
     "SeasonDays": 28,
-    "MaxLevel": 30,
-    "XpPerLevel": 1000,
-    "KillRegular": 5,
-    "KillElite": 20,
-    "KillAlpha": 60,
+    "MaxLevel": 50,
+    "XpPerLevel": 1500,  # 75,000 XP for Lv.50 -> Core finishes ~Day 25, Grinder ~Day 16, Casual ~Lv.32
+    "KillRegular": 1,
+    "KillElite": 4,
+    "KillAlpha": 15,
     "FloorBoss": 60,
     "BiomeBoss": 150,
     "FirstClear": 100,
-    "RelicBanked": 25,
+    "RelicBanked": 8,
     "Raid": 200,
     "DailyClaim": 150,
     "WeeklyClaim": 500,
     "PlaytimeClaim": 30,
     "DailyQuestsTotalXp": 600,
     "WeeklyQuestsTotalXp": 3600,
-    "DailyCombatXpSoftCap": None,
-    "PostCapRate": 1.0,
-    # BattlePassConfig.luau:82-145 (Free has 2 Hero XP Potions, Premium 6; PotionConfig.XpPotion = +100% for 30 min)
-    "FreeTotals": {"Gold": 97000, "Gems": 880, "Stones": 16, "IncomeMinutes": 0, "XpPotionMinutes": 60},
-    "PremiumTotals": {"Gold": 173000, "Gems": 3520, "Stones": 41, "IncomeMinutes": 0, "XpPotionMinutes": 180},
+    "DailyCombatXpSoftCap": 750,
+    "PostCapRate": 0.20,
+    # BattlePassConfig.Free / Premium (Free has 4 Hero XP Potions, Premium 6; PotionConfig.XpPotion = +100% for 30 min)
+    "FreeTotals": {"Gold": 303000, "Gems": 1700, "Stones": 31, "IncomeMinutes": 0, "XpPotionMinutes": 120},
+    "PremiumTotals": {"Gold": 513000, "Gems": 7220, "Stones": 85, "IncomeMinutes": 0, "XpPotionMinutes": 180},
 }
 
 # src/ReplicatedStorage/Shared/Config/ShopConfig.luau:50-124
@@ -704,7 +704,7 @@ def get_preset(name: str) -> ModelConfig:
 
         bp = copy.deepcopy(BATTLE_PASS_LIVE)
         bp.update({
-            "XpPerLevel": 2500,  # 75,000 XP for Lv.30 -> Core finishes Day 19-21, Casual Lv.22-24 (Lv.30 w/ 2x wknd)
+            "XpPerLevel": 1500,  # 75,000 XP for Lv.50 -> Core finishes Day 19-21
             "KillRegular": 1,
             "KillElite": 4,
             "KillAlpha": 15,
@@ -714,7 +714,7 @@ def get_preset(name: str) -> ModelConfig:
             "WeeklyQuestsTotalXp": 6000,
             "DailyCombatXpSoftCap": 750,
             "PostCapRate": 0.20,
-            "FreeTotals": {"Gold": 0, "Gems": 2700, "Stones": 28, "IncomeMinutes": 180, "XpPotionMinutes": 60},
+            "FreeTotals": {"Gold": 0, "Gems": 3910, "Stones": 45, "IncomeMinutes": 310, "XpPotionMinutes": 120},
             "PremiumTotals": {"Gold": 0, "Gems": 9000, "Stones": 65, "IncomeMinutes": 420, "XpPotionMinutes": 240},
         })
 

@@ -685,7 +685,7 @@ local HERO_KITS: { [string]: HeroKitOverride } = {
 			CastSeconds = 1.4,
 		},
 	},
-	-- Halcyon, the Lighthouse Warden (the Premium Battle Pass's Lv.30 hero): the Vanguard numbers, drawn as a
+	-- Halcyon, the Lighthouse Warden (the Premium Battle Pass's Lv.50 hero): the Vanguard numbers, drawn as a
 	-- lighthouse. The beam is the taunt; the barrier left when it ends heals the squad.
 	hero_halcyon = {
 		Archetype = "Vanguard",
@@ -734,7 +734,7 @@ local HERO_KITS: { [string]: HeroKitOverride } = {
 		},
 	},
 
-	-- BATTLE PASS (free row, Lv.30). Liora, the Lantern Pilgrim: a road healer who spreads her
+	-- BATTLE PASS (free row, Lv.50). Liora, the Lantern Pilgrim: a road healer who spreads her
 	-- healing (two allies, three lanterns, a steady passive) instead of one big burst.
 	hero_liora = {
 		Archetype = "Healer",

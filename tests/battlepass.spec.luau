@@ -39,6 +39,20 @@ test("battle pass: both rows have a reward per level and only pay known potions"
 	end
 end)
 
+test("battle pass: 50 levels, and a day's quests and claims are a few levels, not a big share of the track", function()
+	assert(PassConfig.MaxLevel == 50 and LEVEL == 1500, "50 levels of 1,500 XP")
+	local xp = PassConfig.Xp.DailyClaim + PassConfig.Xp.WeeklyClaim + 7 * PassConfig.Xp.PlaytimeClaim
+	for _, list in { PassConfig.DailyQuests, PassConfig.WeeklyQuests } do
+		for _, quest in list do xp += Pass.QuestXp(quest) end
+	end
+	assert(xp < 5 * LEVEL, string.format("every daily and weekly quest plus a day's claims pay %d XP (%d levels)", xp, xp // LEVEL))
+	-- Kills past the day's soft cap pay a fifth: a long grind can't buy the track in a day.
+	local state = Pass.NewState(EPOCH)
+	local paid = Pass.CapCombatXp(state, 10000, EPOCH)
+	assert(paid == PassConfig.DailyCombatSoftCap + math.floor((10000 - PassConfig.DailyCombatSoftCap) * PassConfig.PostCapRate), "soft cap")
+	assert(Pass.IsCombatSource("KillRegular") and Pass.IsCombatSource("RelicBanked") and not Pass.IsCombatSource("BiomeBoss"), "bosses aren't capped")
+end)
+
 test("battle pass: seasons run back to back from the epoch on UTC", function()
 	assert(EPOCH % DAY == 0, "the epoch is midnight UTC")
 	assert((EPOCH / DAY + 3) % 7 == 0, "the epoch is a Monday")
@@ -104,20 +118,20 @@ test("battle pass: claim all pays everything ready and nothing twice", function(
 	for _, level in { 1, 3, 4 } do gold += PassConfig.Free[level].Gold or 0 end
 	for level = 1, 4 do gold += PassConfig.Premium[level].Gold or 0 end
 	assert(total.Gold == gold, "merged Gold is the sum")
-	-- The top level claims too (bit 30 of the mask).
+	-- The top level claims too (bit 50 of the mask, past bit32's reach).
 	Pass.AddXp(state, 1e9)
 	assert(Pass.Claim(state, "Premium", PassConfig.MaxLevel) == PassConfig.Premium[PassConfig.MaxLevel], "last level pays")
 	assert(Pass.Status(state, "Premium", PassConfig.MaxLevel) == "Claimed" and Pass.Status(state, "Free", PassConfig.MaxLevel) == "Claim", "only that bit is set")
 end)
 
-test("battle pass: the premium Lv.30 hero waits for roster room, and the rollover always delivers it", function()
+test("battle pass: the premium Lv.50 hero waits for roster room, and the rollover always delivers it", function()
 	local top = PassConfig.MaxLevel
 	local heroReward = PassConfig.Premium[top]
-	assert(heroReward.Heroes and heroReward.Heroes[1] == "hero_halcyon", "Halcyon is the premium Lv.30 reward")
+	assert(top == 50 and heroReward.Heroes and heroReward.Heroes[1] == "hero_halcyon", "Halcyon is the premium Lv.50 reward")
 	assert(string.find(RewardRules.Describe(heroReward), "Halcyon · Mythical hero", 1, true) == 1, "the hero leads the description")
 	local merged = RewardRules.Merge({ heroReward, { Heroes = { "hero_x" } }, { Gold = 5 } })
 	assert(merged.Heroes and #merged.Heroes == 2 and RewardRules.HeroCount(merged) == 2 and merged.Gold == 5, "merge keeps every hero")
-	-- Rows with a hero (both rows may have one: the free row's Lv.30 can too).
+	-- Rows with a hero (both rows may have one: the free row's Lv.50 can too).
 	local heroRows = 0
 	for _, row in { PassConfig.Free, PassConfig.Premium } do
 		for _, r in row do
@@ -141,10 +155,11 @@ test("battle pass: the premium Lv.30 hero waits for roster room, and the rollove
 	assert(owed ~= nil and #owed == heroRows and table.find(owed, heroReward) ~= nil, "the rollover pays the hero")
 end)
 
-test("battle pass: Liora is the free Lv.30 hero on both free rows; room for one hero claims one", function()
+test("battle pass: Liora is the free Lv.50 hero on both free rows; room for one hero claims one", function()
 	local top = PassConfig.MaxLevel
 	for _, row in { PassConfig.Free, PassConfig.V3.Free } do
-		assert(row[top].Heroes and row[top].Heroes[1] == "hero_liora", "Liora is the free Lv.30 reward")
+		assert(row[top].Heroes and row[top].Heroes[1] == "hero_liora", "Liora is the free Lv.50 reward")
+		for level = 1, top - 1 do assert(row[level].Heroes == nil, "only the last level pays a hero") end
 	end
 	assert(string.find(RewardRules.Describe(PassConfig.Free[top]), "Liora · Exalted hero", 1, true) == 1, "she leads the description")
 	local state = Pass.NewState(EPOCH)
@@ -177,12 +192,15 @@ test("battle pass: a new season delivers unclaimed rewards and resets the track"
 end)
 
 test("battle pass: a damaged save is repaired without unlocking anything", function()
-	local profile: any = { BattlePass = { Season = "x", Xp = -5, Premium = "yes", Free = { true }, Paid = 2 ^ 40 } }
+	local profile: any = { BattlePass = { Season = "x", Xp = -5, Premium = "yes", Free = { true }, Paid = 2 ^ 60 } }
 	local state = Pass.EnsureState(profile, EPOCH)
 	assert(state.Season == 1 and state.Xp == 0 and state.Premium == false and state.Free == 0 and state.Paid == 0, "bad values reset")
-	profile.BattlePass = { Season = 3, Xp = 1e12, Premium = true, Free = 5, Paid = 0 / 0 }
+	profile.BattlePass = { Season = 3, Xp = 1e12, Premium = true, Free = 5 + 2 ^ 49, Paid = 0 / 0 }
 	state = Pass.EnsureState(profile, EPOCH)
-	assert(state.Xp == PassConfig.MaxLevel * LEVEL and state.Free == 5 and state.Paid == 0 and state.Premium == true, "valid values kept, XP clamped")
+	assert(state.Xp == PassConfig.MaxLevel * LEVEL and state.Free == 5 + 2 ^ 49 and state.Paid == 0 and state.Premium == true, "valid values kept, XP clamped")
+	assert(Pass.Status(state, "Free", 50) == "Claimed" and Pass.Status(state, "Free", 3) == "Claimed" and Pass.Status(state, "Free", 2) == "Claim", "high and low bits read back")
+	profile.BattlePass.Free = 1.5 + 2 ^ 51
+	assert(Pass.EnsureState(profile, EPOCH).Free == 1, "a fraction and bits past the top level are dropped")
 	local blank: any = {}
 	assert(Pass.Read(blank) == nil, "no state to read yet")
 	assert(Pass.EnsureState(blank, EPOCH + SEASON).Season == 2 and Pass.Read(blank) ~= nil, "created for the current season")
@@ -285,6 +303,25 @@ test("battle pass: the Store sells Premium as a fixed, non-random product", func
 	local offer = ShopConfig.ById("pass_premium")
 	assert(offer ~= nil and offer.Grant.Kind == "BattlePass" and offer.RobuxPrice > 0, "the offer exists")
 	assert(ShopConfig.SafeGrant(offer.Grant, true) == offer.Grant, "restricted players get the same grant: it is not a random item")
+end)
+
+test("battle pass: schema v19 moves a 30-level save onto the 50-level track", function()
+	assert(Migrations.CurrentSchema >= 19, "schema 19+")
+	-- Finished the old track, took Liora but not Halcyon.
+	local done: any = { SchemaVersion = 18, BattlePass = { Season = 1, Xp = 30000, Premium = true, Free = 2 ^ 30 - 1, Paid = 2 ^ 29 - 1 } }
+	Migrations.ToV19(done)
+	local state = done.BattlePass
+	assert(done.SchemaVersion == 19 and state.Xp == PassConfig.MaxLevel * LEVEL, "the old top level is the new top level")
+	assert(Pass.Status(state, "Free", 50) == "Claimed" and Pass.Status(state, "Free", 30) == "Claim", "Liora stays claimed; the new Lv.30 reward is ready")
+	assert(Pass.Status(state, "Free", 29) == "Claimed" and Pass.Status(state, "Free", 31) == "Claim", "old claims stay, new levels open")
+	assert(Pass.Status(state, "Premium", 50) == "Claim" and Pass.Status(state, "Premium", 30) == "Claim", "Halcyon is still owed")
+	-- Part way through: the same share of the track.
+	local mid: any = { SchemaVersion = 18, BattlePass = { Season = 1, Xp = 12000, Premium = false, Free = 2 ^ 12 - 1, Paid = 0 } }
+	Migrations.ToV19(mid)
+	assert(Pass.LevelOf(mid.BattlePass.Xp) == 20 and mid.BattlePass.Free == 2 ^ 12 - 1, "level 12 of 30 is level 20 of 50")
+	local current: any = { SchemaVersion = 19, BattlePass = { Season = 1, Xp = 1234, Premium = false, Free = 1, Paid = 0 } }
+	Migrations.ToV19(current)
+	assert(current.BattlePass.Xp == 1234, "a current save is untouched")
 end)
 
 test("battle pass: schema v11 gives old saves a pass and potion tables", function()

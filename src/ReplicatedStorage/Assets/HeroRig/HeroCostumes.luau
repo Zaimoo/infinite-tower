@@ -1992,7 +1992,7 @@ do
 	}, "rbxassetid://125042561277680"))
 end
 
--- 25. LIORA (Exalted Healer - Lantern Pilgrim, Battle Pass Lv.30 reward) ----------------------
+-- 25. LIORA (Exalted Healer - Lantern Pilgrim, Battle Pass Lv.50 reward) ----------------------
 -- Her own design (Slim body, docs/hero-art-pipeline.md §4.2 "Feminine body"): a travelling healer
 -- on the night road. A deep night-indigo dress with a cinched leather corset and belt, the skirt
 -- flaring from the belt to mid-calf over a warm-white hem; a cream capelet with a brass hem and a
@@ -2073,7 +2073,7 @@ do
 	}, "rbxassetid://99793582569899"))
 end
 
--- 26. HALCYON (Mythical Vanguard - Lighthouse Warden, Premium Battle Pass Lv.30) -----------------
+-- 26. HALCYON (Mythical Vanguard - Lighthouse Warden, Premium Battle Pass Lv.50) -----------------
 -- His design (GDD §4.1), on a Heavy body: white-enamel plate trimmed in gilt over a harbour-navy
 -- undersuit; a high gorget; a fresnel lens on the breastplate (a glass disc in gilt rings around a
 -- glowing core) with four gilt beams; pauldrons rimmed like a lighthouse gallery; a navy surcoat
