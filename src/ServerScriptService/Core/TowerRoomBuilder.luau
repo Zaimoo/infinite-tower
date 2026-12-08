@@ -4545,30 +4545,23 @@ function Builder.Build(id: number, generation: number): any
 	StaticGeometry.Apply(model)
 
 	local sanctuaryArrival = CFrame.new(origin + Vector3.new(0, 11.5, safe.Z - 12))
-	-- Boss-portal arrival on the Apex terrace: centred between the Ascend/Rerun portal spots at the
-	-- back rim (cleared of props and clear of the boss centre) and facing inward toward the floor.
+	-- Boss-portal arrival on the Apex terrace. Only the candidate spots are recorded here: the floor's
+	-- terrain is not yet raycastable straight after the build, so probing now dropped the landing onto
+	-- the base ground under the Apex (floors 1, 2, 6) or into a prop. TowerFloorService.ApexArrival
+	-- probes these at travel time. First choice is centred between the Ascend/Rerun portal spots at the
+	-- back rim (cleared of props, clear of the boss centre), then spots stepping inward and sideways.
 	local apex = layout.Platforms.Apex or layout.Platforms.Crossing or safe
 	local apexSouth = layout.Portals and layout.Portals.Side == "SOUTH"
 	local apexZ = if apexSouth then apex.Z + apex.Depth / 2 - 12 else apex.Z - apex.Depth / 2 + 12
-	local apexLookZ = if apexSouth then apex.Z - 20 else apex.Z + 20
-	local apexParams = RaycastParams.new()
-	apexParams.FilterType = Enum.RaycastFilterType.Include
-	apexParams.IgnoreWater = true
-	apexParams.FilterDescendantsInstances = { model, workspace.Terrain }
-	local apexHit = workspace:Raycast(origin + Vector3.new(apex.X, apex.Y + 12, apexZ), Vector3.new(0, -32, 0), apexParams)
-	local apexSurfaceY = origin.Y + apex.Y
-	local apexLandingZ = apexZ
-	if apexHit and apexHit.Normal.Y > 0.65 then
-		apexSurfaceY = apexHit.Position.Y
-	else
-		local centerHit = workspace:Raycast(origin + Vector3.new(apex.X, apex.Y + 12, apex.Z), Vector3.new(0, -32, 0), apexParams)
-		if centerHit and centerHit.Normal.Y > 0.65 then
-			apexSurfaceY = centerHit.Position.Y
-			apexLandingZ = apex.Z
+	local inward = if apexSouth then -1 else 1
+	local apexSpots = {}
+	for _, dz in { 0, 8, 16, 26 } do
+		for _, dx in { 0, -12, 12, -24, 24 } do
+			table.insert(apexSpots, Vector2.new(apex.X + dx, apexZ + inward * dz))
 		end
 	end
-	local apexPos = Vector3.new(origin.X + apex.X, apexSurfaceY + 3.5, origin.Z + apexLandingZ)
-	local apexArrival = CFrame.lookAt(apexPos, Vector3.new(origin.X + apex.X, apexSurfaceY + 3.5, origin.Z + apexLookZ))
+	table.insert(apexSpots, Vector2.new(apex.X, apex.Z))
+	local apexLanding = { SurfaceY = apex.Y, LookZ = apex.Z + inward * 20, Spots = apexSpots }
 
 	return {
 		FloorId = id,
@@ -4576,7 +4569,7 @@ function Builder.Build(id: number, generation: number): any
 		Origin = origin,
 		Model = model,
 		Arrival = sanctuaryArrival,
-		ApexArrival = apexArrival,
+		ApexLanding = apexLanding,
 		VoidCatchY = if id >= 41 and id <= 45 then -6 else nil,
 		Bounds = { Min = Vector3.new(-width / 2, -16, -depth / 2), Max = Vector3.new(width / 2, height + 24, depth / 2) },
 		Zones = {

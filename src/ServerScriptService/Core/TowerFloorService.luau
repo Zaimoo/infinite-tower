@@ -179,8 +179,54 @@ end
 local function storeCargo(player: Player, location: any?)
 	for _,a in pairs(adapters) do if a.StoreCargo then a.StoreCargo(player, location) end end
 end
-local function arrivalFor(room: any, spawnAt: string?): CFrame
-	return if spawnAt == "APEX" and room and room.ApexArrival then room.ApexArrival else room.Arrival
+-- Boss-portal landing on the Apex, resolved at travel time (the floor's terrain is not raycastable
+-- straight after the build). Each candidate column is probed from well above the Apex down: the first
+-- collidable, walkable surface within a few studs of the Apex's height that has standing room above it
+-- wins. Surfaces outside that band (a canopy above, the base ground under the platform) and ones under
+-- an overhang or inside a prop are passed through. nil when no candidate is standable.
+local LANDING_ROOM=Vector3.new(3,6,3)
+function Service.ApexArrival(room: any): CFrame?
+	local landing=room and room.ApexLanding
+	if not landing or not room.Model or not room.Model.Parent then return nil end
+	local o=room.Origin
+	local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Include;params.IgnoreWater=true;params.RespectCanCollide=true
+	params.FilterDescendantsInstances={room.Model,workspace.Terrain}
+	local overlap=OverlapParams.new();overlap.FilterType=Enum.RaycastFilterType.Include;overlap.RespectCanCollide=true
+	overlap.FilterDescendantsInstances={room.Model}
+	local lowY,highY=o.Y+landing.SurfaceY-6,o.Y+landing.SurfaceY+16
+	for _,spot in landing.Spots do
+		local from=Vector3.new(o.X+spot.X,o.Y+landing.SurfaceY+48,o.Z+spot.Y)
+		for _=1,16 do
+			local hit=workspace:Raycast(from,Vector3.new(0,lowY-from.Y,0),params)
+			if not hit then break end
+			local y=hit.Position.Y
+			if hit.Normal.Y>=.75 and y<=highY
+				and not workspace:Raycast(hit.Position+Vector3.new(0,.2,0),Vector3.new(0,7,0),params)
+				and #workspace:GetPartBoundsInBox(CFrame.new(hit.Position+Vector3.new(0,.3+LANDING_ROOM.Y/2,0)),LANDING_ROOM,overlap)==0 then
+				local at=hit.Position+Vector3.new(0,3.5,0)
+				return CFrame.lookAt(at,Vector3.new(o.X+spot.X,at.Y,o.Z+landing.LookZ))
+			end
+			-- Step through this surface (a part is not hit again from inside; terrain needs a real step).
+			from=hit.Position-Vector3.new(0,if hit.Instance==workspace.Terrain then 2 else .05,0)
+			if from.Y<=lowY then break end
+		end
+	end
+	return nil
+end
+-- estimate: the PREPARE stage only needs a point to stream around, so an unresolved Apex streams at its
+-- first spot. The commit resolves again and, with no standable spot, lands at the Sanctuary instead.
+local function arrivalFor(room: any, spawnAt: string?, estimate: boolean?): CFrame
+	if spawnAt == "APEX" and room then
+		local apex=Service.ApexArrival(room)
+		if apex then return apex end
+		local landing=room.ApexLanding
+		if estimate and landing then
+			local spot=landing.Spots[1]
+			return CFrame.new(room.Origin+Vector3.new(spot.X,landing.SurfaceY+3.5,spot.Y))
+		end
+		if landing then warn(string.format("[TowerFloorService] Floor %s: no standable Apex landing, using the Sanctuary",tostring(room.FloorId))) end
+	end
+	return room.Arrival
 end
 local function commit(player: Player)
 	local s=states[player];local p=s and s.Pending;if not p then return end
@@ -472,7 +518,7 @@ local function handleRequest(player: Player,r: any,serverInitiated: boolean?,spa
 	if not p.View then commit(player);return end
 	p.Token=Http:GenerateGUID(false)
 	local c={ContractVersion=1,RequestId=p.RequestId,Stage="PREPARE",ServerSessionId=Service.SessionId,FloorId=id,RoomGeneration=room.RoomGeneration,
-		ViewEpoch=p.ViewEpoch,CharacterGeneration=s.CharacterGeneration,Origin=room.Origin,Bounds=room.Bounds,Arrival=arrivalFor(room,p.SpawnAt),
+		ViewEpoch=p.ViewEpoch,CharacterGeneration=s.CharacterGeneration,Origin=room.Origin,Bounds=room.Bounds,Arrival=arrivalFor(room,p.SpawnAt,true),
 		ReadyToken=p.Token,ReadyDeadline=workspace:GetServerTimeNow()+math.max(0,p.Deadline-os.clock()),LocationRevision=s.LocationRevision}
 	local rem = getRemotes()
 	if rem and rem:FindFirstChild("Context") then rem.Context:FireClient(player,c) end
