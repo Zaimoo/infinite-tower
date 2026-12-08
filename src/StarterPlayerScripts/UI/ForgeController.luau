@@ -3291,7 +3291,7 @@ local function catalogCard(parent: Instance, seed: any, chance: number, owned: b
 	variantLbl.ZIndex = 69
 	plainText(variantLbl)
 
-	local statsLbl = label(card, string.format("Power <b>%s</b>   Dmg <b>x%.2f</b>   Spd <b>+%.1f%%</b>", StatBalance.Format(stats.Power), stats.DamageMultiplier, stats["Attack Speed"]), 12, CATALOG_TEXT, Enum.Font.GothamMedium)
+	local statsLbl = label(card, string.format("Power <b>%s</b>   DMG/HP <b>x%.2f</b>   Spd <b>+%.1f%%</b>", StatBalance.Format(stats.Power), stats.DamageMultiplier, stats["Attack Speed"]), 12, CATALOG_TEXT, Enum.Font.GothamMedium)
 	statsLbl.Position = UDim2.fromOffset(84, 48)
 	statsLbl.Size = UDim2.new(1, -94, 0, 15)
 	statsLbl.TextXAlignment = Enum.TextXAlignment.Left

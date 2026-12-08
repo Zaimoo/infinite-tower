@@ -1469,6 +1469,7 @@ function ArtifactCatalog.GetStatBreakdown(seedId: string, star: number, rarityIn
 		Power = power,
 		["Attack Speed"] = baseSpeed * 100,
 		DamageMultiplier = 1 + power / B.WeaponPowerDivisor,
+		HealthMultiplier = 1 + power / B.WeaponHPDivisor,
 	}
 end
 

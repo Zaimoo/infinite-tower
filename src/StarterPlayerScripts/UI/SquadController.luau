@@ -880,7 +880,7 @@ function SquadController.RenderDetails(self: any)
 		d.WeaponName.Text = artifact.DisplayName or "Weapon"
 		d.WeaponTier.Text = string.format("%s  ·  %s", string.rep("★", artifact.Star or 1), info.Name)
 		d.WeaponTier.TextColor3 = info.Color
-		d.WeaponStats.Text = string.format("Power %d  ·  DMG ×%.2f  ·  +%d%% speed", math.round(power), breakdown.DamageMultiplier, math.round(speed * 100))
+		d.WeaponStats.Text = string.format("Power %d  ·  DMG/HP ×%.2f  ·  +%d%% speed", math.round(power), breakdown.DamageMultiplier, math.round(speed * 100))
 		if d.WeaponRail then d.WeaponRail.Color = info.Color end
 	else
 		d.WeaponIconRendered = setIcon(d.WeaponIcon, d.WeaponIconRendered, "Forge", 48)

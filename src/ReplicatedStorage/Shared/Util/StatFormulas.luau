@@ -179,7 +179,7 @@ function StatFormulas.GetCombatSnapshot(hero: any, artifact: any?, inOverdrive: 
  local baseATK,baseHP=(seed and seed.BaseATK_1Star or 35)*quality*growth,(seed and seed.BaseHP_1Star or 280)*quality*growth
  if seed and (seed :: any).Mirror then baseHP,baseATK=StatFormulas.GetMirrorBase(hero) end
  local damage=math.round(baseATK*(1+power/B.WeaponPowerDivisor)*mult*enchantmentATK)
- local health=math.round(baseHP*(hpMultiplier or mult)*enchantmentHP)
+ local health=math.round(baseHP*(1+power/B.WeaponHPDivisor)*(hpMultiplier or mult)*enchantmentHP)
  local baseInterval=seed and seed.AttackInterval or hero.AttackInterval or 1
  local interval=math.max(.2,baseInterval/(1+speed))
  local tickInterval=B.ScheduledInterval(interval)

@@ -19,21 +19,21 @@ local function caps(expected)
 end
 
 test("Off: today's caps (a floor's mob power / squad size, clamped at Floor 50)",function()
-	caps({[1]=29375,[9]=1000000,[10]=1000000,[30]=300000000,[49]=5000000000000,[50]=5000000000000})
+	caps({[1]=43750,[9]=1250000,[10]=1250000,[30]=400000000,[49]=6250000000000,[50]=6250000000000})
 end)
 
 test("Per-hero reference on today's curve",function()
 	Tuning.Override("AttunementPerHero",true)
-	assert(Floors.AttunementReferencePower(3)==10000 and Floors.AttunementReferencePower(12)==270000)
-	assert(Floors.AttunementReferencePower(52)==2500000000000,"extrapolated past Floor 50")
-	caps({[1]=12500,[9]=225000,[10]=337500,[30]=122500000,[49]=1750000000000,[50]=3125000000000})
+	assert(Floors.AttunementReferencePower(3)==12000 and Floors.AttunementReferencePower(12)==390000)
+	assert(Floors.AttunementReferencePower(52)==3900000000000,"extrapolated past Floor 50")
+	caps({[1]=15000,[9]=337500,[10]=487500,[30]=200000000,[49]=2750000000000,[50]=4875000000000})
 end)
 
 test("Per-hero reference on the unified curve (the v3 proposal)",function()
 	Tuning.Override("AttunementPerHero",true);Tuning.Override("UnifiedCurve",true)
-	assert(Floors.AttunementReferencePower(3)==30000 and Floors.AttunementReferencePower(12)==330000)
-	assert(Floors.AttunementReferencePower(52)==390000000000)
-	caps({[1]=37500,[9]=287500,[10]=412500,[30]=400000000,[49]=350000000000,[50]=487500000000})
+	assert(Floors.AttunementReferencePower(3)==36000 and Floors.AttunementReferencePower(12)==490000)
+	assert(Floors.AttunementReferencePower(52)==630000000000)
+	caps({[1]=45000,[9]=437500,[10]=612500,[30]=650000000,[49]=550000000000,[50]=787500000000})
 end)
 
 test("The cap never falls as a Master climbs, and switching back restores today's",function()
@@ -41,7 +41,7 @@ test("The cap never falls as a Master climbs, and switching back restores today'
 	local prev=0
 	for floor=1,50 do local cap=F.GetAttunementCap(floor);assert(cap>=prev,"F"..floor);prev=cap end
 	Tuning.Override("AttunementPerHero",nil);Tuning.Override("UnifiedCurve",nil)
-	assert(near(F.GetAttunementCap(10),1000000))
+	assert(near(F.GetAttunementCap(10),1250000))
 end)
 
 assert(failed==0,failed.." Attunement reference test(s) failed")

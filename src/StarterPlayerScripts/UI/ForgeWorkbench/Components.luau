@@ -889,7 +889,7 @@ function C.ComparisonPanel(props: { Snapshot: Snapshot, HeroId: string?, Artifac
 		Current = e(C.ItemSummary, { Snapshot = props.Snapshot, Artifact = current, Heading = "CURRENT · " .. (if hero then hero.DisplayName else "Choose hero"), Order = 1 }),
 		Candidate = e(C.ItemSummary, { Snapshot = props.Snapshot, Artifact = props.Artifact, Heading = "CANDIDATE", Order = 2 }),
 		Power = e(C.StatRow, { Label = "Weapon power", Before = before.Power, After = after.Power, Order = 3 }),
-		Multiplier = e(C.StatRow, { Label = "Damage multiplier", Before = before.DamageMultiplier, After = after.DamageMultiplier, Format = "×%.2f", Order = 4 }),
+		Multiplier = e(C.StatRow, { Label = "ATK & HP multiplier", Before = before.DamageMultiplier, After = after.DamageMultiplier, Format = "×%.2f", Order = 4 }),
 		Speed = e(C.StatRow, { Label = "Attack speed bonus (percentage points)", Before = before["Attack Speed"], After = after["Attack Speed"], Format = "%.1f%%", Order = 5 }),
 		DPS = if canCompareHero then e(C.StatRow, { Label = "Base hero DPS · no temporary buffs", Before = Stats.GetCombatSnapshot(hero, current).DPS, After = Stats.GetCombatSnapshot(hero, props.Artifact).DPS, Format = "%.1f", Order = 6 }) else e(C.Text, { Text = "Select a compatible hero for a DPS comparison.", TextColor3 = T.Muted, LayoutOrder = 6, Size = UDim2.new(1, 0, 0, 48) }),
 	} })
@@ -908,7 +908,7 @@ function C.UpgradePreviewPanel(props: { Snapshot: Snapshot, Target: Artifact, Ma
 		Target = e(C.ItemSummary, { Snapshot = props.Snapshot, Artifact = target, Heading = "TARGET · KEPT", Order = 1 }),
 		Rank = e(C.Text, { Text = if rule then string.format("%d★ → %d★ · %s rarity stays", target.Star, afterTarget.Star, Catalog.GetRarityInfo(target.Rarity).Name) else "Maximum 7 stars reached", TextColor3 = T.Gold, Size = UDim2.new(1, 0, 0, 48), LayoutOrder = 2 }),
 		Power = e(C.StatRow, { Label = "Weapon power", Before = before.Power, After = after.Power, Order = 3 }),
-		Damage = e(C.StatRow, { Label = "Damage multiplier", Before = before.DamageMultiplier, After = after.DamageMultiplier, Format = "×%.2f", Order = 4 }),
+		Damage = e(C.StatRow, { Label = "ATK & HP multiplier", Before = before.DamageMultiplier, After = after.DamageMultiplier, Format = "×%.2f", Order = 4 }),
 		Speed = e(C.StatRow, { Label = "Attack speed bonus", Before = before["Attack Speed"], After = after["Attack Speed"], Format = "%.1f%%", Order = 5 }),
 		DPS = if hero then e(C.StatRow, { Label = "Owner's base DPS · no temporary buffs", Before = Stats.GetCombatSnapshot(hero, target).DPS, After = Stats.GetCombatSnapshot(hero, afterTarget).DPS, Format = "%.1f", Order = 6 }) else nil,
 		Cost = e(C.Text, {

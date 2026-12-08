@@ -14,6 +14,39 @@ local BossCurveRules = {}
 BossCurveRules.BOSS = table.freeze({ Signature1 = 3.25, Signature2 = 3.9 })
 BossCurveRules.ALPHA = table.freeze({ TARGET_DISC = 2.25, SELF_DISC = 2.0 })
 
+-- Telegraphed red-zone attacks (Elite Specials, Alpha Specials/Quakes, Biome Boss Signatures) carry a light
+-- % MaxHP damage floor capped at TelegraphFloorCap x the flat hit, so standing in telegraphs still threatens
+-- tanky/high-rarity heroes without letting early-floor mobs chunk far-above-curve visitors.
+BossCurveRules.TelegraphFloor = table.freeze({
+	ELITE = table.freeze({ Special = 0.25 }),
+	ALPHA = table.freeze({ Special = 0.30 }),
+	BOSS = table.freeze({ Signature1 = 0.35, Signature2 = 0.45 }),
+})
+BossCurveRules.TelegraphFloorCap = 2.5
+
+function BossCurveRules.TelegraphFloorFraction(move: any, role: string?): number?
+	if move == nil or move.Leap or role == nil then
+		return nil
+	end
+	if move.Shape ~= "TARGET_DISC" and move.Shape ~= "SELF_DISC" then
+		return nil
+	end
+	local byRole = (BossCurveRules.TelegraphFloor :: any)[role]
+	return if byRole then byRole[move.AnimationKey] else nil
+end
+
+function BossCurveRules.ApplyTelegraphFloor(flatAmount: number, targetMaxHP: number?, move: any, role: string?): number
+	if type(targetMaxHP) ~= "number" or targetMaxHP <= 0 or targetMaxHP ~= targetMaxHP then
+		return flatAmount
+	end
+	local fraction = BossCurveRules.TelegraphFloorFraction(move, role)
+	if not fraction then
+		return flatAmount
+	end
+	local floorDamage = math.min(math.round(targetMaxHP * fraction), math.round(flatAmount * BossCurveRules.TelegraphFloorCap))
+	return math.max(flatAmount, floorDamage)
+end
+
 -- The v4 multiplier for a move, or nil when the move keeps its kit's. `role`: "BOSS" or "ALPHA" (BossFightRole).
 function BossCurveRules.Target(move: any, role: string?): number?
 	if move == nil or move.Leap then

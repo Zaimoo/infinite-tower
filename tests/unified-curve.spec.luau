@@ -15,7 +15,7 @@ local function apex(floor) return if floor%5==0 then "BOSS" else "ALPHA" end
 test("Off: today's curve, Floors 1-9 relief and RecommendedPower",function()
 	assert(not B.UnifiedCurveOn())
 	assert(B.GetFloorStats(50,"BOSS").MaxHP==12908996447831,"forge spec's live Floor 50 boss")
-	assert(Floors.RecommendedPower(10)==510000,"econ model live F10")
+	assert(Floors.RecommendedPower(10)==730000,"econ model live F10")
 	assert(B.ExpectedSquadSize(1)==2 and B.ExpectedSquadSize(10)==4)
 	local reg9,reg10=B.GetTowerFloorStats(9,"REGULAR").MaxHP,B.GetTowerFloorStats(10,"REGULAR").MaxHP
 	assert(reg9==10628 and reg10==160495,"the live Floor 10 cliff (15.1x)")
@@ -26,9 +26,9 @@ test("On: tower stats and RecommendedPower match the econ model's proposed prese
 	assert(B.UnifiedCurveOn())
 	-- {floor, Regular HP, Regular ATK, apex HP, apex ATK, RecommendedPower} from tools/econ-model (difficulty.py).
 	for _,row in {
-		{1,3685,103,25789,242,27000},{4,18021,259,126140,606,88000},{5,31264,359,343906,954,130000},
-		{9,112753,454,789271,1064,480000},{10,181116,561,1992270,1489,660000},{23,15509550,4546,108566849,10656,65000000},
-		{50,289967590645,6621305,3189643497103,17587840,970000000000},
+		{1,3685,364,25789,679,32000},{4,18021,1334,126140,2490,110000},{5,31264,2103,343906,4346,170000},
+		{9,112753,6060,789271,11311,680000},{10,181116,9203,1992270,19018,970000},{23,15509550,649923,108566849,1213189,100000000},
+		{50,289967590645,8841769429,3189643497103,18272990153,1600000000000},
 	} do
 		local f=row[1]
 		local reg,top=B.GetTowerFloorStats(f,"REGULAR"),B.GetTowerFloorStats(f,apex(f))

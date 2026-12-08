@@ -113,9 +113,10 @@ test("its own weapon and Training Grounds multiply the mirrored stats", function
 	local armed = Stats.GetCombatSnapshot(m, axe)
 	check(armed.WeaponPower > 0, "the test weapon has power")
 	local weaponMult = 1 + armed.WeaponPower / Balance.WeaponPowerDivisor
-	-- bare.AttackDamage is already rounded, so allow one unit of rounding per multiplier step.
+	local weaponHPMult = 1 + armed.WeaponPower / Balance.WeaponHPDivisor
+	-- bare.AttackDamage and bare.Health are already rounded, so allow one unit of rounding per multiplier step.
 	close(armed.AttackDamage, bare.AttackDamage * weaponMult, weaponMult + 1, "weapon multiplies ATK")
-	close(armed.Health, bare.Health, 0, "weapon leaves HP alone")
+	close(armed.Health, bare.Health * weaponHPMult, weaponHPMult + 1, "weapon multiplies HP")
 	local trained = Stats.GetCombatSnapshot(m, nil, false, false, 1.5)
 	close(trained.Health, bare.Health * 1.5, 1, "training multiplies HP")
 	close(trained.AttackDamage, bare.AttackDamage * 1.5, 1, "training multiplies ATK")
