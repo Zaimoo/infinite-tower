@@ -229,14 +229,14 @@ function C.Preview(props: { Artifact: Artifact, Size: UDim2?, Order: number? })
 	React.useEffect(function()
 		local host = ref.current
 		if not host then return end
-		local shown = ArtifactPreview.Show(host, props.Artifact.TemplateId)
+		local shown = ArtifactPreview.Show(host, props.Artifact.TemplateId, { Stars = props.Artifact.Star })
 		local fallback = host:FindFirstChild("Fallback")
 		if fallback then fallback.Visible = not shown end
 		return function()
 			local view = host:FindFirstChild("ArtifactModelPreview")
 			if view then view:Destroy() end
 		end
-	end, { props.Artifact.TemplateId })
+	end, { props.Artifact.TemplateId, props.Artifact.Star } :: { any })
 	local color = Catalog.GetRarityInfo(props.Artifact.Rarity).Color
 	-- A rarity-lit stage: the colour glows from the top and a soft disc sits behind the weapon.
 	return e("Frame", {
@@ -589,12 +589,12 @@ function C.ArtifactTile(props: TileProps)
 	React.useEffect(function()
 		local host = previewHostRef.current
 		if not host or props.ShowPreview == false then return end
-		ArtifactPreview.Show(host, artifact.TemplateId)
+		ArtifactPreview.Show(host, artifact.TemplateId, { Stars = artifact.Star })
 		return function()
 			local current = host:FindFirstChild("ArtifactModelPreview")
 			if current then current:Destroy() end
 		end
-	end, { artifact.TemplateId, props.ShowPreview })
+	end, { artifact.TemplateId, artifact.Star, props.ShowPreview } :: { any })
 
 	return e("Frame", {
 		Name = "Tile_" .. artifact.UUID,

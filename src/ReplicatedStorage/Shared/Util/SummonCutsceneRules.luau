@@ -10,6 +10,18 @@ SummonCutsceneRules.BREACH_DURATION = 0.65
 SummonCutsceneRules.WALK_DURATION = 1.60
 SummonCutsceneRules.WALK_DISTANCE = 5.8
 SummonCutsceneRules.POSE_DURATION = 2.30
+SummonCutsceneRules.SUPERIOR_MIN_RARITY = 4
+
+-- Arrival timings (docs/summon-ceremony-plan.md §3, PR 4). GLIMPSE (Superior/Exalted first discovery) is a breach and
+-- the pose, no walk. POSE (a Legendary+ repeat) is the same at a quicker clip. FULL is the long first-discovery shot
+-- list: a longer rim-lit breach, the walk, the pose with an epithet, then the contract beat.
+SummonCutsceneRules.ARRIVAL_TIMINGS = table.freeze({
+	FULL = table.freeze({ Breach = 1.40, Walk = 2.10, Pose = 2.30, Pledge = 1.50 }),
+	GLIMPSE = table.freeze({ Breach = 0.55, Walk = 0, Pose = 1.90, Pledge = 0 }),
+	POSE = table.freeze({ Breach = 0.40, Walk = 0, Pose = 2.00, Pledge = 0 }),
+})
+
+export type Arrival = "FULL" | "GLIMPSE" | "POSE" | "CARD"
 
 export type ArchetypePresentation = {
 	Archetype: string,
@@ -46,19 +58,14 @@ export type CutsceneTheme = {
 	IsPremium: boolean,
 }
 
-local TIER_LABELS: { [number]: string } = {
-	[1] = "COMMON",
-	[2] = "UNCOMMON",
-	[3] = "RARE",
-	[4] = "EPIC",
-	[5] = "MASTERWORK",
-	[6] = "LEGENDARY",
-	[7] = "MYTHICAL",
-	[8] = "MYTHICAL • MIRROR",
-	[9] = "ASCENDANT",
-	[10] = "SOVEREIGN",
-	[11] = "ETERNAL",
-}
+-- Arrival labels are the real rarity names (HeroCatalog.RarityNames), upper-cased. Never a star word.
+local RARITY_NAMES = { "Common", "Uncommon", "Rare", "Superior", "Exalted", "Legendary", "Mythical", "Transcendent",
+	"Ascendant", "Ethereal", "Immortal" }
+
+function SummonCutsceneRules.RarityLabel(rarity: number?): string
+	local r = math.clamp(math.floor(if type(rarity) == "number" then rarity else 1), 1, #RARITY_NAMES)
+	return string.upper(RARITY_NAMES[r])
+end
 
 local function itemRarity(item: any): number
 	if type(item) ~= "table" then
@@ -157,6 +164,51 @@ function SummonCutsceneRules.ShouldPlayHeroWalkout(hero: any, context: WalkoutCo
 	return rarity >= SummonCutsceneRules.LEGENDARY_MIN_RARITY
 end
 
+-- The arrival matrix (plan §3) before the Ceremony level: what a pull earns on its own.
+--   Common-Rare                       CARD
+--   Superior / Exalted   new: GLIMPSE  repeat: CARD (shiny)
+--   Legendary / Mythical new: FULL     repeat: POSE
+-- Robux packs keep their own walk-out rules: a pack walk-out is FULL when new, POSE when a repeat.
+function SummonCutsceneRules.ResolveArrival(hero: any, context: WalkoutContext?): Arrival
+	local ctx = context or {}
+	local kind = normalizeKind(ctx.PackKind or ctx.BannerId)
+	local rarity = itemRarity(hero)
+	local isNew = if ctx.IsNew ~= nil then ctx.IsNew == true else itemIsNew(hero, ctx.IsNewMap)
+	if kind == "MIRROR_SPARK" or kind == "GILDED_MIRROR" or kind == "STAR_PACK" then
+		if not SummonCutsceneRules.ShouldPlayHeroWalkout(hero, ctx) then
+			return "CARD"
+		end
+		return if isNew then "FULL" else "POSE"
+	end
+	if rarity >= SummonCutsceneRules.LEGENDARY_MIN_RARITY then
+		return if isNew then "FULL" else "POSE"
+	elseif rarity >= SummonCutsceneRules.SUPERIOR_MIN_RARITY then
+		return if isNew then "GLIMPSE" else "CARD"
+	end
+	return "CARD"
+end
+
+-- The arrival for every hero in a batch (Index / BestIndex filled in for the pack rules).
+function SummonCutsceneRules.ComputeArrivalPlan(heroes: { any }, context: WalkoutContext?): { Arrival }
+	local ctx = context or {}
+	local count = #heroes
+	local bestIdx, bestRarity = SummonCutsceneRules.FindBestHeroIndex(heroes)
+	local plan: { Arrival } = table.create(count, "CARD" :: Arrival)
+	for i, hero in ipairs(heroes) do
+		plan[i] = SummonCutsceneRules.ResolveArrival(hero, {
+			PackKind = ctx.PackKind,
+			BannerId = ctx.BannerId,
+			BatchCount = count,
+			Index = i,
+			BestIndex = bestIdx,
+			BestRarity = bestRarity,
+			IsNew = itemIsNew(hero, ctx.IsNewMap),
+			IsNewMap = ctx.IsNewMap,
+		})
+	end
+	return plan
+end
+
 -- Computes walk-out eligibility flags for every hero in a batch.
 function SummonCutsceneRules.ComputeHeroWalkoutPlan(heroes: { any }, context: WalkoutContext?): { boolean }
 	local ctx = context or {}
@@ -182,7 +234,7 @@ end
 function SummonCutsceneRules.ResolveCutsceneTheme(rarity: number?, bannerOrPackKind: string?): CutsceneTheme
 	local r = if type(rarity) == "number" then math.floor(rarity) else 6
 	local kind = normalizeKind(bannerOrPackKind)
-	local tierLabel = TIER_LABELS[r] or (if r >= 7 then "MYTHICAL" else "LEGENDARY")
+	local tierLabel = SummonCutsceneRules.RarityLabel(r)
 
 	if kind == "GILDED_ANVIL" or kind == "ANVIL_SPARK" then
 		return {
@@ -269,6 +321,23 @@ function SummonCutsceneRules.ResolveCutsceneTheme(rarity: number?, bannerOrPackK
 			PortalCore = Color3.fromRGB(255, 86, 118),
 			LightningColor = Color3.fromRGB(255, 218, 168),
 			Eyebrow = "MYTHIC AWAKENING • RIFT BREACHED",
+			TierLabel = tierLabel,
+			WalkDuration = SummonCutsceneRules.WALK_DURATION,
+			WalkDistance = SummonCutsceneRules.WALK_DISTANCE,
+			PoseDuration = SummonCutsceneRules.POSE_DURATION,
+			IsPremium = false,
+		}
+	elseif r == 4 or r == 5 then
+		-- GLIMPSE arrivals (Superior / Exalted first discoveries) on the gold-portal set piece, in their own colour.
+		local exalted = r == 5
+		return {
+			Mode = "LEGENDARY",
+			Primary = if exalted then Color3.fromRGB(255, 160, 50) else Color3.fromRGB(176, 104, 255),
+			Secondary = if exalted then Color3.fromRGB(255, 226, 168) else Color3.fromRGB(226, 204, 255),
+			Rim = if exalted then Color3.fromRGB(255, 196, 120) else Color3.fromRGB(206, 160, 255),
+			PortalCore = if exalted then Color3.fromRGB(255, 176, 80) else Color3.fromRGB(190, 128, 255),
+			LightningColor = if exalted then Color3.fromRGB(255, 220, 160) else Color3.fromRGB(220, 196, 255),
+			Eyebrow = if exalted then "EXALTED ARRIVAL • FIRST DISCOVERY" else "SUPERIOR ARRIVAL • FIRST DISCOVERY",
 			TierLabel = tierLabel,
 			WalkDuration = SummonCutsceneRules.WALK_DURATION,
 			WalkDistance = SummonCutsceneRules.WALK_DISTANCE,

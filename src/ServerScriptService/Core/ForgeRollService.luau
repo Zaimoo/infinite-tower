@@ -14,6 +14,7 @@ local StatBalance = require(Shared:WaitForChild("Config"):WaitForChild("StatBala
 local ShopConfig = require(Shared:WaitForChild("Config"):WaitForChild("ShopConfig"))
 local FortressTree = require(Shared:WaitForChild("Util"):WaitForChild("FortressTree"))
 local ForgeRollRules = require(Shared:WaitForChild("Util"):WaitForChild("ForgeRollRules"))
+local ForgeRevealRules = require(Shared:WaitForChild("Util"):WaitForChild("ForgeRevealRules"))
 
 export type Dependencies = {
 	GetProfile: (Player) -> any,
@@ -28,10 +29,6 @@ export type Dependencies = {
 	ArtifactRemotes: Folder,
 }
 
-local MANUAL_SLOT_ROLL_SECONDS = 0.42
-local MANUAL_REVEAL_SETTLE_SECONDS = 0.30
-local AUTO_SLOT_ROLL_SECONDS = 0.14
-local AUTO_REVEAL_SETTLE_SECONDS = 0.28
 local AUTO_ROLL_POLL_SECONDS = 0.15
 local MAX_ANVIL_CLICK_DIST = 30
 local MAX_AUTOROLL_FORGE_DIST = 55
@@ -44,11 +41,18 @@ local autoRollActive: { [Player]: boolean } = {}
 local lastPassRecheck: { [Player]: number } = {}
 local boundForgeModels: { [Instance]: { RBXScriptConnection } } = {}
 
-local function computeRollDuration(pedestalCount: number, isAuto: boolean): (number, number)
-	local count = math.max(1, pedestalCount)
-	local slotDur = if isAuto then AUTO_SLOT_ROLL_SECONDS else MANUAL_SLOT_ROLL_SECONDS
-	local settle = if isAuto then AUTO_REVEAL_SETTLE_SECONDS else MANUAL_REVEAL_SETTLE_SECONDS
-	return slotDur, count * slotDur + settle
+-- Tier-aware roll schedule (ForgeRevealRules): better weapons roll longer, so each pedestal's Buy
+-- prompt unlocks at its own end offset and the Anvil stays locked for the whole batch.
+local function computeRollSchedule(state: any, pedestalCount: number, isAuto: boolean): ({ number }, { number }, number)
+	local tiers = {}
+	for idx = 1, math.clamp(pedestalCount, 1, ForgeRevealRules.MAX_SLOTS) do
+		local templateId = state and state.Slots and state.Slots[tostring(idx)]
+		local seed = if type(templateId) == "string" then ArtifactCatalog.Seeds[templateId] else nil
+		tiers[idx] = if seed then (seed.RarityTier or 1) else 1
+	end
+	local durations = ForgeRevealRules.SlotDurations(tiers, isAuto)
+	local _, ends, total = ForgeRevealRules.Schedule(durations, isAuto)
+	return durations, ends, total
 end
 
 local function ensureRemote(folder: Folder, name: string): RemoteFunction
@@ -160,11 +164,12 @@ function ForgeRollService.SyncPlotPedestals(
 	end
 
 	local batchSeq = tonumber(forge:GetAttribute("RollBatchSeq")) or 0
-	local slotDur, totalDur = computeRollDuration(pedestalCount, isAutoRoll == true)
+	local slotDurations, slotEnds, totalDur = computeRollSchedule(state, pedestalCount, isAutoRoll == true)
 	if bumpRollSeq then
 		batchSeq += 1
 		forge:SetAttribute("AnvilStrikeSeq", (tonumber(forge:GetAttribute("AnvilStrikeSeq")) or 0) + 1)
-		forge:SetAttribute("RollSlotDuration", slotDur)
+		forge:SetAttribute("RollSlotDuration", slotDurations[1] or 0.42)
+		forge:SetAttribute("RollSlotSchedule", ForgeRevealRules.Encode(slotDurations))
 		forge:SetAttribute("RollTotalDuration", totalDur)
 		forge:SetAttribute("RollUnlockedCount", pedestalCount)
 		forge:SetAttribute("RollAnimUntil", Workspace:GetServerTimeNow() + totalDur)
@@ -221,7 +226,7 @@ function ForgeRollService.SyncPlotPedestals(
 					prompt.Enabled = false
 					local thisBatch = batchSeq
 					local expectedId = templateId
-					task.delay(idx * slotDur, function()
+					task.delay(slotEnds[idx] or totalDur, function()
 						if
 							forge.Parent
 							and prompt.Parent
@@ -285,13 +290,12 @@ function ForgeRollService.Reroll(player: Player, fromAutoRoll: boolean?): (boole
 	end
 
 	local pedestalCount = FortressTree.ForgePedestals(profile.FortressTree)
-	local _, animDuration = computeRollDuration(pedestalCount, fromAutoRoll == true)
+	local rolled = ForgeRollRules.RollAll(profile, nil, d.StarterWeaponType(player))
+	local _, _, animDuration = computeRollSchedule(ForgeRollRules.EnsureState(profile), pedestalCount, fromAutoRoll == true)
 	rollLockedUntil[player] = now + animDuration
 	if fromAutoRoll then
 		nextAutoRollAt[player] = now + math.max(0.85, animDuration + 0.12)
 	end
-
-	local rolled = ForgeRollRules.RollAll(profile, nil, d.StarterWeaponType(player))
 	local clearMatches: { [number]: boolean } = {}
 	ForgeRollService.SyncPlotPedestals(player, plotModel, true, clearMatches, fromAutoRoll == true)
 	d.SyncProfile(player, true)

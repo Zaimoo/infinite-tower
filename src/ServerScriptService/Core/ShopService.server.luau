@@ -21,7 +21,7 @@ local ShopConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild
 local AnvilBanner = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("AnvilBanner"))
 local MirrorBanner = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("MirrorBanner"))
 local InventoryCapacity = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("InventoryCapacity"))
-local SummonCutsceneRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("SummonCutsceneRules"))
+local DiscoveryRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("DiscoveryRules"))
 
 --============================================================================
 -- PERMANENT GAMEPASSES (e.g. Forge Auto-Roll)
@@ -226,10 +226,9 @@ local function grant(player: Player, offer: ShopConfig.Offer): (string, boolean?
 		return message, false
 	else
 		if AnvilBanner.IsBanner(g.Banner) then
-			local ownedBefore = SummonCutsceneRules.CollectOwnedTemplates(profile.Artifacts)
 			local summoned, ok, err = dm.RollAnvilSummons(player, g.Amount, true)
 			assert(ok, err or "Gilded Anvil roll failed")
-			local newUUIDs = SummonCutsceneRules.StampNewMap(ownedBefore, summoned)
+			local newUUIDs = DiscoveryRules.Record(profile, "Artifacts", summoned)
 			local focusType = if type(profile.AnvilSpark) == "table" then profile.AnvilSpark.Focus else AnvilBanner.DEFAULT_FOCUS
 			dm.SyncProfile(player)
 			if dm.FirePremiumPackReveal then
@@ -251,9 +250,8 @@ local function grant(player: Player, offer: ShopConfig.Offer): (string, boolean?
 			return "Pack opened: " .. table.concat(names, ", "), false
 		end
 		local bannerId = g.Banner or "A_STARS_ARRIVAL"
-		local ownedBefore = SummonCutsceneRules.CollectOwnedTemplates(profile.Heroes)
 		local summoned = dm.RollSummons(player, bannerId, g.Amount)
-		local newUUIDs = SummonCutsceneRules.StampNewMap(ownedBefore, summoned)
+		local newUUIDs = DiscoveryRules.Record(profile, "Heroes", summoned)
 		dm.SyncProfile(player)
 		if dm.FirePremiumPackReveal then
 			local packKind = if MirrorBanner.IsBanner(bannerId) then "GILDED_MIRROR" else "STAR_PACK"

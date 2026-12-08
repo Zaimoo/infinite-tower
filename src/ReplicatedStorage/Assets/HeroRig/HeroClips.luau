@@ -46,6 +46,7 @@ HeroClips.SHARED_STATES = table.freeze({
 	"TrainingKata",
 	"TrainingCoach",
 	"Victory", -- a duel's winners, through its outro (B2); every weapon has its own, this is the fallback
+	"Pledge", -- the summon contract beat: the new hero turns to the Master and kneels, salutes or bows
 })
 HeroClips.LOCOMOTION_STATES = table.freeze({
 	Victory = true,
@@ -2914,6 +2915,56 @@ do
 		}, { PoseHit = 0.46 }),
 	}
 	Alternates.hero_rook = { AttackBasic = backhand }
+end
+
+-- Pledge (docs/summon-ceremony-plan.md PR 4, the contract beat of a FULL arrival). One action clip: settle, the
+-- gesture held, then a rise back to the stance. The shared clip is a knee taken with a fist to the heart; each weapon
+-- gets its own variant (a planted guard, a salute, a bow) so the gesture reads with what the hero carries.
+do
+	local KNEEL: Pose = {
+		LeftHip = { 88, 0, -6 }, LeftKnee = { -92, 0, 0 }, LeftAnkle = { 4, 0, 0 },
+		RightHip = { 4, 0, 8 }, RightKnee = { -118, 0, 0 }, RightAnkle = { 34, 0, 0 },
+		RootOffset = { 0, -1.05, 0 },
+	}
+	local BOW_DOWN: Pose = { Waist = { -16, 0, 0 }, Neck = { -22, 0, 0 } }
+	local function pledge(gesture: Pose, kneels: boolean): Clip
+		local settle = merge(STANCE, gesture)
+		local held = merge(if kneels then merge(STANCE, KNEEL) else STANCE, gesture)
+		for joint, value in BOW_DOWN do
+			held[joint] = { (gesture[joint] and gesture[joint][1] or 0) + value[1], value[2], value[3] }
+		end
+		local rise = merge(held, { Neck = { 4, 0, 0 } })
+		return clip(1.5, false, {
+			{ 0, STANCE },
+			{ 0.18, settle },
+			{ 0.34, held },
+			{ 0.78, held },
+			{ 0.88, rise },
+			{ 1, STANCE },
+		}, { PledgeHit = 0.34 })
+	end
+	local fistToHeart: Pose = { RightShoulder = { 48, 28, 0 }, RightElbow = { 125, 0, 0 }, LeftShoulder = { 6, 0, -8 }, LeftElbow = { 18, 0, 0 } }
+	Shared.Pledge = pledge(fistToHeart, true)
+	local variants: { [string]: Clip } = {
+		UNARMED = Shared.Pledge,
+		-- Vanguard: shield braced in front, sword point down at the side, on one knee.
+		SWORD_SHIELD = pledge({ LeftShoulder = { 70, 0, -10 }, LeftElbow = { 80, 0, 0 }, RightShoulder = { 20, 0, 12 }, RightElbow = { 10, 0, 0 } }, true),
+		-- Striker: blades crossed over the chest, a standing half-bow.
+		DAGGERS = pledge({ LeftShoulder = { 55, -30, -10 }, LeftElbow = { 120, 0, 0 }, RightShoulder = { 55, 30, 10 }, RightElbow = { 120, 0, 0 } }, false),
+		-- Marksman: bow lowered across the body, free hand to the heart, standing.
+		BOW = pledge({ LeftShoulder = { 30, 0, -12 }, LeftElbow = { 40, 0, 0 }, RightShoulder = { 48, 28, 0 }, RightElbow = { 125, 0, 0 } }, false),
+		-- Berserker: the greataxe planted head-down, both hands on the haft, on one knee.
+		AXE = pledge({ LeftShoulder = { 62, 0, -6 }, LeftElbow = { 40, 0, 0 }, RightShoulder = { 66, 0, 6 }, RightElbow = { 36, 0, 0 } }, true),
+		-- Scholar: staff held upright beside the body, head bowed, standing.
+		STAFF = pledge({ RightShoulder = { 40, 0, 14 }, RightElbow = { 55, 0, 0 }, LeftShoulder = { 48, -28, 0 }, LeftElbow = { 125, 0, 0 } }, false),
+		-- Healer: tome open at the chest, a kneeling blessing.
+		TOME = pledge({ LeftShoulder = { 58, 0, -6 }, LeftElbow = { 95, 0, 0 }, RightShoulder = { 48, 22, 8 }, RightElbow = { 110, 0, 0 } }, true),
+	}
+	for weaponType, set in ByWeapon do
+		if set.Pledge == nil then
+			set.Pledge = variants[weaponType] or Shared.Pledge
+		end
+	end
 end
 
 HeroClips.ByWeapon = ByWeapon

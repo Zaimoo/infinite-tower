@@ -7,15 +7,18 @@
 -- product shot (long weapons lie along the host's diagonal, flat side to the camera) and the camera
 -- is fitted to the model's real silhouette for the host's aspect ratio, instead of backing off far
 -- enough to hold its bounding sphere.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ArtifactCatalog = require(ReplicatedStorage.Shared.Config.ArtifactCatalog)
+local WeaponVfxConfig = require(ReplicatedStorage.Shared.Config.WeaponVfxConfig)
 
 local ArtifactPreview = {}
 
 export type PreviewOptions = {
 	Spin: boolean?,
 	FieldOfView: number?,
+	Stars: number?, -- shows the weapon's star layers (WeaponVfxConfig.StarLayers) as a 2D overlay
 }
 
 local DEFAULT_FOV = 22 -- narrow, so a long weapon is not distorted towards its ends
@@ -106,9 +109,94 @@ local function fit(points: { Vector3 }, fieldOfView: number, aspect: number, spi
 	return CFrame.new(cx, cy, distance)
 end
 
+-- ViewportFrames draw no beams or particles, so the star layers are drawn in 2D over the model:
+-- 2★+ an underglow, 4★+ a rarity edge (the inlay), 6★+ a shimmering edge (the motes), 7★ AWAKENED.
+local function addStarOverlay(viewport: ViewportFrame, host: GuiObject, templateId: string?, stars: number, reduced: boolean)
+	local seed = templateId and ArtifactCatalog.Seeds[templateId]
+	if not seed or stars < 2 then return end
+	local layers = WeaponVfxConfig.GetStarLayer(stars, ArtifactCatalog.IsGildforged(seed))
+	if not layers.Runes then return end
+	local color = ArtifactCatalog.GetRarityInfo(seed.RarityTier or 1).Color
+	local glow = layers.Glow or 0.5
+
+	local underglow = Instance.new("Frame")
+	underglow.Name = "StarUnderglow"
+	underglow.AnchorPoint = Vector2.new(0.5, 1)
+	underglow.Position = UDim2.fromScale(0.5, 0.96)
+	underglow.Size = UDim2.fromScale(0.72, 0.12)
+	underglow.BackgroundColor3 = color
+	underglow.BackgroundTransparency = 0.82 - 0.3 * glow
+	underglow.BorderSizePixel = 0
+	underglow.ZIndex = viewport.ZIndex + 1
+	local round = Instance.new("UICorner")
+	round.CornerRadius = UDim.new(1, 0)
+	round.Parent = underglow
+	local fade = Instance.new("UIGradient")
+	fade.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.5, 0),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	fade.Parent = underglow
+	underglow.Parent = viewport
+
+	if layers.Inlay then
+		local hostCorner = host:FindFirstChildOfClass("UICorner")
+		if hostCorner then
+			local corner = Instance.new("UICorner")
+			corner.CornerRadius = hostCorner.CornerRadius
+			corner.Parent = viewport
+		end
+		local edge = Instance.new("UIStroke")
+		edge.Name = "StarInlayEdge"
+		edge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		edge.Color = color:Lerp(Color3.new(1, 1, 1), 0.25)
+		edge.Thickness = if layers.Motes then 2.5 else 1.5
+		edge.Transparency = 0.5 - 0.3 * glow
+		edge.Parent = viewport
+		if layers.Motes then
+			local sheen = Instance.new("UIGradient")
+			sheen.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.6),
+				NumberSequenceKeypoint.new(0.5, 0),
+				NumberSequenceKeypoint.new(1, 0.6),
+			})
+			sheen.Parent = edge
+			if not reduced then
+				local turning = RunService.RenderStepped:Connect(function(dt)
+					sheen.Rotation = (sheen.Rotation + dt * 60) % 360
+				end)
+				viewport.Destroying:Connect(function()
+					turning:Disconnect()
+				end)
+			end
+		end
+	end
+
+	if layers.Awakened then
+		local tag = Instance.new("TextLabel")
+		tag.Name = "StarAwakened"
+		tag.BackgroundTransparency = 1
+		tag.AnchorPoint = Vector2.new(0.5, 0)
+		tag.Position = UDim2.fromScale(0.5, 0.03)
+		tag.Size = UDim2.fromScale(0.9, 0.12)
+		tag.Font = Enum.Font.GothamBlack
+		tag.TextScaled = true
+		tag.Text = "AWAKENED"
+		tag.TextColor3 = Color3.fromRGB(255, 226, 140)
+		tag.TextStrokeTransparency = 0.4
+		tag.ZIndex = viewport.ZIndex + 2
+		local limit = Instance.new("UITextSizeConstraint")
+		limit.MaxTextSize = 14
+		limit.Parent = tag
+		tag.Parent = viewport
+	end
+end
+
 function ArtifactPreview.Show(host: GuiObject, templateId: string?, options: PreviewOptions?): boolean
+	local stars = math.clamp(math.floor(tonumber(options and options.Stars) or 1), 1, 7)
 	local current = host:FindFirstChild("ArtifactModelPreview")
-	if current and current:GetAttribute("TemplateId") == templateId then return true end
+	if current and current:GetAttribute("TemplateId") == templateId and (current:GetAttribute("Stars") or 1) == stars then return true end
 	if current then current:Destroy() end
 	local seed = templateId and ArtifactCatalog.Seeds[templateId]
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
@@ -144,6 +232,7 @@ function ArtifactPreview.Show(host: GuiObject, templateId: string?, options: Pre
 	local viewport = Instance.new("ViewportFrame")
 	viewport.Name = "ArtifactModelPreview"
 	viewport:SetAttribute("TemplateId", templateId)
+	viewport:SetAttribute("Stars", stars)
 	viewport.BackgroundTransparency = 1
 	viewport.Size = UDim2.fromScale(1, 1)
 	viewport.ZIndex = host.ZIndex + 1
@@ -166,6 +255,8 @@ function ArtifactPreview.Show(host: GuiObject, templateId: string?, options: Pre
 	end
 	refit()
 	local resized = host:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
+	local localPlayer = Players.LocalPlayer
+	addStarOverlay(viewport, host, templateId, stars, localPlayer ~= nil and localPlayer:GetAttribute("Settings_ReduceMotion") == true)
 	viewport.Parent = host
 
 	local spinning: RBXScriptConnection? = nil

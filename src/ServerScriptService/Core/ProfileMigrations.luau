@@ -15,10 +15,11 @@ local BattlePassRules = require(ReplicatedStorage.Shared.Util.BattlePassRules)
 local ForgeRollRules = require(ReplicatedStorage.Shared.Util.ForgeRollRules)
 local RestedXpRules = require(ReplicatedStorage.Shared.Util.RestedXpRules)
 local BannerFairness = require(ReplicatedStorage.Shared.Util.BannerFairness)
+local DiscoveryRules = require(ReplicatedStorage.Shared.Util.DiscoveryRules)
 
 local ProfileMigrations = {}
 
-ProfileMigrations.CurrentSchema = 17
+ProfileMigrations.CurrentSchema = 18
 
 -- Rarity a template had when these old saves were written, where it differs from today's catalog.
 -- Han was the Common starter before he became Mythical; Valeria was Superior before moving to Exalted.
@@ -217,6 +218,14 @@ function ProfileMigrations.ToV17(profile: any)
 	profile.SchemaVersion = 17
 end
 
+-- v18 (summon ceremony plan, PR 1): the discovery Codex, seeded from everything the Master owns now. Templates fed
+-- away before v18 can't be recovered (accepted): they show as NEW once more.
+function ProfileMigrations.ToV18(profile: any)
+	if (profile.SchemaVersion or 1) >= 18 then return end
+	DiscoveryRules.Seed(profile)
+	profile.SchemaVersion = 18
+end
+
 -- Hero template ids that were renamed: old id -> new id. Saved heroes keep their template id, so
 -- every load moves them to the new one (cheap and idempotent, so it isn't tied to a schema
 -- version). Rourke became Rook.
@@ -254,6 +263,8 @@ function ProfileMigrations.Run(profile: any)
 	ProfileMigrations.ToV15(profile)
 	ProfileMigrations.ToV16(profile)
 	ProfileMigrations.ToV17(profile)
+	ProfileMigrations.ToV18(profile)
+	DiscoveryRules.EnsureCodex(profile) -- repairs a damaged Codex every load
 	ForgeRollRules.EnsureState(profile)
 	RestedXpRules.EnsureState(profile, os.time()) -- repairs a damaged pool; new profiles start at the current schema
 	BannerFairness.EnsureWishlist(profile) -- likewise for the Wishlist Spark

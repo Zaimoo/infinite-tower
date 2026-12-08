@@ -1,4 +1,8 @@
 --!strict
+-- StarterPlayerScripts/UI/ForgeWorkbench/UpgradeResult.luau
+-- The promotion result, scaled by the Forge ceremony level (CeremonyRules.ResolveForge, GDD §4.1.1):
+-- HAMMER strikes once per donor before the new star lands, QUENCH (reaching 4★) ignites the first
+-- visible star layer, AWAKEN (reaching 7★) adds the Awakened beat; PANEL (Quick) is instant.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local React = require(ReplicatedStorage.Packages.React)
@@ -8,6 +12,8 @@ local Balance = require(ReplicatedStorage.Shared.Config.StatBalance)
 local Icons = require(script.Parent.Parent.Hud.Icons)
 local ArtifactPreview = require(script.Parent.Parent.ArtifactPreview)
 local UIFeel = require(script.Parent.Parent.UIFeel)
+local CeremonyClient = require(script.Parent.Parent.CeremonyClient)
+local CeremonyRules = require(ReplicatedStorage.Shared.Util.CeremonyRules)
 local C = require(script.Parent.Components)
 local Model = require(script.Parent.Model)
 local T = require(script.Parent.Tokens)
@@ -44,34 +50,93 @@ local function UpgradeResult(props: UpgradeResultProps)
 	local beforeDPS = if hero then Stats.GetCombatSnapshot(hero, before).DPS else nil
 	local afterDPS = if hero then Stats.GetCombatSnapshot(hero, after).DPS else nil
 
+	local ceremony = React.useMemo(function()
+		return CeremonyRules.ResolveForge(CeremonyClient.Level("Forge"), before.Star, after.Star, false)
+	end, {})
+	local instant = reducedMotion or ceremony == "PANEL" or ceremony == "LINE"
+	local strikes = math.clamp(if props.Materials then #props.Materials else 1, 1, 8)
+
 	-- Animation phase state
-	local animDone, setAnimDone = React.useState(reducedMotion)
-	local powerDisplay, setPowerDisplay = React.useState(if reducedMotion then afterPower else beforePower)
+	local animDone, setAnimDone = React.useState(instant)
+	local powerDisplay, setPowerDisplay = React.useState(if instant then afterPower else beforePower)
+	local shownStars, setShownStars = React.useState(if instant then after.Star else before.Star)
+	local beat, setBeat = React.useState(nil :: string?)
 	local bannerScaleRef = React.useRef(nil)
 	local starScaleRef = React.useRef(nil)
 	local raysRef = React.useRef(nil)
 	local previewHostRef = React.useRef(nil)
+	local stageRef = React.useRef(nil)
+	local cancelRef = React.useRef(nil :: (() -> ())?)
 
-	-- Mount 3D spinning preview
+	-- Mount 3D spinning preview; its star layers switch on when the new star lands.
 	React.useEffect(function()
 		local host = previewHostRef.current
 		if not host then return end
-		ArtifactPreview.Show(host, after.TemplateId, { Spin = not reducedMotion, FieldOfView = 34 })
+		ArtifactPreview.Show(host, after.TemplateId, { Spin = not reducedMotion, FieldOfView = 34, Stars = shownStars })
 		return function()
 			local current = host:FindFirstChild("ArtifactModelPreview")
 			if current then current:Destroy() end
 		end
-	end, { after.TemplateId })
+	end, { after.TemplateId, shownStars } :: { any })
 
 	-- Run animations
 	React.useEffect(function()
-		if reducedMotion then
+		if instant then
 			setPowerDisplay(afterPower)
 			setAnimDone(true)
 			return
 		end
 
-		UIFeel.Sfx("StarTick")
+		local cancelled = false
+		local threads: { thread } = {}
+		local function at(seconds: number, fn: () -> ())
+			table.insert(threads, task.delay(seconds, function()
+				if not cancelled then fn() end
+			end))
+		end
+
+		-- One hammer strike per donor as the donors melt into the ingot.
+		local STRIKE = 0.2
+		for i = 1, strikes do
+			at((i - 1) * STRIKE, function()
+				UIFeel.Sfx("ForgeHammer", 0.9 + 0.05 * i)
+				local stage = stageRef.current
+				if stage then
+					UIFeel.Shake(stage, 2, 0.12)
+					UIFeel.Burst(stage, UDim2.fromScale(0.5, 0.62), rarity.Color, 6, nil, 90)
+				end
+			end)
+		end
+		local revealAt = strikes * STRIKE + 0.1
+		local extra = 0
+		if ceremony == "QUENCH" then
+			-- The first visible star layer ignites.
+			at(revealAt, function()
+				setBeat("✦  THE INLAY IGNITES  ✦")
+				UIFeel.Sfx("ForgePowerUp")
+				local stage = stageRef.current
+				if stage then UIFeel.FlashOverlay(stage, Color3.fromRGB(150, 220, 255), 0.5, 0.6) end
+			end)
+			extra = 0.55
+		elseif ceremony == "AWAKEN" then
+			at(revealAt, function()
+				setBeat("✦  AWAKENED  ✦")
+				UIFeel.Sfx("HeroAscensionTransform")
+				UIFeel.Haptic("Impact")
+				local stage = stageRef.current
+				if stage then
+					UIFeel.FlashOverlay(stage, Color3.fromRGB(255, 226, 140), 0.8, 0.75)
+					UIFeel.Burst(stage, UDim2.fromScale(0.5, 0.5), Color3.fromRGB(255, 226, 140), 24, nil, 160)
+				end
+			end)
+			extra = 0.9
+		end
+		local popAt = revealAt + extra
+
+		at(popAt, function()
+			setShownStars(after.Star)
+			UIFeel.Sfx("StarTick")
+		end)
 
 		-- Banner pop
 		if bannerScaleRef.current then
@@ -82,9 +147,9 @@ local function UpgradeResult(props: UpgradeResultProps)
 
 		-- Star pop
 		if starScaleRef.current then
-			starScaleRef.current.Scale = 0.2
-			task.delay(0.3, function()
+			at(popAt, function()
 				if starScaleRef.current then
+					starScaleRef.current.Scale = 0.2
 					local tween = TweenService:Create(starScaleRef.current, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.3 })
 					tween:Play()
 					tween.Completed:Connect(function()
@@ -104,25 +169,40 @@ local function UpgradeResult(props: UpgradeResultProps)
 			setPowerDisplay(math.round(v))
 		end)
 		local powerTween = TweenService:Create(val, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Value = afterPower })
-		task.delay(0.4, function()
+		at(popAt + 0.1, function()
 			powerTween:Play()
 		end)
 
 		-- Enable action buttons after animation
-		local timer = task.delay(0.85, function()
+		at(popAt + 0.55, function()
 			setAnimDone(true)
+			CeremonyClient.NoteSkip("Forge", false)
 		end)
 
+		local function cancelAll()
+			cancelled = true
+			for _, th in threads do
+				pcall(task.cancel, th)
+			end
+		end
+		cancelRef.current = cancelAll
+
 		return function()
-			task.cancel(timer)
+			cancelAll()
+			powerTween:Cancel()
 			val:Destroy()
 		end
 	end, {})
 
 	local function skipAnimation()
 		if not animDone then
+			local cancel = cancelRef.current
+			if cancel then cancel() end
+			setShownStars(after.Star)
 			setPowerDisplay(afterPower)
 			setAnimDone(true)
+			if starScaleRef.current then starScaleRef.current.Scale = 1 end
+			CeremonyClient.NoteSkip("Forge", true)
 		end
 	end
 
@@ -161,7 +241,7 @@ local function UpgradeResult(props: UpgradeResultProps)
 			}, {
 				Scale = e("UIScale", { ref = bannerScaleRef }),
 				Title = e(C.Text, {
-					Text = if props.MaxRank then "✦  MAX RANK REACHED!  ✦" else "✦  UPGRADE SUCCESS!  ✦",
+					Text = beat or (if props.MaxRank then "✦  MAX RANK REACHED!  ✦" else "✦  UPGRADE SUCCESS!  ✦"),
 					FontFace = T.Theme.Fonts.Title,
 					TextSize = 24,
 					TextColor3 = T.Gold,
@@ -171,6 +251,7 @@ local function UpgradeResult(props: UpgradeResultProps)
 			}),
 			-- 2. 3D Model Center Stage with Aura
 			ModelStage = e("Frame", {
+				ref = stageRef,
 				Size = UDim2.fromOffset(180, 150),
 				BackgroundColor3 = Color3.fromRGB(11, 16, 24),
 				BorderSizePixel = 0,
@@ -199,7 +280,7 @@ local function UpgradeResult(props: UpgradeResultProps)
 			}, {
 				Scale = e("UIScale", { ref = starScaleRef }),
 				Stars = e(C.Text, {
-					Text = string.rep("★", after.Star),
+					Text = string.rep("★", shownStars),
 					FontFace = T.Theme.Fonts.Number,
 					TextSize = 22,
 					TextColor3 = T.Gold,

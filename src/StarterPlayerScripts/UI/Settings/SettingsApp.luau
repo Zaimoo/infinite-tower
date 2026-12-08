@@ -25,6 +25,7 @@ local useCallback = React.useCallback
 local Section = SettingsComponents.Section
 local Slider = SettingsComponents.Slider
 local Toggle = SettingsComponents.Toggle
+local Segmented = SettingsComponents.Segmented
 local TabButton = SettingsComponents.TabButton
 local StatCard = SettingsComponents.StatCard
 local ActionButton = SettingsComponents.ActionButton
@@ -70,6 +71,10 @@ local function readInitialSettings(): SettingsConfig.SettingsState
 		base.ShowNews = if LocalPlayer:GetAttribute("Settings_ShowNews") ~= nil then LocalPlayer:GetAttribute("Settings_ShowNews") == true else base.ShowNews
 		base.ReduceMotion = (LocalPlayer:GetAttribute("Settings_ReduceMotion") :: boolean?) or false
 		base.AlwaysSkillCutscenes = LocalPlayer:GetAttribute("Settings_AlwaysSkillCutscenes") == true
+		for _, key in SettingsConfig.CEREMONY_KEYS do
+			local v = LocalPlayer:GetAttribute("Settings_" .. key)
+			if SettingsConfig.IsCeremonyLevel(v) then (base :: any)[key] = v end
+		end
 		base.HighContrast = (LocalPlayer:GetAttribute("Settings_HighContrast") :: boolean?) or false
 		base.LivePreview = if LocalPlayer:GetAttribute("Settings_LivePreview") ~= nil then LocalPlayer:GetAttribute("Settings_LivePreview") == true else base.LivePreview
 		base.Scale = (LocalPlayer:GetAttribute("Settings_Scale") :: number?) or base.Scale
@@ -235,6 +240,10 @@ local function SettingsApp()
 		LocalPlayer:SetAttribute("Settings_CompactMode", settings.CompactMode)
 		LocalPlayer:SetAttribute("Settings_ReduceMotion", settings.ReduceMotion)
 		LocalPlayer:SetAttribute("Settings_AlwaysSkillCutscenes", settings.AlwaysSkillCutscenes)
+		LocalPlayer:SetAttribute("Settings_CeremonySummons", settings.CeremonySummons)
+		LocalPlayer:SetAttribute("Settings_CeremonyPit", settings.CeremonyPit)
+		LocalPlayer:SetAttribute("Settings_CeremonyForge", settings.CeremonyForge)
+		LocalPlayer:SetAttribute("Settings_CeremonyHintShown", settings.CeremonyHintShown)
 		LocalPlayer:SetAttribute("Settings_Theme", settings.Theme)
 		LocalPlayer:SetAttribute("Settings_Font", settings.Font)
 
@@ -262,6 +271,10 @@ local function SettingsApp()
 		settings.CompactMode,
 		settings.ReduceMotion,
 		settings.AlwaysSkillCutscenes,
+		settings.CeremonySummons,
+		settings.CeremonyPit,
+		settings.CeremonyForge,
+		settings.CeremonyHintShown,
 		settings.Theme,
 		settings.Font,
 	})
@@ -318,6 +331,26 @@ local function SettingsApp()
 		-- Backspace / gamepad B arrive through WindowManager (registered in HUDController): close the
 		-- discard prompt first, then ask about unapplied changes. Returning false lets the manager
 		-- close the window, which only happens with nothing unapplied.
+		-- The summon-screen Ceremony chip and the skip-streak toast change one setting outside this window: apply it to
+		-- both the draft and the applied copy, and save it, so the window never shows it as unapplied.
+		_G.ApplySettingFromOutside = function(key: string, value: any)
+			local nextApplied: any = table.clone(appliedRef.current)
+			nextApplied[key] = value
+			local clean = SettingsConfig.Sanitize(nextApplied)
+			setApplied(table.clone(clean))
+			setSettings(function(prev)
+				local c: any = table.clone(prev)
+				c[key] = (clean :: any)[key]
+				return c
+			end)
+			task.spawn(function()
+				local remote = SaveUserSettingsFunc or (SyndicateRemotes and SyndicateRemotes:FindFirstChild("SaveUserSettings") :: RemoteFunction?)
+				if remote then
+					pcall(function() return remote:InvokeServer(clean) end)
+				end
+			end)
+		end
+
 		_G.SettingsBack = function(): boolean
 			if confirmRef.current then
 				setConfirmDiscard(false)
@@ -630,7 +663,8 @@ local function SettingsApp()
 	elseif activeTab == "Graphics" then
 		pageContent = e("Frame", {
 			BackgroundTransparency = 1,
-			Size = UDim2.fromScale(1, 1),
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y, -- three sections: let the content area scroll
 		}, {
 			Layout = e("UIListLayout", {
 				FillDirection = Enum.FillDirection.Vertical,
@@ -715,6 +749,37 @@ local function SettingsApp()
 						OnToggle = function() updateSetting("AlwaysSkillCutscenes", not settings.AlwaysSkillCutscenes) end,
 					}),
 				},
+			}),
+			Ceremonies = e(Section, {
+				Title = "Ceremonies",
+				Subtitle = "Quick skips the wait, never the result",
+				LayoutOrder = 3,
+				Children = (function()
+					local opts = {}
+					for _, lvl in SettingsConfig.CEREMONY_LEVELS do
+						table.insert(opts, { Value = lvl, Text = SettingsConfig.CEREMONY_LABELS[lvl] })
+					end
+					return {
+						Summons = e(Segmented, {
+							Label = "Summons",
+							Description = "New only: big arrivals for first discoveries",
+							Options = opts, Value = settings.CeremonySummons, AccentColor = accent, LayoutOrder = 1,
+							OnSelect = function(v) updateSetting("CeremonySummons", v) end,
+						}),
+						Pit = e(Segmented, {
+							Label = "The Pit",
+							Description = "New only: promotions, and synthesis that levels up",
+							Options = opts, Value = settings.CeremonyPit, AccentColor = accent, LayoutOrder = 2,
+							OnSelect = function(v) updateSetting("CeremonyPit", v) end,
+						}),
+						Forge = e(Segmented, {
+							Label = "The Forge",
+							Description = "Weapon promotion: hammer, quench and awakening",
+							Options = opts, Value = settings.CeremonyForge, AccentColor = accent, LayoutOrder = 3,
+							OnSelect = function(v) updateSetting("CeremonyForge", v) end,
+						}),
+					}
+				end)(),
 			}),
 		})
 	end

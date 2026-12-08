@@ -25,6 +25,7 @@ local AudioManager = require(script.Parent.Parent:WaitForChild("Audio"):WaitForC
 local UIFeel = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("UIFeel"))
 local HubPresence = require(script.Parent:WaitForChild("HubPresence"))
 local PortalEffectController = require(script.Parent:WaitForChild("PortalEffectController"))
+local MusicController = require(script.Parent.Parent:WaitForChild("Audio"):WaitForChild("MusicController"))
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -45,6 +46,9 @@ export type PlayOptions = {
 	BannerId: string?,
 	IsNew: boolean?,
 	ShowSkip: boolean?,
+	-- docs/summon-ceremony-plan.md §3: FULL (first-discovery shot list), GLIMPSE (breach + pose, no walk) or POSE
+	-- (a repeat, quicker). Nil keeps the original breach / walk / pose.
+	Arrival: ("FULL" | "GLIMPSE" | "POSE")?,
 }
 
 export type PlayResult = {
@@ -212,6 +216,68 @@ local function hideLocalCharacter(): () -> ()
 			end
 		end
 	end
+end
+
+-- FULL arrivals open over the Master's shoulder: a stand-in copy of the local character (the real one stays where it
+-- is, hidden, so nothing moves on the server) placed on the runway's near end, facing the portal.
+local function buildMasterStandIn(parentFolder: Folder, cf: CFrame): Model?
+	local character = LocalPlayer.Character
+	if not character then
+		return nil
+	end
+	local wasArchivable = character.Archivable
+	character.Archivable = true
+	local ok, copy = pcall(function() return character:Clone() end)
+	character.Archivable = wasArchivable
+	if not ok or not copy then
+		return nil
+	end
+	for _, d in copy:GetDescendants() do
+		if d:IsA("Script") or d:IsA("LocalScript") or d:IsA("Sound") or d:IsA("ProximityPrompt") or d:IsA("BillboardGui") then
+			d:Destroy()
+		elseif d:IsA("BasePart") then
+			d.Anchored = true
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+			d.LocalTransparencyModifier = 0
+		end
+	end
+	local humanoid = copy:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	end
+	copy.Name = "MasterStandIn"
+	copy.Parent = parentFolder
+	pcall(function() copy:PivotTo(cf) end)
+	return copy
+end
+
+-- Rim-lit "eyes only" for the FULL breach: two small neon points welded to the hero's head.
+local function addSilhouetteEyes(rig: Model, color: Color3): { BasePart }
+	local head = rig:FindFirstChild("Head", true)
+	local eyes: { BasePart } = {}
+	if not head or not head:IsA("BasePart") then
+		return eyes
+	end
+	for _, side in { -1, 1 } do
+		local eye = Instance.new("Part")
+		eye.Name = "SilhouetteEye"
+		eye.Shape = Enum.PartType.Ball
+		eye.Size = Vector3.new(0.16, 0.12, 0.12)
+		eye.Material = Enum.Material.Neon
+		eye.Color = color
+		eye.CanCollide, eye.CanQuery, eye.CanTouch, eye.Massless, eye.CastShadow = false, false, false, true, false
+		eye.Anchored = false
+		eye.CFrame = head.CFrame * CFrame.new(side * head.Size.X * 0.18, head.Size.Y * 0.08, -head.Size.Z * 0.5)
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = head
+		weld.Part1 = eye
+		weld.Parent = eye
+		eye.Parent = rig
+		table.insert(eyes, eye)
+	end
+	return eyes
 end
 
 local function buildCutsceneHeroRig(heroId: string, weaponType: string, rarity: number, theme: SummonCutsceneRules.CutsceneTheme, parentFolder: Folder): (Model, Model, any)
@@ -663,6 +729,12 @@ function SummonPortalCutscene.Play(heroItem: any, options: PlayOptions?): PlayRe
 	local isNew = opts.IsNew == true or (type(heroItem) == "table" and heroItem.IsNew == true)
 	local theme = SummonCutsceneRules.ResolveCutsceneTheme(rarity, opts.PackKind or opts.BannerId)
 	local reduced = UIFeel.ReducedMotion()
+	local arrival = opts.Arrival
+	local timing = arrival and SummonCutsceneRules.ARRIVAL_TIMINGS[arrival]
+	local isFull = arrival == "FULL"
+	-- The hub music ducks for the whole cinematic; a FULL arrival plays the showcase theme under it.
+	MusicController.Duck()
+	local stopShowcase = if isFull then MusicController.PlayOverlay("SummonShowcaseTheme") else nil
 
 	local vfxFolder = Instance.new("Folder")
 	vfxFolder.Name = "SummonPortalCutsceneVfx"
@@ -698,11 +770,26 @@ function SummonPortalCutscene.Play(heroItem: any, options: PlayOptions?): PlayRe
 	HeroAnimator.ApplyStaticPose(rig, animator:Evaluate())
 
 	local silhouette = Instance.new("Highlight")
-	silhouette.FillColor = theme.PortalCore
+	-- FULL: a dark figure with a rim of light and only the eyes lit. Otherwise the portal-coloured silhouette.
+	silhouette.FillColor = if isFull then Color3.fromRGB(8, 6, 14) else theme.PortalCore
 	silhouette.OutlineColor = theme.Rim
 	silhouette.FillTransparency = if reduced then 1 else 0.05
-	silhouette.OutlineTransparency = if reduced then 1 else 0.25
+	silhouette.OutlineTransparency = if reduced then 1 else (if isFull then 0 else 0.25)
 	silhouette.Parent = rig
+	local eyes = if isFull and not reduced then addSilhouetteEyes(rig, theme.Rim) else {}
+	local function clearEyes()
+		for _, eye in eyes do
+			if eye.Parent then eye:Destroy() end
+		end
+		table.clear(eyes)
+	end
+	-- FULL shot 1: the Master stands on the runway's near end, back to the camera, facing the portal.
+	local masterStandIn: Model? = nil
+	if isFull then
+		local masterPos = (centerCF * CFrame.new(0, groundY + 3.0, 11.5)).Position
+		local facing = (centerCF * CFrame.new(0, groundY + 3.0, 0)).Position
+		masterStandIn = buildMasterStandIn(vfxFolder, CFrame.lookAt(masterPos, facing))
+	end
 
 	local hud = buildCutsceneHud(theme, displayName, rarity, isNew, opts.ShowSkip ~= false, archPres.SplashSubtitle)
 	TweenService:Create(hud.TopBar, TweenInfo.new(0.25), { Position = UDim2.new(0, 0, 0, 0) }):Play()
@@ -840,12 +927,35 @@ function SummonPortalCutscene.Play(heroItem: any, options: PlayOptions?): PlayRe
 		spawnFootstepRipple(vfxFolder, (centerCF * CFrame.new(0, groundY + 0.05, 5.0)).Position, centerCF.UpVector, theme.Secondary)
 		spawnArchetypePoseVfx(vfxFolder, centerCF, groundY, 5.0, archPres.VfxStyle, theme, reduced)
 		hud.RevealSplash()
+		if isFull then
+			-- FULL: the hero's epithet under the name card.
+			local epithet = Instance.new("TextLabel")
+			epithet.Name = "Epithet"
+			epithet.AnchorPoint = Vector2.new(0.5, 1)
+			epithet.Position = UDim2.new(0.5, 0, 1, -236)
+			epithet.Size = UDim2.new(0.8, 0, 0, 30)
+			epithet.BackgroundTransparency = 1
+			epithet.Font = Enum.Font.GothamMedium
+			epithet.TextSize = 20
+			epithet.TextColor3 = theme.Rim
+			epithet.TextStrokeTransparency = 0.4
+			epithet.Text = "“" .. HeroCatalog.Epithet(heroId) .. "”"
+			epithet.TextTransparency = 1
+			epithet.ZIndex = 12
+			epithet.Parent = hud.Gui
+			TweenService:Create(epithet, TweenInfo.new(0.5), { TextTransparency = 0 }):Play()
+		end
 	end
 
 	-- Phase 1: Breach (0 -> 0.65s)
 	AudioManager.Play2D("SummonCharge", 1.0, 0.8)
 	local phaseT = 0
-	local breachDur = if reduced then 0.25 else SummonCutsceneRules.BREACH_DURATION
+	local breachDur = if reduced then 0.25 elseif timing then timing.Breach else SummonCutsceneRules.BREACH_DURATION
+	if isFull and not reduced then
+		-- A rising sound under the long breach.
+		task.delay(breachDur * 0.45, function() AudioManager.Play2D("SummonCharge", 1.15, 0.7) end)
+		task.delay(breachDur * 0.8, function() AudioManager.Play2D("SummonPulse", 1.3, 0.6) end)
+	end
 	local crackedSpawned = false
 	while phaseT < breachDur and not skipped and not fastForward do
 		local dt = RunService.RenderStepped:Wait()
@@ -861,18 +971,32 @@ function SummonPortalCutscene.Play(heroItem: any, options: PlayOptions?): PlayRe
 				table.insert(mirrorCrackParts, crack)
 			end
 		end
-		targetCamCF = (centerCF * CFrame.new(3.6 - alpha * 0.6, groundY + 2.8, 12.2 - alpha * 1.0))
-		camLookAt = centerCF * CFrame.new(0, groundY + 4.4, 0.2)
+		if isFull and masterStandIn then
+			-- Over the Master's shoulder, pushing in slowly on the silhouette in the portal.
+			targetCamCF = centerCF * CFrame.new(1.7 - alpha * 0.4, groundY + 5.4, 15.6 - alpha * 1.2)
+			camLookAt = centerCF * CFrame.new(0, groundY + 4.6, 0)
+		else
+			targetCamCF = (centerCF * CFrame.new(3.6 - alpha * 0.6, groundY + 2.8, 12.2 - alpha * 1.0))
+			camLookAt = centerCF * CFrame.new(0, groundY + 4.4, 0.2)
+		end
 	end
 	if theme.Mode == "GILDED_MIRROR" then
 		shatterMirror()
 	end
 
 	-- Phase 2: Portal Walk-Out (z = -0.8 -> z = 5.0 over 1.60s)
-	local currentZ = if reduced then 5.0 else -0.8
-	if not skipped and not fastForward and not reduced then
+	local walkDur = if timing then timing.Walk else theme.WalkDuration
+	local noWalk = reduced or walkDur <= 0
+	local currentZ = if noWalk then 5.0 else -0.8
+	if noWalk and not skipped then
+		-- GLIMPSE / POSE: the hero is already through; the silhouette burns off as the breach ends.
+		clearEyes()
+		if not reduced then
+			TweenService:Create(silhouette, TweenInfo.new(0.35), { FillTransparency = 1, OutlineTransparency = 1 }):Play()
+		end
+	end
+	if not skipped and not fastForward and not noWalk then
 		animator:SetLocomotion("Move")
-		local walkDur = theme.WalkDuration
 		local walkT = 0
 		local nextStepAt = 0.28
 		while walkT < walkDur and not skipped and not fastForward do
@@ -887,7 +1011,8 @@ function SummonPortalCutscene.Play(heroItem: any, options: PlayOptions?): PlayRe
 			end
 			local silFade = math.clamp((currentZ - 0.3) / 1.4, 0, 1)
 			silhouette.FillTransparency = silFade
-			silhouette.OutlineTransparency = math.max(silFade, 0.2)
+			silhouette.OutlineTransparency = if isFull then silFade else math.max(silFade, 0.2)
+			if silFade >= 0.95 then clearEyes() end
 
 			if hrp then
 				hrp.CFrame = computeHeroRootCF(centerCF, groundY, currentZ)
@@ -898,8 +1023,14 @@ function SummonPortalCutscene.Play(heroItem: any, options: PlayOptions?): PlayRe
 			for idx, ring in astrolabeRings do
 				ring.CFrame = centerCF * CFrame.new(0, groundY + 6.5, 0.6) * CFrame.Angles((breachDur + walkT) * idx * 0.9, (breachDur + walkT) * 1.4, 0)
 			end
-			targetCamCF = centerCF * CFrame.new(3.0 - alpha * 1.2, groundY + 3.2 + alpha * 0.5, currentZ + 7.4 - alpha * 1.4)
-			camLookAt = centerCF * CFrame.new(0, groundY + 3.6, currentZ)
+			if isFull then
+				-- A low tracking shot on the feet and the weapon.
+				targetCamCF = centerCF * CFrame.new(2.6, groundY + 1.1, currentZ + 3.8)
+				camLookAt = centerCF * CFrame.new(-0.2, groundY + 1.4, currentZ)
+			else
+				targetCamCF = centerCF * CFrame.new(3.0 - alpha * 1.2, groundY + 3.2 + alpha * 0.5, currentZ + 7.4 - alpha * 1.4)
+				camLookAt = centerCF * CFrame.new(0, groundY + 3.6, currentZ)
+			end
 		end
 	end
 
@@ -908,6 +1039,7 @@ function SummonPortalCutscene.Play(heroItem: any, options: PlayOptions?): PlayRe
 		currentZ = 5.0
 		silhouette.FillTransparency = 1
 		silhouette.OutlineTransparency = 1
+		clearEyes()
 		if hrp then
 			hrp.CFrame = computeHeroRootCF(centerCF, groundY, currentZ)
 		end
@@ -917,15 +1049,16 @@ function SummonPortalCutscene.Play(heroItem: any, options: PlayOptions?): PlayRe
 				triggerPoseHit()
 			end
 		end
-		animator:PlayAction("SummonPose", theme.PoseDuration)
+		local poseLength = if timing then timing.Pose else theme.PoseDuration
+		animator:PlayAction("SummonPose", poseLength)
 		hud.HintLabel.Text = "TAP OR CLICK TO CONTINUE"
 
 		local poseT = 0
-		local poseDur = if fastForward or reduced then 1.05 else theme.PoseDuration
+		local poseDur = if fastForward or reduced then 1.05 else poseLength
 		if fastForward or reduced then
 			-- Jump right onto climax showcase
 			if not reduced then
-				animator:Step(theme.PoseDuration * 0.46)
+				animator:Step(poseLength * 0.46)
 			end
 			triggerPoseHit()
 		end
@@ -943,7 +1076,7 @@ function SummonPortalCutscene.Play(heroItem: any, options: PlayOptions?): PlayRe
 				hrp.CFrame = computeHeroRootCF(centerCF, groundY, currentZ)
 			end
 			HeroAnimator.ApplyStaticPose(rig, animator:Evaluate())
-			if poseT >= theme.PoseDuration * 0.48 then
+			if poseT >= poseLength * 0.48 then
 				triggerPoseHit()
 			end
 			local camAlpha = if fastForward or reduced then 1 else math.clamp(poseT / 0.28, 0, 1)
@@ -951,6 +1084,38 @@ function SummonPortalCutscene.Play(heroItem: any, options: PlayOptions?): PlayRe
 			camLookAt = startLook:Lerp(goalLook, camAlpha)
 		end
 		poseDone = true
+
+		-- FULL shot 5, the contract beat: the hero pledges to the Master (HeroClips "Pledge", per weapon). A side shot
+		-- frames both of them.
+		if isFull and timing and timing.Pledge > 0 and not skipped and not reduced then
+			local pledged = false
+			animator.OnMarker = function(markerName: string)
+				if markerName == "PledgeHit" and not pledged then
+					pledged = true
+					AudioManager.Play2D("LightChimeSparkle", 0.8, 0.7)
+					spawnFootstepRipple(vfxFolder, (centerCF * CFrame.new(0, groundY + 0.05, currentZ)).Position, centerCF.UpVector, theme.Rim)
+				end
+			end
+			animator:PlayAction("Pledge", timing.Pledge)
+			hud.HintLabel.Text = "TAP OR CLICK TO CONTINUE"
+			fastForward = false
+			local pledgeT = 0
+			local sideCam = centerCF * CFrame.new(9.5, groundY + 3.4, (currentZ + 11.5) * 0.5 + 1.0)
+			local sideLook = centerCF * CFrame.new(0, groundY + 2.6, (currentZ + 11.5) * 0.5)
+			local fromCam, fromLook = targetCamCF, camLookAt
+			while pledgeT < timing.Pledge and not skipped and not fastForward do
+				local dt = RunService.RenderStepped:Wait()
+				pledgeT += dt
+				animator:Step(dt)
+				if hrp then
+					hrp.CFrame = computeHeroRootCF(centerCF, groundY, currentZ)
+				end
+				HeroAnimator.ApplyStaticPose(rig, animator:Evaluate())
+				local a = math.clamp(pledgeT / 0.45, 0, 1)
+				targetCamCF = fromCam:Lerp(sideCam, a)
+				camLookAt = fromLook:Lerp(sideLook, a)
+			end
+		end
 	end
 
 	if not poseDone and not skipped then
@@ -958,6 +1123,9 @@ function SummonPortalCutscene.Play(heroItem: any, options: PlayOptions?): PlayRe
 	end
 
 	-- Clean teardown
+	if stopShowcase then stopShowcase() end
+	MusicController.Unduck()
+	clearEyes()
 	inputConn:Disconnect()
 	RunService:UnbindFromRenderStep(PRE_RENDER_NAME)
 	RunService:UnbindFromRenderStep(POST_RENDER_NAME)
@@ -979,7 +1147,7 @@ function SummonPortalCutscene.Play(heroItem: any, options: PlayOptions?): PlayRe
 	return { Skipped = skipped }
 end
 
-function SummonPortalCutscene.PreviewHero(heroId: string, packKind: string?, isNew: boolean?): PlayResult
+function SummonPortalCutscene.PreviewHero(heroId: string, packKind: string?, isNew: boolean?, arrival: ("FULL" | "GLIMPSE" | "POSE")?): PlayResult
 	local seed = HeroCatalog.Seeds[heroId]
 	local archetype, weaponType = SummonCutsceneRules.ResolveArchetypeAndWeapon(nil, seed)
 	return SummonPortalCutscene.Play({
@@ -992,6 +1160,8 @@ function SummonPortalCutscene.PreviewHero(heroId: string, packKind: string?, isN
 	}, {
 		PackKind = packKind or "NORMAL",
 		IsNew = isNew == true,
+		Arrival = arrival,
+		ShowSkip = true,
 	})
 end
 

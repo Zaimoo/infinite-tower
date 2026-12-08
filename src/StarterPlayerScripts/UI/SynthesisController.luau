@@ -32,6 +32,8 @@ local AutoSynthRules = require(Shared:WaitForChild("Util"):WaitForChild("AutoSyn
 local Kit = require(script.Parent:WaitForChild("Kit"))
 local PitTabs = require(script.Parent:WaitForChild("PitTabs"))
 local UIFeel = require(script.Parent:WaitForChild("UIFeel"))
+local CeremonyClient = require(script.Parent:WaitForChild("CeremonyClient"))
+local CeremonyRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("CeremonyRules"))
 
 local function getPitCutscene(): any
 	local existing = (_G :: any).PitRitualCutscene
@@ -1258,12 +1260,14 @@ function Synth.Commit(self: any, preview: any)
 			-- Play the 3D Arcane Infusion cutscene inside The Pit!
 			local cutscene = getPitCutscene()
 			local updatedRecipient = (self.Recipient and self.State.Heroes[self.Recipient]) or recipientSnapshot
-			if cutscene and cutscene.PlaySynthesis and self.Root.Parent and self.Root.Visible and updatedRecipient then
+			-- The Pit Ceremony level (GDD §4.1.1): New only plays the ritual for a level-up; Quick shows the 2D result.
+			local wantsRitual = CeremonyRules.ResolvePit(CeremonyClient.Level("Pit"), "SYNTHESIS", leveledUp, CeremonyClient.ForcesQuick())
+			if wantsRitual and cutscene and cutscene.PlaySynthesis and self.Root.Parent and self.Root.Visible and updatedRecipient then
 				self.InCutscene = true
 				self.Root.Visible = false
 				self.Scrim.Visible = false
 				local okCut, errCut = pcall(function()
-					cutscene.PlaySynthesis({
+					local res = cutscene.PlaySynthesis({
 						Recipient = updatedRecipient,
 						Donors = donorSnapshots,
 						XPGained = gained,
@@ -1271,6 +1275,7 @@ function Synth.Commit(self: any, preview: any)
 						After = after,
 						EquippedArtifact = equippedArt,
 					})
+					CeremonyClient.NoteSkip("Pit", type(res) == "table" and res.Skipped == true)
 				end)
 				if not okCut then
 					warn("[SynthesisController] PitRitualCutscene.PlaySynthesis failed:", errCut)

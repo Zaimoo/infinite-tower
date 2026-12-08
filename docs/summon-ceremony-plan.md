@@ -1,6 +1,6 @@
 # Summon & Upgrade Ceremony Plan
 
-Status: **planned** (2026-12-08). Branch `feat/summon-ceremony`. Nothing here is implemented yet.
+Status: **implemented** on `feat/summon-ceremony` (2026-12-08), pending a Studio pass. Design is now in GDD §4.1.1 (ceremonies, Codex), §7.3 (star visuals) and §7.4.1 (Open Forge roll and reveal). Known gaps: the 3D quench at the Forge and the 7★ "hero catches the weapon" beat are 2D only; Batch Auto-Promote keeps its one-line result at every level; `SummonShowcaseTheme` plays only once its sound id is set in `SoundCatalog`; the glass sample is not replaced yet.
 
 This plan reworks how hero summons, Pit rituals and weapon promotions are presented. It makes first discoveries feel big, makes repeats fast, and gives players who just want to grind a way to skip the ceremony without losing information.
 

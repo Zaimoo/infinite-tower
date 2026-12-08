@@ -6,6 +6,9 @@
 
 local PitRitualRules = {}
 
+-- Star-rank words (Pit promotion). They never reuse a rarity name (HeroCatalog.RarityNames): stars are not rarity.
+PitRitualRules.STAR_RANK_WORDS = table.freeze({ [2] = "AWAKENED", [3] = "KINDLED", [4] = "ARCANE", [5] = "RADIANT", [6] = "SOVEREIGN", [7] = "CELESTIAL" })
+
 PitRitualRules.MAX_DONOR_RIGS = 6
 PitRitualRules.MAX_EXTRA_CRYSTALS = 6
 PitRitualRules.MIN_PROMOTION_CRYSTALS = 5
@@ -39,7 +42,7 @@ local STAR_PALETTES: { [number]: { Primary: Color3, Secondary: Color3, Beam: Col
 		Secondary = Color3.fromRGB(56, 224, 248),
 		Beam = Color3.fromRGB(165, 228, 255),
 		Tint = Color3.fromRGB(215, 236, 255),
-		Label = "EXALTED 3★",
+		Label = "KINDLED 3★",
 	},
 	[4] = {
 		Primary = Color3.fromRGB(192, 132, 252),
@@ -60,7 +63,7 @@ local STAR_PALETTES: { [number]: { Primary: Color3, Secondary: Color3, Beam: Col
 		Secondary = Color3.fromRGB(255, 214, 108),
 		Beam = Color3.fromRGB(255, 198, 152),
 		Tint = Color3.fromRGB(255, 232, 222),
-		Label = "LEGENDARY 6★",
+		Label = "SOVEREIGN 6★",
 	},
 	[7] = {
 		Primary = Color3.fromRGB(118, 238, 255),

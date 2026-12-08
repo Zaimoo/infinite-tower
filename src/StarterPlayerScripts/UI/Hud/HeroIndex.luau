@@ -28,6 +28,7 @@ local SummonLuck = require(Shared:WaitForChild("Util"):WaitForChild("SummonLuck"
 local RollLuck = require(Shared:WaitForChild("Util"):WaitForChild("RollLuck"))
 local HeroBannerOdds = require(Shared:WaitForChild("Util"):WaitForChild("HeroBannerOdds"))
 local BannerFairness = require(Shared:WaitForChild("Util"):WaitForChild("BannerFairness"))
+local DiscoveryRules = require(Shared:WaitForChild("Util"):WaitForChild("DiscoveryRules"))
 local Grimoire = require(Shared:WaitForChild("Util"):WaitForChild("GildedGrimoire"))
 local Portrait = require(script.Parent:WaitForChild("Portrait"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
@@ -378,6 +379,14 @@ local function HeroIndex(props: { Profile: any, Width: number, OnClose: () -> ()
 	local narrow = props.Width < 800
 	local ownedHeroes = heroOwnership(props.Profile)
 	local ownedArtifacts = artifactOwnership(props.Profile)
+	-- "Collected" counts the discovery Codex (every template ever owned), not the current roster.
+	local codex = props.Profile and props.Profile.Codex
+	local function heroFound(id: string): boolean
+		return ownedHeroes[id] ~= nil or DiscoveryRules.Has(codex, "Heroes", id)
+	end
+	local function artifactFound(id: string): boolean
+		return ownedArtifacts[id] ~= nil or DiscoveryRules.Has(codex, "Artifacts", id)
+	end
 	local luck = SummonLuck.ForProfile(props.Profile)
 	local rollLuck = RollLuck.ForProfile(props.Profile)
 
@@ -388,14 +397,14 @@ local function HeroIndex(props: { Profile: any, Width: number, OnClose: () -> ()
 	for _, b in BANNERS do
 		for _, id in heroesOf(b.Banner) do
 			totalHeroAll += 1
-			if ownedHeroes[id] then totalHeroHave += 1 end
+			if heroFound(id) then totalHeroHave += 1 end
 		end
 	end
 
 	local totalArtifactHave, totalArtifactAll = 0, 0
 	for id, _ in pairs(ArtifactCatalog.Seeds) do
 		totalArtifactAll += 1
-		if ownedArtifacts[id] then totalArtifactHave += 1 end
+		if artifactFound(id) then totalArtifactHave += 1 end
 	end
 
 	-- =========================================================================
@@ -411,7 +420,7 @@ local function HeroIndex(props: { Profile: any, Width: number, OnClose: () -> ()
 	for i, b in BANNERS do
 		local ids = heroesOf(b.Banner)
 		local have = 0
-		for _, id in ids do if ownedHeroes[id] then have += 1 end end
+		for _, id in ids do if heroFound(id) then have += 1 end end
 		local active = b.Key == bannerKey
 		local tone = Tones[b.Tone]
 		heroBannerChildren["B" .. i] = Panel({
@@ -569,7 +578,7 @@ local function HeroIndex(props: { Profile: any, Width: number, OnClose: () -> ()
 	for i, cat in ARTIFACT_CATEGORIES do
 		local ids = artifactsOfCategory(cat)
 		local have = 0
-		for _, id in ids do if ownedArtifacts[id] then have += 1 end end
+		for _, id in ids do if artifactFound(id) then have += 1 end end
 		local active = cat.Key == artifactCatKey
 		local tone = Tones[cat.Tone] or Tones.Slate
 		artifactCategoryChildren["WCat" .. i] = Panel({

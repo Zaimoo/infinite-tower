@@ -356,6 +356,70 @@ function SettingsComponents.Toggle(props: {
 end
 
 --------------------------------------------------------------------------------
+-- 3b. Segmented selector (one of a few named options, e.g. the Ceremony levels)
+--------------------------------------------------------------------------------
+function SettingsComponents.Segmented(props: {
+	Label: string,
+	Description: string?,
+	Options: { { Value: string, Text: string } },
+	Value: string,
+	AccentColor: Color3,
+	LayoutOrder: number?,
+	OnSelect: (value: string) -> (),
+})
+	local count = #props.Options
+	local segW = 78
+	local buttons: { [string]: any } = {
+		Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 4),
+			HorizontalAlignment = Enum.HorizontalAlignment.Right, VerticalAlignment = Enum.VerticalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder }),
+	}
+	for i, opt in props.Options do
+		local active = opt.Value == props.Value
+		buttons["Opt" .. i] = e("TextButton", {
+			ref = markNoFeel,
+			Name = "Opt_" .. opt.Value,
+			LayoutOrder = i,
+			AutoButtonColor = false,
+			Text = "",
+			Size = UDim2.fromOffset(segW, 28),
+			BackgroundColor3 = if active then Color3.fromRGB(56, 189, 248) else Color3.fromRGB(11, 16, 24),
+			BackgroundTransparency = if active then 0.2 else 0.5,
+			[React.Event.Activated] = function() props.OnSelect(opt.Value) end,
+		}, {
+			Corner = e("UICorner", { CornerRadius = UDim.new(1, 0) }),
+			Stroke = e("UIStroke", {
+				Thickness = 1.2,
+				Color = if active then Color3.fromRGB(254, 240, 138) else Color3.fromRGB(255, 255, 255),
+				Transparency = if active then 0.2 else 0.78,
+				ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+			}),
+			Text = Body({
+				Size = UDim2.fromScale(1, 1),
+				TextSize = 13,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				TextColor3 = if active then Color3.new(1, 1, 1) else Grimoire.Text.Muted,
+				Text = opt.Text,
+			}),
+		})
+	end
+	return e("Frame", {
+		Name = "Segmented_" .. props.Label,
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, if props.Description then 40 else 32),
+		LayoutOrder = props.LayoutOrder or 1,
+	}, {
+		TextGroup = e("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -(segW + 4) * count - 6, 1, 0) }, {
+			Title = Body({ Size = UDim2.new(1, 0, 0, 20), TextSize = 15, TextColor3 = Grimoire.Text.Parchment, Text = props.Label }),
+			Desc = if props.Description then Body({ Position = UDim2.fromOffset(0, 21), Size = UDim2.new(1, 0, 0, 16), TextSize = 12,
+				TextColor3 = Grimoire.Text.Muted, Text = props.Description }) else nil,
+		}),
+		Options = e("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -2, 0.5, 0),
+			Size = UDim2.fromOffset((segW + 4) * count, 30), BackgroundTransparency = 1 }, buttons),
+	})
+end
+
+--------------------------------------------------------------------------------
 -- 4. Sidebar Navigation Tab Button (Clear Glass Card + Gold Accent Rim)
 --------------------------------------------------------------------------------
 function SettingsComponents.TabButton(props: {

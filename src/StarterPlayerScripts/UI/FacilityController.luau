@@ -34,6 +34,7 @@ local HeroOddsModal = require(script.Parent:WaitForChild("HeroOddsModal"))
 local HeroBannerFx = require(script.Parent:WaitForChild("HeroBannerFx"))
 local UIAssets = require(script.Parent:WaitForChild("UIAssets"))
 local UIFeel = require(script.Parent:WaitForChild("UIFeel"))
+local CeremonyClient = require(script.Parent:WaitForChild("CeremonyClient"))
 local Kit = require(script.Parent:WaitForChild("Kit"))
 local StatBalance = require(Shared:WaitForChild("Config"):WaitForChild("StatBalance"))
 
@@ -613,6 +614,39 @@ function Controller:BuildBannerView(root: Frame, key: string)
 		end
 	end)
 
+	-- Ceremony chip (GDD §4.1.1): cycles the Summons Ceremony level in place (New only -> Full -> Quick). It sits in the
+	-- status row's slot and steps aside while a status shows.
+	local ceremonyChip = new("TextButton", {
+		Name = def.Prefix .. "CeremonyChip",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -6, 0, 295),
+		Size = UDim2.fromOffset(176, 22),
+		BackgroundColor3 = Color3.fromRGB(16, 24, 38),
+		BackgroundTransparency = 0.2,
+		BorderSizePixel = 0,
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		TextColor3 = C.TextLavender,
+		AutoButtonColor = false,
+		ZIndex = 55,
+	}, view)
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, ceremonyChip)
+	stroke(ceremonyChip, C.Border, 1.2, 0.35)
+	local function refreshChip()
+		ceremonyChip.Text = string.format("Ceremony: %s  ▸", CeremonyClient.Label(CeremonyClient.Level("Summons")))
+	end
+	refreshChip()
+	ceremonyChip.Activated:Connect(function()
+		local level = CeremonyClient.Cycle("Summons")
+		UIFeel.Haptic("Click")
+		UIFeel.Pop(ceremonyChip, 0.08)
+		Kit.Notify.Push("info", string.format("Summon ceremony: %s|%s", CeremonyClient.Label(level),
+			if level == "FULL" then "Every Superior+ pull gets its arrival"
+				elseif level == "QUICK" then "Straight to the results · Watch arrival replays any you skip"
+				else "Big arrivals for first discoveries only"))
+	end)
+	game:GetService("Players").LocalPlayer:GetAttributeChangedSignal("Settings_CeremonySummons"):Connect(refreshChip)
+
 	local btnRow = new("Frame", {
 		Name = def.Prefix .. "ButtonRow",
 		BackgroundTransparency = 1,
@@ -661,6 +695,7 @@ function Controller:BuildBannerView(root: Frame, key: string)
 		Status = status, StatusRow = statusRow, StatusStroke = statusStroke, GetGemsBtn = getGemsBtn,
 		Buttons = buttons, FeaturedHost = featuredHost, FeaturedId = featuredId, TopTier = topTier,
 		PortraitBuilt = false, ViewHeroes = viewHeroesBtn, Fx = fx, Teaser = teaser, Wishlist = wishlist,
+		CeremonyChip = ceremonyChip,
 	}
 	return view
 end
@@ -773,16 +808,14 @@ function Controller:BuildSummonRevealModal(gui: ScreenGui)
 	self.Reveal = SummonReveal.new(gui)
 end
 
--- `ownedBefore` is the set of hero templates owned before the pull (for the NEW badge).
-function Controller:ShowSummonResults(summonedList: { any }, bannerId: string, ownedBefore: { [string]: boolean })
-	local seen = table.clone(ownedBefore)
+-- `firstDiscovery` is the server's UUID -> true map of first-ever templates (profile.Codex, DiscoveryRules).
+function Controller:ShowSummonResults(summonedList: { any }, bannerId: string, firstDiscovery: { [string]: boolean }?)
+	local newMap = if type(firstDiscovery) == "table" then firstDiscovery else {}
 	self.Reveal:Play(summonedList, false, {
 		BannerId = bannerId,
+		PrecomputedNew = newMap,
 		IsNew = function(hero: any): boolean
-			local id = hero.TemplateId
-			if not id or seen[id] then return false end
-			seen[id] = true -- two copies in one 10x: only the first is NEW
-			return true
+			return type(hero) == "table" and type(hero.UUID) == "string" and newMap[hero.UUID] == true
 		end,
 		Cost1 = summonCost(bannerId, 1),
 		Cost10 = summonCost(bannerId, 10),
@@ -798,14 +831,6 @@ function Controller:ShowSummonResults(summonedList: { any }, bannerId: string, o
 			self:Open("Summoning")
 		end,
 	})
-end
-
-local function ownedTemplates(profile: any): { [string]: boolean }
-	local owned = {}
-	for _, h in (profile and profile.Heroes) or {} do
-		if h.TemplateId then owned[h.TemplateId] = true end
-	end
-	return owned
 end
 
 --============================================================================
@@ -925,9 +950,11 @@ function Controller:SetSummonStatus(bannerId: string, text: string, isError: boo
 	if text == "" then
 		bv.StatusRow.Visible = false
 		bv.GetGemsBtn.Visible = false
+		if bv.CeremonyChip then bv.CeremonyChip.Visible = true end
 		return
 	end
 	bv.StatusRow.Visible = true
+	if bv.CeremonyChip then bv.CeremonyChip.Visible = false end
 	bv.GetGemsBtn.Visible = showGetGems == true
 	bv.Status.Size = if showGetGems then UDim2.new(1, -118, 1, 0) else UDim2.new(1, -24, 1, 0)
 	if isError then
@@ -989,7 +1016,6 @@ function Controller:PerformSummon(bannerId: string, count: number, confirmed: bo
 		return false
 	end
 
-	local ownedBefore = ownedTemplates(profile)
 	if self.HeroOdds then self.HeroOdds:Close() end
 	self.Busy = true
 	local activeBv = self.BannerViews and self.BannerViews[bannerId]
@@ -1042,7 +1068,7 @@ function Controller:PerformSummon(bannerId: string, count: number, confirmed: bo
 			self:SetSummonStatus(bannerId, "")
 			self.Root.Visible = false
 			self.Scrim.Visible = false
-			self:ShowSummonResults(self.LastSummoned, bannerId, ownedBefore)
+			self:ShowSummonResults(self.LastSummoned, bannerId, result.FirstDiscovery)
 		elseif ok then
 			if activeBv and activeBv.Fx then
 				activeBv.Fx:SetCharging(false)

@@ -705,6 +705,53 @@ function HeroCatalog.RarityOf(templateId: string?): number
 	return if seed then seed.Rarity else 1
 end
 
+-- One-line epithets shown on PoseHit in a FULL summon arrival (docs/summon-ceremony-plan.md PR 4). Every hero has one;
+-- HeroCatalog.Epithet falls back to the archetype line for any hero added later without one.
+HeroCatalog.Epithets = table.freeze({
+	hero_gide = "Swings first, asks never.",
+	hero_shurn = "The apprentice who read ahead.",
+	hero_jenna = "Her first arrow never misses twice.",
+	hero_aaron = "A shield that has never stepped back.",
+	hero_velkist = "Quick hands, quicker grin.",
+	hero_catio = "The quarry-breaker of the lower steps.",
+	hero_eolka = "Wind-script scrawled in falling ink.",
+	hero_aeli = "Reads the wind before it blows.",
+	hero_morrigan = "The wall that remembers every siege.",
+	hero_diran = "Mends what the tower breaks.",
+	hero_valeria = "A vow of light, kept in the dark.",
+	hero_ignis = "Forged in the furnace he guards.",
+	hero_archon = "Crowned by no one, obeyed by all.",
+	hero_edis = "The blade that finished the war.",
+	hero_vane = "Every spell a signature.",
+	hero_solaris = "Noon given a name and a will.",
+	hero_rhyman = "The ground answers when he calls.",
+	hero_liora = "Where she walks, the fallen stand.",
+	hero_han = "A shadow that learned to cut.",
+	hero_astrea = "The star that chose to fall.",
+	hero_halcyon = "Calm before, calm after, nothing in between.",
+	hero_isabelle = "A reflection that aims back.",
+	hero_nyx = "The dark between two mirrors.",
+	hero_caspian = "Your strength, held up to the light.",
+	hero_seraphine = "Every spell, cast twice.",
+	hero_rook = "The last piece left standing.",
+} :: { [string]: string })
+
+local ARCHETYPE_EPITHETS: { [string]: string } = {
+	Vanguard = "Steel between you and the dark.",
+	Striker = "Gone before the blow lands.",
+	Marksman = "Patience with a bowstring.",
+	Berserker = "The quarrel ends with them.",
+	Scholar = "Knowledge, sharpened.",
+	Healer = "No one is left behind.",
+}
+
+function HeroCatalog.Epithet(templateId: string?): string
+	local line = templateId and HeroCatalog.Epithets[templateId]
+	if line then return line end
+	local seed = templateId and HeroCatalog.Seeds[templateId]
+	return (seed and ARCHETYPE_EPITHETS[seed.Archetype]) or "Answers your call."
+end
+
 function HeroCatalog.RarityName(tier: number?): string
 	return HeroCatalog.RarityNames[math.clamp(math.floor(tier or 1), 1, #HeroCatalog.RarityNames)]
 end
