@@ -64,5 +64,48 @@ test("FormatRobux formats integer Robux amounts with thousands commas", function
 	assert(Rules.FormatRobux(250000) == "250,000 R$", "got " .. Rules.FormatRobux(250000))
 end)
 
+test("Every leaderboard refreshes on one shared 5-minute cadence, staggered per board", function()
+	assert(Rules.REFRESH_INTERVAL == 300, "REFRESH_INTERVAL must be 300 s, got " .. tostring(Rules.REFRESH_INTERVAL))
+	local seen = {}
+	local prev = -1
+	for _, kind in ipairs(Rules.BOARD_ORDER) do
+		local delay = Rules.FirstRefreshDelay(kind)
+		assert(delay > prev, kind .. " must start after the board before it")
+		assert(delay < Rules.REFRESH_INTERVAL, kind .. " first refresh must land inside the first interval")
+		assert(not seen[delay], "two boards share a first-refresh tick")
+		seen[delay] = true
+		prev = delay
+	end
+	for _, kind in ipairs({ "Donated", "Power", "Playtime", "Thieves", "Hunters" }) do
+		assert(table.find(Rules.BOARD_ORDER, kind), kind .. " must refresh on the shared cadence")
+	end
+end)
+
+test("Footer shows the cadence hint, an m:ss countdown and the last good read", function()
+	assert(Rules.FormatCountdown(300) == "5:00", "got " .. Rules.FormatCountdown(300))
+	assert(Rules.FormatCountdown(59.2) == "1:00", "got " .. Rules.FormatCountdown(59.2))
+	assert(Rules.FormatCountdown(7) == "0:07", "got " .. Rules.FormatCountdown(7))
+	assert(Rules.FormatCountdown(-3) == "0:00", "got " .. Rules.FormatCountdown(-3))
+	local before = Rules.FooterText(6, nil)
+	assert(before == "Updates every 5 min · Next 0:06", "got " .. before)
+	local after = Rules.FooterText(287, "03:15 PM")
+	assert(after == "Updates every 5 min · Next 4:47 · Last 03:15 PM", "got " .. after)
+end)
+
+test("MergeTop keeps the stored page, lets higher live values win, and sorts stably", function()
+	local stored = { [1] = 500, [2] = 300, [3] = 300 }
+	local live = { [2] = 900, [4] = 100, [5] = 0 }
+	local top = Rules.MergeTop(stored, live, 100)
+	assert(#top == 4, "expected 4 rows (zero live value dropped), got " .. #top)
+	assert(top[1].UserId == 2 and top[1].Value == 900, "live value above stored must win")
+	assert(top[2].UserId == 1 and top[2].Value == 500, "stored row must survive")
+	assert(top[3].UserId == 3 and top[4].UserId == 4, "rows must sort by value, ties by UserId")
+	local lower = Rules.MergeTop({ [7] = 800 }, { [7] = 200 }, 100)
+	assert(lower[1].Value == 800, "a lower live value must not replace the stored best")
+	assert(#Rules.MergeTop(stored, {}, 2) == 2, "MergeTop must clamp to maxRows")
+	-- A failed fetch keeps the last good page, so an empty live map still yields the stored rows.
+	assert(#Rules.MergeTop(stored, {}, 100) == 3, "stored page alone must still fill the board")
+end)
+
 print(string.format("LeaderboardRedesign: %d passed, %d failed", passed, failed))
 if failed > 0 then error("leaderboard redesign tests failed") end

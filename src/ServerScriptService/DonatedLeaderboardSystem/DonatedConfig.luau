@@ -10,8 +10,7 @@ Config.DS_ORDERED_NAME = "RobuxDonatedTotals_V2"
 Config.DS_MAIN_NAME    = "RobuxDonatedData_V2"
 
 Config.SAVE_INTERVAL = 60
-Config.BOARD_REFRESH = 30
-Config.TICK_INTERVAL = 1
+-- Board refresh cadence lives in LeaderboardRules.REFRESH_INTERVAL (shared by all three boards).
 
 Config.MAX_BOARD_ROWS = 100
 

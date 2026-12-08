@@ -9,8 +9,7 @@ Config.DS_ORDERED_NAME = "PlaytimeTotals_V2"
 Config.DS_MAIN_NAME    = "PlaytimeData_V2"
 
 Config.SAVE_INTERVAL = 60 -- auto-save per player ke DataStore
-Config.BOARD_REFRESH = 30
-Config.TICK_INTERVAL = 1  -- update angka playtime realtime + countdown UpdateLabel
+-- Board refresh cadence lives in LeaderboardRules.REFRESH_INTERVAL (shared by all three boards).
 
 Config.MAX_BOARD_ROWS  = 100 -- jumlah card maksimal yang ditampilin di ScreenPlaytime
 Config.MAX_STAND_RANKS = 3
