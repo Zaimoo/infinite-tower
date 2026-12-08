@@ -45,6 +45,7 @@ local PotionRules = require(Shared:WaitForChild("Util"):WaitForChild("PotionRule
 local BattlePassRules = require(Shared:WaitForChild("Util"):WaitForChild("BattlePassRules"))
 local NewsService = require(script.Parent:WaitForChild("NewsService"))
 local AnnouncementService = require(script.Parent:WaitForChild("AnnouncementService"))
+local GlobalAnnounceService = require(script.Parent:WaitForChild("GlobalAnnounceService"))
 -- Economy switchboard (docs/balance/ECONOMY_IMPLEMENTATION_PLAN.md §4): every key defaults to today's live value.
 local EconomyTuning = require(script.Parent:WaitForChild("EconomyTuningService")).Start()
 local NotorietyService = require(script.Parent:WaitForChild("NotorietyService"))
@@ -2539,6 +2540,12 @@ BattlePassService.Init({
 AnnouncementService.Init({
 	GetProfile = function(player: Player) return ActiveProfiles[player] end,
 	SendTo = NewsService.SendTo,
+})
+
+-- Developer announcements to every server, as toasts; Studio adds `/announce` (GDD §4.8.2).
+GlobalAnnounceService.Init({
+	BroadcastToast = DataManager.BroadcastToast,
+	SendToast = DataManager.SendToast,
 })
 
 NewsService.Init({

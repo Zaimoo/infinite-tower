@@ -1060,6 +1060,15 @@ Two small boards stand on either side of every plot's Group Chest (`CommunityBoa
 
   Values of the wrong type fall back to the default; strings are trimmed and cut to their length cap. The text is the developers' own, never a player's, so it is not filtered.
 
+#### 4.8.2 Global announcements (every server)
+
+A developer can show one notice to every Master on every running server, as a toast (`GlobalAnnounceService`, rules in `GlobalAnnounceRules`). It suits "Server restart in 5 minutes" or "Double Gold weekend has started". It is not a substitute for the announcement window (§4.8.1): nothing is saved, players who join later never see it, and delivery is best effort.
+
+- **Transport:** every server subscribes to the `MessagingService` topic `GlobalAnnounce`. Each message becomes a `SystemToast` of kind `ANNOUNCE` for every client, which the HUD shows as an info toast with the headline over one line of detail, held for 10 seconds (normal toasts stay up for 3.5 to 4.5). Settings › Server News does not hide it.
+- **Message format:** either plain text, `Headline | detail` (the first `|` splits; text without one is the detail under the headline "Announcement"), or the JSON the service writes itself, `{"v":1,"id":"…","h":"…","d":"…"}`. The headline is cut to 60 characters and the detail to 200. Control characters and line breaks become spaces, invalid UTF-8 and messages over 1,000 bytes are ignored. The text is the developers' own, so it is not filtered.
+- **From Studio:** the chat command `/announce Headline | detail` exists only when `RunService:IsStudio()`, so live servers never have it. It shows the toast in the Studio session at once and publishes it to the topic, with a 3-second cooldown. Its own echo is dropped by id. A failed publish says so in a warning toast, and the notice is then shown in Studio only. Whether a Studio playtest's publish reaches live servers is not documented by Roblox, so check once with a live server open; the Open Cloud route below always reaches them.
+- **From outside Roblox (Open Cloud):** `POST https://apis.roblox.com/cloud/v2/universes/{universeId}:publishMessage` with the header `x-api-key` and the body `{"topic":"GlobalAnnounce","message":"Server restart in 5 minutes | Bank your relics"}`. The API key needs the `messaging-service` permission with `universe-messaging-service:publish` for this experience.
+
 ### 4.9 Battle Pass & Potions
 
 Opened from the **Pass** button on the Right Rail, which shows a badge with the number of pass rewards ready to claim. Tunables live in `BattlePassConfig` and `PotionConfig`; the rules are pure (`BattlePassRules`, `PotionRules`) and the server (`BattlePassService`, `PotionService`) decides every claim, purchase and potion.

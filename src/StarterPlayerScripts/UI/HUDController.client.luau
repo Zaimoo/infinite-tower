@@ -542,6 +542,17 @@ local KitNotify = (function()
 end)()
 
 SystemToastEvent.OnClientEvent:Connect(function(msg: string, colorType: string, receipt: any?)
+	-- A developer announcement to every server (GlobalAnnounceService, GDD §4.8.2): "Headline|detail", held longer.
+	if colorType == "ANNOUNCE" then
+		local hold = 10 -- GlobalAnnounceRules.TOAST_HOLD
+		local headline, detail = string.match(tostring(msg), "^([^|]*)|(.*)$")
+		if KitNotify then
+			KitNotify.Push("info", headline or tostring(msg), { Lines = if detail then { detail } else nil, Hold = hold })
+		else
+			playToast(if headline then headline .. " · " .. detail else tostring(msg), Color3.fromRGB(255, 214, 120), hold, false)
+		end
+		return
+	end
 	if KitNotify then
 		if type(receipt) == "table" then
 			KitNotify.RelicReceipt(receipt)
