@@ -36,6 +36,7 @@ B.MaxAttackSpeed = 5
 B.MaxHeroInventory = 50
 B.MaxArtifactInventory = 50
 B.WeaponPowerDivisor = 40
+B.WeaponHPDivisor = 40
 B.WeaponStarMultipliers = table.freeze({1, 1.6, 2.5, 4, 6.5, 10, 16})
 B.RarityPower = table.freeze({20, 60, 180, 540, 1400, 3500, 7000, 10000, 14000, 20000, 28000, 40000, 56000, 80000, 112000, 160000})
 B.RaritySpeed = table.freeze({.05, .075, .10, .13, .165, .20, .30, .35, .40, .45, .50, .55, .60, .65, .70, .75})
@@ -88,9 +89,10 @@ for _,v in legacyBuilds do
 	local g=B.LegacySummonCombatMultiplier^(v[3]-1)*B.LevelMultiplier^(v[4]-1)*B.HeroRarityCombatMultiplier^(v[5]-1)
 	local power=B.RarityPower[v[6]]*B.WeaponStarMultipliers[v[7]]
 	local damage=math.round(40*g*(1+power/B.WeaponPowerDivisor))
+	local hp=math.round(300*g*(1+power/B.WeaponHPDivisor))
 	local interval=B.ScheduledInterval(.85/(1+B.RaritySpeed[v[6]]))
-	table.insert(legacyAnchors,{Floor=v[1],DPS=v[2]*damage/interval,HP=math.round(300*g),MinHP=math.round(300*g),Size=v[2],
-		SquadPower=v[2]*math.round(10*damage/interval+math.round(300*g))})
+	table.insert(legacyAnchors,{Floor=v[1],DPS=v[2]*damage/interval,HP=hp,MinHP=hp,Size=v[2],
+		SquadPower=v[2]*math.round(10*damage/interval+hp)})
 end
 -- From Floor 10 the curve follows the squad a Master is expected to field under today's rules: every hero is
 -- summoned at 1★, promotes x1.5 per star, levels 1-10 per star, and its rarity factor is HeroRarityCombat.
@@ -140,10 +142,11 @@ local function buildAnchors(rows: { any }): { any }
 		for _,h in row.Heroes do
 			local g=B.HeroRarityCombat(h[1])*B.HeroPromotionMultiplier^(h[2]-1)*B.LevelMultiplier^((h[2]-1)*10+h[3]-1)
 			local heroDPS=math.round(40*g*(1+power/B.WeaponPowerDivisor))/interval
+			local heroHP=math.round(300*g*(1+power/B.WeaponHPDivisor))
 			dps+=heroDPS
-			logHP+=math.log(300*g)
-			minHP=math.min(minHP,300*g)
-			squadPower+=math.round(10*heroDPS+math.round(300*g))
+			logHP+=math.log(heroHP)
+			minHP=math.min(minHP,heroHP)
+			squadPower+=math.round(10*heroDPS+heroHP)
 		end
 		table.insert(list,{Floor=row.Floor,DPS=dps,HP=math.exp(logHP/#row.Heroes),MinHP=minHP,Size=#row.Heroes,SquadPower=squadPower})
 	end
@@ -158,8 +161,8 @@ end
 -- Sawtooth inside each 5-floor biome: floor 1 is a breather after the previous boss, floor 4 and the boss floor are walls.
 B.BiomeStep=table.freeze({.85,.95,1.05,1.15,1.3})
 -- Enemy HP = squad DPS x first number (seconds one enemy survives a full squad); ATK = one hero's HP x second number.
-B.RoleMultipliers=table.freeze({REGULAR=table.freeze({2,.04}),ELITE=table.freeze({8,.08}),ALPHA=table.freeze({15,.10}),BOSS=table.freeze({25,.12})})
-B.UnifiedRoleMultipliers=table.freeze({REGULAR=table.freeze({2,.032}),ELITE=table.freeze({7.5,.062}),ALPHA=table.freeze({14,.075}),BOSS=table.freeze({22,.085})})
+B.RoleMultipliers=table.freeze({REGULAR=table.freeze({2,.085}),ELITE=table.freeze({8,.135}),ALPHA=table.freeze({15,.155}),BOSS=table.freeze({25,.165})})
+B.UnifiedRoleMultipliers=table.freeze({REGULAR=table.freeze({2,.075}),ELITE=table.freeze({7.5,.12}),ALPHA=table.freeze({14,.14}),BOSS=table.freeze({22,.155})})
 function B.ActiveRoleMultipliers(): any
 	return if B.UnifiedCurveOn() then B.UnifiedRoleMultipliers else B.RoleMultipliers
 end
@@ -223,13 +226,27 @@ end
 -- Raised x1.5 HP and x1.25 ATK (on top of TowerDifficulty) once the first ten-pull guaranteed a Superior:
 -- the old values were playtested against a Rare-led pair and the Superior made the first biome trivial.
 local towerCombatScale = {
-	{ Floor = 1, HP = 0.225, ATK = 0.175 },
-	{ Floor = 2, HP = 0.24, ATK = 0.26 },
-	{ Floor = 3, HP = 0.27, ATK = 0.41 },
-	{ Floor = 4, HP = 0.30, ATK = 0.52 },
-	{ Floor = 5, HP = 0.32, ATK = 0.66 },
-	{ Floor = 10, HP = 0.13, ATK = 0.46 },
+	{ Floor = 1, HP = 0.225, ATK = 0.12 },
+	{ Floor = 2, HP = 0.24, ATK = 0.18 },
+	{ Floor = 3, HP = 0.27, ATK = 0.28 },
+	{ Floor = 4, HP = 0.30, ATK = 0.36 },
+	{ Floor = 5, HP = 0.32, ATK = 0.45 },
+	{ Floor = 10, HP = 0.13, ATK = 0.32 },
 }
+function B.EarlyReliefAt(floor: number): (number, number)
+	if floor >= B.CurveStartFloor or B.UnifiedCurveOn() then
+		return 1, 1
+	end
+	for i = 2, #towerCombatScale do
+		local upper = towerCombatScale[i]
+		if floor <= upper.Floor then
+			local lower = towerCombatScale[i - 1]
+			local t = (floor - lower.Floor) / (upper.Floor - lower.Floor)
+			return lower.HP * (upper.HP / lower.HP) ^ t, lower.ATK * (upper.ATK / lower.ATK) ^ t
+		end
+	end
+	return 1, 1
+end
 -- Every tower floor (1-50) multiplies the curve by this, so enemies outpace the anchor squads a little:
 -- the guaranteed first-pull Superior and promoted squads were clearing floors faster than intended.
 -- The ATK bump tapers off from AtkTaperFrom to nothing at Floor 50, whose boss is already tuned to the
@@ -246,18 +263,9 @@ function B.GetTowerFloorStats(floor: number, role: string): any?
 	local stats = B.GetFloorStats(floor, role)
 	if not stats then return nil end
 	local hpScale, atkScale = B.TowerDifficultyAt(floor)
-	if floor < B.CurveStartFloor and not B.UnifiedCurveOn() then
-		for i = 2, #towerCombatScale do
-			local upper = towerCombatScale[i]
-			if floor <= upper.Floor then
-				local lower = towerCombatScale[i - 1]
-				local t = (floor - lower.Floor) / (upper.Floor - lower.Floor)
-				hpScale *= lower.HP * (upper.HP / lower.HP) ^ t
-				atkScale *= lower.ATK * (upper.ATK / lower.ATK) ^ t
-				break
-			end
-		end
-	end
+	local earlyHP, earlyATK = B.EarlyReliefAt(floor)
+	hpScale *= earlyHP
+	atkScale *= earlyATK
 	stats.MaxHP = math.round(stats.MaxHP * hpScale)
 	stats.ATK = math.max(1, math.round(stats.ATK * atkScale))
 	return stats

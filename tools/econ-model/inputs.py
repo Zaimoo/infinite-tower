@@ -113,6 +113,7 @@ MIRROR_PER_STAR = 0.02
 MAX_HERO_INVENTORY = 50
 MAX_ARTIFACT_INVENTORY = 50
 WEAPON_POWER_DIVISOR = 40.0
+WEAPON_HP_DIVISOR = 40.0
 WEAPON_STAR_MULTIPLIERS = [0.0, 1.0, 1.6, 2.5, 4.0, 6.5, 10.0, 16.0]
 RARITY_POWER = [
     0, 20, 60, 180, 540, 1400, 3500, 7000,
@@ -131,12 +132,12 @@ LEGACY_BUILDS = [
     (10, 4, 3, 10, 3, 3, 1),
 ]
 TOWER_COMBAT_SCALE_LIVE = [
-    (1, 0.225, 0.175),
-    (2, 0.24, 0.26),
-    (3, 0.27, 0.41),
-    (4, 0.30, 0.52),
-    (5, 0.32, 0.66),
-    (10, 0.13, 0.46),
+    (1, 0.225, 0.12),
+    (2, 0.24, 0.18),
+    (3, 0.27, 0.28),
+    (4, 0.30, 0.36),
+    (5, 0.32, 0.45),
+    (10, 0.13, 0.32),
 ]
 EXPECTED_SQUADS_LIVE = [
     (10, [(3, 2, 5), (3, 2, 1), (3, 1, 10), (2, 1, 10)], (3, 1)),
@@ -151,10 +152,10 @@ EXPECTED_SQUADS_LIVE = [
 ]
 BIOME_STEP = [0.85, 0.95, 1.05, 1.15, 1.30]
 ROLE_MULTIPLIERS_LIVE = {
-    "REGULAR": (2.0, 0.04),
-    "ELITE": (8.0, 0.08),
-    "ALPHA": (15.0, 0.10),
-    "BOSS": (25.0, 0.12),
+    "REGULAR": (2.0, 0.085),
+    "ELITE": (8.0, 0.135),
+    "ALPHA": (15.0, 0.155),
+    "BOSS": (25.0, 0.165),
 }
 TOWER_DIFFICULTY_LIVE = {"HP": 1.35, "ATK": 1.20, "AtkTaperFrom": 40}
 
@@ -751,10 +752,10 @@ def get_preset(name: str) -> ModelConfig:
             unified_curve=True,
             expected_squads=proposed_squads,
             role_multipliers={
-                "REGULAR": (2.0, 0.032),
-                "ELITE": (7.5, 0.062),
-                "ALPHA": (14.0, 0.075),
-                "BOSS": (22.0, 0.085),
+                "REGULAR": (2.0, 0.075),
+                "ELITE": (7.5, 0.12),
+                "ALPHA": (14.0, 0.14),
+                "BOSS": (22.0, 0.155),
             },
             tower_difficulty={"HP": 1.15, "ATK": 1.10, "AtkTaperFrom": 35},
             attunement_mode="squad_power",

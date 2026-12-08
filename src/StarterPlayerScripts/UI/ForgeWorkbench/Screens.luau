@@ -39,7 +39,7 @@ function Screens.Stats(props: { Before: Types.Artifact?, After: Types.Artifact, 
 	local hero = props.Hero
 	return e(C.Stack, { Children = {
 		Power = e(C.StatRow, { Label = "Weapon power", Before = before.Power, After = after.Power, Order = 1 }),
-		Damage = e(C.StatRow, { Label = "Damage multiplier", Before = before.DamageMultiplier, After = after.DamageMultiplier, Format = "×%.2f", Order = 2 }),
+		Damage = e(C.StatRow, { Label = "ATK & HP multiplier", Before = before.DamageMultiplier, After = after.DamageMultiplier, Format = "×%.2f", Order = 2 }),
 		Speed = e(C.StatRow, { Label = "Attack speed", Before = before["Attack Speed"], After = after["Attack Speed"], Format = "%.1f%%", Order = 3 }),
 		DPS = if hero and Model.compatible(hero, props.After) then e(C.StatRow, { Label = "Base hero DPS", Before = Stats.GetCombatSnapshot(hero, old).DPS, After = Stats.GetCombatSnapshot(hero, props.After).DPS, Format = "%.1f", Order = 4 }) else nil,
 	} })

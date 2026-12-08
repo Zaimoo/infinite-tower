@@ -49,7 +49,7 @@ test("AnchorAt is the curve GetFloorStats reads (no change to live stats)",funct
 	for floor=1,50 do
 		local a=B.AnchorAt(floor);local step=B.BiomeStep[(floor-1)%5+1]
 		local s=B.GetFloorStats(floor,"REGULAR")
-		assert(s.MaxHP==math.round(a.DPS*2*step) and s.ATK==math.round(a.HP*.04*step),"floor "..floor)
+		assert(s.MaxHP==math.round(a.DPS*B.RoleMultipliers.REGULAR[1]*step) and s.ATK==math.round(a.HP*B.RoleMultipliers.REGULAR[2]*step),"floor "..floor)
 		assert(a.MinHP<=a.HP+1e-6)
 	end
 end)
@@ -74,9 +74,11 @@ test("Guard: at BossBasicShare 0.125, a full Signature 2 (x3.9) stays under the 
 end)
 
 -- The runtime: a boss and a hero 30 studs away, so Signature 2 is cast; its impact uses the blended multiplier.
-local function cast(scale)
+-- Uses a hero whose MaxHP (250) sits below the flat Signature hit so the test isolates SignatureDamageScale.
+local function cast(scale, heroMaxHP)
 	local damaged={}
-	local hero={NetId=101,EntityGeneration=1,FloorId=5,RoomGeneration=1,CurrentHP=1e6,MaxHP=1e6,IsAlive=true,Position=Vector3.new(0,0,-30),Yaw=0}
+	local hp=heroMaxHP or 250
+	local hero={NetId=101,EntityGeneration=1,FloorId=5,RoomGeneration=1,CurrentHP=hp,MaxHP=hp,IsAlive=true,Position=Vector3.new(0,0,-30),Yaw=0}
 	local m={NetId=201,EntityGeneration=1,FloorId=5,RoomGeneration=1,CurrentHP=1000,MaxHP=1000,ATK=100,
 		IsAlive=true,Position=Vector3.zero,HomePosition=Vector3.zero,Yaw=0,EnemyId="boss_mossbound_guardian",TowerEnemy=true,
 		Role="BOSS",Phase=1,BornAt=0,Cooldowns={},ActionCounter=0,ActionSequence=0}
@@ -97,5 +99,19 @@ test("Runtime: a Signature 2 hit deals ATK x the blended multiplier (140 live, 3
 	assert(cast(0)==140)
 	assert(cast(1)==390)
 	assert(cast(.5)==math.round(100*(1.4+2.5*.5)))
+end)
+test("Telegraph floor: red-zone specials enforce a % MaxHP floor capped at 2.5x flat damage",function()
+	-- Boss Signature 2 has a 45% MaxHP floor, capped at 2.5x flat (140 * 2.5 = 350).
+	assert(R.ApplyTelegraphFloor(140, 500, SIG2, "BOSS") == 225, "45% of 500 = 225 > 140")
+	assert(R.ApplyTelegraphFloor(140, 1e6, SIG2, "BOSS") == 350, "capped at 2.5x flat so early bosses never chunk endgame heroes")
+	assert(cast(0, 500) == 225 and cast(0, 1e6) == 350, "runtime applies the capped telegraph floor")
+	-- Basics and Leaps never receive a % MaxHP floor.
+	assert(R.ApplyTelegraphFloor(100, 1e6, CRUSH, "BOSS") == 100)
+	assert(R.ApplyTelegraphFloor(200, 1e6, LEAP, "BOSS") == 200)
+	-- Camp Elite Special (25%), Alpha Special/Quake (30%), Boss Signature 1 (35%).
+	assert(R.ApplyTelegraphFloor(100, 800, ELITE_SPECIAL, "ELITE") == 200)
+	assert(R.ApplyTelegraphFloor(100, 800, A_SPECIAL, "ALPHA") == 240)
+	assert(R.ApplyTelegraphFloor(100, 800, A_QUAKE, "ALPHA") == 240)
+	assert(R.ApplyTelegraphFloor(100, 600, SIG1, "BOSS") == 210)
 end)
 print(string.format("boss-curve: %d passed, %d failed",passed,failed));assert(failed==0)

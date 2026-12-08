@@ -361,7 +361,7 @@ test("All hero/weapon tiers are finite, monotonic and independent of legacy leve
 				local growth = 1.5 ^ 4 * 1.08 ^ 49 * Balance.HeroRarityCombat(seed.Rarity)
 				assertEqual(v.AttackDamage, math.round(seed.BaseATK_1Star * 1 * growth * (1 + expectedPower / 40) * 1))
 				assert(math.abs(v.AttackSpeed - (1 + Balance.RaritySpeed[r]) / seed.AttackInterval) < 1e-9)
-				assertEqual(v.Health, math.round(seed.BaseHP_1Star * 1 * growth * 1))
+				assertEqual(v.Health, math.round(seed.BaseHP_1Star * 1 * growth * (1 + expectedPower / Balance.WeaponHPDivisor) * 1))
 			end
 		end
 	end

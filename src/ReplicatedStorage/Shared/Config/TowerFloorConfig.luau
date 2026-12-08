@@ -217,21 +217,18 @@ local function roundPower(raw: number): number
 	return math.round(raw / step) * step
 end
 
--- Estimate the squad needed for the apex fight using the same 10 x DPS + HP units as hero power.
--- Allow 30 seconds for an Alpha, 40 for a Biome Boss, and a health budget of six basic hits.
--- With the unified curve (economy Step 2, EconomyTuning UnifiedCurve) it is the on-curve squad's power on that floor,
--- the squad the curve was built from, so squad power / RecommendedPower is the Power Ratio R of the balance plans.
+-- On-curve squad power needed for the floor, in the same 10 x DPS + HP units as hero power.
+-- Floors 10-50 (and all floors under UnifiedCurve) report the anchor squad directly so squad power / RecommendedPower
+-- is the true Power Ratio R. Floors 1-9 on the legacy curve scale by the geometric mean of their early-floor relief.
 function Config.RecommendedPower(floorId: number): number
 	local floor = Config.Get(floorId)
 	if not floor then return 0 end
-	if StatBalance.UnifiedCurveOn() then
-		return roundPower(StatBalance.AnchorAt(floorId).SquadPower)
+	local anchor = StatBalance.AnchorAt(floorId)
+	if StatBalance.UnifiedCurveOn() or floorId >= StatBalance.CurveStartFloor then
+		return roundPower(anchor.SquadPower)
 	end
-	local biome = MobCatalog.Biomes[floor.BiomeIndex]
-	local stats = Config.GetEnemyStats(floorId, floor.BossEnemyId or biome.AlphaEnemyId)
-	if not stats then return 0 end
-	local seconds = if floor.BossEnemyId then 40 else 30
-	return roundPower(10 * stats.MaxHP / seconds + 6 * stats.ATK)
+	local earlyHP, earlyATK = StatBalance.EarlyReliefAt(floorId)
+	return roundPower(anchor.SquadPower * math.sqrt(earlyHP * earlyATK))
 end
 
 -- Preserve the cap's original reference so changing the UI estimate does not also scale heroes.

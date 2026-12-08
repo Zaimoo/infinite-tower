@@ -1171,6 +1171,10 @@ function Runtime.new(api: any): any
 				local castMult = if hitAction and hitAction.DamageMultiplier then hitAction.DamageMultiplier else mult
 				local amount = math.max(1, math.round(m.ATK * castMult * SupportRules.AtkMultiplier(m, now)
 					* AffixRules.AtkMultiplier(m) * AffixRules.AuraAtk(m, self:AffixedNear(m))))
+				if not m.RaidBoss then
+					local floorRole = if e.Alpha then "ALPHA" else m.Role
+					amount = BossCurveRules.ApplyTelegraphFloor(amount, v.MaxHP, definition, floorRole)
+				end
 				-- Ranged shapes can be reflected (Caspian's Looking-Glass Bulwark).
 				api.Damage(v, amount, m, definition ~= nil and (definition.Shape == "PROJECTILE" or definition.Shape == "TARGET_DISC"))
 				if AffixRules.Has(m, "VAMPIRIC") then

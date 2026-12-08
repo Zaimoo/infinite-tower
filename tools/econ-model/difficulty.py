@@ -44,14 +44,15 @@ def build_anchors(cfg: I.ModelConfig) -> Tuple[List[Dict], List[Dict]]:
         g = (I.LEGACY_SUMMON_COMBAT_MULT ** (hs - 1)) * (I.LEVEL_MULT ** (hl - 1)) * (I.HERO_RARITY_COMBAT_MULT ** (hr - 1))
         power = I.RARITY_POWER[wr] * I.WEAPON_STAR_MULTIPLIERS[ws]
         dmg = luau_round(40.0 * g * (1.0 + power / I.WEAPON_POWER_DIVISOR))
+        hp = luau_round(300.0 * g * (1.0 + power / I.WEAPON_HP_DIVISOR))
         iv = scheduled_interval(0.85 / (1.0 + I.RARITY_SPEED[wr]))
         legacy.append({
             "Floor": fl,
             "DPS": sz * dmg / iv,
-            "HP": float(luau_round(300.0 * g)),
-            "MinHP": float(luau_round(300.0 * g)),
+            "HP": float(hp),
+            "MinHP": float(hp),
             "Size": sz,
-            "SquadPower": sz * luau_round(10.0 * (dmg / iv) + luau_round(300.0 * g)),
+            "SquadPower": sz * luau_round(10.0 * (dmg / iv) + hp),
         })
 
     anchors = []
@@ -66,12 +67,12 @@ def build_anchors(cfg: I.ModelConfig) -> Tuple[List[Dict], List[Dict]]:
             eff_lvl = (s - 1) * 10 + l
             g = hero_rarity_combat(r) * (I.HERO_PROMOTION_MULT ** (s - 1)) * (I.LEVEL_MULT ** (eff_lvl - 1))
             hit = luau_round(40.0 * g * (1.0 + power / I.WEAPON_POWER_DIVISOR))
-            hp = 300.0 * g
+            hp = float(luau_round(300.0 * g * (1.0 + power / I.WEAPON_HP_DIVISOR)))
             h_dps = hit / iv
             dps += h_dps
             log_hp += math.log(hp)
             min_hp = min(min_hp, hp)
-            sq_power += luau_round(10.0 * h_dps + luau_round(hp))
+            sq_power += luau_round(10.0 * h_dps + hp)
         anchors.append({
             "Floor": fl,
             "DPS": dps,
@@ -129,16 +130,26 @@ def get_tower_floor_stats(floor_id: int, role: str, cfg: I.ModelConfig, legacy: 
     return luau_round(raw_hp * hp_scale), max(1, luau_round(raw_atk * atk_scale))
 
 
+def early_relief_at(floor_id: int, cfg: I.ModelConfig) -> Tuple[float, float]:
+    """Matches StatBalance.EarlyReliefAt."""
+    if cfg.unified_curve or floor_id >= 10:
+        return 1.0, 1.0
+    tcs = I.TOWER_COMBAT_SCALE_LIVE
+    for i in range(1, len(tcs)):
+        if floor_id <= tcs[i][0]:
+            lo, hi = tcs[i - 1], tcs[i]
+            u = (floor_id - lo[0]) / (hi[0] - lo[0])
+            return lo[1] * ((hi[1] / lo[1]) ** u), lo[2] * ((hi[2] / lo[2]) ** u)
+    return 1.0, 1.0
+
+
 def recommended_power(floor_id: int, cfg: I.ModelConfig, legacy: List[Dict], anchors: List[Dict]) -> int:
-    """Matches TowerFloorConfig `RecommendedPower`. With the unified curve (economy Step 2) it is the on-curve squad
-    power on that floor, so squad power / RecommendedPower is the Power Ratio R."""
-    if cfg.unified_curve:
-        return round_power(_interp_anchor(floor_id, cfg, legacy, anchors)["SquadPower"])
-    is_boss = (floor_id % 5 == 0)
-    role = "BOSS" if is_boss else "ALPHA"
-    max_hp, atk = get_tower_floor_stats(floor_id, role, cfg, legacy, anchors)
-    seconds = 40.0 if is_boss else 30.0
-    return round_power(10.0 * max_hp / seconds + 6.0 * atk)
+    """Matches TowerFloorConfig `RecommendedPower`."""
+    sq_pow = _interp_anchor(floor_id, cfg, legacy, anchors)["SquadPower"]
+    if cfg.unified_curve or floor_id >= 10:
+        return round_power(sq_pow)
+    hp_r, atk_r = early_relief_at(floor_id, cfg)
+    return round_power(sq_pow * math.sqrt(hp_r * atk_r))
 
 
 def attunement_reference_power(floor_id: int, cfg: I.ModelConfig, legacy: List[Dict], anchors: List[Dict]) -> int:
@@ -195,7 +206,7 @@ def compute_permanent_banner_squad_power(floor_id: int, cfg: I.ModelConfig) -> i
         g = hero_rarity_combat(r) * (I.HERO_PROMOTION_MULT ** (s - 1)) * (I.LEVEL_MULT ** (eff_lvl - 1))
         for atk1, hp1, base_iv, _ in seed_pool:
             dmg = luau_round(atk1 * g * (1.0 + power / I.WEAPON_POWER_DIVISOR))
-            hp = luau_round(hp1 * g)
+            hp = luau_round(hp1 * g * (1.0 + power / I.WEAPON_HP_DIVISOR))
             iv = scheduled_interval(max(0.20, base_iv / (1.0 + speed)))
             tier_powers.append(luau_round(10.0 * (dmg / iv) + hp))
         total += luau_round(sum(tier_powers) / len(tier_powers))

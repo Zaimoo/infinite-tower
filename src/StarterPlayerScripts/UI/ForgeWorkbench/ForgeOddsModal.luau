@@ -90,8 +90,8 @@ local function WeaponOddsCard(props: WeaponCardProps)
 	local power, speedBonus = Catalog.CalculateEffectiveStats(1, tier, nil, seed.TemplateId)
 	local dmgMult = 1 + power / 40
 	local statsText = if speedBonus > 0
-		then string.format("1★  PWR <b>%s</b>   DMG <b>%.2f×</b>   SPD <b>+%d%%</b>", Balance.Format(power), dmgMult, math.round(speedBonus * 100))
-		else string.format("1★  PWR <b>%s</b>   DMG <b>%.2f×</b>", Balance.Format(power), dmgMult)
+		then string.format("1★  PWR <b>%s</b>   ATK/HP <b>%.2f×</b>   SPD <b>+%d%%</b>", Balance.Format(power), dmgMult, math.round(speedBonus * 100))
+		else string.format("1★  PWR <b>%s</b>   ATK/HP <b>%.2f×</b>", Balance.Format(power), dmgMult)
 
 	local cardTop = Kit.Tokens.Surface.Inset.Top:Lerp(color, 0.12)
 	local cardBottom = Color3.fromRGB(11, 16, 24)
