@@ -56,6 +56,26 @@ local function context(overrides: { [string]: any }?): any
 	return ctx
 end
 
+test("Send Squad is an optional homecoming for new and returning Masters", function()
+	for _, finishedForge in { false, true } do
+		local profile, guide = veteran()
+		guide.Facts.Roll = finishedForge
+		local function selectGoal(extra)
+			extra.DispatchInvitation = true
+			return GuideLessons.Select(profile, context(extra))
+		end
+		local invite = selectGoal({})
+		assert(invite.Id == "SendSquad" and not invite.Core and not invite.Reward)
+		assert(idOf(selectGoal({ Floor = 1 })) ~= "SendSquad")
+		assert(idOf(selectGoal({ Ready = false })) ~= "SendSquad")
+		assert(idOf(GuideLessons.Select(profile, context())) ~= "SendSquad")
+		guide.Snoozed.SendSquad = 200
+		assert(idOf(selectGoal({})) ~= "SendSquad")
+		guide.Snoozed.SendSquad, guide.Facts.SendSquad = nil, true
+		assert(idOf(selectGoal({})) ~= "SendSquad")
+	end
+end)
+
 test("A wipe on Floor 1 before the first clear sends the player to travel, not at the boss", function()
 	local state = Onboarding.NewState()
 	local guide = Onboarding.EnsureGuide(state)

@@ -36,6 +36,7 @@ local context: any = nil
 local pending: any = nil
 local PENDING_TIMEOUT = 45 -- seconds; longer than the server's own build + ready limits
 local pendingActionName: string? = nil
+local guidedSendRequest: string? = nil
 local lastFeedback: string? = nil
 local selected = 1
 local activeBiomeIndex = 1
@@ -741,18 +742,20 @@ local function abbreviate(n: number): string
 	return tostring(math.round(n))
 end
 
-local function request(action: string, id: number?)
+local function request(action: string, id: number?, recallSquad: boolean?)
 	if not selfState or pending then return end
 	local r = {
 		ContractVersion = 1,
 		RequestId = Http:GenerateGUID(false),
 		Action = action,
 		FloorId = id,
+		RecallSquad = recallSquad,
 		CharacterGeneration = selfState.CharacterGeneration,
 		ExpectedLocationRevision = selfState.LocationRevision,
 		ExpectedSquadRevision = selfState.SquadRevision,
 	}
 	pending = r.RequestId
+	guidedSendRequest = if action == "ASSIGN" and Store.Goal and Store.Goal.Id == "SendSquad" then r.RequestId else nil
 	pendingActionName = if id then string.format("%s Floor %d", action, id) else action
 	lastFeedback = nil
 	render()
@@ -786,7 +789,7 @@ local function scrollBiomeIntoView(biomeIdx: number)
 	biomeScroll.CanvasPosition = Vector2.new(0, math.round(desiredY * currentScale))
 end
 
-local visitBtn = createOrnateButton(actionRow, "VISIT FLOOR", 1, true, function()
+local function visitFloor(recallSquad: boolean?)
 	local visitingFloor = if selfState and selfState.PlayerLocation then selfState.PlayerLocation.FloorId else 0
 	if visitingFloor == selected then
 		request("HUB")
@@ -812,12 +815,17 @@ local visitBtn = createOrnateButton(actionRow, "VISIT FLOOR", 1, true, function(
 				StatBalance.Format(mine), StatBalance.Format(recommended)),
 			ConfirmText = "Visit anyway",
 			SessionKey = "VISIT_UNDERPOWERED",
-			OnConfirm = function() request("VISIT", floorToVisit) end,
+			OnConfirm = function() request("VISIT", floorToVisit, recallSquad) end,
 		})
 		return
 	end
-	request("VISIT", selected)
-end)
+	request("VISIT", selected, recallSquad)
+end
+local visitBtn = createOrnateButton(actionRow, "VISIT FLOOR", 1, true, function() visitFloor(nil) end)
+local recallVisitBtn = createOrnateButton(rightPane, "RECALL SQUAD AND ENTER", 0, true, function() visitFloor(true) end)
+recallVisitBtn.Position = UDim2.fromOffset(0, 274)
+recallVisitBtn.Size = UDim2.new(1, 0, 0, 44)
+recallVisitBtn.Visible = false
 
 local assignBtn = createOrnateButton(actionRow, "ASSIGN SQUAD", 2, false, function()
 	request("ASSIGN", selected)
@@ -1024,6 +1032,7 @@ render = function()
 	panel:SetAttribute("TowerPending", pending ~= nil)
 	local goFloorText = string.format("GO TO FLOOR %d", selected)
 	local canAssign = selected <= getMaxAllowedFloor("ASSIGN") and not isSelectedLocked
+	assignBtn.Name = if selected == 1 and canAssign then "GuideSendFloor1" else "AssignSquadBtn"
 	assignBtn.Interactable = canAssign
 	assignBtn.Selectable = canAssign
 	assignBtn.TextColor3 = if canAssign then C.TextWhite else C.TextMuted
@@ -1045,6 +1054,12 @@ render = function()
 	end
 	recallBtn.Visible = assignedFloor ~= nil
 	viewBtn.Visible = assignedFloor ~= nil
+	local offerRecall = selectorMode == "TRAVEL" and visitingFloor == 0 and assignedFloor ~= nil and not isSelectedLocked
+	recallVisitBtn.Visible = offerRecall
+	recallVisitBtn.Text = string.format("RECALL SQUAD AND ENTER FLOOR %d", selected)
+	actionRow.Position = UDim2.fromOffset(0, if offerRecall then 328 else 274)
+	statusFooter.Position = UDim2.fromOffset(2, if offerRecall then 386 else 332)
+	if offerRecall then visitBtn.Text = "VISIT ONLY" end
 
 	local visibleButtons = {}
 	for _, b in ipairs({ visitBtn, assignBtn, recallBtn, viewBtn }) do
@@ -1106,12 +1121,12 @@ local function openSelector(mode: string?)
 
 	if selectorMode == "ASSIGN" then
 		titleLabel.Text = "ASSIGN SQUAD · 50 FLOORS"
-		subtitleLabel.Text = "Choose a cleared floor to station your squad"
+		subtitleLabel.Text = "Send your squad to a cleared floor to earn Gold, Gems and XP while you play."
 		updateTitleIcon("Squad")
 		if selfState and selfState.SquadAssignment and selfState.SquadAssignment > 0 then
 			selected = selfState.SquadAssignment
 		else
-			selected = math.max(1, getMaxAllowedFloor("ASSIGN"))
+			selected = if Store.Goal and Store.Goal.Id == "SendSquad" then 1 else math.max(1, getMaxAllowedFloor("ASSIGN"))
 		end
 	else
 		titleLabel.Text = "INFINITE TOWER · 50 FLOORS"
@@ -1517,12 +1532,15 @@ remotes.Presence.OnClientEvent:Connect(function(p)
 	if selfState then
 		local curFloor = if selfState.PlayerLocation then selfState.PlayerLocation.FloorId else 0
 		Store.SetTowerState(curFloor, selfState.SquadAssignment)
+		if selfState.SquadReceipt then Store.SetSquadReceipt(selfState.SquadReceipt) end
 		if isViewingSquad and selfState.SquadAssignment == nil then
 			setViewSquad(false)
 		end
 	end
 	render()
 end)
+
+remotes:WaitForChild("SquadEarnings").OnClientEvent:Connect(Store.SetSquadReceipt)
 
 remotes.Response.OnClientEvent:Connect(function(r)
 	if r.RequestId ~= pending then return end
@@ -1532,6 +1550,7 @@ remotes.Response.OnClientEvent:Connect(function(r)
 		pendingActionName = nil
 		if r.Status == "OK" or not r.ErrorCode then
 			lastFeedback = string.format("%s complete", act)
+			if guidedSendRequest == r.RequestId and panel.Visible and selectorMode == "ASSIGN" then closeSelector() end
 		else
 			lastFeedback = string.format("%s failed: %s", act, tostring(r.ErrorCode))
 			Kit.Notify.Push("warn", lastFeedback :: string)

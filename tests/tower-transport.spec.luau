@@ -75,6 +75,20 @@ test("Safe polygons include edges and enforce height with no off-map privilege",
 	assert(not P.InZone(c.Origin+Vector3.new(0,15,90),c.Origin,zone));assert(not P.InZone(Vector3.new(100000,0,100000),c.Origin,zone))
 end)
 local request={ContractVersion=1,RequestId="request-1",Action="VISIT",FloorId=50,CharacterGeneration=3,ExpectedLocationRevision=4,ExpectedSquadRevision=5}
+test("Recall and enter uses a single versioned tower visit", function()
+	local combined = table.clone(request)
+	combined.RecallSquad = true
+	assert(Requests.Validate(combined))
+	assert(Requests.Fingerprint(combined) ~= Requests.Fingerprint(request))
+	for _, action in { "ASSIGN", "RECALL", "HUB" } do
+		combined.Action = action
+		assert(not Requests.Validate(combined))
+	end
+	combined.Action, combined.FloorId = "VISIT", 60
+	assert(not Requests.Validate(combined))
+	combined.FloorId, combined.RecallSquad = 2, "yes"
+	assert(not Requests.Validate(combined))
+end)
 test("A squad can farm through the last clear while its Master can visit the frontier",function()
 	for _, cleared in {0, 1, 49, 50} do
 		local profile = {HighestClearedFloor = cleared, MaxFloorReached = math.min(50, cleared + 1)}

@@ -577,12 +577,13 @@ function Components.NextGoalCard(props: { Goal: any, Top: number?, GuideAction: 
 				TextXAlignment = Enum.TextXAlignment.Right, Text = if goal.Index and goal.Total then string.format("%d/%d", goal.Index, goal.Total) else "" }),
 		}),
 		Title = glassText({ Position = UDim2.fromOffset(10, 28), Size = UDim2.new(1, -20, 0, 18), FontFace = G.Fonts.Number, TextSize = 15, Text = tostring(goal.Title) }),
-		Hint = glassText({ Position = UDim2.fromOffset(10, 47), Size = UDim2.new(1, -20, 0, 15), TextTransparency = G.MutedTransparency,
+		Hint = glassText({ Position = UDim2.fromOffset(10, 47), Size = UDim2.new(1, -20, 0, if goal.Id == "SendSquad" then 34 else 15),
+			TextWrapped = goal.Id == "SendSquad", TextTransparency = G.MutedTransparency,
 			Text = tostring(goal.Description) }),
 		Reward = if reward then e("Frame", { Position = UDim2.fromOffset(10, 66), Size = UDim2.new(1, -20, 0, 16), BackgroundTransparency = 1 }, reward) else nil,
 		Later = if canDefer then e("TextButton", {
 			Name = "GuideLaterButton", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -8, 1, -8), Size = UDim2.fromOffset(84, 28),
-			Text = "Later", BackgroundColor3 = G.BaseRaised, TextColor3 = G.Royal, TextSize = 13, FontFace = G.Fonts.Number,
+			Text = if goal.Id == "SendSquad" then "Skip" else "Later", BackgroundColor3 = G.BaseRaised, TextColor3 = G.Royal, TextSize = 13, FontFace = G.Fonts.Number,
 			Selectable = true, [React.Event.Activated] = function() if props.GuideAction then props.GuideAction("Snooze") end end,
 		}, { Corner = corner(G.Radius) }) else nil,
 	})
@@ -1072,7 +1073,7 @@ function Components.SquadDrawer(props: {
 			AnchorPoint = Vector2.new(0, 1),
 			Position = UDim2.new(1, 8, 1, 2),
 			Icon = "Squad",
-			Label = if props.SquadAssignment ~= nil then ("Floor " .. tostring(props.SquadAssignment)) else "Send Squad",
+			Label = if props.SquadAssignment then `Fighting · F{props.SquadAssignment}` else "Send Squad",
 			Accent = Color3.fromRGB(56, 189, 248),
 			Order = 1,
 			Size = if props.Compact then 44 else 48,
@@ -1089,6 +1090,7 @@ end
 --------------------------------------------------------------------------------
 function Components.ViewSquadBar(props: {
 	SquadAssignment: number?,
+	Receipt: { Floor: number, Gold: number, Gems: number }?,
 	PlayerFloorId: number,
 	ViewingSquad: boolean,
 	Compact: boolean,
@@ -1100,7 +1102,15 @@ function Components.ViewSquadBar(props: {
 	local viewing = props.ViewingSquad
 	local stationed = props.SquadAssignment ~= nil
 	local floorLabel = if stationed then ("FLOOR " .. tostring(props.SquadAssignment)) else "SQUAD"
-	local statusText = if viewing then ("VIEWING " .. floorLabel) else ("SQUAD · " .. floorLabel)
+	local statusText = if viewing then ("VIEWING " .. floorLabel) else ("SQUAD FIGHTING · " .. floorLabel)
+	if props.Compact and not viewing and stationed then statusText = `FIGHTING · F{props.SquadAssignment}` end
+	local receipt = props.Receipt
+	if receipt and receipt.Floor == props.SquadAssignment then
+		statusText ..= `\n+{receipt.Gold} Gold`
+		if receipt.Gems > 0 then
+			statusText ..= ` · +{receipt.Gems} {if receipt.Gems == 1 then "Gem" else "Gems"}`
+		end
+	end
 	local showKey = (props.PreferredInput or UserInputService.PreferredInput) == Enum.PreferredInput.KeyboardAndMouse
 	local toggleText = if viewing
 		then (if showKey then "EXIT [V]" else "EXIT")

@@ -1058,7 +1058,7 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 			AnchorPoint = Vector2.new(1, 1),
 			Position = UDim2.new(1, -L.Edge, 1, -L.Edge + 2),
 			Icon = "Squad",
-			Label = if Store.SquadAssignment ~= nil then ("Floor " .. tostring(Store.SquadAssignment)) else "Send Squad",
+			Label = if Store.SquadAssignment then `Fighting · F{Store.SquadAssignment}` else "Send Squad",
 			Accent = Color3.fromRGB(56, 189, 248),
 			Order = 1,
 			Size = layout.AssignButtonSize,
@@ -1066,6 +1066,7 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 		}) else nil,
 		ViewSquad = if not modalFocus and hasSquadHeroes and (Store.SquadAssignment ~= nil or Store.ViewingSquad) and not (_G.IsDuelActive and _G.IsDuelActive()) then e(Components.ViewSquadBar, {
 			SquadAssignment = Store.SquadAssignment,
+			Receipt = Store.SquadReceipt,
 			PlayerFloorId = Store.PlayerFloorId,
 			ViewingSquad = Store.ViewingSquad,
 			Compact = compact,
