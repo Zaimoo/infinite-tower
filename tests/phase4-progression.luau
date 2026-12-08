@@ -292,6 +292,7 @@ test("Guide: recovery, cargo, and affordable actions drive the next cue", functi
 	context.Ready = true
 	assert(GuideLessons.Select(profile, context).Id == "Visit")
 	context.Floor = 1
+	guide.Snoozed.Overdrive, guide.Snoozed.Recall = 101, 101
 	assert(GuideLessons.Select(profile, context).Id == "Clear")
 	guide.Facts.Clear = true
 	context.Carrying = true
@@ -373,6 +374,8 @@ test("Guide: the core chain plays in order, skips what is not possible yet and e
 	assert(nextId() == "Squad"); done("Squad")
 	assert(nextId() == "Visit")
 	context.Floor = 1
+	assert(nextId() == "Overdrive"); done("Overdrive")
+	assert(nextId() == "Recall"); done("Recall")
 	assert(nextId() == "Clear")
 	profile.HighestClearedFloor, profile.MaxFloorReached = 1, 2
 	done("Clear")
@@ -461,6 +464,10 @@ test("Guide v4: limited banner, squad, and the first relic is a core step", func
 	facts.Limited, facts.Squad = true, true
 	assert(nextLesson().Id == "Visit")
 	context.Floor = 1
+	assert(nextLesson().Id == "Overdrive")
+	facts.Overdrive = true
+	assert(nextLesson().Id == "Recall")
+	facts.Recall = true
 	assert(nextLesson().Id == "Clear")
 	facts.Clear = true
 	profile.HighestClearedFloor, profile.MaxFloorReached = 1, 2

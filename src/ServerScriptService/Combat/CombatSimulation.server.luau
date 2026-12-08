@@ -2310,6 +2310,7 @@ WhistleCommandRemote.OnServerEvent:Connect(function(player: Player, commandCode:
 
 	local now = os.clock()
 	local dm = getDataManager()
+	local usedWhistle: string? = nil
 
 	if commandCode == 1 then
 		-- [Q] OVERDRIVE WHISTLE (20s CD, +40% Attack Speed for 5s to accelerate Skill Charge building)
@@ -2324,6 +2325,7 @@ WhistleCommandRemote.OnServerEvent:Connect(function(player: Player, commandCode:
 		for uuid, simHero in pairs(masterState.DeployedHeroes) do
 			if simHero.State ~= "COMA" and simHero.CurrentHP > 0 then
 				simHero.OverdriveUntil = now + OVERDRIVE_DURATION
+				if simHero.FloorId == 1 then usedWhistle = "Overdrive" end
 				if profile and profile.Heroes[uuid] then
 					profile.Heroes[uuid].CurrentStamina = simHero.Stamina
 				end
@@ -2392,6 +2394,7 @@ WhistleCommandRemote.OnServerEvent:Connect(function(player: Player, commandCode:
 				simHero.Position = HeroNavigation.PlaceNear(landing, getFormationOffset(simHero.SlotIndex))
 				simHero.State = "FOLLOW_MASTER"
 				simHero.PacifiedUntil = now + recallRules.Pacify
+				if simHero.FloorId == 1 then usedWhistle = "Recall" end
 				;(simHero :: any).LastRecallAt = recallServerTime -- BossFightTracker: dodged by Recall
 				simHero.ActionSequence = 0
 				HeroNavigation.Clear(simHero)
@@ -2418,6 +2421,13 @@ WhistleCommandRemote.OnServerEvent:Connect(function(player: Player, commandCode:
 
 		Tower.BroadcastAt(CombatVFXRemote, Tower.GetState(player), if perfectHeroes > 0 then "WHISTLE_E_PERFECT" else "WHISTLE_E", masterPos)
 		if perfectHeroes > 0 then dm.SyncLight(player) end -- gauge/stamina only
+	end
+	if usedWhistle and Tower.GetState(player).FloorId == 1 then
+		local profile = dm.GetProfile(player)
+		local guide = profile and profile.Onboarding and profile.Onboarding.Guide
+		if guide and guide.Enabled and not guide.Facts.Clear and not guide.Facts[usedWhistle] then
+			dm.ReportProgress(player, usedWhistle .. "Used")
+		end
 	end
 end)
 

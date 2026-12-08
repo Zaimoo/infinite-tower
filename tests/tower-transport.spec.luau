@@ -75,6 +75,15 @@ test("Safe polygons include edges and enforce height with no off-map privilege",
 	assert(not P.InZone(c.Origin+Vector3.new(0,15,90),c.Origin,zone));assert(not P.InZone(Vector3.new(100000,0,100000),c.Origin,zone))
 end)
 local request={ContractVersion=1,RequestId="request-1",Action="VISIT",FloorId=50,CharacterGeneration=3,ExpectedLocationRevision=4,ExpectedSquadRevision=5}
+test("A squad can farm through the last clear while its Master can visit the frontier",function()
+	for _, cleared in {0, 1, 49, 50} do
+		local profile = {HighestClearedFloor = cleared, MaxFloorReached = math.min(50, cleared + 1)}
+		assert(Requests.FloorLimit("ASSIGN", profile, false, 50) == cleared)
+		assert(Requests.FloorLimit("VISIT", profile, false, 50) == profile.MaxFloorReached)
+	end
+	assert(Requests.FloorLimit("ASSIGN", {MaxFloorReached = 5}, false, 50) == 0)
+	assert(Requests.FloorLimit("ASSIGN", nil, true, 50) == 50)
+end)
 test("All destination IDs are accepted without a progression or currency claim",function()
 	for id=1,50 do local r=table.clone(request);r.FloorId=id;assert(Requests.Validate(r)) end
 	for _,id in {0,51,-1,1.5,math.huge,0/0,"50"} do local r=table.clone(request);r.FloorId=id;assert(not Requests.Validate(r)) end

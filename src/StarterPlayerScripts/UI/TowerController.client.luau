@@ -14,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 
 local player = Players.LocalPlayer
 local floors = require(RS.Shared.Config.TowerFloorConfig)
+local TowerRequestPolicy = require(RS.Shared.Util.TowerRequestPolicy)
 local mobs = require(RS.Shared.Config.MobCatalog)
 local GothicBoxStyle = require(RS.Shared.Util.GothicBoxStyle)
 local ModalFit = require(script.Parent:WaitForChild("ModalFit"))
@@ -769,28 +770,10 @@ local function request(action: string, id: number?)
 	end)
 end
 
-local function getMaxAllowedFloor(): number
-	if floors.UnlockAllFloorsForTesting == true
+local function getMaxAllowedFloor(action: string?): number
+	local bypass = floors.UnlockAllFloorsForTesting == true
 		or (RunService:IsStudio() and Workspace:GetAttribute("UnlockAllFloors") == true)
-	then
-		return floors.FloorCount
-	end
-	local profile = _G.CurrentProfile
-	local maxAllowed = 1
-	if profile then
-		if type(profile.MaxFloorReached) == "number" and profile.MaxFloorReached > 0 then
-			maxAllowed = math.max(maxAllowed, profile.MaxFloorReached)
-		end
-		if type(profile.HighestClearedFloor) == "number" and profile.HighestClearedFloor > 0 then
-			maxAllowed = math.max(maxAllowed, profile.HighestClearedFloor + 1)
-		end
-	end
-	local leaderstats = player:FindFirstChild("leaderstats")
-	local floorStat = leaderstats and leaderstats:FindFirstChild("Floor")
-	if floorStat and floorStat:IsA("IntValue") and floorStat.Value > 0 then
-		maxAllowed = math.max(maxAllowed, floorStat.Value + 1)
-	end
-	return math.clamp(maxAllowed, 1, floors.FloorCount)
+	return TowerRequestPolicy.FloorLimit(action or "VISIT", _G.CurrentProfile, bypass, floors.FloorCount)
 end
 
 local function scrollBiomeIntoView(biomeIdx: number)
@@ -837,13 +820,6 @@ local visitBtn = createOrnateButton(actionRow, "VISIT FLOOR", 1, true, function(
 end)
 
 local assignBtn = createOrnateButton(actionRow, "ASSIGN SQUAD", 2, false, function()
-	local maxAllowed = getMaxAllowedFloor()
-	if selected > maxAllowed then
-		lastFeedback = string.format("Cannot assign squad to locked Floor %d!", selected)
-		Kit.Notify.Push("warn", lastFeedback :: string)
-		render()
-		return
-	end
 	request("ASSIGN", selected)
 end)
 local recallBtn = createOrnateButton(actionRow, "RECALL SQUAD", 3, false, function()
@@ -1047,53 +1023,28 @@ render = function()
 	-- The onboarding guide reads this: while a trip is on its way it stops holding the player to a control.
 	panel:SetAttribute("TowerPending", pending ~= nil)
 	local goFloorText = string.format("GO TO FLOOR %d", selected)
-	local sendSquadText = string.format("SEND SQUAD · F%d", selected)
-	local stationedHereText = string.format("SQUAD ON F%d", selected)
+	local canAssign = selected <= getMaxAllowedFloor("ASSIGN") and not isSelectedLocked
+	assignBtn.Interactable = canAssign
+	assignBtn.Selectable = canAssign
+	assignBtn.TextColor3 = if canAssign then C.TextWhite else C.TextMuted
+	assignBtn.Text = if not canAssign then string.format("CLEAR F%d FIRST", selected)
+		elseif assignedFloor == selected then string.format("SQUAD ON F%d", selected)
+		else string.format("SEND SQUAD · F%d", selected)
+	visitBtn.Text = if isSelectedLocked then "LOCKED"
+		elseif visitingFloor == selected then "RETURN TO HUB" else goFloorText
 	if selectorMode == "ASSIGN" then
 		assignBtn.LayoutOrder = 1
 		recallBtn.LayoutOrder = 2
 		viewBtn.LayoutOrder = 3
 		visitBtn.LayoutOrder = 4
-
-		if isSelectedLocked then
-			assignBtn.Text = "LOCKED"
-			visitBtn.Text = "LOCKED"
-		elseif assignedFloor == selected then
-			assignBtn.Text = stationedHereText
-			visitBtn.Text = if visitingFloor == selected and visitingFloor > 0 then "RETURN TO HUB" else goFloorText
-		else
-			assignBtn.Text = sendSquadText
-			visitBtn.Text = if visitingFloor == selected and visitingFloor > 0 then "RETURN TO HUB" else goFloorText
-		end
-
-		recallBtn.Text = "RECALL SQUAD"
-		recallBtn.Visible = (assignedFloor ~= nil)
-		viewBtn.Text = "VIEW SQUAD"
-		viewBtn.Visible = (assignedFloor ~= nil)
-		visitBtn.Visible = true
 	else
 		visitBtn.LayoutOrder = 1
 		assignBtn.LayoutOrder = 2
 		recallBtn.LayoutOrder = 3
 		viewBtn.LayoutOrder = 4
-
-		if isSelectedLocked then
-			visitBtn.Text = "LOCKED"
-			assignBtn.Text = "LOCKED"
-		elseif visitingFloor == selected and visitingFloor > 0 then
-			visitBtn.Text = "RETURN TO HUB"
-			assignBtn.Text = if assignedFloor == selected then stationedHereText else sendSquadText
-		else
-			visitBtn.Text = goFloorText
-			assignBtn.Text = if assignedFloor == selected then stationedHereText else sendSquadText
-		end
-
-		recallBtn.Text = "RECALL SQUAD"
-		recallBtn.Visible = (assignedFloor ~= nil)
-		viewBtn.Text = "VIEW SQUAD"
-		viewBtn.Visible = (assignedFloor ~= nil)
-		visitBtn.Visible = true
 	end
+	recallBtn.Visible = assignedFloor ~= nil
+	viewBtn.Visible = assignedFloor ~= nil
 
 	local visibleButtons = {}
 	for _, b in ipairs({ visitBtn, assignBtn, recallBtn, viewBtn }) do
@@ -1155,12 +1106,12 @@ local function openSelector(mode: string?)
 
 	if selectorMode == "ASSIGN" then
 		titleLabel.Text = "ASSIGN SQUAD · 50 FLOORS"
-		subtitleLabel.Text = "Choose an unlocked floor to station your squad for autonomous farming"
+		subtitleLabel.Text = "Choose a cleared floor to station your squad"
 		updateTitleIcon("Squad")
 		if selfState and selfState.SquadAssignment and selfState.SquadAssignment > 0 then
 			selected = selfState.SquadAssignment
 		else
-			selected = getMaxAllowedFloor()
+			selected = math.max(1, getMaxAllowedFloor("ASSIGN"))
 		end
 	else
 		titleLabel.Text = "INFINITE TOWER · 50 FLOORS"

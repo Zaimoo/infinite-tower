@@ -497,11 +497,10 @@ local function handleRequest(player: Player,r: any,serverInitiated: boolean?,spa
 					return
 				end
 			end
-			local maxAllowed = math.max(1, profile.MaxFloorReached or ((profile.HighestClearedFloor or 0) + 1))
-			if id > maxAllowed then
-				reject('FLOOR_LOCKED')
-				return
-			end
+		end
+		if id > Policy.FloorLimit(r.Action, profile, bypass, TowerFloorConfig.FloorCount) then
+			reject(if r.Action == "ASSIGN" then "FLOOR_NOT_CLEARED" else "FLOOR_LOCKED")
+			return
 		end
 	end
 	if r.Action=="ASSIGN" and s.SquadAssignment==id and s.SquadSize>0 then saveResult(s,r.RequestId,fp,reply(player,r.RequestId,"COMMITTED"));return end

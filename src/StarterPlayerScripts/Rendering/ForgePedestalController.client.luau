@@ -140,7 +140,6 @@ type PedestalVisual = {
 }
 
 local activePedestals: { [Model]: PedestalVisual } = {}
-local pendingPedestals: { [Model]: boolean } = {}
 local localRollEndAt = 0
 
 type PreparedPrefab = {
@@ -236,19 +235,20 @@ local function getWeaponModelBuilder(): any
 	return cachedBuilder
 end
 
-local function cloneRawWeaponModel(modelAssetId: string, waitTime: number?): Model?
+local function cloneRawWeaponModel(modelAssetId: string): Model?
 	local builder = getWeaponModelBuilder()
 	if builder and builder.IsGildedTemplate and builder.IsGildedTemplate(modelAssetId) then
 		return builder.CloneOrBuildPrefab(modelAssetId)
 	end
-	local weapons = getWeaponsFolder(waitTime)
-	if not weapons then
-		return nil
-	end
-	local source = weapons:FindFirstChild(modelAssetId)
-		or (if waitTime then weapons:WaitForChild(modelAssetId, waitTime) else nil)
-	if source and source:IsA("Model") and source:FindFirstChildWhichIsA("BasePart", true) then
-		return source:Clone()
+	local weapons = getWeaponsFolder()
+	local source = weapons and weapons:FindFirstChild(modelAssetId)
+	if source and source:IsA("Model") then
+		-- A prefab's invisible handle can replicate before its mesh. Never cache a handle-only copy.
+		for _, part in source:GetDescendants() do
+			if part:IsA("BasePart") and part.Transparency < 0.98 then
+				return source:Clone()
+			end
+		end
 	end
 	return nil
 end
@@ -348,12 +348,12 @@ local function collectEmitters(model: Model): { ParticleEmitter }
 end
 
 -- Builds and caches a showcase-ready template for `modelAssetId` so subsequent pedestal clones are instant.
-local function getOrBuildPreparedPrefab(modelAssetId: string, waitTime: number?): PreparedPrefab?
+local function getOrBuildPreparedPrefab(modelAssetId: string): PreparedPrefab?
 	local existing = preparedCache[modelAssetId]
 	if existing then
 		return existing
 	end
-	local raw = cloneRawWeaponModel(modelAssetId, waitTime)
+	local raw = cloneRawWeaponModel(modelAssetId)
 	if not raw then
 		return nil
 	end
@@ -383,8 +383,7 @@ task.spawn(function()
 		if not (src and src:IsA("Model") and src:FindFirstChildWhichIsA("BasePart", true)) then
 			return
 		end
-		preloadedIds[modelAssetId] = true
-		getOrBuildPreparedPrefab(modelAssetId, nil)
+		preloadedIds[modelAssetId] = getOrBuildPreparedPrefab(modelAssetId) ~= nil
 	end
 
 	-- Pass 1: warm all 84 Open Forge catalog weapons in small non-blocking batches + PreloadAsync GPU assets
@@ -1272,7 +1271,7 @@ local function applyTierHighlight(cloned: Model, tier: number, targetColor: Colo
 	end
 end
 
-local function queueWeaponClone(state: PedestalVisual, seed: ArtifactCatalog.ArtifactSeed, templateId: string, revealImmediately: boolean)
+local function queueWeaponClone(state: PedestalVisual, seed: ArtifactCatalog.ArtifactSeed, templateId: string)
 	destroyPendingWeapon(state)
 	state.TemplateId = templateId
 	state.LoadToken += 1
@@ -1280,45 +1279,9 @@ local function queueWeaponClone(state: PedestalVisual, seed: ArtifactCatalog.Art
 	local tier = state.TargetTier
 	local targetColor = state.TargetColor
 
-	-- Fast synchronous path: when the background warmup cache already holds this weapon, clone it
-	-- instantly on frame 0 with zero yield, zero bounding-box recompute, and zero reveal hitch!
-	local cached = preparedCache[seed.ModelAssetId]
-	if cached then
-		local cloned = cached.Template:Clone()
-		applyTierHighlight(cloned, tier, targetColor)
-		state.PendingWeaponModel = cloned
-		state.PendingHalfHeight = cached.HalfHeight
-		state.PendingBaseScale = cached.BaseScale
-		state.PendingEmitters = collectEmitters(cloned)
-		state.LoadingTemplateId = ""
-		if revealImmediately and state.AnimPhase == "IDLE" then
-			revealPedestalWeapon(state, false)
-		elseif state.AnimPhase == "ROLLING" and os.clock() >= state.RollEndAt then
-			revealPedestalWeapon(state, true)
-		end
-		return
-	end
-
-	-- Cold fallback (only if player rolls in the first moment after join before warmup finishes)
 	state.LoadingTemplateId = templateId
-	task.spawn(function()
-		local entry = getOrBuildPreparedPrefab(seed.ModelAssetId, 5)
-		if not entry then
-			if state.LoadToken == myToken then
-				state.LoadingTemplateId = ""
-				if state.AnimPhase == "ROLLING" or state.AnimPhase == "QUEUED" then
-					destroyRollCore(state)
-					state.AnimPhase = "IDLE"
-				end
-			end
-			return
-		end
-		pcall(function()
-			ContentProvider:PreloadAsync({ entry.Template })
-		end)
-		if state.LoadToken ~= myToken or state.TemplateId ~= templateId or not state.Pedestal.Parent then
-			return
-		end
+	local function install(entry: PreparedPrefab)
+		if state.LoadToken ~= myToken then return end
 		local cloned = entry.Template:Clone()
 		applyTierHighlight(cloned, tier, targetColor)
 		state.PendingWeaponModel = cloned
@@ -1327,10 +1290,28 @@ local function queueWeaponClone(state: PedestalVisual, seed: ArtifactCatalog.Art
 		state.PendingEmitters = collectEmitters(cloned)
 		state.LoadingTemplateId = ""
 
-		if revealImmediately and state.AnimPhase == "IDLE" then
-			revealPedestalWeapon(state, false)
-		elseif state.AnimPhase == "ROLLING" and os.clock() >= state.RollEndAt then
+		-- The roll may already have timed out, or a previous offer may still be revealing.
+		if state.AnimPhase == "ROLLING" and os.clock() >= state.RollEndAt then
 			revealPedestalWeapon(state, true)
+		elseif state.AnimPhase ~= "QUEUED" and state.AnimPhase ~= "ROLLING" then
+			revealPedestalWeapon(state, false)
+		end
+	end
+	local cached = preparedCache[seed.ModelAssetId]
+	if cached then
+		install(cached)
+		return
+	end
+	task.spawn(function()
+		local retryDelay = 0.25
+		while state.LoadToken == myToken do
+			local entry = getOrBuildPreparedPrefab(seed.ModelAssetId)
+			if entry then
+				install(entry)
+				return
+			end
+			task.wait(retryDelay)
+			retryDelay = math.min(5, retryDelay * 2)
 		end
 	end)
 end
@@ -1348,7 +1329,7 @@ local function refreshPedestalVisual(state: PedestalVisual)
 	if inRollSequence then
 		-- If TemplateId replicated slightly after RollBatchSeq, swap the pending clone without disrupting roll timing!
 		if not alreadyLoaded and not alreadyLoading then
-			queueWeaponClone(state, seed, templateId, false)
+			queueWeaponClone(state, seed, templateId)
 		end
 		return
 	end
@@ -1361,7 +1342,7 @@ local function refreshPedestalVisual(state: PedestalVisual)
 		return
 	end
 
-	queueWeaponClone(state, seed, templateId, true)
+	queueWeaponClone(state, seed, templateId)
 end
 
 -- Starts a sequential 1-by-1 rolling animation across all unlocked pedestals of `forge`:
@@ -1438,7 +1419,7 @@ local function startSequentialForgeRoll(forge: Model)
 			state.CrackFired = false
 			state.LastBoltAt = 0
 			-- Force a fresh clone even if the exact same TemplateId rolled again
-			queueWeaponClone(state, seed, templateId, false)
+			queueWeaponClone(state, seed, templateId)
 		else
 			state.AnimPhase = "IDLE"
 		end
@@ -1452,6 +1433,7 @@ local function detachPedestal(pedestal: Model)
 		return
 	end
 	activePedestals[pedestal] = nil
+	state.LoadToken += 1
 	for _, conn in state.Connections do
 		conn:Disconnect()
 	end
@@ -1466,14 +1448,14 @@ local function detachPedestal(pedestal: Model)
 end
 
 local function attachPedestal(pedestal: Model)
-	if activePedestals[pedestal] or pendingPedestals[pedestal] then
+	local root = pedestal:FindFirstChild("PedestalRoot")
+	local anchor = root and root:FindFirstChild("DisplayAnchor")
+	local existing = activePedestals[pedestal]
+	if existing and existing.Anchor == anchor then
 		return
 	end
-	pendingPedestals[pedestal] = true
-	local root = pedestal:FindFirstChild("PedestalRoot") or pedestal:WaitForChild("PedestalRoot", 15)
-	local anchor = if root then (root:FindFirstChild("DisplayAnchor") or root:WaitForChild("DisplayAnchor", 15)) else nil
-	pendingPedestals[pedestal] = nil
-	if activePedestals[pedestal] or not pedestal:IsDescendantOf(Workspace) then
+	if existing then detachPedestal(pedestal) end
+	if not pedestal:IsDescendantOf(Workspace) then
 		return
 	end
 	if not (root and root:IsA("BasePart") and anchor and anchor:IsA("Attachment")) then
@@ -1651,8 +1633,9 @@ local function attachPedestal(pedestal: Model)
 	table.insert(state.Connections, pedestal.Destroying:Connect(function()
 		detachPedestal(pedestal)
 	end))
-	table.insert(state.Connections, pedestal.AncestryChanged:Connect(function()
-		if not pedestal:IsDescendantOf(Workspace) then
+	table.insert(state.Connections, anchor.AncestryChanged:Connect(function()
+		if not anchor:IsDescendantOf(pedestal) or not pedestal:IsDescendantOf(Workspace) then
+			if activePedestals[pedestal] ~= state then return end
 			detachPedestal(pedestal)
 		end
 	end))

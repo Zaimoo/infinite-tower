@@ -227,7 +227,11 @@ local function selectLesson(profile: any, context: Context): Lesson?
 		end
 	end
 	if open(Config.Clear) then
-		if context.Floor == 1 then return Config.Clear end
+		if context.Floor == 1 then
+			if available(Config.Overdrive) then return Config.Overdrive end
+			if available(Config.Recall) then return Config.Recall end
+			return Config.Clear
+		end
 		return if atHub then Config.Visit else nil
 	end
 	-- v4: the first relic is a core step. Carrying it is handled above; here it still lies on the

@@ -885,6 +885,8 @@ local function refresh()
 				object = topCloseButton()
 				if object then stepLabel = "Close this" end
 			end
+		elseif (goal.Id == "Overdrive" or goal.Id == "Recall") and Store.PlayerFloorId == 1 then
+			object = control(playerGui, goal.Id .. "RailButton") or control(playerGui, goal.Id .. "Button")
 		elseif goal.Id == "Clear" and Store.PlayerFloorId == 1 then
 			local state = _G.ClientCombatState
 			local boss = state and state.FloorBoss
