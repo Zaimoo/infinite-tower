@@ -7,15 +7,15 @@ local RenderHelper     = require(BaseOverhaul:WaitForChild("LeaderboardRenderHel
 
 local Renderer = {}
 
-local nextRefreshAt   = os.clock() + Config.BOARD_REFRESH
-local lastUpdateEpoch = os.time()
-local renderQueued    = false
+local refreshNow: (() -> ())? = nil
+local renderQueued = false
 
 local function getAllScreenParts(): { BasePart }
 	return RenderHelper.ResolveScreenParts("AvxsedDonatedWS", "ScreenDonated")
 end
 
-function Renderer.FullRender()
+-- Redraws the board from the last fetched page plus live values (no store access).
+local function render()
 	local top = DataStoreModule.GetSortedTop(Config.MAX_BOARD_ROWS)
 
 	local ids = table.create(#top)
@@ -36,48 +36,42 @@ function Renderer.FullRender()
 		Utils.getAvatarThumb,
 		Utils.formatRobux
 	)
-
-	nextRefreshAt   = os.clock() + Config.BOARD_REFRESH
-	lastUpdateEpoch = os.time()
 end
 
+-- One scheduled refresh: read the store's top page once, then redraw. Returns whether the read worked.
+local function refresh(): boolean
+	local fetched = DataStoreModule.FetchTop(Config.MAX_BOARD_ROWS)
+	render()
+	return fetched
+end
+
+-- Admin refresh: re-reads the store now and restarts the shared countdown.
+function Renderer.FullRender()
+	if refreshNow then
+		refreshNow()
+	end
+end
+
+-- A purchase redraws at once so the donor sees it, from the cached page and live totals only
+-- (no store read); the store is still read only on the shared 5-minute cadence.
 function Renderer.QueueRender()
 	if renderQueued then return end
 	renderQueued = true
 	task.delay(0.5, function()
 		renderQueued = false
-		Renderer.FullRender()
+		render()
 	end)
 end
 
-function Renderer.Tick()
-	local secsLeft = math.max(0, math.floor(nextRefreshAt - os.clock()))
-	local screenParts = getAllScreenParts()
-	RenderHelper.TickFooter(screenParts, secsLeft, lastUpdateEpoch)
+function Renderer.Tick(secsLeft: number, lastUpdateEpoch: number?)
+	RenderHelper.TickFooter(getAllScreenParts(), secsLeft, lastUpdateEpoch)
 end
 
 function Renderer.Start()
 	DataStoreModule.SetOnChangedCallback(function(_uid, _amt)
 		Renderer.QueueRender()
 	end)
-
-	task.spawn(function()
-		task.wait(1)
-		Renderer.FullRender()
-		task.wait(2)
-		Renderer.FullRender()
-		while true do
-			task.wait(Config.BOARD_REFRESH)
-			Renderer.FullRender()
-		end
-	end)
-
-	task.spawn(function()
-		while true do
-			task.wait(Config.TICK_INTERVAL)
-			Renderer.Tick()
-		end
-	end)
+	refreshNow = RenderHelper.StartSchedule("Donated", refresh, Renderer.Tick)
 end
 
 return Renderer

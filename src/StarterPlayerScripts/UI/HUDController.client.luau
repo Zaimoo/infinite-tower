@@ -2107,6 +2107,11 @@ local function refreshPanels(touched: { [string]: boolean }?)
 	-- Note: SynthesisController and PromotionController fetch STATE on Open()
 	-- and reconcile on COMMIT. Do NOT auto-refresh them on ProfileDeltaSyncEvent
 	-- as it fires continuously (every 3s passive gold tick, combat) and causes network/render lag.
+	-- Their Gold chips read the cached profile, so repainting those costs no request.
+	if not touched or touched.Currencies then
+		if synthesisController and synthesisController:IsOpen() then synthesisController:RenderGold() end
+		if promotionController and promotionController:IsOpen() then promotionController:RenderGold() end
+	end
 	if forgeController and forgeController.Root and forgeController.Root.Visible and ProfileDelta.Affects(touched, PANEL_IGNORES.Forge) then
 		forgeController:Refresh()
 	end

@@ -6,8 +6,10 @@
 --
 -- Weekly boards: one OrderedDataStore per ISO week and board ("NotorietyThefts_2026W47"), key =
 -- user id, value = that week's total. Totals are written for changed players every 60 s and when
--- they leave (not on every act, to stay inside the write budget); one loop reads the top 10 of each
--- every 60 s and pushes them to every client (NewsRemotes.Boards). Studio uses its own scope.
+-- they leave (not on every act, to stay inside the write budget). Each board reads its top 10 once
+-- per LeaderboardRules.REFRESH_INTERVAL (5 min, the same cadence as the world monuments, staggered
+-- with them) and pushes both boards to every client (NewsRemotes.Boards); a failed read keeps the
+-- last good rows. Studio uses its own scope.
 -- DataManager calls Refresh once a profile loads and Forget before it drops one.
 
 local DataStoreService = game:GetService("DataStoreService")
@@ -15,6 +17,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local LeaderboardRules = require(ReplicatedStorage.Shared.Util.LeaderboardRules)
 local NotorietyRules = require(ReplicatedStorage.Shared.Util.NotorietyRules)
 
 export type Dependencies = {
@@ -29,6 +32,7 @@ local names: { [number]: string } = {}
 local boards: any = { Week = "", Thieves = {}, Hunters = {} }
 
 local BOARD_SIZE = 10
+local FLUSH_INTERVAL = 60 -- changed weekly totals are written this often (reads follow LeaderboardRules)
 local SCOPE = if RunService:IsStudio() then "STUDIO" else "global"
 
 local function storeFor(board: string, week: string): OrderedDataStore?
@@ -149,14 +153,16 @@ local function nameOf(userId: number): string
 	return names[userId]
 end
 
-local function readBoard(board: string, week: string): { any }
-	local rows = {}
+-- This week's top rows, or nil when the read failed (the caller keeps the last good rows).
+local function readBoard(board: string, week: string): { any }?
 	local store = storeFor(board, week)
-	if not store then return rows end
-	local ok, pages = pcall(function() return store:GetSortedAsync(false, BOARD_SIZE) end)
-	if not ok or not pages then return rows end
-	local okPage, page = pcall(function() return pages:GetCurrentPage() end)
-	if not okPage or type(page) ~= "table" then return rows end
+	if not store then return nil end
+	local ok, page = pcall(function() return store:GetSortedAsync(false, BOARD_SIZE):GetCurrentPage() end)
+	if not ok or type(page) ~= "table" then
+		warn(`[NotorietyService] {board} board read failed, keeping last rows:`, page)
+		return nil
+	end
+	local rows = {}
 	for rank, entry in page do
 		local userId = tonumber(entry.key)
 		if userId then
@@ -166,10 +172,18 @@ local function readBoard(board: string, week: string): { any }
 	return rows
 end
 
-local function refreshBoards()
-	local week = NotorietyRules.WeekKey(os.time())
-	boards = { Week = week, Thieves = readBoard("Thefts", week), Hunters = readBoard("Hunts", week) }
-	if deps then deps.PushBoards(boards) end
+-- Reads one board on the shared leaderboard cadence, staggered against the other boards.
+local function runBoard(board: string, field: string, kind: LeaderboardRules.RefreshKind)
+	task.wait(LeaderboardRules.FirstRefreshDelay(kind))
+	while true do
+		local week = NotorietyRules.WeekKey(os.time())
+		local rows = readBoard(board, week)
+		local nextBoards = if boards.Week == week then table.clone(boards) else { Week = week, Thieves = {}, Hunters = {} }
+		if rows then nextBoards[field] = rows end
+		boards = nextBoards
+		if deps then deps.PushBoards(boards) end
+		task.wait(LeaderboardRules.REFRESH_INTERVAL)
+	end
 end
 
 function NotorietyService.Boards(): any
@@ -188,14 +202,13 @@ function NotorietyService.Init(dependencies: Dependencies)
 	for _, player in Players:GetPlayers() do bind(player) end
 	Players.PlayerAdded:Connect(bind)
 	task.spawn(function()
-		task.wait(5)
-		refreshBoards()
 		while true do
-			task.wait(60)
+			task.wait(FLUSH_INTERVAL)
 			for player in dirty do flush(player) end
-			refreshBoards()
 		end
 	end)
+	task.spawn(runBoard, "Thefts", "Thieves", "Thieves")
+	task.spawn(runBoard, "Hunts", "Hunters", "Hunters")
 end
 
 return NotorietyService

@@ -145,9 +145,9 @@ function LeaderboardRenderHelper.RenderScreenCards(
 	end
 end
 
-function LeaderboardRenderHelper.TickFooter(screenParts: { BasePart }, secsLeft: number, lastUpdateEpoch: number)
-	local lastUpdateStr = os.date("%I:%M %p", lastUpdateEpoch)
-	local text = string.format("Update In %d sec, Last Update %s", secsLeft, lastUpdateStr)
+function LeaderboardRenderHelper.TickFooter(screenParts: { BasePart }, secsLeft: number, lastUpdateEpoch: number?)
+	local lastUpdateStr = if lastUpdateEpoch then os.date("%I:%M %p", lastUpdateEpoch) else nil
+	local text = LeaderboardRules.FooterText(secsLeft, lastUpdateStr)
 	for _, screenPart in ipairs(screenParts) do
 		local surfaceGui = screenPart:FindFirstChild("SurfaceGui")
 		local holder = surfaceGui and surfaceGui:FindFirstChild("Holder")
@@ -158,6 +158,54 @@ function LeaderboardRenderHelper.TickFooter(screenParts: { BasePart }, secsLeft:
 			updateLabel.Text = text
 		end
 	end
+end
+
+LeaderboardRenderHelper.TICK_INTERVAL = 1 -- footer countdown and live card values
+
+-- Runs one board on the shared cadence: `refresh` (read the store, then redraw) first fires
+-- LeaderboardRules.FirstRefreshDelay(kind) after start, then every REFRESH_INTERVAL; `tick` runs
+-- every TICK_INTERVAL with the seconds left and the time of the last successful read (nil before
+-- one). `refresh` returns whether the store read succeeded; a failed read still redraws from the
+-- last good page and waits for the next interval. Returns `refreshNow` for admin refreshes, which
+-- redraws at once and restarts the countdown (overlapping calls are dropped).
+function LeaderboardRenderHelper.StartSchedule(
+	kind: LeaderboardRules.RefreshKind,
+	refresh: () -> boolean,
+	tick: (secsLeft: number, lastUpdateEpoch: number?) -> ()
+): () -> ()
+	local nextAt = os.clock() + LeaderboardRules.FirstRefreshDelay(kind)
+	local lastUpdateEpoch: number? = nil
+	local busy = false
+
+	local function refreshNow()
+		if busy then
+			return
+		end
+		busy = true
+		nextAt = os.clock() + LeaderboardRules.REFRESH_INTERVAL
+		local ok, fetched = pcall(refresh)
+		busy = false
+		if not ok then
+			warn("[Leaderboards] " .. kind .. " refresh failed:", fetched)
+		elseif fetched then
+			lastUpdateEpoch = os.time()
+		end
+	end
+
+	task.spawn(function()
+		while true do
+			if os.clock() >= nextAt then
+				refreshNow()
+			end
+			local ok, err = pcall(tick, math.max(0, nextAt - os.clock()), lastUpdateEpoch)
+			if not ok then
+				warn("[Leaderboards] " .. kind .. " tick failed:", err)
+			end
+			task.wait(LeaderboardRenderHelper.TICK_INTERVAL)
+		end
+	end)
+
+	return refreshNow
 end
 
 return LeaderboardRenderHelper
