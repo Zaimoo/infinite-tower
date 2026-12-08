@@ -1080,11 +1080,11 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 			Width = layout.EventWidth,
 			Height = layout.EventHeight,
 		}) else nil,
-		-- Running potion boosts (GDD §4.9), beside the currency bar (or cleanly above on narrow screens).
+		-- Running potion boosts (GDD §4.9): compact cards beside the currency bar (or above it on narrow screens).
 		Boosts = if not modalFocus and profile then e(BoostStrip.Strip, {
 			Left = layout.BoostLeft,
 			Bottom = layout.BoostBottom,
-			MaxWidth = math.max(160, (if layout.Narrow then screen.X - L.Edge else layout.Rects.Event.X - 8) - layout.BoostLeft),
+			MaxWidth = layout.BoostMaxWidth,
 			Profile = profile,
 			OnActivated = function() if _G.OpenBackpack then _G.OpenBackpack("Potions") end end,
 		}) else nil,
@@ -1095,6 +1095,7 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 			Width = layout.PowerWidth,
 			Height = layout.PowerHeight,
 			Bottom = layout.PowerBottom,
+			TooltipMaxWidth = layout.Rects.Power.X - L.Edge - 8,
 		}) else nil,
 		-- Screens and the Pit tabs render above the building screens; the zones above stay behind them.
 		Overlay = ReactRoblox.createPortal({

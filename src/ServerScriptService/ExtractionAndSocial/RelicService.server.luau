@@ -74,7 +74,7 @@ local BASE_WALKSPEED = 16.0
 local BASE_JUMPPOWER = 50.0
 local FUMBLE_STUN_SECONDS = 1.0
 local FUMBLE_OWNER_LOCK_SECONDS = 5.0
-local HEART_ARCHON_CHANCE = 0.10 -- Hearts drop from Alphas now, so a free Exalted Archon stays a rare jackpot
+local HEART_ARCHON_CHANCE = 0.10 -- Hearts drop from Alphas now, so a free Legendary Archon stays a rare jackpot
 
 local Tower = require(script.Parent.Parent.Core.TowerFloorService)
 Tower.Init()
@@ -526,6 +526,9 @@ function RelicService.TryPickupRelic(player: Player, relic: ActiveRelic, silentF
 	end
 	if dm.ReportMilestone then dm.ReportMilestone(player, "PickedUpRelic") end
 	Tower.BroadcastAt(RelicStateRemote, relic, relic.RelicId, relic.TierId, "PICKUP", player.UserId, 0)
+	if relic.TrainingFor == player.UserId and _G.RivalLesson and _G.RivalLesson.OnRelicPickedUp then
+		_G.RivalLesson.OnRelicPickedUp(player, relic.RelicId)
+	end
 	return true
 end
 
@@ -828,7 +831,7 @@ local function bankSatchel(carrier: Player, event: string): boolean
 			table.insert(bankedReports, stolen)
 		end
 
-		-- Apex Cores / Calamity Heart: Heart news + small chance of a free Exalted Archon
+		-- Apex Cores / Calamity Heart: Heart news + small chance of a free Legendary Archon
 		if spec.BaseTierId == "CALAMITY_HEART" and dm.PostNews then
 			dm.PostNews({ Kind = "HEART_BANKED", ActorUserId = carrier.UserId, ActorName = carrier.DisplayName, ItemName = spec.DisplayName })
 		end

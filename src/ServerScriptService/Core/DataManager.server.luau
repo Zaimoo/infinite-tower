@@ -54,6 +54,12 @@ local ProfileMigrations = require(script.Parent:WaitForChild("ProfileMigrations"
 local ProfilePersistence = require(script.Parent:WaitForChild("ProfilePersistence"))
 local ForgeTransactions = require(script.Parent:WaitForChild("ForgeTransactions"))
 local TowerFloorService = require(script.Parent:WaitForChild("TowerFloorService"))
+local TowerActionLock = require(Shared:WaitForChild("Util"):WaitForChild("TowerActionLock"))
+-- The Master's floor from the server's own tower state (0 in the hub and on plots); hub-only remotes ask this.
+local function towerFloorOf(player: Player): number
+	local state = TowerFloorService.GetState(player)
+	return if state and type(state.FloorId) == "number" then state.FloorId else 0
+end
 local RaidConfig = require(Shared:WaitForChild("Config"):WaitForChild("RaidConfig"))
 local TowerFloorConfig = require(Shared:WaitForChild("Config"):WaitForChild("TowerFloorConfig"))
 local SettingsConfig = require(Shared:WaitForChild("Config"):WaitForChild("SettingsConfig"))
@@ -313,7 +319,7 @@ export type PlayerProfile = {
 	HeroBannerPity: number?,
 	HeroPermanentPity: number?,
 	HeroLimitedPity: number?,
-	HeroLimitedFeaturedGuarantee: boolean?, -- 50/50 lost: the next A Star's Arrival pity is the featured hero
+	HeroLimitedFeaturedGuarantee: boolean?, -- retired: the A Star's Arrival 50/50 was removed; stripped on load
 	RiftLuresOwned: number?,
 	Heroes: { [string]: HeroInstance },
 	DeployedSquadOrder: { string },
@@ -559,9 +565,8 @@ local function createDefaultPlayerProfile(): PlayerProfile
 		ArtifactBannerPity = 0,
 		ArtifactBanner10Pity = 0,
 		HeroBannerPity = 0,
-		HeroPermanentPity = 0, -- Call of the Rift: Exalted+ hero guaranteed at HeroCatalog.PermanentBanner.MaxPity
-		HeroLimitedPity = 0, -- A Star's Arrival: Exalted+ hero guaranteed at HeroCatalog.LimitedBanner.MaxPity
-		HeroLimitedFeaturedGuarantee = false, -- 50/50: set when an Exalted+ pull is not the featured hero
+		HeroPermanentPity = 0, -- Call of the Rift: Legendary+ hero guaranteed at HeroCatalog.PermanentBanner.MaxPity
+		HeroLimitedPity = 0, -- A Star's Arrival: Legendary+ hero guaranteed at HeroCatalog.LimitedBanner.MaxPity
 
 		Heroes = {
 			[gideUUID] = gideHero,
@@ -770,8 +775,8 @@ function DataManager.SyncProfile(player: Player, progressionOnly: boolean?)
 	profile.ArtifactBannerPity = math.max(0, math.floor(profile.ArtifactBannerPity))
 	if type(profile.ArtifactBanner10Pity) ~= "number" then profile.ArtifactBanner10Pity = 0 end
 	profile.ArtifactBanner10Pity = math.clamp(math.floor(profile.ArtifactBanner10Pity), 0, 9)
-	-- 50/50 rule (added with Exalted+ hero pity): older profiles have no flag yet.
-	if type(profile.HeroLimitedFeaturedGuarantee) ~= "boolean" then profile.HeroLimitedFeaturedGuarantee = false end
+	-- The A Star's Arrival 50/50 (and its guaranteed-Astrea pity) was removed: drop the old flag from saves.
+	profile.HeroLimitedFeaturedGuarantee = nil
 
 	-- Auto-migrate legacy SQUAD assignments or DeployedSquadOrder into the open squad slots
 	local openSlots = DataManager.MaxSquadSlots(profile)
@@ -1107,9 +1112,6 @@ function DataManager.RollSummons(player: Player, bannerId: string, count: number
 	local banner = if isLimited then HeroCatalog.LimitedBanner else HeroCatalog.PermanentBanner
 	local bannerKey = isLimited and "HeroLimitedPity" or "HeroPermanentPity"
 	local pityTier = banner.PityMinTier or 5
-	local featuredId = banner.FeaturedHeroId or banner.HeroesByStar[banner.MaxStar]
-	-- Economy Step 10: with BannerSoftPity on, every Exalted+ hit on A Star's Arrival is a 50/50 for the featured hero.
-	local fair5050 = isLimited and BannerFairness.Featured5050(banner)
 
 	if profile.HeroPermanentPity == nil then profile.HeroPermanentPity = profile.HeroBannerPity or 0 end
 	if profile.HeroLimitedPity == nil then profile.HeroLimitedPity = 0 end
@@ -1127,29 +1129,16 @@ function DataManager.RollSummons(player: Player, bannerId: string, count: number
 		local hero: HeroInstance
 		local tier: number
 
-		if currentPity >= banner.MaxPity and isLimited and profile.HeroLimitedFeaturedGuarantee then
-			-- 50/50 lost last time: this pity pull is the featured hero.
-			uuid, hero = DataManager.CreateHeroFromSeed(featuredId)
-			tier = banner.MaxStar
-		else
-			-- Hard pity: an Exalted or better hero, split by the luck-boosted rates of those tiers. Otherwise the 10th
-			-- pull of a 10x is forced to Rare or better if the first nine were not.
-			local floorTier = if currentPity >= banner.MaxPity then pityTier
-				elseif count == 10 and pull == count and bestTier < tenPullFloor then tenPullFloor
-				else nil
-			local rates: { number }
-			tier, rates = rollBannerTier(banner, luck, floorTier, currentPity)
-			if fair5050 and tier >= pityTier then
-				tier = BannerFairness.ResolveExalted(banner, rates, profile.HeroLimitedFeaturedGuarantee == true, math.random(), math.random())
-			end
-			uuid, hero = bannerHeroForTier(banner, tier)
-		end
+		-- Hard pity: a Legendary or better hero, split by the luck-boosted rates of those tiers. Otherwise the 10th
+		-- pull of a 10x is forced to Rare or better if the first nine were not. No banner has a 50/50 or a
+		-- guaranteed featured hero: the featured hero only ever comes from its own rate.
+		local floorTier = if currentPity >= banner.MaxPity then pityTier
+			elseif count == 10 and pull == count and bestTier < tenPullFloor then tenPullFloor
+			else nil
+		tier = rollBannerTier(banner, luck, floorTier, currentPity)
+		uuid, hero = bannerHeroForTier(banner, tier)
 		if tier >= pityTier then
-			profile[bannerKey] = 0 -- any Exalted+ hero, natural or pity, resets the counter
-			if isLimited then
-				-- 50/50: an Exalted+ hero that is not the featured one guarantees the featured hero at the next pity.
-				profile.HeroLimitedFeaturedGuarantee = hero.TemplateId ~= featuredId
-			end
+			profile[bannerKey] = 0 -- any Legendary+ hero, natural or pity, resets the counter
 		end
 		bestTier = math.max(bestTier, tier)
 
@@ -1191,6 +1180,11 @@ RequestSummonFunc.OnServerInvoke = function(player: Player, arg1: any, arg2: any
 
 	if not validateCallerPlotOwnership(player, targetPlot) then
 		return { Success = false, Message = "Plot ownership validation failed" }
+	end
+	-- Gem summons are hub-only (TowerActionLock): the server's floor, never the client's gate.
+	local summonOk, summonLockMessage, summonLockCode = TowerActionLock.Check("SUMMON", towerFloorOf(player))
+	if not summonOk then
+		return { Success = false, Message = summonLockMessage, Code = summonLockCode }
 	end
 	local nowSummon = os.clock()
 	if nowSummon - (lastSummonRequest[player] or -math.huge) < 0.4 then
@@ -1245,7 +1239,7 @@ RequestSummonFunc.OnServerInvoke = function(player: Player, arg1: any, arg2: any
 	DataManager.SyncProfile(player)
 	OnboardingService.Report(player, "HeroSummoned")
 	if isLimited then OnboardingService.Report(player, "LimitedSummoned") end
-	-- A Legendary or Mythical hero is server news (B3); a ten-pull's legends merge into one headline.
+	-- An Exalted or Mythical hero is server news (B3); a ten-pull's legends merge into one headline.
 	for _, hero in summonedList do
 		if (hero.Rarity or 1) >= 6 then
 			NewsService.Post({ Kind = "BIG_PULL", ActorUserId = player.UserId, ActorName = player.DisplayName,
@@ -1319,10 +1313,12 @@ WishlistSparkFunc.OnServerInvoke = function(player: Player, action: any, heroId:
 	lastWishlistRequest[player] = now
 	local profile = ActiveProfiles[player]
 	if not profile then return { Success = false, Message = "Profile not loaded" } end
+	local wishOk, wishLockMessage, wishLockCode = TowerActionLock.CheckWishlist(action, towerFloorOf(player))
+	if not wishOk then return { Success = false, Message = wishLockMessage, Code = wishLockCode } end
 	local state = BannerFairness.EnsureWishlist(profile)
 	if action == "SET" then
 		if not BannerFairness.IsWishlistChoice(heroId) then
-			return { Success = false, Message = "Choose a Call of the Rift Legendary or Mythical hero." }
+			return { Success = false, Message = "Choose a Call of the Rift Exalted or Mythical hero." }
 		end
 		state.Choice = heroId :: string
 		DataManager.SyncProfile(player)
@@ -1684,6 +1680,8 @@ RequestUpgradeArtifactFunc.OnServerInvoke = function(player: Player, targetUUID:
 	if type(targetUUID) ~= "string" or type(fodderUUIDs) ~= "table" then
 		return false, "Invalid parameters", nil
 	end
+	local forgeOk, forgeLockMessage = TowerActionLock.Check("FORGE", towerFloorOf(player))
+	if not forgeOk then return false, forgeLockMessage, nil end
 	if not OnboardingService.Require(player, "Forge") then -- toasts the unlock hint
 		return false, OnboardingService.LockedMessage("Forge", player), nil
 	end
@@ -1707,7 +1705,10 @@ end
 	elseif action ~= "EXECUTE" then
 		error("Invalid Forge action")
 	end
-	local result, committed = forgeTransactions.Execute(profile, payload, OnboardingService.IsUnlocked(player, "Forge"))
+	-- STATE / RECONCILE stay open everywhere; every EXECUTE is refused on a tower floor with a normal receipt.
+	local forgeOk, forgeLockMessage = TowerActionLock.CheckWorkbench(action, towerFloorOf(player))
+	local result, committed = forgeTransactions.Execute(profile, payload, OnboardingService.IsUnlocked(player, "Forge"),
+		if forgeOk then nil else forgeLockMessage)
 	-- The mutation and its receipt are complete before synchronization can yield or call other systems.
 	if committed then
 		task.defer(function()
@@ -2497,6 +2498,7 @@ ReforgeService.Init({
 })
 
 ForgeRollService.Init({
+	TowerFloorOf = towerFloorOf,
 	GetProfile = function(player: Player) return ActiveProfiles[player] end,
 	SyncProfile = function(player: Player, progressionOnly: boolean?) DataManager.SyncProfile(player, progressionOnly) end,
 	SendToast = DataManager.SendToast,

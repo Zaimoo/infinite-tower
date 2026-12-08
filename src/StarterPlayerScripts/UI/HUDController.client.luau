@@ -23,6 +23,8 @@ local FacilityConfig = require(Shared:WaitForChild("Config"):WaitForChild("Facil
 local SettingsConfig = require(Shared:WaitForChild("Config"):WaitForChild("SettingsConfig"))
 local TowerFloorConfig = require(Shared:WaitForChild("Config"):WaitForChild("TowerFloorConfig"))
 local StatBalance = require(Shared:WaitForChild("Config"):WaitForChild("StatBalance"))
+local TowerActionLock = require(Shared:WaitForChild("Util"):WaitForChild("TowerActionLock"))
+local HubPresence = require(script.Parent.Parent:WaitForChild("Rendering"):WaitForChild("HubPresence"))
 
 -- 1234567 -> "1.2M", matching the floor selector's power readout.
 local function abbreviatePower(n: number): string
@@ -1661,7 +1663,16 @@ local MASTER_KEEP = {
 _G.IsAnyMasterModalOpen = function(): boolean
 	return WindowManager.IsAnyOpen() or blacksmithModal.Visible
 end
+-- Summons and the Forge are hub-only (TowerActionLock). Every client route into their windows (Hero Index,
+-- Shop button, B key) asks here first and explains with a toast; the server refuses the remotes regardless.
+local function refusedInTower(action: "SUMMON" | "FORGE"): boolean
+	if not HubPresence.InTower() then return false end
+	if KitNotify then KitNotify.Push("warn", TowerActionLock.ShortReason(action)) end
+	return true
+end
+
 _G.OpenMasterModal = function(which: string)
+	if which == "BLACKSMITH" and refusedInTower("FORGE") then return end
 	-- One window at a time: close everything but the one being opened (animated).
 	WindowManager.CloseAll(MASTER_KEEP[which])
 	if which == "BLACKSMITH" and forgeController then
@@ -1752,6 +1763,8 @@ _G.OpenFortressBranch = function(branchId: string?)
 	updateBottomTabHighlights()
 end
 _G.OpenFacilityHUD = function(facility: string)
+	if facility == "Summoning" and refusedInTower("SUMMON") then return end
+	if (facility == "Blacksmith" or facility == "Forge") and refusedInTower("FORGE") then return end
 	setModalFocusMode(true)
 	-- Phase 5: The Pit has one prompt and opens on its Synthesis tab (the React tab bar switches).
 	if facility == "Pit" or facility == "ThePit" then
@@ -2105,6 +2118,11 @@ local function refreshPanels(touched: { [string]: boolean }?)
 	-- Note: SynthesisController and PromotionController fetch STATE on Open()
 	-- and reconcile on COMMIT. Do NOT auto-refresh them on ProfileDeltaSyncEvent
 	-- as it fires continuously (every 3s passive gold tick, combat) and causes network/render lag.
+	-- Their Gold chips read the cached profile, so repainting those costs no request.
+	if not touched or touched.Currencies then
+		if synthesisController and synthesisController:IsOpen() then synthesisController:RenderGold() end
+		if promotionController and promotionController:IsOpen() then promotionController:RenderGold() end
+	end
 	if forgeController and forgeController.Root and forgeController.Root.Visible and ProfileDelta.Affects(touched, PANEL_IGNORES.Forge) then
 		forgeController:Refresh()
 	end

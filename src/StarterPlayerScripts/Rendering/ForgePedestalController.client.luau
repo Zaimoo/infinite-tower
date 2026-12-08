@@ -8,7 +8,7 @@ debug.setmemorycategory("ForgePedestals")
 -- setting LocalPlayer:SetAttribute("ForgeRollAnimating", true) until the final pedestal finishes.
 -- ForgeRevealRules sets each pedestal's look by tier and weapon type (GDD §7.4.1): the rolling core
 -- climbs rarity colours up to the rolled tier, better weapons roll longer and crack before the reveal,
--- each weapon type has its own reveal motion, Exalted+ keeps a resting aura, and Enhanced /
+-- each weapon type has its own reveal motion, Legendary+ keeps a resting aura, and Enhanced /
 -- Gildforged variants add a rune ring / gold filigree.
 
 local CollectionService = game:GetService("CollectionService")
@@ -46,7 +46,7 @@ local SPARK_TEXTURE = "rbxassetid://243660364"
 local SPARKLE_TEXTURE = "rbxasset://textures/particles/sparkles_main.dds"
 
 local DEFAULT_SLOT_ROLL_SECONDS = 0.42
-local CRACK_AT = 0.82 -- roll progress where Exalted+ cores crack white before the reveal
+local CRACK_AT = 0.82 -- roll progress where Legendary+ cores crack white before the reveal
 local WHITE = Color3.new(1, 1, 1)
 local ENHANCED_COLOR = Color3.fromRGB(140, 220, 255)
 local GILD_COLOR = Color3.fromRGB(255, 214, 110)
@@ -134,6 +134,7 @@ type PedestalVisual = {
 	IdleEmitters: { ParticleEmitter },
 	IdleBeams: { Beam },
 	IdleShown: number, -- -1 unknown, 0 hidden, 1 static (Reduce Motion), 2 full
+	GlowShown: number, -- -1 unknown, 0 culled (far), 1 shown: the weapon Highlight and pedestal light
 	Phase: number,
 	Connections: { RBXScriptConnection },
 }
@@ -271,6 +272,14 @@ local function prepareWeaponForPedestal(model: Model): (number, number, { Partic
 			desc:Destroy()
 		elseif desc:IsA("ParticleEmitter") then
 			table.insert(emitters, desc)
+		elseif desc:IsA("Highlight") then
+			-- Imported weapon art can carry its own Highlight; keep it behind walls like the mesh.
+			desc.DepthMode = Enum.HighlightDepthMode.Occluded
+		elseif desc:IsA("BillboardGui") then
+			desc.AlwaysOnTop = false
+		elseif desc:IsA("Light") then
+			-- WeaponVfx / WeaponModelBuilder glows are shadowless; unshadowed they light the far side of a wall.
+			desc.Shadows = true
 		elseif desc:IsA("BasePart") then
 			desc.Anchored = true
 			desc.CanCollide = false
@@ -517,7 +526,7 @@ local function spawnRing(pos: Vector3, color: Color3, diameter: number, delaySec
 	end)
 end
 
--- Exalted+: a column of light shooting up from the pedestal.
+-- Legendary+: a column of light shooting up from the pedestal.
 local function spawnPillar(pos: Vector3, color: Color3, height: number, seconds: number)
 	local base = pos - Vector3.new(0, 1.2, 0)
 	local upright = CFrame.Angles(0, 0, math.rad(90))
@@ -550,7 +559,7 @@ local function spawnOneShotEmitter(pos: Vector3, count: number, configure: (Part
 	end)
 end
 
--- Exalted+: embers fountaining up and drifting down.
+-- Legendary+: embers fountaining up and drifting down.
 local function spawnEmbers(pos: Vector3, color: Color3, count: number)
 	spawnOneShotEmitter(pos - Vector3.new(0, 1.0, 0), count, function(e)
 		e.Texture = SPARK_TEXTURE
@@ -566,7 +575,7 @@ local function spawnEmbers(pos: Vector3, color: Color3, count: number)
 	end, 2.0)
 end
 
--- Legendary+: rays fanning out from behind the weapon.
+-- Exalted+: rays fanning out from behind the weapon.
 local function spawnGodRays(pos: Vector3, color: Color3, count: number)
 	for i = 1, count do
 		local yaw = (i / count) * math.pi * 2
@@ -703,7 +712,7 @@ local function playOwnerSfx(owned: boolean, name: string, pitch: number?)
 end
 
 -- Roll extras around the core, scaled by grade: gyroscope rings of neon segments (1 ring Common-Uncommon,
--- 2 Rare-Superior, 3 Exalted+), a rune circle on the pedestal that tightens as the roll goes on, motes pulled
+-- 2 Rare-Superior, 3 Legendary+), a rune circle on the pedestal that tightens as the roll goes on, motes pulled
 -- into the core, and a light column that widens. All parented to the core model, so destroyRollCore clears them.
 local function buildRollExtras(state: PedestalVisual, core: Model, pos: Vector3)
 	local p = state.Profile
@@ -847,7 +856,7 @@ local function destroyIdleFx(state: PedestalVisual)
 	state.IdleShown = -1
 end
 
--- Resting look for the weapon on its pedestal: Exalted+ rising embers, Legendary+ light shaft and an
+-- Resting look for the weapon on its pedestal: Legendary+ rising embers, Exalted+ light shaft and an
 -- orbiting crown, Mythical+ orbiting shards, Enhanced a circling rune ring, Gildforged gold glints.
 local function buildIdleFx(state: PedestalVisual)
 	destroyIdleFx(state)
@@ -1071,7 +1080,7 @@ local function fireRevealFx(state: PedestalVisual, pos: Vector3, owned: boolean)
 			UIFeel.Haptic("Impact")
 		end
 	elseif p.Rank >= 6 then
-		-- Nearby Masters hear a Legendary+ pull land.
+		-- Nearby Masters hear an Exalted+ pull land.
 		pcall(function()
 			AudioManager.Play3D(sting, pos)
 		end)
@@ -1146,6 +1155,7 @@ local function revealPedestalWeapon(state: PedestalVisual, playVfx: boolean)
 		state.Light.Brightness = if playVfx then state.TargetLightBrightness * 2.4 else state.TargetLightBrightness
 		state.Light.Enabled = true
 	end
+	state.GlowShown = -1 -- re-apply the distance cull to the new weapon next frame
 
 	local reduced = UIFeel.ReducedMotion()
 	if reduced or not playVfx then
@@ -1251,6 +1261,8 @@ end
 local function applyTierHighlight(cloned: Model, tier: number, targetColor: Color3)
 	if tier >= 5 then
 		local hl = Instance.new("Highlight")
+		-- Highlight defaults to AlwaysOnTop, which drew Exalted+ weapons through the castle walls.
+		hl.DepthMode = Enum.HighlightDepthMode.Occluded
 		hl.FillColor = targetColor
 		hl.OutlineColor = targetColor:Lerp(Color3.new(1, 1, 1), 0.35)
 		hl.FillTransparency = 0.88
@@ -1482,7 +1494,8 @@ local function attachPedestal(pedestal: Model)
 
 	local light = Instance.new("PointLight")
 	light.Enabled = false
-	light.Shadows = false
+	-- Shadowed so the rarity glow stops at the forge walls instead of bleeding onto their outer faces.
+	light.Shadows = true
 	light.Parent = burstPart
 
 	local burstEmitter = Instance.new("ParticleEmitter")
@@ -1619,6 +1632,7 @@ local function attachPedestal(pedestal: Model)
 		IdleEmitters = {},
 		IdleBeams = {},
 		IdleShown = -1,
+		GlowShown = -1,
 		Phase = slotIdx * 0.95,
 		Connections = {},
 	}
@@ -1812,7 +1826,7 @@ RunService.RenderStepped:Connect(function()
 						end
 					end
 				end
-				-- Exalted+: the core cracks white just before the reveal and starts to shudder.
+				-- Legendary+: the core cracks white just before the reveal and starts to shudder.
 				local cracked = profile.Crack and progress >= CRACK_AT
 				if cracked and not state.CrackFired then
 					state.CrackFired = true
@@ -1867,6 +1881,18 @@ RunService.RenderStepped:Connect(function()
 		local model = state.WeaponModel
 		if not model then
 			continue
+		end
+		-- Far pedestals drop their tier Highlight and rarity light (cheap; only flips on change).
+		local glow = if dist <= VFX_CULL_DISTANCE then 1 else 0
+		if glow ~= state.GlowShown then
+			state.GlowShown = glow
+			local hl = model:FindFirstChildOfClass("Highlight")
+			if hl then
+				hl.Enabled = glow == 1
+			end
+			if state.Light then
+				state.Light.Enabled = glow == 1
+			end
 		end
 		if dist > MAX_RENDER_DISTANCE then
 			continue

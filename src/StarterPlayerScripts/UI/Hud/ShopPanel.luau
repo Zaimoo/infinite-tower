@@ -10,6 +10,8 @@
 -- packs are hidden for players who may not buy paid random items. Purchases are granted by the
 -- server (ShopService); the result arrives as a toast and a profile sync. Both summon banners carry
 -- BannerFx motion (motes, rail pulse, shimmer, sparkles, a breathing featured hero, shining 10x buttons).
+-- On narrow screens (phones, portrait) the pack tiles and buy buttons are scaled down and wrapped onto
+-- more rows by ShopLayoutMath, and each pack panel grows to fit; the odds are never truncated.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -26,6 +28,7 @@ local ArtifactCatalog = require(Shared:WaitForChild("Config"):WaitForChild("Arti
 local WeaponVfxConfig = require(Shared:WaitForChild("Config"):WaitForChild("WeaponVfxConfig"))
 local AnvilBanner = require(Shared:WaitForChild("Util"):WaitForChild("AnvilBanner"))
 local StatFormulas = require(Shared:WaitForChild("Util"):WaitForChild("StatFormulas"))
+local ShopLayoutMath = require(Shared:WaitForChild("Util"):WaitForChild("ShopLayoutMath"))
 local Grimoire = require(Shared:WaitForChild("Util"):WaitForChild("GildedGrimoire"))
 local Portrait = require(script.Parent:WaitForChild("Portrait"))
 local ArtifactPreview = require(script.Parent.Parent:WaitForChild("ArtifactPreview"))
@@ -217,6 +220,105 @@ local function sectionHeader(order: number, icon: string, title: string, subtitl
 	})
 end
 
+-- Design sizes of the pack tiles; ShopLayoutMath scales and wraps them on narrow screens.
+local HERO_TILE, HERO_TILE_BIG = Vector2.new(142, 196), Vector2.new(196, 236)
+local ANVIL_TILE = Vector2.new(146, 206)
+local BUY_CELL = Vector2.new(196, 84)
+local HERO_MIN_SCALE, ANVIL_MIN_SCALE, BUY_MIN_SCALE = 0.7, 0.75, 0.85
+local BUY_ROW_GAP = 26 -- room for the struck-through price above a wrapped buy button
+
+-- Tiles placed by a ShopLayoutMath fit: centred rows inside one block that is scaled as a whole.
+-- Each element must carry LayoutOrder = its index in `elements`.
+local function fittedBlock(fit: ShopLayoutMath.Fit, elements: { any }, gap: number, rowGap: number, y: number, align: Enum.VerticalAlignment)
+	local rows: { [string]: any } = {
+		Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Vertical, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			Padding = UDim.new(0, rowGap), SortOrder = Enum.SortOrder.LayoutOrder }),
+		Scale = e("UIScale", { Scale = fit.Scale }),
+	}
+	for r, row in fit.Rows do
+		local kids: { [string]: any } = {
+			Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				VerticalAlignment = align, Padding = UDim.new(0, gap), SortOrder = Enum.SortOrder.LayoutOrder }),
+		}
+		for _, index in row do kids["T" .. index] = elements[index] end
+		rows["R" .. r] = e("Frame", { LayoutOrder = r, Size = UDim2.fromOffset(fit.RowWidths[r], fit.RowHeights[r]), BackgroundTransparency = 1, ZIndex = 5 }, kids)
+	end
+	return e("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, y), Size = UDim2.fromOffset(fit.NaturalWidth, fit.NaturalHeight),
+		BackgroundTransparency = 1, ZIndex = 5 }, rows)
+end
+
+-- A pack's buy buttons (each a BUY_CELL frame), in one row when they fit, else wrapped. Returns the block and its drawn height.
+local function buyBlock(cells: { any }, available: number, y: number): (any, number)
+	local sizes = table.create(#cells, BUY_CELL)
+	local fit = ShopLayoutMath.FitTiles(sizes, 14, BUY_ROW_GAP, available, BUY_MIN_SCALE)
+	return fittedBlock(fit, cells, 14, BUY_ROW_GAP, y, Enum.VerticalAlignment.Top), fit.Height
+end
+
+-- Title, tag pill and subtitle of a pack panel. When the subtitle doesn't fit beside the pill it drops
+-- under it and wraps. Returns the elements and the y at which the pack's tiles start.
+type PackHeader = { Crest: string, Title: string, Pill: string, PillWidth: number, PillTop: Color3, PillBottom: Color3, PillText: Color3,
+	PillMax: number, Sub: string, SubColor: Color3 }
+local function packHeader(panelWidth: number, h: PackHeader): ({ [string]: any }, number)
+	local subX = 24 + h.PillWidth + 12
+	local inline = ShopLayoutMath.TextWidth(h.Sub, 14) <= panelWidth - subX - 20
+	local subLines = if inline then 1 else ShopLayoutMath.TextLines(h.Sub, 14, panelWidth - 48)
+	local compact = panelWidth < 520 -- leave the title more than half the panel beside the crest
+	return {
+		Crest = IconAt(h.Crest, if compact then 44 else 54, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, if compact then -12 else -16, 0, 10), ZIndex = 6 }),
+		Title = Heavy({ Position = UDim2.fromOffset(22, 14), Size = UDim2.new(1, if compact then -84 else -220, 0, 46), MaxSize = 42, TextXAlignment = Enum.TextXAlignment.Left,
+			Text = h.Title, ZIndex = 6 }),
+		Pill = Panel({ Position = UDim2.fromOffset(24, 62), Size = UDim2.fromOffset(h.PillWidth, 26), Radius = 13, Top = h.PillTop, Bottom = h.PillBottom,
+			Rail = Color3.fromRGB(255, 250, 214), ZIndex = 6 }, {
+			Text = Heavy({ Size = UDim2.fromScale(1, 1), MaxSize = h.PillMax, Outline = 2, Gold = false, TextColor3 = h.PillText, Text = h.Pill, ZIndex = 8 }),
+		}),
+		Sub = Body({ Position = if inline then UDim2.fromOffset(subX, 66) else UDim2.fromOffset(24, 94),
+			Size = if inline then UDim2.new(1, -(subX + 20), 0, 18) else UDim2.new(1, -48, 0, subLines * 17), TextSize = 14, TextWrapped = not inline,
+			TextColor3 = h.SubColor, Text = h.Sub, ZIndex = 6 }),
+	}, if inline then 94 else 94 + subLines * 17 + 8
+end
+
+-- Odds text for a paid random pack: wrapped, and as tall as it needs (never truncated). Returns it and its height.
+local function oddsLabel(text: string, color: Color3, available: number, y: number): (any, number)
+	local height = math.max(36, ShopLayoutMath.TextLines(text, 13, available) * 16 + 4)
+	return Body({ Position = UDim2.fromOffset(16, y), Size = UDim2.new(1, -32, 0, height), TextSize = 13, TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = color, Text = text, ZIndex = 6 }), height
+end
+
+-- The Spark line and, while a pick is banked, its pick buttons: one row when it all fits, else the text
+-- on its own line above wrapped rows of buttons. Returns the block and its height.
+-- `text(size)` builds the Spark label (LayoutOrder 0): `size` is nil for an auto-width label beside the buttons.
+-- `buttons` are in display order, each with LayoutOrder = its index.
+local function sparkBlock(text: (UDim2?) -> any, label: string, maxSize: number, buttons: { any }, buttonSize: Vector2, available: number, y: number, minHeight: number): (any, number)
+	local count = #buttons
+	local inline = count == 0 or ShopLayoutMath.TextWidth(label, maxSize) * 1.1 + count * (buttonSize.X + 8) <= available
+	if inline then
+		local kids: { [string]: any } = {
+			Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+			-- Alone, the label spans the row so TextScaled can shrink it on a narrow panel.
+			Text = text(if count == 0 then UDim2.new(1, 0, 0, 24) else nil),
+		}
+		for i, button in buttons do kids["B" .. i] = button end
+		return e("Frame", { Position = UDim2.fromOffset(16, y), Size = UDim2.new(1, -32, 0, minHeight), BackgroundTransparency = 1, ZIndex = 5 }, kids), minHeight
+	end
+	local perRow, rowCount = ShopLayoutMath.ButtonRows(count, buttonSize.X, 8, available)
+	local stack: { [string]: any } = {
+		Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Vertical, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
+		Text = text(UDim2.new(1, 0, 0, 24)),
+	}
+	for r = 1, rowCount do
+		local row: { [string]: any } = {
+			Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+		}
+		for i = (r - 1) * perRow + 1, math.min(count, r * perRow) do row["B" .. i] = buttons[i] end
+		stack["Row" .. r] = e("Frame", { LayoutOrder = r, Size = UDim2.new(1, 0, 0, buttonSize.Y), BackgroundTransparency = 1, ZIndex = 5 }, row)
+	end
+	local height = 24 + rowCount * (buttonSize.Y + 6)
+	return e("Frame", { Position = UDim2.fromOffset(16, y), Size = UDim2.new(1, -32, 0, height), BackgroundTransparency = 1, ZIndex = 5 }, stack), height
+end
+
 local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> () })
 	local restricted, setRestricted = React.useState(true) -- hide summon packs until the policy says otherwise
 	local status, setStatus = React.useState("")
@@ -373,133 +475,134 @@ local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> ()
 	local profile = props.Profile
 	local featured = ShopConfig.Featured
 	local banner = HeroCatalog.LimitedBanner
+	-- Pack panels are laid out for the width they really get, so their tiles and buttons never overflow.
+	local panelWidth = ShopLayoutMath.PanelWidth(props.Width)
+	local contentWidth = ShopLayoutMath.ContentWidth(props.Width)
 	local rows: { [string]: any } = {
 		Layout = e("UIListLayout", { Padding = UDim.new(0, 16), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Center }),
 		Pad = e("UIPadding", { PaddingTop = UDim.new(0, 16), PaddingBottom = UDim.new(0, 20), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 14) }),
 	}
 
+	-- A summon pack's buy cell: Robux button, struck-through price above it and the summon count below.
+	local function summonBuyCell(i: number, offer: ShopConfig.Offer, tone: string, wasColor: Color3, unit: string)
+		return e("Frame", { LayoutOrder = i, Size = UDim2.fromOffset(BUY_CELL.X, BUY_CELL.Y), BackgroundTransparency = 1 }, {
+			Was = if offer.WasPrice then Body({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -4, 0, -20), Size = UDim2.fromOffset(110, 18), TextSize = 14,
+				TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = wasColor, Text = string.format("<s>%d</s> %s", offer.WasPrice, offer.Tag or ""), ZIndex = 7 }) else nil,
+			Button = e(PriceButton, { Offer = offer, Tone = if offer.WasPrice then "Gold" else tone, Shine = offer.WasPrice ~= nil, Size = UDim2.new(1, 0, 0, 52), OnBuy = buy }),
+			Label = Heavy({ Position = UDim2.fromOffset(0, 56), Size = UDim2.new(1, 0, 0, 22), MaxSize = 16, Outline = 2, Gold = false,
+				Text = string.format("%s · %d %s%s", offer.Label, offer.Grant.Amount, unit, if offer.Grant.Amount == 1 then "" else "s"), ZIndex = 7 }),
+		})
+	end
+
 	-- Featured LIMITED pack ----------------------------------------------------------------------
 	if not restricted then
-		local tiles: { [string]: any } = {
-			Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Bottom,
-				HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 12), SortOrder = Enum.SortOrder.LayoutOrder }),
-		}
+		local tiles: { any } = {}
+		local sizes: { Vector2 } = {}
 		local tiers = featured.ShowcaseTiers
 		-- Smaller heroes first, the top tier last and largest (like a reveal).
 		for i = #tiers, 1, -1 do
 			local id = banner.HeroesByStar[tiers[i]]
-			if id then tiles["T" .. i] = heroTile(#tiers - i + 1, id, i == 1) end
+			local tile = id and heroTile(#tiles + 1, id, i == 1)
+			if tile then
+				table.insert(tiles, tile)
+				table.insert(sizes, if i == 1 then HERO_TILE_BIG else HERO_TILE)
+			end
 		end
-		local buys: { [string]: any } = {
-			Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				Padding = UDim.new(0, 14), SortOrder = Enum.SortOrder.LayoutOrder }),
-		}
+		local tileFit = ShopLayoutMath.FitTiles(sizes, 12, 12, contentWidth, HERO_MIN_SCALE)
+		local cells: { any } = {}
 		for i, offer in featured.Offers do
-			buys["O" .. i] = e("Frame", { LayoutOrder = i, Size = UDim2.fromOffset(196, 84), BackgroundTransparency = 1 }, {
-				Was = if offer.WasPrice then Body({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -4, 0, -20), Size = UDim2.fromOffset(110, 18), TextSize = 14,
-					TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Color3.fromRGB(255, 140, 140), Text = string.format("<s>%d</s> %s", offer.WasPrice, offer.Tag or ""), ZIndex = 7 }) else nil,
-				Button = e(PriceButton, { Offer = offer, Tone = if offer.WasPrice then "Gold" else "Violet", Shine = offer.WasPrice ~= nil, Size = UDim2.new(1, 0, 0, 52), OnBuy = buy }),
-				Label = Heavy({ Position = UDim2.fromOffset(0, 56), Size = UDim2.new(1, 0, 0, 22), MaxSize = 16, Outline = 2, Gold = false,
-					Text = string.format("%s · %d summon%s", offer.Label, offer.Grant.Amount, if offer.Grant.Amount == 1 then "" else "s"), ZIndex = 7 }),
-			})
+			cells[i] = summonBuyCell(i, offer, "Violet", Color3.fromRGB(255, 140, 140), "summon")
 		end
 		local gilt = Color3.fromRGB(212, 175, 90)
-		rows.Featured = Panel({ LayoutOrder = 3, Size = UDim2.new(1, 0, 0, 470), Radius = 16,
-			Top = Tones.Violet.Top:Lerp(gilt, 0.25), Bottom = Tones.Deep.Bottom, Rail = gilt }, {
-			Fx = e(BannerFx.Backdrop, { Color = Color3.fromRGB(56, 189, 248), Accent = gilt, Radius = 16, ZIndex = 4, Variant = "Starfall", Charging = chargingRow == "Starfall" }),
-			Crest = IconAt("Spark", 54, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 10), ZIndex = 6 }),
-			Title = Heavy({ Position = UDim2.fromOffset(22, 14), Size = UDim2.new(1, -220, 0, 46), MaxSize = 42, TextXAlignment = Enum.TextXAlignment.Left,
-				Text = featured.Title, ZIndex = 6 }),
+		local header, tilesY = packHeader(panelWidth, { Crest = "Spark", Title = featured.Title, Pill = "LIMITED", PillWidth = 104,
 			-- Gold pill with white, ink-outlined text (it was dark red on white under an ink rail).
-			Limited = Panel({ Position = UDim2.fromOffset(24, 62), Size = UDim2.fromOffset(104, 26), Radius = 13, Top = Color3.fromRGB(255, 216, 92), Bottom = Color3.fromRGB(222, 136, 28),
-				Rail = Color3.fromRGB(255, 250, 214), ZIndex = 6 }, {
-				Text = Heavy({ Size = UDim2.fromScale(1, 1), MaxSize = 15, Outline = 2, Gold = false, TextColor3 = Color3.new(1, 1, 1), Text = "LIMITED", ZIndex = 8 }),
-			}),
-			Sub = Body({ Position = UDim2.fromOffset(140, 66), Size = UDim2.new(1, -160, 0, 18), TextSize = 14, TextColor3 = Color3.fromRGB(203, 213, 225), Text = featured.Subtitle, ZIndex = 6 }),
-			Tiles = e("Frame", { Position = UDim2.fromOffset(16, 94), Size = UDim2.new(1, -32, 0, 240), BackgroundTransparency = 1, ZIndex = 5 }, tiles),
-			Buys = e("Frame", { Position = UDim2.fromOffset(16, 360), Size = UDim2.new(1, -32, 0, 84), BackgroundTransparency = 1, ZIndex = 5 }, buys),
-		})
+			PillTop = Color3.fromRGB(255, 216, 92), PillBottom = Color3.fromRGB(222, 136, 28), PillText = Color3.new(1, 1, 1), PillMax = 15,
+			Sub = featured.Subtitle, SubColor = Color3.fromRGB(203, 213, 225) })
+		local buysY = tilesY + tileFit.Height + 30
+		local buys, buysHeight = buyBlock(cells, contentWidth, buysY)
+		local kids: { [string]: any } = {
+			Fx = e(BannerFx.Backdrop, { Color = Color3.fromRGB(56, 189, 248), Accent = gilt, Radius = 16, ZIndex = 4, Variant = "Starfall", Charging = chargingRow == "Starfall" }),
+			Tiles = fittedBlock(tileFit, tiles, 12, 12, tilesY, Enum.VerticalAlignment.Bottom),
+			Buys = buys,
+		}
+		for k, v in header do kids[k] = v end
+		rows.Featured = Panel({ LayoutOrder = 3, Size = UDim2.new(1, 0, 0, buysY + buysHeight + 26), Radius = 16,
+			Top = Tones.Violet.Top:Lerp(gilt, 0.25), Bottom = Tones.Deep.Bottom, Rail = gilt }, kids)
 	end
 
 	-- The Gilded Mirror ---------------------------------------------------------------------------
 	if not restricted then
 		local mirror = ShopConfig.Mirror
 		local mb = HeroCatalog.MirrorBanner
-		local tiles: { [string]: any } = {
-			Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Bottom,
-				HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }),
-		}
+		local tiles: { any } = {}
+		local sizes: { Vector2 } = {}
 		-- Isabelle first, Rook (featured) last and largest. The odds are listed before purchase (paid random items).
 		local odds = {}
 		for tier = 7, mb.MaxStar do
 			local id = mb.HeroesByStar[tier]
-			if id then
-				tiles["T" .. tier] = heroTile(tier, id, tier == mb.MaxStar)
+			local tile = id and heroTile(#tiles + 1, id, tier == mb.MaxStar)
+			if tile then
+				table.insert(tiles, tile)
+				table.insert(sizes, if tier == mb.MaxStar then HERO_TILE_BIG else HERO_TILE)
 				table.insert(odds, HeroCatalog.Seeds[id].DisplayName .. " " .. tostring(math.round(mb.Rates[tier] * 1000) / 10) .. "%")
 			end
 		end
+		local tileFit = ShopLayoutMath.FitTiles(sizes, 10, 12, contentWidth, HERO_MIN_SCALE)
 		local floorHero = HeroCatalog.Seeds[mb.HeroesByStar[mb.TenPullMinTier]].DisplayName
 		local oddsText = "Odds: " .. table.concat(odds, " · ") .. ". Every 10x includes " .. floorHero
 			.. " or better. Mirror heroes copy 110-150% of your best hero's power."
-		local buys: { [string]: any } = {
-			Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				Padding = UDim.new(0, 14), SortOrder = Enum.SortOrder.LayoutOrder }),
-		}
+		local cells: { any } = {}
 		for i, offer in mirror.Offers do
-			buys["O" .. i] = e("Frame", { LayoutOrder = i, Size = UDim2.fromOffset(196, 84), BackgroundTransparency = 1 }, {
-				Was = if offer.WasPrice then Body({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -4, 0, -20), Size = UDim2.fromOffset(110, 18), TextSize = 14,
-					TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Color3.fromRGB(255, 140, 140), Text = string.format("<s>%d</s> %s", offer.WasPrice, offer.Tag or ""), ZIndex = 7 }) else nil,
-				Button = e(PriceButton, { Offer = offer, Tone = if offer.WasPrice then "Gold" else "Crimson", Shine = offer.WasPrice ~= nil, Size = UDim2.new(1, 0, 0, 52), OnBuy = buy }),
-				Label = Heavy({ Position = UDim2.fromOffset(0, 56), Size = UDim2.new(1, 0, 0, 22), MaxSize = 16, Outline = 2, Gold = false,
-					Text = string.format("%s · %d summon%s", offer.Label, offer.Grant.Amount, if offer.Grant.Amount == 1 then "" else "s"), ZIndex = 7 }),
-			})
+			cells[i] = summonBuyCell(i, offer, "Crimson", Color3.fromRGB(255, 140, 140), "summon")
 		end
 
 		-- Spark: progress, and a pick button per hero while a pick is banked.
 		local spark = profile and profile.MirrorSpark
 		local sparkPulls = if spark and type(spark.Pulls) == "number" then spark.Pulls else 0
 		local picks = if spark and type(spark.Selections) == "number" then spark.Selections else 0
-		local sparkRow: { [string]: any } = {
-			Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
-			Text = Heavy({ LayoutOrder = 0, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 24), MaxSize = 16, Outline = 2, Gold = picks > 0,
-				Text = if picks > 0 then string.format("SPARK READY (%d) · CHOOSE:", picks)
-					else string.format("SPARK %d / %d · pick any hero at %d pulls", sparkPulls, mb.SparkPulls, mb.SparkPulls), ZIndex = 7 }),
-		}
+		local sparkLabel = if picks > 0 then string.format("SPARK READY (%d) · CHOOSE:", picks)
+			else string.format("SPARK %d / %d · pick any hero at %d pulls", sparkPulls, mb.SparkPulls, mb.SparkPulls)
+		local function sparkText(size: UDim2?)
+			return Heavy({ LayoutOrder = 0, AutomaticSize = if size then nil else Enum.AutomaticSize.X, Size = size or UDim2.fromOffset(0, 24), MaxSize = 16, Outline = 2,
+				Gold = picks > 0, Text = sparkLabel, ZIndex = 7 })
+		end
+		local pickButtons: { any } = {}
 		if picks > 0 then
 			for tier = 7, mb.MaxStar do
 				local id = mb.HeroesByStar[tier]
 				local seed = id and HeroCatalog.Seeds[id]
 				if seed then
 					local t = Tones.Crimson
-					sparkRow["P" .. tier] = Panel({ Class = "TextButton", Text = "", AutoButtonColor = false, Selectable = true, LayoutOrder = tier,
+					table.insert(pickButtons, Panel({ Class = "TextButton", Text = "", AutoButtonColor = false, Selectable = true, LayoutOrder = #pickButtons + 1,
 						Size = UDim2.fromOffset(104, 34), Radius = 10, Top = t.Top, Bottom = t.Bottom, Rail = Theme.RarityColor(seed.Rarity), ZIndex = 7,
 						[React.Event.Activated] = function() claimSpark(id) end,
 					}, {
 						Breathe = e(BannerFx.Breathe, { Amount = 0.06, Period = 1.4 }),
 						Name = Heavy({ Size = UDim2.fromScale(1, 1), MaxSize = 15, Outline = 2, Gold = false, Text = seed.DisplayName, ZIndex = 8 }),
-					})
+					}))
 				end
 			end
 		end
 
-		rows.Mirror = Panel({ LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 548), Radius = 16,
-			Top = Tones.Crimson.Top:Lerp(Color3.fromRGB(180, 40, 50), 0.35), Bottom = Tones.Crimson.Bottom, Rail = TEXT.Gold }, {
+		local header, tilesY = packHeader(panelWidth, { Crest = "Spark", Title = mirror.Title, Pill = "PREMIUM", PillWidth = 104,
+			PillTop = Color3.fromRGB(240, 214, 140), PillBottom = Color3.fromRGB(176, 130, 50), PillText = Color3.new(1, 1, 1), PillMax = 15,
+			Sub = mirror.Subtitle, SubColor = Color3.fromRGB(255, 220, 210) })
+		local oddsY = tilesY + tileFit.Height + 12
+		local oddsEl, oddsHeight = oddsLabel(oddsText, Color3.fromRGB(255, 220, 210), contentWidth, oddsY)
+		local buysY = oddsY + oddsHeight + 22
+		local buys, buysHeight = buyBlock(cells, contentWidth, buysY)
+		local sparkY = buysY + buysHeight + 14
+		local sparkEl, sparkHeight = sparkBlock(sparkText, sparkLabel, 16, pickButtons, Vector2.new(104, 34), contentWidth, sparkY, 36)
+		local kids: { [string]: any } = {
 			Fx = e(BannerFx.Backdrop, { Color = Color3.fromRGB(255, 214, 120), Accent = TEXT.Gold, Motes = 20, Radius = 16, ZIndex = 4, Variant = "Mirror", Charging = chargingRow == "Mirror" }),
-			Crest = IconAt("Spark", 54, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 10), ZIndex = 6 }),
-			Title = Heavy({ Position = UDim2.fromOffset(22, 14), Size = UDim2.new(1, -220, 0, 46), MaxSize = 42, TextXAlignment = Enum.TextXAlignment.Left,
-				Text = mirror.Title, ZIndex = 6 }),
-			Premium = Panel({ Position = UDim2.fromOffset(24, 62), Size = UDim2.fromOffset(104, 26), Radius = 13, Top = Color3.fromRGB(240, 214, 140), Bottom = Color3.fromRGB(176, 130, 50),
-				Rail = Color3.fromRGB(255, 250, 214), ZIndex = 6 }, {
-				Text = Heavy({ Size = UDim2.fromScale(1, 1), MaxSize = 15, Outline = 2, Gold = false, TextColor3 = Color3.new(1, 1, 1), Text = "PREMIUM", ZIndex = 8 }),
-			}),
-			Sub = Body({ Position = UDim2.fromOffset(140, 66), Size = UDim2.new(1, -160, 0, 18), TextSize = 14, TextColor3 = Color3.fromRGB(255, 220, 210), Text = mirror.Subtitle, ZIndex = 6 }),
-			Tiles = e("Frame", { Position = UDim2.fromOffset(16, 94), Size = UDim2.new(1, -32, 0, 240), BackgroundTransparency = 1, ZIndex = 5 }, tiles),
-			Odds = Body({ Position = UDim2.fromOffset(16, 342), Size = UDim2.new(1, -32, 0, 36), TextSize = 13, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Center,
-				TextColor3 = Color3.fromRGB(255, 220, 210), Text = oddsText, ZIndex = 6 }),
-			Buys = e("Frame", { Position = UDim2.fromOffset(16, 400), Size = UDim2.new(1, -32, 0, 84), BackgroundTransparency = 1, ZIndex = 5 }, buys),
-			Spark = e("Frame", { Position = UDim2.fromOffset(16, 498), Size = UDim2.new(1, -32, 0, 36), BackgroundTransparency = 1, ZIndex = 5 }, sparkRow),
-		})
+			Tiles = fittedBlock(tileFit, tiles, 10, 12, tilesY, Enum.VerticalAlignment.Bottom),
+			Odds = oddsEl,
+			Buys = buys,
+			Spark = sparkEl,
+		}
+		for k, v in header do kids[k] = v end
+		rows.Mirror = Panel({ LayoutOrder = 1, Size = UDim2.new(1, 0, 0, sparkY + sparkHeight + 14), Radius = 16,
+			Top = Tones.Crimson.Top:Lerp(Color3.fromRGB(180, 40, 50), 0.35), Bottom = Tones.Crimson.Bottom, Rail = TEXT.Gold }, kids)
 	end
 
 	-- The Gilded Anvil (Tier-8 Gildforged artifacts) -----------------------------------------------
@@ -508,15 +611,16 @@ local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> ()
 		local ab = ArtifactCatalog.AnvilBanner
 		local activeFocusType = AnvilBanner.ResolveFocusType(selectedFocus) or AnvilBanner.DEFAULT_FOCUS
 		local activeFocusWeapon = AnvilBanner.ResolveWeaponId(activeFocusType)
-		local tiles: { [string]: any } = {
-			Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
-				HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Wraps = narrow }),
-		}
+		local tiles: { any } = {}
+		local sizes: { Vector2 } = {}
 		for i, weaponId in ab.Weapons do
-			tiles["W" .. i] = e(AnvilWeaponTile, {
+			tiles[i] = e(AnvilWeaponTile, {
 				Order = i, WeaponId = weaponId, Focused = weaponId == activeFocusWeapon, OnSelectFocus = selectAnvilFocus,
 			})
+			sizes[i] = ANVIL_TILE
 		end
+		-- Rows sit 16 apart: each tile's Focus badge pokes 9 px above it.
+		local tileFit = ShopLayoutMath.FitTiles(sizes, 8, 16, contentWidth, ANVIL_MIN_SCALE)
 
 		local focusSeed = activeFocusWeapon and ArtifactCatalog.Seeds[activeFocusWeapon]
 		local oddsText = string.format(
@@ -524,66 +628,59 @@ local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> ()
 			if focusSeed then focusSeed.DisplayName else activeFocusType
 		)
 
-		local buys: { [string]: any } = {
-			Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				Padding = UDim.new(0, 14), SortOrder = Enum.SortOrder.LayoutOrder }),
-		}
+		local cells: { any } = {}
 		for i, offer in anvilShop.Offers do
-			buys["O" .. i] = e("Frame", { LayoutOrder = i, Size = UDim2.fromOffset(196, 84), BackgroundTransparency = 1 }, {
-				Was = if offer.WasPrice then Body({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -4, 0, -20), Size = UDim2.fromOffset(110, 18), TextSize = 14,
-					TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Color3.fromRGB(255, 224, 140), Text = string.format("<s>%d</s> %s", offer.WasPrice, offer.Tag or ""), ZIndex = 7 }) else nil,
-				Button = e(PriceButton, { Offer = offer, Tone = "Gold", Shine = offer.WasPrice ~= nil, Size = UDim2.new(1, 0, 0, 52), OnBuy = buy }),
-				Label = Heavy({ Position = UDim2.fromOffset(0, 56), Size = UDim2.new(1, 0, 0, 22), MaxSize = 16, Outline = 2, Gold = false,
-					Text = string.format("%s · %d forge%s", offer.Label, offer.Grant.Amount, if offer.Grant.Amount == 1 then "" else "s"), ZIndex = 7 }),
-			})
+			cells[i] = summonBuyCell(i, offer, "Gold", Color3.fromRGB(255, 224, 140), "forge")
 		end
 
 		local anvilSpark = profile and profile.AnvilSpark
 		local sparkPulls = if anvilSpark and type(anvilSpark.Pulls) == "number" then anvilSpark.Pulls else 0
 		local picks = if anvilSpark and type(anvilSpark.Selections) == "number" then anvilSpark.Selections else 0
-		local sparkRow: { [string]: any } = {
-			Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Wraps = true }),
-			Text = Heavy({ LayoutOrder = 0, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 24), MaxSize = 15, Outline = 2, Gold = picks > 0,
-				Text = if picks > 0 then string.format("SPARK READY (%d) · FORGE:", picks)
-					else string.format("SPARK %d / %d · pick any relic at %d pulls", sparkPulls, ab.SparkPulls, ab.SparkPulls), ZIndex = 7 }),
-		}
+		local sparkLabel = if picks > 0 then string.format("SPARK READY (%d) · FORGE:", picks)
+			else string.format("SPARK %d / %d · pick any relic at %d pulls", sparkPulls, ab.SparkPulls, ab.SparkPulls)
+		local function sparkText(size: UDim2?)
+			return Heavy({ LayoutOrder = 0, AutomaticSize = if size then nil else Enum.AutomaticSize.X, Size = size or UDim2.fromOffset(0, 24), MaxSize = 15, Outline = 2,
+				Gold = picks > 0, Text = sparkLabel, ZIndex = 7 })
+		end
+		local pickButtons: { any } = {}
 		if picks > 0 then
-			for i, weaponId in ab.Weapons do
+			for _, weaponId in ab.Weapons do
 				local seed = ArtifactCatalog.Seeds[weaponId]
 				if seed then
 					local shortLabel = string.match(seed.DisplayName, "^(%S+)") or seed.DisplayName
 					local vfxColor = WeaponVfxConfig.GetProfile(weaponId, 8).Color
-					sparkRow["S" .. i] = Panel({ Class = "TextButton", Text = "", AutoButtonColor = false, Selectable = true, LayoutOrder = i,
+					table.insert(pickButtons, Panel({ Class = "TextButton", Text = "", AutoButtonColor = false, Selectable = true, LayoutOrder = #pickButtons + 1,
 						Size = UDim2.fromOffset(100, 32), Radius = 10, Top = Tones.Gold.Top, Bottom = Tones.Gold.Bottom, Rail = vfxColor, ZIndex = 7,
 						[React.Event.Activated] = function() claimAnvilSpark(weaponId) end,
 					}, {
 						Breathe = e(BannerFx.Breathe, { Amount = 0.06, Period = 1.4 }),
 						Name = Heavy({ Size = UDim2.fromScale(1, 1), MaxSize = 14, Outline = 2, Gold = false, Text = shortLabel, ZIndex = 8 }),
-					})
+					}))
 				end
 			end
 		end
 
 		local anvilGold = Color3.fromRGB(240, 186, 68)
-		rows.Anvil = Panel({ LayoutOrder = 2, Size = UDim2.new(1, 0, 0, if narrow then 680 else 538), Radius = 16,
-			Top = Tones.Deep.Top:Lerp(Color3.fromRGB(168, 108, 28), 0.45), Bottom = Tones.Deep.Bottom, Rail = anvilGold }, {
+		local header, headerBottom = packHeader(panelWidth, { Crest = "Forge", Title = anvilShop.Title, Pill = "GILDFORGED", PillWidth = 118,
+			PillTop = Color3.fromRGB(255, 224, 118), PillBottom = Color3.fromRGB(196, 128, 28), PillText = INK, PillMax = 14,
+			Sub = anvilShop.Subtitle .. " · Tap a tile to change Focus", SubColor = Color3.fromRGB(255, 236, 196) })
+		local tilesY = headerBottom + 8
+		local oddsY = tilesY + tileFit.Height + 46
+		local oddsEl, oddsHeight = oddsLabel(oddsText, Color3.fromRGB(255, 236, 196), contentWidth, oddsY)
+		local buysY = oddsY + oddsHeight + 8
+		local buys, buysHeight = buyBlock(cells, contentWidth, buysY)
+		local sparkY = buysY + buysHeight + 6
+		local sparkEl, sparkHeight = sparkBlock(sparkText, sparkLabel, 15, pickButtons, Vector2.new(100, 32), contentWidth, sparkY, 38)
+		local kids: { [string]: any } = {
 			Fx = e(BannerFx.Backdrop, { Color = Color3.fromRGB(255, 224, 128), Accent = Color3.fromRGB(255, 248, 212), Motes = 22, Radius = 16, ZIndex = 4, Variant = "Anvil", Charging = chargingRow == "Anvil" }),
-			Crest = IconAt("Forge", 54, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 10), ZIndex = 6 }),
-			Title = Heavy({ Position = UDim2.fromOffset(22, 14), Size = UDim2.new(1, -220, 0, 46), MaxSize = 42, TextXAlignment = Enum.TextXAlignment.Left,
-				Text = anvilShop.Title, ZIndex = 6 }),
-			Tag = Panel({ Position = UDim2.fromOffset(24, 62), Size = UDim2.fromOffset(118, 26), Radius = 13, Top = Color3.fromRGB(255, 224, 118), Bottom = Color3.fromRGB(196, 128, 28),
-				Rail = Color3.fromRGB(255, 250, 214), ZIndex = 6 }, {
-				Text = Heavy({ Size = UDim2.fromScale(1, 1), MaxSize = 14, Outline = 2, Gold = false, TextColor3 = INK, Text = "GILDFORGED", ZIndex = 8 }),
-			}),
-			Sub = Body({ Position = UDim2.fromOffset(152, 66), Size = UDim2.new(1, -172, 0, 18), TextSize = 14, TextColor3 = Color3.fromRGB(255, 236, 196),
-				Text = anvilShop.Subtitle .. " · Tap a tile to change Focus", ZIndex = 6 }),
-			Tiles = e("Frame", { Position = UDim2.fromOffset(14, 96), Size = UDim2.new(1, -28, 0, if narrow then 420 else 218), BackgroundTransparency = 1, ZIndex = 5 }, tiles),
-			Odds = Body({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, -148), Size = UDim2.new(1, -32, 0, 36), TextSize = 13, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Center,
-				TextColor3 = Color3.fromRGB(255, 236, 196), Text = oddsText, ZIndex = 6 }),
-			Buys = e("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, -56), Size = UDim2.new(1, -32, 0, 84), BackgroundTransparency = 1, ZIndex = 5 }, buys),
-			Spark = e("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, -12), Size = UDim2.new(1, -32, 0, 38), BackgroundTransparency = 1, ZIndex = 5 }, sparkRow),
-		})
+			Tiles = fittedBlock(tileFit, tiles, 8, 16, tilesY, Enum.VerticalAlignment.Center),
+			Odds = oddsEl,
+			Buys = buys,
+			Spark = sparkEl,
+		}
+		for k, v in header do kids[k] = v end
+		rows.Anvil = Panel({ LayoutOrder = 2, Size = UDim2.new(1, 0, 0, sparkY + sparkHeight + 12), Radius = 16,
+			Top = Tones.Deep.Top:Lerp(Color3.fromRGB(168, 108, 28), 0.45), Bottom = Tones.Deep.Bottom, Rail = anvilGold }, kids)
 	end
 
 	-- Gems ------------------------------------------------------------------------------------------

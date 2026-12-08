@@ -4,7 +4,7 @@
 
 local SummonCutsceneRules = {}
 
-SummonCutsceneRules.LEGENDARY_MIN_RARITY = 6
+SummonCutsceneRules.EXALTED_MIN_RARITY = 6
 SummonCutsceneRules.MIRROR_ASCENDANT_MIN_RARITY = 9
 SummonCutsceneRules.BREACH_DURATION = 0.65
 SummonCutsceneRules.WALK_DURATION = 1.60
@@ -12,8 +12,8 @@ SummonCutsceneRules.WALK_DISTANCE = 5.8
 SummonCutsceneRules.POSE_DURATION = 2.30
 SummonCutsceneRules.SUPERIOR_MIN_RARITY = 4
 
--- Arrival timings (docs/summon-ceremony-plan.md §3, PR 4). GLIMPSE (Superior/Exalted first discovery) is a breach and
--- the pose, no walk. POSE (a Legendary+ repeat) is the same at a quicker clip. FULL is the long first-discovery shot
+-- Arrival timings (docs/summon-ceremony-plan.md §3, PR 4). GLIMPSE (Superior/Legendary first discovery) is a breach and
+-- the pose, no walk. POSE (an Exalted+ repeat) is the same at a quicker clip. FULL is the long first-discovery shot
 -- list: a longer rim-lit breach, the walk, the pose with an epithet, then the contract beat.
 SummonCutsceneRules.ARRIVAL_TIMINGS = table.freeze({
 	FULL = table.freeze({ Breach = 1.40, Walk = 2.10, Pose = 2.30, Pledge = 1.50 }),
@@ -59,7 +59,7 @@ export type CutsceneTheme = {
 }
 
 -- Arrival labels are the real rarity names (HeroCatalog.RarityNames), upper-cased. Never a star word.
-local RARITY_NAMES = { "Common", "Uncommon", "Rare", "Superior", "Exalted", "Legendary", "Mythical", "Transcendent",
+local RARITY_NAMES = { "Common", "Uncommon", "Rare", "Superior", "Legendary", "Exalted", "Mythical", "Transcendent",
 	"Ascendant", "Ethereal", "Immortal" }
 
 function SummonCutsceneRules.RarityLabel(rarity: number?): string
@@ -150,24 +150,24 @@ function SummonCutsceneRules.ShouldPlayHeroWalkout(hero: any, context: WalkoutCo
 		end
 		return false
 	elseif kind == "STAR_PACK" then
-		if rarity >= SummonCutsceneRules.LEGENDARY_MIN_RARITY then
+		if rarity >= SummonCutsceneRules.EXALTED_MIN_RARITY then
 			return true
 		end
 		-- Guarantee every Star's Arrival Pack buyer sees at least one Celestial Starfall walk-out.
-		if ctx.BestRarity ~= nil and ctx.BestRarity < SummonCutsceneRules.LEGENDARY_MIN_RARITY then
+		if ctx.BestRarity ~= nil and ctx.BestRarity < SummonCutsceneRules.EXALTED_MIN_RARITY then
 			return ctx.Index ~= nil and ctx.BestIndex ~= nil and ctx.Index == ctx.BestIndex
 		end
 		return false
 	end
 
 	-- Standard Gem/Gold hero banners (CALL_OF_THE_RIFT, A_STARS_ARRIVAL, etc.):
-	return rarity >= SummonCutsceneRules.LEGENDARY_MIN_RARITY
+	return rarity >= SummonCutsceneRules.EXALTED_MIN_RARITY
 end
 
 -- The arrival matrix (plan §3) before the Ceremony level: what a pull earns on its own.
 --   Common-Rare                       CARD
---   Superior / Exalted   new: GLIMPSE  repeat: CARD (shiny)
---   Legendary / Mythical new: FULL     repeat: POSE
+--   Superior / Legendary   new: GLIMPSE  repeat: CARD (shiny)
+--   Exalted / Mythical new: FULL     repeat: POSE
 -- Robux packs keep their own walk-out rules: a pack walk-out is FULL when new, POSE when a repeat.
 function SummonCutsceneRules.ResolveArrival(hero: any, context: WalkoutContext?): Arrival
 	local ctx = context or {}
@@ -180,7 +180,7 @@ function SummonCutsceneRules.ResolveArrival(hero: any, context: WalkoutContext?)
 		end
 		return if isNew then "FULL" else "POSE"
 	end
-	if rarity >= SummonCutsceneRules.LEGENDARY_MIN_RARITY then
+	if rarity >= SummonCutsceneRules.EXALTED_MIN_RARITY then
 		return if isNew then "FULL" else "POSE"
 	elseif rarity >= SummonCutsceneRules.SUPERIOR_MIN_RARITY then
 		return if isNew then "GLIMPSE" else "CARD"
@@ -328,16 +328,16 @@ function SummonCutsceneRules.ResolveCutsceneTheme(rarity: number?, bannerOrPackK
 			IsPremium = false,
 		}
 	elseif r == 4 or r == 5 then
-		-- GLIMPSE arrivals (Superior / Exalted first discoveries) on the gold-portal set piece, in their own colour.
-		local exalted = r == 5
+		-- GLIMPSE arrivals (Superior / Legendary first discoveries) on the gold-portal set piece, in their own colour.
+		local legendary = r == 5
 		return {
 			Mode = "LEGENDARY",
-			Primary = if exalted then Color3.fromRGB(255, 160, 50) else Color3.fromRGB(176, 104, 255),
-			Secondary = if exalted then Color3.fromRGB(255, 226, 168) else Color3.fromRGB(226, 204, 255),
-			Rim = if exalted then Color3.fromRGB(255, 196, 120) else Color3.fromRGB(206, 160, 255),
-			PortalCore = if exalted then Color3.fromRGB(255, 176, 80) else Color3.fromRGB(190, 128, 255),
-			LightningColor = if exalted then Color3.fromRGB(255, 220, 160) else Color3.fromRGB(220, 196, 255),
-			Eyebrow = if exalted then "EXALTED ARRIVAL • FIRST DISCOVERY" else "SUPERIOR ARRIVAL • FIRST DISCOVERY",
+			Primary = if legendary then Color3.fromRGB(255, 160, 50) else Color3.fromRGB(176, 104, 255),
+			Secondary = if legendary then Color3.fromRGB(255, 226, 168) else Color3.fromRGB(226, 204, 255),
+			Rim = if legendary then Color3.fromRGB(255, 196, 120) else Color3.fromRGB(206, 160, 255),
+			PortalCore = if legendary then Color3.fromRGB(255, 176, 80) else Color3.fromRGB(190, 128, 255),
+			LightningColor = if legendary then Color3.fromRGB(255, 220, 160) else Color3.fromRGB(220, 196, 255),
+			Eyebrow = if legendary then "LEGENDARY ARRIVAL • FIRST DISCOVERY" else "SUPERIOR ARRIVAL • FIRST DISCOVERY",
 			TierLabel = tierLabel,
 			WalkDuration = SummonCutsceneRules.WALK_DURATION,
 			WalkDistance = SummonCutsceneRules.WALK_DISTANCE,
@@ -353,7 +353,7 @@ function SummonCutsceneRules.ResolveCutsceneTheme(rarity: number?, bannerOrPackK
 		Rim = Color3.fromRGB(255, 168, 42),
 		PortalCore = Color3.fromRGB(255, 210, 96),
 		LightningColor = Color3.fromRGB(255, 240, 176),
-		Eyebrow = "LEGENDARY ARRIVAL • PORTAL UNSEALED",
+		Eyebrow = "EXALTED ARRIVAL • PORTAL UNSEALED",
 		TierLabel = tierLabel,
 		WalkDuration = SummonCutsceneRules.WALK_DURATION,
 		WalkDistance = SummonCutsceneRules.WALK_DISTANCE,

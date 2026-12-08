@@ -321,7 +321,7 @@ local function App(props: Types.Props)
 	end
 
 	-- Selling asks by risk (UI overhaul plan §6): Commons and Uncommons sell straight away; Rare to
-	-- Superior is a Hard confirm (arms after 1 s); Exalted+ or any ★2+ weapon must be held to confirm.
+	-- Superior is a Hard confirm (arms after 1 s); Legendary+ or any ★2+ weapon must be held to confirm.
 	local function handleSellAction()
 		if sell.SelectedCount == 0 or busy then return end
 		local maxRarity, maxStars, maxEnchantment = 1, 1, 0

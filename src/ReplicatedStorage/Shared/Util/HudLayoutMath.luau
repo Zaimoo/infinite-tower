@@ -57,6 +57,7 @@ export type BottomLayout = {
 	RaidChipBottom: number,
 	BoostLeft: number,
 	BoostBottom: number,
+	BoostMaxWidth: number,
 	LeftTop: number,
 	LeftBottom: number,
 	RightTop: number,
@@ -100,6 +101,20 @@ HudLayoutMath.POWER_HEIGHT_NARROW = 44
 HudLayoutMath.EVENT_HEIGHT_NARROW = 40
 HudLayoutMath.ZONE_GAP_HORIZONTAL = 8
 HudLayoutMath.ROW_GAP = 8
+-- Running-boost cards (potions, mercy, Rested XP, satchel) beside the currency bar (GDD §4.9).
+HudLayoutMath.BOOST_CARD_HEIGHT = 38
+HudLayoutMath.BOOST_CARD_GAP = 6
+HudLayoutMath.BOOST_CARD_CHROME = 44 -- 6 left pad + 24 icon + 5 gap + 9 right pad
+HudLayoutMath.BOOST_CARD_MIN = 84
+HudLayoutMath.BOOST_CARD_MAX = 150
+
+export type BoostGrid = {
+	Columns: number,
+	Rows: number,
+	CardWidth: number,
+	Width: number,
+	Height: number,
+}
 
 -- True when two axis-aligned rectangles have a positive-area intersection.
 function HudLayoutMath.Intersects(a: Rect, b: Rect): boolean
@@ -126,6 +141,33 @@ function HudLayoutMath.StripWidth(slots: number, hasLocked: boolean, slotSize: n
 	local g = gap or HudLayoutMath.STRIP_GAP_DEFAULT
 	local count = slots + (if hasLocked then 1 else 0) + 1 -- + chevron toggle
 	return HudLayoutMath.STRIP_PAD * 2 + count * s + math.max(0, count - 1) * g
+end
+
+-- One boost card's width: padding, icon and its widest text line, clamped so a card stays compact.
+function HudLayoutMath.BoostCardWidth(textWidth: number): number
+	local text = if textWidth == textWidth then math.max(0, textWidth) else 0
+	return math.clamp(math.ceil(HudLayoutMath.BOOST_CARD_CHROME + text), HudLayoutMath.BOOST_CARD_MIN, HudLayoutMath.BOOST_CARD_MAX)
+end
+
+-- Boost cards side by side, as many per row as fit in maxWidth; extra rows stack above. The grid is
+-- only as wide and tall as its cards, so one boost is one card, never a bar across the screen.
+function HudLayoutMath.BoostGrid(count: number, cardWidth: number, maxWidth: number, gap: number?, cardHeight: number?): BoostGrid
+	if count <= 0 then
+		return { Columns = 0, Rows = 0, CardWidth = 0, Width = 0, Height = 0 }
+	end
+	local g = gap or HudLayoutMath.BOOST_CARD_GAP
+	local h = cardHeight or HudLayoutMath.BOOST_CARD_HEIGHT
+	local room = math.max(1, maxWidth)
+	local w = math.min(cardWidth, room)
+	local columns = math.clamp((room + g) // (w + g), 1, count)
+	local rows = math.ceil(count / columns)
+	return {
+		Columns = columns,
+		Rows = rows,
+		CardWidth = w,
+		Width = columns * w + (columns - 1) * g,
+		Height = rows * h + (rows - 1) * g,
+	}
 end
 
 function HudLayoutMath.ResolveKeyHint(preferredInput: string, keyboardHint: string, gamepadHint: string?): string?
@@ -311,8 +353,11 @@ function HudLayoutMath.Solve(input: Inputs): BottomLayout
 		boostBottom = currencyBottom + currencyH + 6
 	else
 		boostLeft = edge + currencyW + 8
-		boostBottom = currencyBottom + math.floor((currencyH - 38) / 2)
+		boostBottom = currencyBottom + math.floor((currencyH - HudLayoutMath.BOOST_CARD_HEIGHT) / 2)
 	end
+	-- The boost cards stop short of the right dock column (event badge, raid chip, Squad Power) on every
+	-- screen; extra rows stack upward, away from the squad drawer and Send Squad.
+	local boostMaxWidth = math.max(HudLayoutMath.BOOST_CARD_MIN, math.min(eventRect.X, powerRect.X) - gap - boostLeft)
 
 	local leftTop = edge
 	local leftBottom = screenY - currencyBottom - currencyH - stackGap
@@ -348,6 +393,7 @@ function HudLayoutMath.Solve(input: Inputs): BottomLayout
 		RaidChipBottom = raidChipBottom,
 		BoostLeft = boostLeft,
 		BoostBottom = boostBottom,
+		BoostMaxWidth = boostMaxWidth,
 		LeftTop = leftTop,
 		LeftBottom = leftBottom,
 		RightTop = rightTop,

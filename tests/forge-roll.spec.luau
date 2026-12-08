@@ -233,10 +233,10 @@ test("ForgeRollRules Auto-Roll filter validates inputs and matches target rarity
 
 	local anyState: ForgeRollRules.State = { Slots = {}, MinRarity = 6, WeaponType = "ANY" }
 	local bowState: ForgeRollRules.State = { Slots = {}, MinRarity = 6, WeaponType = "BOW" }
-	assert(ForgeRollRules.MatchesFilter(anyState, stdBow6.TemplateId), "Legendary matches Legendary+ ANY")
-	assert(ForgeRollRules.MatchesFilter(bowState, stdBow6.TemplateId), "Legendary Bow matches Legendary+ BOW")
-	assert(not ForgeRollRules.MatchesFilter(bowState, stdAxe6.TemplateId), "Legendary Axe does not match BOW filter")
-	assert(not ForgeRollRules.MatchesFilter(bowState, stdBow3.TemplateId), "Rare Bow does not match Legendary+ filter")
+	assert(ForgeRollRules.MatchesFilter(anyState, stdBow6.TemplateId), "Exalted matches Exalted+ ANY")
+	assert(ForgeRollRules.MatchesFilter(bowState, stdBow6.TemplateId), "Exalted Bow matches Exalted+ BOW")
+	assert(not ForgeRollRules.MatchesFilter(bowState, stdAxe6.TemplateId), "Exalted Axe does not match BOW filter")
+	assert(not ForgeRollRules.MatchesFilter(bowState, stdBow3.TemplateId), "Rare Bow does not match Exalted+ filter")
 
 	local matchProfile: any = {
 		FortressTree = FortressTree.DefaultTree(),

@@ -97,8 +97,8 @@ end
 -- From Floor 10 the curve follows the squad a Master is expected to field under today's rules: every hero is
 -- summoned at 1★, promotes x1.5 per star, levels 1-10 per star, and its rarity factor is HeroRarityCombat.
 -- Each hero is {rarity tier, stars, level within the star}; Weapon is {rarity tier, stars}.
--- Floor 10 needs a promoted Rare, Floor 30 a squad of 3★ Exalteds, and Floor 50 a full squad of 7★ Lv 10
--- Legendary/Mythical heroes (two Mythicals, three Legendaries) with Legendary 5★ weapons.
+-- Floor 10 needs a promoted Rare, Floor 30 a squad of 3★ Legendaries, and Floor 50 a full squad of 7★ Lv 10
+-- Exalted/Mythical heroes (two Mythicals, three Exalteds) with Exalted 5★ weapons.
 -- Squad DPS is the sum of the heroes; enemy ATK keys off the geometric mean of their HP, so the squad's
 -- weaker heroes still have to be built up.
 B.ExpectedSquads=table.freeze({

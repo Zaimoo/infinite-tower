@@ -3,17 +3,18 @@
 -- The Rival Master lesson (docs/first-session-and-social-plan.md A7, GDD §4.7 and §6.1): every new
 -- Master's first theft and bounty duel, against a server-run rival.
 --
---   ARRIVING  on a Tower floor 2-4, out of any sanctuary, a Rival Master walks in ahead of the player
---   WAITING   and drops its relic. Only this player may take it (RelicService TrainingFor); taking
---             it is a real theft with a private, training bounty (CombatSimulation registerPickup).
---   HUNTING   the Rival closes in and claims the bounty a moment later,
---   DUELING   which starts the real bounty duel against its squad (CombatSimulation.StartRivalDuel).
---             If the Rival wins, it lets the relic go anyway: the lesson never ends on a loss.
+--   WAITING   on a Tower floor 2-4, out of any sanctuary, a Rival Master instantly appears ahead of
+--             the player and drops its relic. Only this player may take it (RelicService TrainingFor);
+--             taking it is a real theft with a private, training bounty (CombatSimulation registerPickup).
+--   DUELING   the moment the player picks up the relic (RelicService -> RivalLesson.OnRelicPickedUp),
+--             the Rival snaps beside them and starts the real bounty duel immediately (no slow chase
+--             that can fall behind or lose to sanctuary banking). If the Rival wins, it lets the
+--             relic go anyway: the lesson never ends on a loss.
 --   LEAVING   the Rival walks off and is removed.
 --
 -- The lesson runs once per profile (guide fact Steal, via the RelicStolen guide event); an
--- abandoned attempt (the player walks away, leaves the floor, or never takes the relic) cleans up
--- and tries again later in the session. The guide reads RelicWaiting / Hunting (_G.RivalLesson).
+-- abandoned attempt (the player leaves the floor or never takes the relic) cleans up and tries
+-- again quickly on their next eligible floor. The guide reads RelicWaiting / Hunting (_G.RivalLesson).
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
@@ -28,15 +29,15 @@ local RIVAL_NAME = "Rival Master"
 local ROSTER = { { TemplateId = "hero_shurn", Level = 1 } }
 local RELIC_TIER = "MANA_GEODE"
 local FLOORS = { min = 2, max = 4 } -- the lesson happens on the first of these floors a player visits
-local DROP_DISTANCE = 12 -- studs ahead of the player
-local APPROACH_DISTANCE = 14 -- the Rival walks in from this far beyond the drop
-local ARRIVE_SECONDS = 5 -- the relic drops when the Rival arrives, or after this long
+local DROP_DISTANCES = { 10, 7, 5 } -- studs ahead of the player (tries preferred distance first)
+local STAND_OFFSET = 4.5 -- the Rival stands just past the dropped relic facing the player
+local CLAIM_OFFSET = 6 -- studs beside the player where the Rival snaps when starting the duel
 local WAIT_SECONDS = 120 -- the relic waits this long for the player before the attempt is abandoned
-local CLAIM_SECONDS = 2.0 -- after the theft, the Rival claims the bounty within this long
-local CLAIM_RANGE = 7
 local LEAVE_SECONDS = 2.5
-local RETRY_SECONDS = 30
-local MAX_ATTEMPTS = 3 -- per session
+local RETRY_SECONDS = 5
+local SPOT_RETRY_SECONDS = 1.5
+local POLL_INTERVAL = 0.25
+local MAX_ATTEMPTS = 5 -- per session
 
 type Phase = "ARRIVING" | "WAITING" | "HUNTING" | "DUELING" | "LEAVING"
 type Lesson = {
@@ -46,9 +47,10 @@ type Lesson = {
 	FloorId: number,
 	RoomGeneration: number,
 	Drop: Vector3, -- feet position of the relic
-	Approach: Vector3, -- where the Rival walks in from, and leaves to
+	Approach: Vector3, -- where the Rival stands near the drop, and leaves to
 	RelicId: number?,
 	Stole: boolean,
+	Armed: boolean,
 	Until: number, -- the current phase's deadline
 }
 
@@ -81,28 +83,49 @@ local function towards(from: Vector3, to: Vector3, fallback: Vector3): Vector3
 	return if d.Magnitude > 0.5 then d.Unit else fallback
 end
 
--- A spot ahead of the player on the same floor, off any sanctuary, with a clear walk from the
--- player; tries the facing first, then wider angles. Returns (drop feet, approach feet).
+-- A spot directly ahead of the player's movement (or facing) on the same floor, off any sanctuary.
+-- Returns (drop feet, stand feet).
 local function findSpot(state: any, root: BasePart): (Vector3?, Vector3?)
-	local look = root.CFrame.LookVector
-	local flat = Vector3.new(look.X, 0, look.Z)
-	flat = if flat.Magnitude > 0.1 then flat.Unit else Vector3.new(0, 0, -1)
-	for _, angle in { 0, 35, -35, 70, -70, 120, -120, 180 } do
-		local dir = CFrame.Angles(0, math.rad(angle), 0):VectorToWorldSpace(flat)
-		local drop = HeroNavigation.PlaceNear(root.Position, dir * DROP_DISTANCE)
-		local context = Tower.ContextAt(drop + Vector3.new(0, 3, 0))
-		if flatDistance(drop, root.Position) >= DROP_DISTANCE * 0.6 and Tower.Same(context, state)
-			and not inSafeZone(state, drop + Vector3.new(0, 3, 0)) then
-			local approach = HeroNavigation.PlaceNear(drop + Vector3.new(0, 3, 0), dir * APPROACH_DISTANCE)
-			return drop, approach
+	local vel = root.AssemblyLinearVelocity
+	local flatVel = Vector3.new(vel.X, 0, vel.Z)
+	local flat: Vector3
+	if flatVel.Magnitude > 2 then
+		flat = flatVel.Unit
+	else
+		local look = root.CFrame.LookVector
+		local flatLook = Vector3.new(look.X, 0, look.Z)
+		flat = if flatLook.Magnitude > 0.1 then flatLook.Unit else Vector3.new(0, 0, -1)
+	end
+	for _, dist in DROP_DISTANCES do
+		for _, angle in { 0, 35, -35, 70, -70, 120, -120, 180 } do
+			local dir = CFrame.Angles(0, math.rad(angle), 0):VectorToWorldSpace(flat)
+			local drop = HeroNavigation.PlaceNear(root.Position, dir * dist)
+			local context = Tower.ContextAt(drop + Vector3.new(0, 3, 0))
+			if flatDistance(drop, root.Position) >= dist * 0.5 and Tower.Same(context, state)
+				and not inSafeZone(state, drop + Vector3.new(0, 3, 0)) then
+				local stand = HeroNavigation.PlaceNear(drop + Vector3.new(0, 3, 0), dir * STAND_OFFSET)
+				return drop, stand
+			end
 		end
 	end
 	return nil, nil
 end
 
+local function pivotFacing(model: Model, feetPos: Vector3, lookAtPos: Vector3)
+	local at = feetPos + Vector3.new(0, 3, 0)
+	local target = Vector3.new(lookAtPos.X, at.Y, lookAtPos.Z)
+	local cf = if (target - at).Magnitude > 0.25 then CFrame.lookAt(at, target) else CFrame.new(at)
+	model:PivotTo(cf)
+	local bodyRoot = model:FindFirstChild("HumanoidRootPart")
+	if bodyRoot and bodyRoot:IsA("BasePart") then
+		bodyRoot.AssemblyLinearVelocity = Vector3.zero
+		bodyRoot.AssemblyAngularVelocity = Vector3.zero
+	end
+end
+
 -- The Rival's body: a plain avatar with its name over its head. Cosmetic: the duel uses its
 -- server-run squad, never this model. nil if the avatar can't be built (the lesson still runs).
-local function buildBody(at: Vector3, player: Player): Model?
+local function buildBody(at: Vector3, player: Player, facePos: Vector3): Model?
 	local ok, model = pcall(function()
 		local description = Instance.new("HumanoidDescription")
 		local navy, crimson = Color3.fromRGB(28, 32, 52), Color3.fromRGB(150, 32, 44)
@@ -140,7 +163,7 @@ local function buildBody(at: Vector3, player: Player): Model?
 		label.Parent = plate
 		plate.Parent = head
 	end
-	model:PivotTo(CFrame.new(at + Vector3.new(0, 3, 0)))
+	pivotFacing(model, at, facePos)
 	model.Parent = Workspace
 	local root = model:FindFirstChild("HumanoidRootPart")
 	if root and root:IsA("BasePart") then
@@ -212,49 +235,137 @@ local function eligible(player: Player, now: number): (any, BasePart?)
 	return state, root
 end
 
-local function begin(player: Player, state: any, root: BasePart, now: number)
-	local combat, _, dm = services()
-	local drop, approach = findSpot(state, root)
-	if not drop or not approach then
-		NextTry[player] = now + 5 -- try again once the player has moved
-		return
-	end
-	local profile = dm.GetProfile(player)
-	-- The Rival has no squad until it claims the bounty (CombatSimulation.ArmRival).
-	local rival = combat.CreateRival(RIVAL_NAME, approach + Vector3.new(0, 3, 0), state.FloorId, state.RoomGeneration, {},
-		profile and profile.MaxFloorReached or state.FloorId)
-	local lesson: Lesson = {
-		Phase = "ARRIVING", Rival = rival, Body = nil, FloorId = state.FloorId, RoomGeneration = state.RoomGeneration,
-		Drop = drop, Approach = approach, RelicId = nil, Stole = false, Until = now + ARRIVE_SECONDS,
-	}
-	Lessons[player] = lesson
-	dm.SendToast(player, "A Rival Master appears|Another Master, out for loot. Watch them", "WARN")
-	nudgeGuide(player)
-	task.spawn(function()
-		local body = buildBody(approach, player)
-		if Lessons[player] ~= lesson then
-			if body then body:Destroy() end
-			return
-		end
-		lesson.Body = body
-		walk(body, drop + Vector3.new(0, 3, 0))
-	end)
-end
-
 local function dropRelic(player: Player, lesson: Lesson, now: number)
 	local _, relics, dm = services()
 	local relic = relics.SpawnRelic(RELIC_TIER, lesson.Drop, lesson.Rival.UserId)
 	relic.TrainingFor = player.UserId
 	relic.KillerName = RIVAL_NAME
 	relic.LockedUserId, relic.LockExpiresAt, relic.LockKind = nil, 0, nil -- the Rival fumbled it: no seal
+	if relic.Prompt then relic.Prompt.Enabled = true end
 	if relic.Part then relic.Part:SetAttribute("TrainingFor", player.UserId) end -- the guide's trail finds it by this
 	lesson.RelicId = relic.RelicId
 	lesson.Phase = "WAITING"
 	lesson.Until = now + WAIT_SECONDS
-	-- Step back from it.
-	walk(lesson.Body, lesson.Drop + towards(lesson.Drop, lesson.Approach, Vector3.new(0, 0, 1)) * 5 + Vector3.new(0, 3, 0))
-	dm.SendToast(player, "The Rival dropped a relic|Grab it: stealing is how relics change hands", "INFO")
+	dm.SendToast(player, "A Rival Master dropped a relic|Grab it: stealing triggers a bounty duel", "WARN")
 	nudgeGuide(player)
+end
+
+local function findClaimSpot(root: BasePart, body: Model?, dir: Vector3): Vector3
+	-- Keep the Rival in place when already standing right beside the player.
+	if body then
+		local bRoot = body:FindFirstChild("HumanoidRootPart")
+		if bRoot and bRoot:IsA("BasePart") then
+			local dist = flatDistance(bRoot.Position, root.Position)
+			if dist >= 3.5 and dist <= 10 then
+				return bRoot.Position - Vector3.new(0, 3, 0)
+			end
+		end
+	end
+	-- Temporarily disable CanQuery on the Rival's own avatar so PlaceNear never self-blocks onto the player.
+	local disabledParts: { BasePart } = {}
+	if body then
+		for _, desc in ipairs(body:GetDescendants()) do
+			if desc:IsA("BasePart") and desc.CanQuery then
+				desc.CanQuery = false
+				table.insert(disabledParts, desc)
+			end
+		end
+	end
+	local picked: Vector3? = nil
+	for _, angle in { 0, 45, -45, 90, -90, 135, -135, 180 } do
+		local testDir = CFrame.Angles(0, math.rad(angle), 0):VectorToWorldSpace(dir)
+		local cand = HeroNavigation.PlaceNear(root.Position, testDir * CLAIM_OFFSET)
+		if flatDistance(cand, root.Position) >= 3.0 then
+			picked = cand
+			break
+		end
+	end
+	for _, part in ipairs(disabledParts) do
+		part.CanQuery = true
+	end
+	return picked or (root.Position + dir * CLAIM_OFFSET - Vector3.new(0, 3, 0))
+end
+
+-- Instant catch-up: snaps the Rival directly beside the player and launches the bounty duel
+-- immediately so the Rival never falls behind or loses the duel to sanctuary banking.
+local function claimBounty(player: Player, lesson: Lesson)
+	if Lessons[player] ~= lesson or lesson.Phase == "DUELING" then
+		return
+	end
+	local combat = _G.CombatSimulation
+	if not combat then
+		finish(player, lesson, true)
+		return
+	end
+	lesson.Stole = true
+	if Tower.CancelPending then
+		Tower.CancelPending(player, "CARGO_CHANGED")
+	end
+	local root = rootOf(player)
+	local claimFeet: Vector3
+	if root then
+		local look = root.CFrame.LookVector
+		local flatLook = Vector3.new(look.X, 0, look.Z)
+		local fallbackDir = if flatLook.Magnitude > 0.1 then flatLook.Unit else Vector3.new(0, 0, -1)
+		local dir = if lesson.Body then towards(root.Position, bodyPosition(lesson), fallbackDir) else fallbackDir
+		claimFeet = findClaimSpot(root, lesson.Body, dir)
+		lesson.Rival.Position = claimFeet + Vector3.new(0, 3, 0)
+		if lesson.Body then
+			pivotFacing(lesson.Body, claimFeet, root.Position)
+		end
+	else
+		claimFeet = lesson.Drop
+		lesson.Rival.Position = bodyPosition(lesson)
+	end
+	if not lesson.Armed then
+		lesson.Armed = true
+		combat.ArmRival(lesson.Rival, ROSTER)
+	end
+	local contest = combat.Contests[player.UserId]
+	local ok, reason = false, "Missing training contest"
+	if contest ~= nil and contest.Training == true then
+		ok, reason = combat.StartRivalDuel(lesson.Rival, contest)
+	end
+	if ok then
+		lesson.Phase = "DUELING"
+		nudgeGuide(player)
+	else
+		warn("[RivalLesson] instant duel failed for " .. player.Name .. ": " .. tostring(reason))
+		finish(player, lesson, true)
+	end
+end
+
+local function begin(player: Player, state: any, root: BasePart, now: number)
+	local combat, _, dm = services()
+	local drop, stand = findSpot(state, root)
+	if not drop or not stand then
+		NextTry[player] = now + SPOT_RETRY_SECONDS -- try again shortly once the player clears the doorway
+		return
+	end
+	local profile = dm.GetProfile(player)
+	-- The Rival has no squad until it claims the bounty (CombatSimulation.ArmRival).
+	local rival = combat.CreateRival(RIVAL_NAME, stand + Vector3.new(0, 3, 0), state.FloorId, state.RoomGeneration, {},
+		profile and profile.MaxFloorReached or state.FloorId)
+	local lesson: Lesson = {
+		Phase = "WAITING", Rival = rival, Body = nil, FloorId = state.FloorId, RoomGeneration = state.RoomGeneration,
+		Drop = drop, Approach = stand, RelicId = nil, Stole = false, Armed = false, Until = now + WAIT_SECONDS,
+	}
+	Lessons[player] = lesson
+	dropRelic(player, lesson, now)
+	task.spawn(function()
+		local body = buildBody(stand, player, drop)
+		if Lessons[player] ~= lesson then
+			if body then body:Destroy() end
+			return
+		end
+		lesson.Body = body
+		if body and lesson.Phase == "DUELING" then
+			local curRoot = rootOf(player)
+			if curRoot then
+				pivotFacing(body, lesson.Rival.Position - Vector3.new(0, 3, 0), curRoot.Position)
+			end
+		end
+	end)
 end
 
 local function step(player: Player, lesson: Lesson, now: number)
@@ -263,36 +374,16 @@ local function step(player: Player, lesson: Lesson, now: number)
 	local onFloor = state.FloorId == lesson.FloorId and state.RoomGeneration == lesson.RoomGeneration
 	if lesson.Phase == "ARRIVING" then
 		if not onFloor then finish(player, lesson, false) return end
-		local arrived = lesson.Body ~= nil and flatDistance(bodyPosition(lesson), lesson.Drop) <= 3
-		if arrived or now >= lesson.Until then dropRelic(player, lesson, now) end
+		dropRelic(player, lesson, now)
 	elseif lesson.Phase == "WAITING" then
 		local relic = lesson.RelicId and relics.GetRelic(lesson.RelicId)
 		if relic and relic.Carrier == player then
-			lesson.Stole = true
-			lesson.Phase = "HUNTING"
-			lesson.Until = now + CLAIM_SECONDS
-			nudgeGuide(player)
+			claimBounty(player, lesson)
 		elseif not relic or not onFloor or now >= lesson.Until then
 			finish(player, lesson, false)
 		end
 	elseif lesson.Phase == "HUNTING" then
-		local root = rootOf(player)
-		if root then walk(lesson.Body, root.Position, 30) end
-		local close = root ~= nil and flatDistance(bodyPosition(lesson), root.Position) <= CLAIM_RANGE
-		if close or now >= lesson.Until then
-			local contest = combat.Contests[player.UserId]
-			-- The duel's arena centres on the hunter: stand the Rival beside the player.
-			lesson.Rival.Position = if root then root.Position + towards(root.Position, bodyPosition(lesson), Vector3.new(0, 0, 1)) * 6 else bodyPosition(lesson)
-			combat.ArmRival(lesson.Rival, ROSTER)
-			local ok = contest ~= nil and contest.Training == true and combat.StartRivalDuel(lesson.Rival, contest)
-			if ok then
-				lesson.Phase = "DUELING"
-				nudgeGuide(player)
-			else
-				-- The relic was banked or dropped first, or the duel can't start: the lesson still counts.
-				finish(player, lesson, true)
-			end
-		end
+		claimBounty(player, lesson)
 	elseif lesson.Phase == "DUELING" then
 		local contest = combat.Contests[player.UserId]
 		if not combat.IsInDuel(player) and (not contest or contest.Status ~= "DUELING") then
@@ -302,6 +393,18 @@ local function step(player: Player, lesson: Lesson, now: number)
 end
 
 local RivalLesson = {}
+
+-- Immediate pickup hook called by RelicService.TryPickupRelic so the Rival claims the bounty
+-- and opens the duel on the very same frame without waiting for the poll loop or a chase.
+function RivalLesson.OnRelicPickedUp(player: Player, relicId: number)
+	local lesson = Lessons[player]
+	if not lesson or lesson.RelicId ~= relicId then
+		return
+	end
+	if lesson.Phase == "WAITING" or lesson.Phase == "HUNTING" then
+		claimBounty(player, lesson)
+	end
+end
 
 -- The lesson's relic lies on the ground for this player (the guide's Steal step).
 function RivalLesson.RelicWaiting(player: Player): boolean
@@ -345,7 +448,7 @@ end)
 
 task.spawn(function()
 	while true do
-		task.wait(0.5)
+		task.wait(POLL_INTERVAL)
 		local now = os.clock()
 		for _, player in Players:GetPlayers() do
 			local lesson = Lessons[player]

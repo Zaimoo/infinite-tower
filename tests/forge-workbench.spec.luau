@@ -71,6 +71,18 @@ test("promotion receipts deduplicate same-ID submissions and do not grant undo",
 	first.Snapshot.Artifacts.target.Star=7
 	assert(api.Reconcile(p,command.RequestId).Snapshot.Artifacts.target.Star==2)
 end)
+test("a tower-floor refusal is an ordinary receipt that changes nothing and reconciles",function()
+	local api,p,request=setup()
+	local command=request("UPGRADE",{ArtifactId="target",MaterialIds={"donor"}})
+	local refused,committed=api.Execute(p,command,true,"The Forge is closed while you're in the tower.")
+	assert(not refused.Ok and committed==false and refused.RequestId==command.RequestId)
+	assert(p.Currencies.Gold==100000 and p.Artifacts.donor and p.Artifacts.target.Star==1)
+	assert(api.Reconcile(p,command.RequestId).Message==refused.Message)
+	-- An already-committed request id keeps its real receipt even when the block comes later.
+	local done=request("UPGRADE",{ArtifactId="target",MaterialIds={"donor"}})
+	assert(api.Execute(p,done,true).Ok)
+	assert(api.Execute(p,done,true,"blocked").Ok)
+end)
 test("cross-type artifact donor of same rarity and stars promotes target",function()
 	local api,p,request=setup()
 	p.Artifacts.dagger={UUID="dagger",TemplateId="art_viper_kris",DisplayName="Viper Kris",Type="DAGGERS",Rarity=4,Star=1,Locked=false}

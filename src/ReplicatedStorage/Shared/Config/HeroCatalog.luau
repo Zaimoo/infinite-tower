@@ -43,7 +43,7 @@ HeroCatalog.PermanentBanner = {
 	Subtitle = "7-STAR PERMANENT HERO BANNER",
 	MaxStar = 7,
 	MaxPity = 120,
-	PityMinTier = 5, -- hard pity guarantees an Exalted or better hero (Ignis, Edis or Han)
+	PityMinTier = 5, -- hard pity guarantees a Legendary or better hero (Ignis, Edis or Han)
 	Cost1X = 100,
 	Cost10X = 900,
 	TenPullMinTier = 3, -- every 10-pull includes a Rare or better hero
@@ -53,13 +53,13 @@ HeroCatalog.PermanentBanner = {
 		[2] = 0.1800, -- 18.0% Uncommon Aaron
 		[3] = 0.0470, -- 4.7% Rare Catio
 		[4] = 0.0165, -- 1.65% Superior Aeli
-		[5] = 0.0033, -- 0.33% Exalted (Ignis or Diran)
-		[6] = 0.0015, -- 0.15% Legendary (Edis or Vane): the tier's heroes split its rate evenly
+		[5] = 0.0033, -- 0.33% Legendary (Ignis or Diran)
+		[6] = 0.0015, -- 0.15% Exalted (Edis or Vane): the tier's heroes split its rate evenly
 		-- 0.03% Mythical Han: the same Gems per copy as Astrea on A Star's Arrival (0.06% at twice the price).
 		[7] = 0.0003,
 	},
 	-- Economy Step 10 (BannerSoftPity, BannerFairness): the rates in force while the key is on, and the soft-pity
-	-- ramp that starts at this pull. Exalted+ 0.60% (live 0.51%), Mythical Han 0.05%.
+	-- ramp that starts at this pull. Legendary+ 0.60% (live 0.51%), Mythical Han 0.05%.
 	FairRates = { 0.7420, 0.1840, 0.0500, 0.0180, 0.0040, 0.0015, 0.0005 },
 	SoftPityStart = 90,
 	HeroesByStar = {
@@ -84,7 +84,7 @@ HeroCatalog.LimitedBanner = {
 	Subtitle = "7-STAR LIMITED RATE-UP EVENT",
 	MaxStar = 7,
 	MaxPity = 100,
-	PityMinTier = 5, -- hard pity guarantees an Exalted or better hero (Archon, Valeria, Solaris, Rhyman or Astrea)
+	PityMinTier = 5, -- hard pity guarantees a Legendary or better hero (Archon, Valeria, Solaris, Rhyman or Astrea)
 	Cost1X = 200,
 	Cost10X = 1800,
 	TenPullMinTier = 3, -- every 10-pull includes a Rare or better hero
@@ -95,15 +95,14 @@ HeroCatalog.LimitedBanner = {
 		[2] = 0.2400, -- 24.0% Uncommon Velkist
 		[3] = 0.0950, -- 9.5% Rare Eolka
 		[4] = 0.0380, -- 3.8% Superior Morrigan
-		[5] = 0.0120, -- 1.2% Exalted (Archon or Valeria)
-		[6] = 0.0030, -- 0.30% Legendary (Solaris or Rhyman): the tier's heroes split its rate evenly
+		[5] = 0.0120, -- 1.2% Legendary (Archon or Valeria)
+		[6] = 0.0030, -- 0.30% Exalted (Solaris or Rhyman): the tier's heroes split its rate evenly
 		[7] = 0.0006, -- 0.06% Mythical Astrea (Featured)
 	},
-	-- Economy Step 10 (BannerSoftPity, BannerFairness): the rates in force while the key is on, the soft-pity ramp
-	-- start, and a 50/50 for Astrea on every Exalted+ hit (live: only at hard pity).
+	-- Economy Step 10 (BannerSoftPity, BannerFairness): the rates in force while the key is on, and the soft-pity
+	-- ramp start. There is no 50/50 and no guaranteed Astrea: she only comes from her own rate.
 	FairRates = { 0.6000, 0.2450, 0.0980, 0.0400, 0.0130, 0.0032, 0.0008 },
 	SoftPityStart = 75,
-	FairFeatured5050 = true,
 	HeroesByStar = {
 		[1] = "hero_jenna",
 		[2] = "hero_velkist",
@@ -334,7 +333,7 @@ HeroCatalog.Seeds = {
 		Color = Color3.fromRGB(214, 150, 82),
 	},
 	-- Valerius "Vane": a void archmage who outlived a wiped Master's account on the deep floors.
-	-- Long reach and high ATK, traded for the frailest HP of the Legendaries.
+	-- Long reach and high ATK, traded for the frailest HP of the Exalteds.
 	hero_vane = {
 		HeroId = "hero_vane",
 		DisplayName = "Vane",
@@ -636,8 +635,8 @@ HeroCatalog.Seeds = {
 		PreferredFacility = "FACILITY_MARKET",
 		Color = Color3.fromRGB(255, 121, 121),
 	},
-	-- Liora, the Lantern Pilgrim: the Battle Pass's Lv.30 hero. On no banner (BannerOrigin BATTLE_PASS),
-	-- so no summon can pull her; the free row's Lv.30 reward (BattlePassConfig).
+	-- Liora, the Lantern Pilgrim: the Battle Pass's Lv.50 hero. On no banner (BannerOrigin BATTLE_PASS),
+	-- so no summon can pull her; the free row's Lv.50 reward (BattlePassConfig).
 	hero_liora = {
 		HeroId = "hero_liora",
 		DisplayName = "Liora",
@@ -657,7 +656,7 @@ HeroCatalog.Seeds = {
 		PreferredFacility = "FACILITY_GODS_BLESSING",
 		Color = Color3.fromRGB(255, 178, 74),
 	},
-	-- The Premium row's Lv.30 reward (BattlePassConfig.Premium, GDD §4.9), on no banner. A Mythical tank: the
+	-- The Premium row's Lv.50 reward (BattlePassConfig.Premium, GDD §4.9), on no banner. A Mythical tank: the
 	-- Vanguard's low attack and the archetype's kit numbers keep his damage about half of Han's or Astrea's.
 	hero_halcyon = {
 		HeroId = "hero_halcyon",
@@ -681,7 +680,7 @@ HeroCatalog.Seeds = {
 }
 
 -- Hero rarity uses the weapon tier names (GDD §4.1). Tiers 8-11 are the Gilded Mirror heroes; 12-16 are reserved.
-HeroCatalog.RarityNames = table.freeze({ "Common", "Uncommon", "Rare", "Superior", "Exalted", "Legendary", "Mythical",
+HeroCatalog.RarityNames = table.freeze({ "Common", "Uncommon", "Rare", "Superior", "Legendary", "Exalted", "Mythical",
 	"Transcendent", "Ascendant", "Ethereal", "Immortal" })
 
 -- Mirror heroes copy the Master's best normal hero instead of having stats of their own.

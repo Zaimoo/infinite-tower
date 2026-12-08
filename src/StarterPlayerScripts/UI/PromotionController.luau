@@ -325,6 +325,9 @@ function Promo.new(gui: ScreenGui, remote: RemoteFunction)
 	end)
 	tabs.Position = UDim2.fromOffset(152, 11)
 	self.Tabs = tabs
+	-- The player's Gold, beside the close button (Promotion spends it).
+	local goldChip, renderGold = PitTabs.CreateGoldChip(root, 42)
+	self.RenderGoldChip = renderGold
 
 	--========================================================================
 	-- RITUAL AREA (Circular Altar Layout — No Hero Sacrifices)
@@ -674,6 +677,7 @@ function Promo.new(gui: ScreenGui, remote: RemoteFunction)
 			if wideScale >= stackedScale then
 				title.Visible = true
 				tabs.Position = UDim2.fromOffset(152, 11)
+				goldChip.Position = PitTabs.GoldChipPosition
 				ritualArea.Position = UDim2.fromOffset(183, 85)
 				statsPanel.Position = UDim2.fromOffset(366, 70)
 				actionArea.Position = UDim2.fromOffset(366, 218)
@@ -682,6 +686,8 @@ function Promo.new(gui: ScreenGui, remote: RemoteFunction)
 			-- Narrow layout: the tabs alone fit beside the close button.
 			title.Visible = false
 			tabs.Position = UDim2.fromOffset(16, 11)
+			-- No room beside the tabs: the Gold chip drops just under the close button.
+			goldChip.Position = UDim2.new(1, -14, 0, 54)
 			ritualArea.Position = UDim2.fromOffset(STACKED_SIZE.X / 2, 62)
 			statsPanel.Position = UDim2.fromOffset(24, 351)
 			actionArea.Position = UDim2.fromOffset(24, 499)
@@ -1465,6 +1471,7 @@ function Promo.Open(self: any)
 	self.Busy = false
 	self.InCutscene = false
 	self.Loading = false
+	self:RenderGold()
 	self:Render()
 	self:Refresh()
 end
@@ -1492,6 +1499,11 @@ function Promo.Back(self: any): boolean
 		return true
 	end
 	return self.Busy == true
+end
+
+-- Repaints the Gold chip from the cached profile (no request); the HUD calls this when Gold changes.
+function Promo.RenderGold(self: any)
+	if self.RenderGoldChip then self.RenderGoldChip(PitTabs.ProfileGold()) end
 end
 
 function Promo.IsOpen(self: any): boolean

@@ -1333,8 +1333,10 @@ end
 --------------------------------------------------------------------------------
 -- Squad Power badge (bottom-right): a glass card with "SQUAD POWER ———", the value in Cinzel, a
 -- change floater and a per-hero breakdown on hover. Phones show the icon and number only.
+-- The breakdown opens to the LEFT of the badge, bottom-aligned, because the Tower Event badge
+-- (and its own hover popup) stack directly above it; TooltipMaxWidth keeps it on screen.
 --------------------------------------------------------------------------------
-function Components.SquadPowerBadge(props: { Power: number, Breakdown: { { Name: string, Power: number } }, Compact: boolean, Width: number?, Height: number?, Bottom: number? })
+function Components.SquadPowerBadge(props: { Power: number, Breakdown: { { Name: string, Power: number } }, Compact: boolean, Width: number?, Height: number?, Bottom: number?, TooltipMaxWidth: number? })
 	local shown, setShown = React.useState(props.Power)
 	local delta, setDelta = React.useState(0)
 	local serial, setSerial = React.useState(0)
@@ -1364,11 +1366,15 @@ function Components.SquadPowerBadge(props: { Power: number, Breakdown: { { Name:
 	local height = props.Height or (if props.Compact then 44 else L.PowerBadgeHeight)
 	local bottom = props.Bottom or L.Edge
 	local tight = props.Compact and width < 124
+	local tooltipWidth = math.clamp(props.TooltipMaxWidth or 230, 150, 230)
 	return e("TextButton", {
 		Name = "SquadPowerBadge",
 		AnchorPoint = Vector2.new(1, 1),
 		Position = UDim2.new(1, -L.Edge, 1, -bottom),
 		Size = UDim2.fromOffset(width, height),
+		-- Sibling ZIndex: lift the whole badge while the breakdown is open so it draws over the
+		-- currency bar, boost strip and squad drawer it may briefly cover.
+		ZIndex = if hover then 10 else 1,
 		BackgroundTransparency = 1,
 		Text = "",
 		AutoButtonColor = false,
@@ -1388,8 +1394,8 @@ function Components.SquadPowerBadge(props: { Power: number, Breakdown: { { Name:
 		["Floater" .. serial] = if delta ~= 0 then e(Floater, { Delta = delta, Position = UDim2.new(1, -6, 0, -2), Size = UDim2.fromOffset(130, 18), TextSize = 16 }) else nil,
 		Tooltip = if hover and #props.Breakdown > 0 then glass({
 			AnchorPoint = Vector2.new(1, 1),
-			Position = UDim2.new(1, 0, 0, -24),
-			Size = UDim2.fromOffset(230, 16 + #props.Breakdown * 18),
+			Position = UDim2.new(0, -8, 1, 0),
+			Size = UDim2.fromOffset(tooltipWidth, 16 + #props.Breakdown * 18),
 			BackgroundTransparency = 0.15,
 			ZIndex = 5,
 		}, rows) else nil,

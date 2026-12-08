@@ -8,15 +8,14 @@ local RenderHelper     = require(BaseOverhaul:WaitForChild("LeaderboardRenderHel
 
 local Renderer = {}
 
-local nextRefreshAt   = os.clock() + Config.BOARD_REFRESH
-local lastUpdateEpoch = os.time()
-local renderQueued    = false
+local refreshNow: (() -> ())? = nil
 
 local function getAllScreenParts(): { BasePart }
 	return RenderHelper.ResolveScreenParts("AvxsedPowerWS", "ScreenPower")
 end
 
-function Renderer.FullRender()
+-- Redraws the board from the last fetched page plus live values (no store access).
+local function render()
 	local top = DataStoreModule.GetSortedTop(Config.MAX_BOARD_ROWS)
 
 	local ids = table.create(#top)
@@ -49,22 +48,23 @@ function Renderer.FullRender()
 		local top3 = { top[1], top[2], top[3] }
 		StandBuilder.Update(top3)
 	end
-
-	nextRefreshAt   = os.clock() + Config.BOARD_REFRESH
-	lastUpdateEpoch = os.time()
 end
 
-function Renderer.QueueRender()
-	if renderQueued then return end
-	renderQueued = true
-	task.delay(0.5, function()
-		renderQueued = false
-		Renderer.FullRender()
-	end)
+-- One scheduled refresh: read the store's top page once, then redraw. Returns whether the read worked.
+local function refresh(): boolean
+	local fetched = DataStoreModule.FetchTop(Config.MAX_BOARD_ROWS)
+	render()
+	return fetched
 end
 
-function Renderer.Tick()
-	local secsLeft = math.max(0, math.floor(nextRefreshAt - os.clock()))
+-- Admin refresh: re-reads the store now and restarts the shared countdown.
+function Renderer.FullRender()
+	if refreshNow then
+		refreshNow()
+	end
+end
+
+function Renderer.Tick(secsLeft: number, lastUpdateEpoch: number?)
 	local screenParts = getAllScreenParts()
 	RenderHelper.TickFooter(screenParts, secsLeft, lastUpdateEpoch)
 
@@ -90,28 +90,10 @@ function Renderer.Tick()
 	end
 end
 
+-- Ranks re-sort on the shared 5-minute cadence (LeaderboardRules.REFRESH_INTERVAL); in between,
+-- Tick keeps the numbers of online players live. Power changes no longer trigger a redraw or a read.
 function Renderer.Start()
-	DataStoreModule.SetOnPowerChangedCallback(function(_uid, _pwr)
-		Renderer.QueueRender()
-	end)
-
-	task.spawn(function()
-		task.wait(0.5)
-		Renderer.FullRender()
-		task.wait(2)
-		Renderer.FullRender()
-		while true do
-			task.wait(Config.BOARD_REFRESH)
-			Renderer.FullRender()
-		end
-	end)
-
-	task.spawn(function()
-		while true do
-			task.wait(Config.TICK_INTERVAL)
-			Renderer.Tick()
-		end
-	end)
+	refreshNow = RenderHelper.StartSchedule("Power", refresh, Renderer.Tick)
 end
 
 return Renderer

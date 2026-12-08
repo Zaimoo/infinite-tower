@@ -365,26 +365,26 @@ ONBOARDING_GUIDE_REWARDS = {"Gold": 6750, "Gems": 1050, "Stones": 0}  # GuideCon
 # src/ReplicatedStorage/Shared/Config/BattlePassConfig.luau:21-145
 BATTLE_PASS_LIVE = {
     "SeasonDays": 28,
-    "MaxLevel": 30,
-    "XpPerLevel": 1000,
-    "KillRegular": 5,
-    "KillElite": 20,
-    "KillAlpha": 60,
+    "MaxLevel": 50,
+    "XpPerLevel": 1500,  # 75,000 XP for Lv.50 -> Core finishes ~Day 25, Grinder ~Day 16, Casual ~Lv.32
+    "KillRegular": 1,
+    "KillElite": 4,
+    "KillAlpha": 15,
     "FloorBoss": 60,
     "BiomeBoss": 150,
     "FirstClear": 100,
-    "RelicBanked": 25,
+    "RelicBanked": 8,
     "Raid": 200,
     "DailyClaim": 150,
     "WeeklyClaim": 500,
     "PlaytimeClaim": 30,
     "DailyQuestsTotalXp": 600,
     "WeeklyQuestsTotalXp": 3600,
-    "DailyCombatXpSoftCap": None,
-    "PostCapRate": 1.0,
-    # BattlePassConfig.luau:82-145 (Free has 2 Hero XP Potions, Premium 6; PotionConfig.XpPotion = +100% for 30 min)
-    "FreeTotals": {"Gold": 97000, "Gems": 880, "Stones": 16, "IncomeMinutes": 0, "XpPotionMinutes": 60},
-    "PremiumTotals": {"Gold": 173000, "Gems": 3520, "Stones": 41, "IncomeMinutes": 0, "XpPotionMinutes": 180},
+    "DailyCombatXpSoftCap": 750,
+    "PostCapRate": 0.20,
+    # BattlePassConfig.Free / Premium (Free has 4 Hero XP Potions, Premium 6; PotionConfig.XpPotion = +100% for 30 min)
+    "FreeTotals": {"Gold": 303000, "Gems": 1700, "Stones": 31, "IncomeMinutes": 0, "XpPotionMinutes": 120},
+    "PremiumTotals": {"Gold": 513000, "Gems": 7220, "Stones": 85, "IncomeMinutes": 0, "XpPotionMinutes": 180},
 }
 
 # src/ReplicatedStorage/Shared/Config/ShopConfig.luau:50-124
@@ -678,7 +678,7 @@ def get_preset(name: str) -> ModelConfig:
         ]
 
         # 3. Compressed Relic Gold curve (~149x total Gold inflation vs 474x) + re-anchored Gem & Stone pacing
-        #    (12-25 pulls/hr active play vs 96-305 pulls/hr spam, paired with Soft Pity, 50/50 on all Exalted+, & 300-pull Spark).
+        #    (12-25 pulls/hr active play vs 96-305 pulls/hr spam, paired with Soft Pity, 50/50 on all Legendary+, & 300-pull Spark).
         proposed_relics: List[List[Tuple[int, int, int]]] = [
             [(325, 10, 0), (625, 18, 0), (950, 60, 0), (1300, 180, 0)],
             [(850, 12, 0), (1350, 22, 0), (1900, 75, 1), (2600, 220, 1)],
@@ -694,17 +694,17 @@ def get_preset(name: str) -> ModelConfig:
 
         perm_banner = copy.deepcopy(PERMANENT_BANNER_LIVE)
         perm_banner["SoftPityStart"] = 90
-        perm_banner["WishlistSpark"] = 300  # Guaranteed chosen Legendary/Mythical every 300 pulls!
+        perm_banner["WishlistSpark"] = 300  # Guaranteed chosen Exalted/Mythical every 300 pulls!
         perm_banner["Rates"] = [0.7420, 0.1840, 0.0500, 0.0180, 0.0040, 0.0015, 0.0005]
 
         lim_banner = copy.deepcopy(LIMITED_BANNER_LIVE)
         lim_banner["SoftPityStart"] = 75
-        lim_banner["Featured5050OnAnyExalted"] = True  # Standard 50/50 on EVERY Exalted+ hit (not only hard pity 100!)
+        lim_banner["Featured5050OnAnyLegendary"] = True  # Standard 50/50 on EVERY Legendary+ hit (not only hard pity 100!)
         lim_banner["Rates"] = [0.6000, 0.2450, 0.0980, 0.0400, 0.0130, 0.0032, 0.0008]
 
         bp = copy.deepcopy(BATTLE_PASS_LIVE)
         bp.update({
-            "XpPerLevel": 2500,  # 75,000 XP for Lv.30 -> Core finishes Day 19-21, Casual Lv.22-24 (Lv.30 w/ 2x wknd)
+            "XpPerLevel": 1500,  # 75,000 XP for Lv.50 -> Core finishes Day 19-21
             "KillRegular": 1,
             "KillElite": 4,
             "KillAlpha": 15,
@@ -714,7 +714,7 @@ def get_preset(name: str) -> ModelConfig:
             "WeeklyQuestsTotalXp": 6000,
             "DailyCombatXpSoftCap": 750,
             "PostCapRate": 0.20,
-            "FreeTotals": {"Gold": 0, "Gems": 2700, "Stones": 28, "IncomeMinutes": 180, "XpPotionMinutes": 60},
+            "FreeTotals": {"Gold": 0, "Gems": 3910, "Stones": 45, "IncomeMinutes": 310, "XpPotionMinutes": 120},
             "PremiumTotals": {"Gold": 0, "Gems": 9000, "Stones": 65, "IncomeMinutes": 420, "XpPotionMinutes": 240},
         })
 

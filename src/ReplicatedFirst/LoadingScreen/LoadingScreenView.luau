@@ -17,6 +17,10 @@ local CURTAIN_COLOR = Color3.fromRGB(0, 0, 0)
 local SKIP_BG = Color3.fromRGB(16, 18, 26)
 local SKIP_BORDER = Color3.fromRGB(90, 160, 230)
 local SKIP_TEXT = Color3.fromRGB(225, 245, 255)
+local BAR_TRACK_BG = Color3.fromRGB(18, 22, 32)
+local BAR_FILL_LEFT = Color3.fromRGB(68, 148, 236)
+local BAR_FILL_RIGHT = Color3.fromRGB(168, 232, 255)
+local BAR_MUTED_TEXT = Color3.fromRGB(172, 204, 230)
 local INK = Color3.fromRGB(6, 6, 8)
 local QUEUE_TITLE = Color3.fromRGB(240, 192, 96)
 
@@ -27,10 +31,13 @@ local CURTAIN_EDGE_PAD = 16
 
 local DEFAULT_WIPE_DURATION = 0.60
 local LOGO_REVEAL_DURATION = 0.22
+local BAR_DAMPING_RATE = 10 -- smooth fill follow rate (1/s)
 
 export type View = {
 	PreloadTargets: { Instance },
 	RevealLogo: (self: View) -> (),
+	SetProgress: (self: View, alpha: number, statusText: string?) -> (),
+	GetDisplayedProgress: (self: View) -> number,
 	ShowSkip: (self: View, onSkip: () -> ()) -> (),
 	SetSkipAllowed: (self: View, allowed: boolean) -> (),
 	SetQueueStatus: (self: View, visible: boolean, position: number?, total: number?) -> (),
@@ -81,7 +88,7 @@ function View.new(playerGui: Instance): View
 	local logoContainer = Instance.new("Frame")
 	logoContainer.Name = "LogoContainer"
 	logoContainer.AnchorPoint = Vector2.new(0.5, 0.5)
-	logoContainer.Position = UDim2.fromScale(0.5, 0.5)
+	logoContainer.Position = UDim2.fromScale(0.5, 0.44)
 	logoContainer.Size = UDim2.fromScale(0.32, 0.32)
 	logoContainer.SizeConstraint = Enum.SizeConstraint.RelativeYY
 	logoContainer.BackgroundTransparency = 1
@@ -93,8 +100,8 @@ function View.new(playerGui: Instance): View
 	aspect.Parent = logoContainer
 
 	local sizeConstraint = Instance.new("UISizeConstraint")
-	sizeConstraint.MinSize = Vector2.new(150, 150)
-	sizeConstraint.MaxSize = Vector2.new(380, 380)
+	sizeConstraint.MinSize = Vector2.new(136, 136)
+	sizeConstraint.MaxSize = Vector2.new(360, 360)
 	sizeConstraint.Parent = logoContainer
 
 	local logoScale = Instance.new("UIScale")
@@ -170,6 +177,126 @@ function View.new(playerGui: Instance): View
 
 	gui.Parent = playerGui
 
+	-- Progress bar & status row positioned cleanly below the logo (hidden while Server Full queue notice is active).
+	local progressContainer = Instance.new("Frame")
+	progressContainer.Name = "ProgressContainer"
+	progressContainer.AnchorPoint = Vector2.new(0.5, 0)
+	progressContainer.Position = UDim2.new(0.5, 0, 0.62, 0)
+	progressContainer.Size = UDim2.new(0.46, 0, 0, 44)
+	progressContainer.BackgroundTransparency = 1
+	progressContainer.ZIndex = 5
+	progressContainer.Parent = stage
+
+	local progressSize = Instance.new("UISizeConstraint")
+	progressSize.MinSize = Vector2.new(200, 44)
+	progressSize.MaxSize = Vector2.new(420, 44)
+	progressSize.Parent = progressContainer
+
+	local barTrack = Instance.new("Frame")
+	barTrack.Name = "BarTrack"
+	barTrack.Position = UDim2.fromOffset(0, 0)
+	barTrack.Size = UDim2.new(1, 0, 0, 12)
+	barTrack.BackgroundColor3 = BAR_TRACK_BG
+	barTrack.BackgroundTransparency = 1
+	barTrack.BorderSizePixel = 0
+	barTrack.ClipsDescendants = true
+	barTrack.ZIndex = 5
+	barTrack.Parent = progressContainer
+
+	local trackCorner = Instance.new("UICorner")
+	trackCorner.CornerRadius = UDim.new(0.5, 0)
+	trackCorner.Parent = barTrack
+
+	local trackStroke = Instance.new("UIStroke")
+	trackStroke.Color = SKIP_BORDER
+	trackStroke.Thickness = 1.5
+	trackStroke.Transparency = 1
+	trackStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	trackStroke.Parent = barTrack
+
+	local barFill = Instance.new("Frame")
+	barFill.Name = "BarFill"
+	barFill.Position = UDim2.fromScale(0, 0)
+	barFill.Size = UDim2.fromScale(0, 1)
+	barFill.BackgroundColor3 = Color3.new(1, 1, 1)
+	barFill.BackgroundTransparency = 1
+	barFill.BorderSizePixel = 0
+	barFill.ClipsDescendants = true
+	barFill.ZIndex = 6
+	barFill.Parent = barTrack
+
+	local fillCorner = Instance.new("UICorner")
+	fillCorner.CornerRadius = UDim.new(0.5, 0)
+	fillCorner.Parent = barFill
+
+	local fillGradient = Instance.new("UIGradient")
+	fillGradient.Color = ColorSequence.new(BAR_FILL_LEFT, BAR_FILL_RIGHT)
+	fillGradient.Parent = barFill
+
+	local shimmer = Instance.new("Frame")
+	shimmer.Name = "Shimmer"
+	shimmer.Size = UDim2.fromScale(1, 1)
+	shimmer.BackgroundColor3 = Color3.new(1, 1, 1)
+	shimmer.BackgroundTransparency = 0.78
+	shimmer.BorderSizePixel = 0
+	shimmer.ZIndex = 7
+	shimmer.Parent = barFill
+
+	local shimmerGradient = Instance.new("UIGradient")
+	shimmerGradient.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.35, 1),
+		NumberSequenceKeypoint.new(0.5, 0),
+		NumberSequenceKeypoint.new(0.65, 1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	shimmerGradient.Offset = Vector2.new(-1, 0)
+	shimmerGradient.Parent = shimmer
+
+	local statusLabel = Instance.new("TextLabel")
+	statusLabel.Name = "StatusLabel"
+	statusLabel.Position = UDim2.fromOffset(2, 18)
+	statusLabel.Size = UDim2.new(0.74, -2, 0, 22)
+	statusLabel.BackgroundTransparency = 1
+	statusLabel.Font = Enum.Font.FredokaOne
+	statusLabel.TextSize = 15
+	statusLabel.TextColor3 = BAR_MUTED_TEXT
+	statusLabel.TextTransparency = 1
+	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+	statusLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	statusLabel.Text = "Connecting to world..."
+	statusLabel.ZIndex = 5
+	statusLabel.Parent = progressContainer
+
+	local statusStroke = Instance.new("UIStroke")
+	statusStroke.Color = INK
+	statusStroke.Thickness = 1.5
+	statusStroke.Transparency = 1
+	statusStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	statusStroke.Parent = statusLabel
+
+	local percentLabel = Instance.new("TextLabel")
+	percentLabel.Name = "PercentLabel"
+	percentLabel.AnchorPoint = Vector2.new(1, 0)
+	percentLabel.Position = UDim2.new(1, -2, 0, 18)
+	percentLabel.Size = UDim2.new(0.26, -2, 0, 22)
+	percentLabel.BackgroundTransparency = 1
+	percentLabel.Font = Enum.Font.FredokaOne
+	percentLabel.TextSize = 15
+	percentLabel.TextColor3 = SKIP_TEXT
+	percentLabel.TextTransparency = 1
+	percentLabel.TextXAlignment = Enum.TextXAlignment.Right
+	percentLabel.Text = "0%"
+	percentLabel.ZIndex = 5
+	percentLabel.Parent = progressContainer
+
+	local percentStroke = Instance.new("UIStroke")
+	percentStroke.Color = INK
+	percentStroke.Thickness = 1.5
+	percentStroke.Transparency = 1
+	percentStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	percentStroke.Parent = percentLabel
+
 	-- "Server full" status under the logo, shown while the player waits in the plot queue.
 	local queueStatus = Instance.new("Frame")
 	queueStatus.Name = "QueueStatus"
@@ -216,18 +343,58 @@ function View.new(playerGui: Instance): View
 	detailStroke.Thickness = 1.5
 	detailStroke.Parent = queueDetail
 
-	-- Keeps the status just below the logo whatever the logo's on-screen size.
-	local function placeQueueStatus()
+	-- Keeps the progress bar and queue notice tucked below the logo on every aspect ratio,
+	-- staying safely above the Skip button even on compact landscape phones.
+	local function placeUnderLogo()
+		local vp = getViewportSize(stage)
 		local logoBottom = logoContainer.AbsolutePosition.Y + logoContainer.AbsoluteSize.Y - stage.AbsolutePosition.Y
+		local maxProgressY = math.max(logoBottom + 10, vp.Y - 126)
+		local progressY = math.min(math.floor(logoBottom + 24), math.floor(maxProgressY))
+		progressContainer.Position = UDim2.new(0.5, 0, 0, progressY)
 		queueStatus.Position = UDim2.new(0.5, 0, 0, math.floor(logoBottom + 18))
+		local maxTrackWidth = math.max(160, math.min(420, vp.X - 48))
+		progressSize.MinSize = Vector2.new(math.min(200, maxTrackWidth), 44)
+		progressSize.MaxSize = Vector2.new(maxTrackWidth, 44)
 	end
-	local queuePlaceConn = logoContainer:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeQueueStatus)
-	local stageResizeConn = stage:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeQueueStatus)
+	local queuePlaceConn = logoContainer:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeUnderLogo)
+	local logoPosConn = logoContainer:GetPropertyChangedSignal("AbsolutePosition"):Connect(placeUnderLogo)
+	local stageResizeConn = stage:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeUnderLogo)
+	placeUnderLogo()
 
 	local destroyed = false
 	local logoRevealed = false
 	local skipConn: RBXScriptConnection? = nil
 	local skipAllowed = true
+	local queueVisible = false
+	local targetProgress = 0
+	local displayedProgress = 0
+	local lastPercent = 0
+	local shimmerClock = 0
+
+	local barAnimConn = RunService.RenderStepped:Connect(function(dt: number)
+		if destroyed then
+			return
+		end
+		if displayedProgress < targetProgress then
+			local delta = targetProgress - displayedProgress
+			local step = delta * math.min(1, dt * BAR_DAMPING_RATE)
+			if delta <= 0.003 then
+				displayedProgress = targetProgress
+			else
+				displayedProgress = math.min(targetProgress, displayedProgress + math.max(step, dt * 0.08))
+			end
+			barFill.Size = UDim2.fromScale(displayedProgress, 1)
+			local pct = math.floor(displayedProgress * 100 + 0.5)
+			if pct ~= lastPercent then
+				lastPercent = pct
+				percentLabel.Text = string.format("%d%%", pct)
+			end
+		end
+		if progressContainer.Visible and displayedProgress > 0.01 then
+			shimmerClock = (shimmerClock + dt * 1.15) % 1.8
+			shimmerGradient.Offset = Vector2.new(-0.9 + shimmerClock, 0)
+		end
+	end)
 
 	local self = {} :: View
 	self.PreloadTargets = { logoImage }
@@ -237,9 +404,33 @@ function View.new(playerGui: Instance): View
 			return
 		end
 		logoRevealed = true
+		placeUnderLogo()
 		local info = TweenInfo.new(LOGO_REVEAL_DURATION, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 		TweenService:Create(logoImage, info, { ImageTransparency = 0 }):Play()
 		TweenService:Create(logoScale, info, { Scale = 1.0 }):Play()
+		TweenService:Create(barTrack, info, { BackgroundTransparency = 0.08 }):Play()
+		TweenService:Create(trackStroke, info, { Transparency = 0.40 }):Play()
+		TweenService:Create(barFill, info, { BackgroundTransparency = 0 }):Play()
+		TweenService:Create(statusLabel, info, { TextTransparency = 0 }):Play()
+		TweenService:Create(statusStroke, info, { Transparency = 0 }):Play()
+		TweenService:Create(percentLabel, info, { TextTransparency = 0 }):Play()
+		TweenService:Create(percentStroke, info, { Transparency = 0 }):Play()
+	end
+
+	function self.SetProgress(_: View, alpha: number, statusText: string?)
+		if destroyed then
+			return
+		end
+		if alpha == alpha then
+			targetProgress = math.max(targetProgress, math.clamp(alpha, 0, 1))
+		end
+		if statusText and statusLabel.Text ~= statusText then
+			statusLabel.Text = statusText
+		end
+	end
+
+	function self.GetDisplayedProgress(_: View): number
+		return displayedProgress
 	end
 
 	function self.ShowSkip(_: View, onSkip: () -> ())
@@ -273,14 +464,17 @@ function View.new(playerGui: Instance): View
 		if destroyed then
 			return
 		end
+		queueVisible = visible
 		if not visible then
 			queueStatus.Visible = false
+			progressContainer.Visible = true
 			return
 		end
-		placeQueueStatus()
+		placeUnderLogo()
 		local place = math.max(1, position or 1)
 		local waiting = math.max(place, total or place)
 		queueDetail.Text = string.format("Waiting for a free island  ·  Queue position #%d of %d", place, waiting)
+		progressContainer.Visible = false
 		queueStatus.Visible = true
 	end
 
@@ -298,6 +492,18 @@ function View.new(playerGui: Instance): View
 			logoRevealed = true
 			logoImage.ImageTransparency = 0
 			logoScale.Scale = 1.0
+			barTrack.BackgroundTransparency = 0.08
+			trackStroke.Transparency = 0.40
+			barFill.BackgroundTransparency = 0
+			statusLabel.TextTransparency = 0
+			statusStroke.Transparency = 0
+			percentLabel.TextTransparency = 0
+			percentStroke.Transparency = 0
+		end
+		if not queueVisible and targetProgress > displayedProgress then
+			displayedProgress = targetProgress
+			barFill.Size = UDim2.fromScale(displayedProgress, 1)
+			percentLabel.Text = string.format("%d%%", math.floor(displayedProgress * 100 + 0.5))
 		end
 
 		local wipeDuration = duration or DEFAULT_WIPE_DURATION
@@ -335,6 +541,7 @@ function View.new(playerGui: Instance): View
 				stageHidden = true
 				backdrop.Visible = false
 				logoContainer.Visible = false
+				progressContainer.Visible = false
 				queueStatus.Visible = false
 			end
 
@@ -356,10 +563,12 @@ function View.new(playerGui: Instance): View
 			return
 		end
 		destroyed = true
+		barAnimConn:Disconnect()
 		if skipConn then
 			skipConn:Disconnect()
 		end
 		queuePlaceConn:Disconnect()
+		logoPosConn:Disconnect()
 		stageResizeConn:Disconnect()
 		gui:Destroy()
 	end
