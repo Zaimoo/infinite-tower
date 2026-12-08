@@ -50,6 +50,12 @@ function Rules.CanEnter(now: number, startAt: number, t: Timings): boolean
 	return now >= startAt - t.Warning and now < startAt + t.Active - t.Cutoff
 end
 
+-- Whether a Master this far from the Enter Raid prompt's anchor may use it. The prompt shows within
+-- PortalPromptDistance; the server allows PortalPromptSlack more for movement during the hold and latency.
+function Rules.NearPortal(distanceToPromptAnchor: number): boolean
+	return distanceToPromptAnchor <= Config.PortalPromptDistance + Config.PortalPromptSlack
+end
+
 -- One participant's share of the HP budget.
 function Rules.HpShare(squadDPS: number, activeSeconds: number?): number
 	local dps = math.max(Config.MinDPS, if squadDPS == squadDPS then squadDPS else 0)

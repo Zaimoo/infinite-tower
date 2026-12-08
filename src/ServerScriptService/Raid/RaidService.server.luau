@@ -286,7 +286,7 @@ local function entryError(player: Player, ignoreDistance: boolean?): string?
 	if cs and cs.IsInDuel and cs.IsInDuel(player) then return "Finish your duel first." end
 	if cs and cs.StandingHeroes and cs.StandingHeroes(player) == 0 then return "Deploy a hero who can fight to enter the raid." end
 	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not root or not portal or (not ignoreDistance and (root.Position - portal.Trigger.Position).Magnitude > Config.PortalPromptDistance + 12) then return "Step up to the portal." end
+	if not root or not portal or (not ignoreDistance and not Rules.NearPortal((root.Position - portal.PromptAnchor.WorldPosition).Magnitude)) then return "Step up to the portal." end
 	return nil
 end
 

@@ -101,6 +101,7 @@ $modulePaths = @(
     'ReplicatedStorage/Shared/Config/TowerEventConfig.luau',
     'ReplicatedStorage/Shared/Util/TowerEventRules.luau',
     'ReplicatedStorage/Shared/Config/RaidConfig.luau',
+    'ReplicatedStorage/Shared/Config/RaidPortalAssets.luau',
     'ReplicatedStorage/Shared/Util/RaidRules.luau',
     'ReplicatedStorage/Shared/Util/GrimoireIcons.luau',
     'ReplicatedStorage/Shared/Util/TowerRun.luau',
