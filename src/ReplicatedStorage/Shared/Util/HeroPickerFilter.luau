@@ -61,6 +61,57 @@ local function key(entry: any, sort: Sort): number
 	return 0
 end
 
+-- Picker sections (GDD §4.6 Hero picker): the squad first, then the bench, then heroes at facilities.
+export type Section = "SQUAD" | "BENCH" | "FACILITY"
+HeroPickerFilter.Sections = table.freeze({ "SQUAD", "BENCH", "FACILITY" } :: { Section })
+HeroPickerFilter.SectionTitles = table.freeze({
+	SQUAD = "Your squad", BENCH = "Bench", FACILITY = "At facilities",
+} :: { [string]: string })
+
+-- Where a hero sits, and its squad slot (1-5) when in the squad. `profile` may be nil.
+function HeroPickerFilter.Classify(hero: any, profile: any?): (Section, number?)
+	local assignment = tostring(hero and hero.Assignment or "")
+	local slot = tonumber(string.match(assignment, "^SQUAD_SLOT_(%d+)$"))
+	if slot then return "SQUAD", slot end
+	local uuid = hero and hero.UUID
+	local order = profile and profile.DeployedSquadOrder
+	local index = if uuid and type(order) == "table" then table.find(order, uuid) else nil
+	if index then return "SQUAD", index end
+	if string.sub(assignment, 1, 8) == "FACILITY" then return "FACILITY", nil end
+	for _, facility in (profile and profile.Facilities or {}) :: any do
+		if type(facility) == "table" and type(facility.AssignedHeroUUIDs) == "table" and table.find(facility.AssignedHeroUUIDs, uuid) then
+			return "FACILITY", nil
+		end
+	end
+	if string.sub(assignment, 1, 5) == "SQUAD" then return "SQUAD", nil end
+	return "BENCH", nil
+end
+
+-- Splits already-filtered entries into sections, dropping empty ones. Entries keep their order, except the
+-- squad, which reads in slot order. An entry without a Section counts as the bench.
+function HeroPickerFilter.Group(entries: { any }): { { Key: Section, Title: string, Entries: { any } } }
+	local buckets: { [string]: { any } } = {}
+	for _, key in HeroPickerFilter.Sections do buckets[key] = {} end
+	for _, entry in entries do
+		local key = if entry.Section and buckets[entry.Section] then entry.Section else "BENCH"
+		table.insert(buckets[key], entry)
+	end
+	local index = {}
+	for i, entry in buckets.SQUAD do index[entry] = i end
+	table.sort(buckets.SQUAD, function(a, b)
+		local sa, sb = tonumber(a.SquadSlot) or math.huge, tonumber(b.SquadSlot) or math.huge
+		if sa ~= sb then return sa < sb end
+		return index[a] < index[b]
+	end)
+	local groups = {}
+	for _, key in HeroPickerFilter.Sections do
+		if #buckets[key] > 0 then
+			table.insert(groups, { Key = key, Title = HeroPickerFilter.SectionTitles[key], Entries = buckets[key] })
+		end
+	end
+	return groups
+end
+
 function HeroPickerFilter.Apply(entries: { any }, opts: Options?): { any }
 	local o = opts or {}
 	local query = string.lower((string.gsub(o.Query or "", "^%s*(.-)%s*$", "%1")))

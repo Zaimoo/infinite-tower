@@ -1,5 +1,8 @@
 --!strict
 -- One modal presentation shared by Synthesis and Equip Artifact. No gameplay rules here.
+-- Heroes are grouped into sections (HeroPickerFilter.Group): Your squad (slot order, each card with its
+-- slot ribbon), Bench, At facilities. Callers may set entry.Section / entry.SquadSlot; otherwise the
+-- drawer reads them from the cached profile.
 local TweenService = game:GetService("TweenService")
 local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
@@ -150,10 +153,10 @@ function Drawer.new(parent: Instance, z: number, onClose: () -> ())
 		AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y,
 		ScrollBarThickness = 6, ScrollBarImageColor3 = GOLD, ZIndex = z + 2,
 	}, self.Panel)
-	self.Grid = new("UIGridLayout", {
-		CellSize = UDim2.fromOffset(170, 254), CellPadding = UDim2.fromOffset(12, 14),
-		HorizontalAlignment = Enum.HorizontalAlignment.Left, SortOrder = Enum.SortOrder.LayoutOrder,
-	}, self.Scroll)
+	-- One block per section (header + its own grid), stacked.
+	new("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }, self.Scroll)
+	self.CellSize = UDim2.fromOffset(170, 254)
+	self.Grids = {}
 	new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 10), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 12) }, self.Scroll)
 	self.Footer = new("TextLabel", {
 		Name = "Footer", Position = UDim2.new(0, 18, 1, -30), Size = UDim2.new(1, -36, 0, 24),
@@ -199,7 +202,8 @@ function Drawer.new(parent: Instance, z: number, onClose: () -> ())
 		local columnPitch = if wideCards then 212 else 166
 		local columns = math.max(1, math.floor((width + 12) / columnPitch))
 		self.Columns = columns
-		self.Grid.CellSize = UDim2.fromOffset(math.floor((width - (columns - 1) * 12) / columns), if wideCards then Card.WideHeight else Card.TallHeight)
+		self.CellSize = UDim2.fromOffset(math.floor((width - (columns - 1) * 12) / columns), if wideCards then Card.WideHeight else Card.TallHeight)
+		for _, grid in self.Grids or {} do grid.CellSize = self.CellSize end
 		self:LinkFocus()
 	end
 	self.Scroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
@@ -228,15 +232,28 @@ function Drawer.CancelWork(self: any)
 	if self.FocusTask then task.cancel(self.FocusTask); self.FocusTask = nil end
 end
 
+-- Gamepad navigation across the section grids: left/right walk the list, up/down move a row and keep
+-- the column (clamped to a shorter row), so a section header never traps the selection.
 function Drawer.LinkFocus(self: any)
 	local buttons = self.Buttons or {}
 	local columns = self.Columns or 1
 	self.CloseButton.NextSelectionDown = buttons[1] or self.SortButton or self.CloseButton
+	local rows = {}
+	for _, section in self.SectionButtons or { buttons } do
+		for start = 1, #section, columns do
+			table.insert(rows, table.move(section, start, math.min(start + columns - 1, #section), 1, {}))
+		end
+	end
+	for r, row in rows do
+		for c, button in row do
+			local up, down = rows[r - 1], rows[r + 1]
+			button.NextSelectionUp = if up then up[math.min(c, #up)] else self.CloseButton
+			button.NextSelectionDown = if down then down[math.min(c, #down)] else button
+		end
+	end
 	for i, button in buttons do
 		button.NextSelectionLeft = buttons[i - 1] or button
 		button.NextSelectionRight = buttons[i + 1] or button
-		button.NextSelectionUp = buttons[i - columns] or self.CloseButton
-		button.NextSelectionDown = buttons[i + columns] or button
 	end
 end
 
@@ -249,6 +266,10 @@ function Drawer.SetContent(self: any, title: string, subtitle: string, entries: 
 	for _, entry in entries do
 		local hero = entry.Hero
 		if entry.Rarity == nil then entry.Rarity = StatFormulas.GetHeroRarity(hero) end
+		if entry.Section == nil then
+			local live = profile and profile.Heroes and profile.Heroes[entry.UUID] or hero
+			entry.Section, entry.SquadSlot = HeroPickerFilter.Classify(live, profile)
+		end
 		if entry.Power == nil then
 			local ok, power = pcall(function()
 				local known = profile and profile.SquadPowerByHero and profile.SquadPowerByHero[hero.UUID]
@@ -287,15 +308,41 @@ function Drawer.Rebuild(self: any, resetScroll: boolean)
 	self.Empty.Text = if #all == 0 then self.EmptyText or "No heroes in your roster." else "No heroes match. Clear the search or filters."
 	self.Empty.Visible = #entries == 0
 	self:RenderToolbar(#entries, #all)
-	self.Buttons = {}
+	self.Buttons, self.SectionButtons, self.Grids = {}, {}, {}
 	local focus = nil
-	for i, entry in entries do
-		local button = Card.Create(self.Scroll, entry, i, self.Z + 3, function(uuid)
-			if self.Opened and self.Root.Visible and self.OnSelect then self.OnSelect(uuid) end
-		end)
-		Card.Resize(button, self.WideCards == true)
-		table.insert(self.Buttons, button)
-		if entry.UUID == focusUUID or (not focusUUID and entry.Selected) then focus = button end
+	for order, group in HeroPickerFilter.Group(entries) do
+		local block = new("Frame", {
+			Name = "Section_" .. group.Key, LayoutOrder = order, Size = UDim2.fromScale(1, 0),
+			AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, ZIndex = self.Z + 2,
+		}, self.Scroll)
+		new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, block)
+		local header = new("TextLabel", {
+			Name = "Header", LayoutOrder = 1, Size = UDim2.new(1, -8, 0, 22), BackgroundTransparency = 1,
+			Text = string.format("%s  ·  %d", string.upper(group.Title), #group.Entries), TextSize = 15,
+			TextColor3 = if group.Key == "SQUAD" then GOLD else Grimoire.Text.Muted,
+			TextXAlignment = Enum.TextXAlignment.Left, ZIndex = self.Z + 3,
+		}, block)
+		header:SetAttribute("Grimoire", true)
+		Grimoire.StyleText(header, "Title")
+		local gridHost = new("Frame", {
+			Name = "Grid", LayoutOrder = 2, Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1, ZIndex = self.Z + 2,
+		}, block)
+		table.insert(self.Grids, new("UIGridLayout", {
+			CellSize = self.CellSize, CellPadding = UDim2.fromOffset(12, 14),
+			HorizontalAlignment = Enum.HorizontalAlignment.Left, SortOrder = Enum.SortOrder.LayoutOrder,
+		}, gridHost))
+		local sectionButtons = {}
+		for i, entry in group.Entries do
+			local button = Card.Create(gridHost, entry, i, self.Z + 3, function(uuid)
+				if self.Opened and self.Root.Visible and self.OnSelect then self.OnSelect(uuid) end
+			end)
+			Card.Resize(button, self.WideCards == true)
+			table.insert(self.Buttons, button)
+			table.insert(sectionButtons, button)
+			if entry.UUID == focusUUID or (not focusUUID and entry.Selected) then focus = button end
+		end
+		table.insert(self.SectionButtons, sectionButtons)
 	end
 	if resetScroll then self.Scroll.CanvasPosition = Vector2.zero end
 	self:LinkFocus()

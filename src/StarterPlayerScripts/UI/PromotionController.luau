@@ -27,6 +27,7 @@ local function getPitCutscene(): any
 	return nil
 end
 local StatFormulas = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("StatFormulas"))
+local HeroPickerFilter = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("HeroPickerFilter"))
 local PitBalanceConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("PitBalanceConfig"))
 local GothicBoxStyle = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("GothicBoxStyle"))
 local GildedGrimoire = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("GildedGrimoire"))
@@ -754,16 +755,18 @@ function Promo.BuildPicker(self: any)
 		ZIndex = 61,
 	}, picker)
 
-	new("UIGridLayout", {
-		CellSize = UDim2.fromOffset(112, 140),
-		CellPadding = UDim2.fromOffset(12, 12),
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	-- One block per section (Your squad / Bench / At facilities, HeroPickerFilter.Group), each a header
+	-- over its own grid, like the shared hero picker.
+	new("UIListLayout", {
+		Padding = UDim.new(0, 10),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}, self.PickerList)
 
 	new("UIPadding", {
 		PaddingTop = UDim.new(0, 4),
 		PaddingBottom = UDim.new(0, 8),
+		PaddingLeft = UDim.new(0, 4),
+		PaddingRight = UDim.new(0, 8),
 	}, self.PickerList)
 end
 
@@ -1039,7 +1042,48 @@ function Promo.RenderPicker(self: any)
 		empty.ZIndex = 62
 	end
 
-	for i, hero in heroes do
+	-- Sections: the squad first (slot order, each tile with its SQUAD n ribbon), then the bench, then
+	-- heroes at facilities. Inside the bench and facility sections the ready-to-promote order above holds.
+	local profile: any = _G.CurrentProfile
+	local entries = {}
+	for _, hero in heroes do
+		local live = profile and profile.Heroes and profile.Heroes[hero.UUID] or hero
+		local section, slot = HeroPickerFilter.Classify(live, profile)
+		table.insert(entries, { UUID = hero.UUID, Hero = hero, Section = section, SquadSlot = slot })
+	end
+	for order, group in HeroPickerFilter.Group(entries) do
+		local block = new("Frame", {
+			Name = "Section_" .. group.Key, LayoutOrder = order, Size = UDim2.fromScale(1, 0),
+			AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, ZIndex = 61,
+		}, self.PickerList)
+		new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, block)
+		local header = label(block, string.format("%s  ·  %d", string.upper(group.Title), #group.Entries), 15,
+			if group.Key == "SQUAD" then C.StarGold else C.TextMuted, nil, "Header")
+		header.Name = "Header"
+		header.LayoutOrder = 1
+		header.Size = UDim2.new(1, -8, 0, 22)
+		header.TextXAlignment = Enum.TextXAlignment.Left
+		header.ZIndex = 62
+		local gridHost = new("Frame", {
+			Name = "Grid", LayoutOrder = 2, Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1, ZIndex = 61,
+		}, block)
+		new("UIGridLayout", {
+			CellSize = UDim2.fromOffset(112, 140),
+			CellPadding = UDim2.fromOffset(12, 12),
+			HorizontalAlignment = Enum.HorizontalAlignment.Left,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}, gridHost)
+		for i, entry in group.Entries do
+			self:BuildPickerTile(gridHost, entry.Hero, i, entry.SquadSlot)
+		end
+	end
+end
+
+-- One hero tile in the Promotion picker; slot is the hero's squad slot, if any.
+function Promo.BuildPickerTile(self: any, parent: Instance, hero: any, i: number, slot: number?)
+	local maxStars = PitBalanceConfig.MaxStars or 7
+	do
 		local isMax = (hero.Stars or 1) >= maxStars
 		local isMirror = StatFormulas.IsMirror(hero)
 		local isCapped = isMirror or (hero.Level or 1) >= StatFormulas.GetMaxLevel(hero.Stars)
@@ -1060,7 +1104,7 @@ function Promo.RenderPicker(self: any)
 			BackgroundColor3 = C.SlotBg,
 			BorderSizePixel = 0,
 			ZIndex = 62,
-		}, self.PickerList)
+		}, parent)
 		GothicBoxStyle.Apply(tile, { Style = "Card" })
 
 		local host = new("Frame", {
@@ -1072,6 +1116,17 @@ function Promo.RenderPicker(self: any)
 		}, tile)
 		local portrait = HeroCard.Portrait(host, hero)
 		portrait.ZIndex = 63
+		if slot then
+			-- Same gold SQUAD n ribbon as the shared hero picker (HeroPickerCard).
+			local ribbon = new("TextLabel", {
+				Name = "SquadRibbon", Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(62, 18),
+				BackgroundColor3 = C.StarGold, BorderSizePixel = 0, Text = string.format("SQUAD %d", slot),
+				TextSize = 12, TextColor3 = Color3.new(1, 1, 1), ZIndex = 66,
+			}, host)
+			new("UICorner", { CornerRadius = UDim.new(0, 5) }, ribbon)
+			ribbon:SetAttribute("Grimoire", true)
+			GildedGrimoire.StyleText(ribbon, "Title")
+		end
 
 		local name = label(tile, hero.DisplayName or "Hero", 15, eligible and rarity or C.TextDim, nil, "Title")
 		name.Position = UDim2.fromOffset(4, 94)
