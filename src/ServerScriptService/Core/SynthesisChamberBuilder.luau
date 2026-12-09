@@ -72,7 +72,8 @@ local C_CYAN = Color3.fromRGB(0, 229, 255) -- #00E5FF Mat_NeonCyanArcane
 local C_VIOLET = Color3.fromRGB(192, 132, 252) -- #C084FC Mat_NeonVioletRune
 local C_VIOLET_DEEP = Color3.fromRGB(126, 34, 206)
 
-local SMOKE_TEXTURE = "rbxassetid://243660364"
+local SMOKE_TEXTURE = "rbxasset://textures/particles/smoke_main.dds"
+local FIRE_TEXTURE = "rbxasset://textures/particles/fire_main.dds"
 
 type Ctx = {
 	Model: Model,
@@ -732,15 +733,20 @@ end
 --------------------------------------------------------------------------------
 -- 7. Optional imported-mesh visuals
 --------------------------------------------------------------------------------
-local MESH_LOOK: { [string]: { Color: Color3, Material: Enum.Material } } = {
+local MESH_LOOK: { [string]: { Color: Color3, Material: Enum.Material, ForceNeon: boolean? } } = {
 	Chamber_Exterior_StaticMesh = { Color = C_STONE, Material = Enum.Material.Slate },
 	Chamber_Interior_StaticMesh = { Color = C_GALLERY, Material = Enum.Material.Granite },
 	Chamber_Door_Left = { Color = C_TIMBER, Material = Enum.Material.Wood },
 	Chamber_Door_Right = { Color = C_TIMBER, Material = Enum.Material.Wood },
 	Chamber_Center_Pedestal = { Color = C_IRON, Material = Enum.Material.Metal },
-	Chamber_MagicCircle_Neon = { Color = C_CYAN, Material = Enum.Material.Neon },
-	Chamber_Windows_Neon = { Color = C_CYAN, Material = Enum.Material.Neon },
-	Chamber_Runes_Neon = { Color = C_VIOLET, Material = Enum.Material.Neon },
+	Chamber_MagicCircle_Neon = { Color = C_CYAN, Material = Enum.Material.Neon, ForceNeon = true },
+	Chamber_Windows_Neon = { Color = C_CYAN, Material = Enum.Material.Neon, ForceNeon = true },
+	Chamber_Runes_Neon = { Color = C_VIOLET, Material = Enum.Material.Neon, ForceNeon = true },
+	-- Option B v2 Alchemical Obsidian Crucible Sanctum emissive meshes
+	Chamber_Violet_Glow = { Color = C_VIOLET, Material = Enum.Material.Neon, ForceNeon = true },
+	Chamber_Cyan_Glow = { Color = C_CYAN, Material = Enum.Material.Neon, ForceNeon = true },
+	Chamber_Door_Left_Glow = { Color = C_VIOLET, Material = Enum.Material.Neon, ForceNeon = true },
+	Chamber_Door_Right_Glow = { Color = C_VIOLET, Material = Enum.Material.Neon, ForceNeon = true },
 }
 
 local function findImportedTemplate(): Model?
@@ -751,6 +757,13 @@ local function findImportedTemplate(): Model?
 		return template
 	end
 	return nil
+end
+
+local function hasPBRAppearance(mp: MeshPart): boolean
+	if mp:FindFirstChildOfClass("SurfaceAppearance") ~= nil then
+		return true
+	end
+	return mp.TextureID ~= ""
 end
 
 local function applyImportedMeshes(ctx: Ctx, template: Model, doors: { [string]: Model })
@@ -766,7 +779,64 @@ local function applyImportedMeshes(ctx: Ctx, template: Model, doors: { [string]:
 	end
 
 	local clone = template:Clone()
-	clone:PivotTo(ctx.CF)
+	local isV2Crucible = (clone:FindFirstChild("Chamber_Exterior_Drum", true) ~= nil)
+		or (clone:FindFirstChild("Chamber_Astrolabe_Ring", true) ~= nil)
+
+	-- Default 180-deg flip for Blender FBX (front -Y -> FBX -Z -> Roblox +Z)
+	clone:PivotTo(ctx.CF * CFrame.Angles(0, if isV2Crucible then math.pi else 0, 0))
+
+	if isV2Crucible then
+		-- Auto-verify facing: doors MUST sit at positive local +Z relative to dome center!
+		local domeProbe = clone:FindFirstChild("Chamber_Exterior_Dome", true)
+		local doorProbe = clone:FindFirstChild("Chamber_Door_Left", true)
+		if domeProbe and domeProbe:IsA("BasePart") and doorProbe and doorProbe:IsA("BasePart") then
+			local domeZ = ctx.CF:PointToObjectSpace(domeProbe.Position).Z
+			local doorZ = ctx.CF:PointToObjectSpace(doorProbe.Position).Z
+			if doorZ < domeZ then
+				clone:PivotTo(clone:GetPivot() * CFrame.Angles(0, math.pi, 0))
+			end
+		end
+
+		-- Ground lowest point flush to Y = 0 and center X/Z on the circular dome center (0, 0)
+		local minY = math.huge
+		for _, desc in ipairs(clone:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				local relCF = ctx.CF:ToObjectSpace(desc.CFrame)
+				local hs = desc.Size * 0.5
+				for _, sx in ipairs({ -1, 1 }) do
+					for _, sy in ipairs({ -1, 1 }) do
+						for _, sz in ipairs({ -1, 1 }) do
+							local pt = relCF:PointToWorldSpace(V(sx * hs.X, sy * hs.Y, sz * hs.Z))
+							if pt.Y < minY then
+								minY = pt.Y
+							end
+						end
+					end
+				end
+			end
+		end
+
+		local centerLocalX, centerLocalZ = 0, 0
+		if domeProbe and domeProbe:IsA("BasePart") then
+			local dp = ctx.CF:PointToObjectSpace(domeProbe.Position)
+			centerLocalX = dp.X
+			centerLocalZ = dp.Z
+		end
+		local shiftLocal = V(
+			-centerLocalX,
+			if minY < math.huge then -minY else 0,
+			-centerLocalZ
+		)
+		if shiftLocal.Magnitude > 0.001 then
+			local worldDelta = ctx.CF:VectorToWorldSpace(shiftLocal)
+			for _, desc in ipairs(clone:GetDescendants()) do
+				if desc:IsA("BasePart") then
+					desc.CFrame = desc.CFrame + worldDelta
+				end
+			end
+		end
+	end
+
 	local holder = folder(ctx.Model, "Chamber_Meshes")
 	for _, d in ipairs(clone:GetDescendants()) do
 		if d:IsA("MeshPart") then
@@ -775,17 +845,117 @@ local function applyImportedMeshes(ctx: Ctx, template: Model, doors: { [string]:
 			d.CanCollide = false
 			d.CanQuery = false
 			d.CanTouch = false
-			if look then
+
+			if look and look.ForceNeon then
+				for _, sa in ipairs(d:GetChildren()) do
+					if sa:IsA("SurfaceAppearance") then
+						sa:Destroy()
+					end
+				end
+				d.Color = look.Color
+				d.Material = Enum.Material.Neon
+				d.CastShadow = false
+			elseif d.Name == "Chamber_MagicCircle_Disc" then
+				local sa = d:FindFirstChildOfClass("SurfaceAppearance")
+				local imgId = if sa and sa.ColorMap ~= "" then sa.ColorMap else ""
+				if imgId ~= "" then
+					-- Mount SurfaceGui on a clean transparent Part (zero 0-thickness MeshPart shadow box!)
+					local discPart = newPart(holder, "Chamber_MagicCircle_Disc", V(16.0, 0.06, 16.0), d.CFrame * CFrame.new(0, 0.02, 0), C_CYAN, Enum.Material.SmoothPlastic, false)
+					discPart.Transparency = 1
+					discPart.CastShadow = false
+
+					local sg = Instance.new("SurfaceGui")
+					sg.Name = "MagicCircleGlowGui"
+					sg.Face = Enum.NormalId.Top
+					sg.LightInfluence = 0
+					sg.Brightness = 2.6
+					sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+					sg.CanvasSize = Vector2.new(1024, 1024)
+					sg.AlwaysOnTop = false
+					sg.Parent = discPart
+
+					local img = Instance.new("ImageLabel")
+					img.Name = "MagicCircleImage"
+					img.Size = UDim2.fromScale(1, 1)
+					img.BackgroundTransparency = 1
+					img.Image = imgId
+					img.Parent = sg
+
+					d:Destroy()
+					continue
+				end
+			elseif d.Name == "Chamber_Cornice_Runes" then
+				local sa = d:FindFirstChildOfClass("SurfaceAppearance")
+				if sa then
+					sa.AlphaMode = Enum.AlphaMode.Transparency
+				end
+				d.Material = Enum.Material.SmoothPlastic
+				d.Color = Color3.fromRGB(255, 255, 255)
+				d.CastShadow = false
+			elseif d.Name == "Chamber_Windows_StainedGlass" then
+				d.Material = Enum.Material.SmoothPlastic
+				d.Color = Color3.fromRGB(255, 255, 255)
+				d.CastShadow = false
+			elseif hasPBRAppearance(d) then
+				-- Preserve Cycles-baked PBR SurfaceAppearance maps at full fidelity!
+				d.Material = Enum.Material.SmoothPlastic
+				d.Color = Color3.fromRGB(255, 255, 255)
+				d.CastShadow = true
+				if d.Name == "Chamber_Exterior_Dome" or d.Name == "Chamber_Interior_Gallery" then
+					d.DoubleSided = true
+				end
+			elseif look then
 				d.Color = look.Color
 				d.Material = look.Material
 				if look.Material == Enum.Material.Neon then
 					d.CastShadow = false
 				end
 			end
-			local door = doors[d.Name]
-			d.Parent = if door then door else holder
+
+			local targetDoor = doors[d.Name]
+			if not targetDoor and d.Name == "Chamber_Door_Left_Glow" then
+				targetDoor = doors["Chamber_Door_Left"]
+			elseif not targetDoor and d.Name == "Chamber_Door_Right_Glow" then
+				targetDoor = doors["Chamber_Door_Right"]
+			end
+			d.Parent = if targetDoor then targetDoor else holder
 		end
 	end
+
+	if isV2Crucible then
+		-- Luminous violet PointLight + arcane sparks on the Oculus Crystal Spire & twin stair braziers
+		local oculusHost = newPart(holder, "OculusCrystalLightHost", V(0.4, 0.4, 0.4), ctx.CF * CFrame.new(0, 36.2, 0), C_VIOLET, Enum.Material.SmoothPlastic, false)
+		oculusHost.Transparency = 1
+		oculusHost.CastShadow = false
+		pointLight(oculusHost, "OculusCrystalLight", C_VIOLET, 1.5, 16)
+
+		for _, s in ipairs({ -1, 1 }) do
+			local bHost = newPart(holder, "StairBrazierLight_" .. (if s < 0 then "L" else "R"), V(0.3, 0.3, 0.3), ctx.CF * CFrame.new(s * (DIM.StepHalfW + 0.85), 3.6, DIM.StepFrontZ - 0.7), C_VIOLET, Enum.Material.SmoothPlastic, false)
+			bHost.Transparency = 1
+			bHost.CastShadow = false
+			pointLight(bHost, "BrazierGlow", C_VIOLET, 1.1, 11)
+
+			local embers = Instance.new("ParticleEmitter")
+			embers.Name = "BrazierArcaneFlame"
+			embers.Texture = FIRE_TEXTURE
+			embers.Color = ColorSequence.new(C_VIOLET, C_VIOLET_DEEP)
+			embers.LightEmission = 1
+			embers.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.75),
+				NumberSequenceKeypoint.new(1, 0.12),
+			})
+			embers.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.2),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			embers.Lifetime = NumberRange.new(0.8, 1.4)
+			embers.Rate = 12
+			embers.Speed = NumberRange.new(1.2, 2.8)
+			embers.SpreadAngle = Vector2.new(18, 18)
+			embers.Parent = bHost
+		end
+	end
+
 	clone:Destroy()
 end
 

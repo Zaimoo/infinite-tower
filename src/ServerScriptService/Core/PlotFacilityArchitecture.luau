@@ -764,24 +764,25 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 			local manaSparks = Instance.new("ParticleEmitter")
 			manaSparks.Name = "PortalManaSparks"
-			manaSparks.Texture = "rbxassetid://243660364"
+			manaSparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 			manaSparks.Color = ColorSequence.new(Color3.fromRGB(220, 252, 255), zone4Vortex)
 			manaSparks.LightEmission = 1
 			manaSparks.Size = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.18),
-				NumberSequenceKeypoint.new(0.5, 0.42),
-				NumberSequenceKeypoint.new(1, 0.05),
+				NumberSequenceKeypoint.new(0, 0.08),
+				NumberSequenceKeypoint.new(0.45, 0.22),
+				NumberSequenceKeypoint.new(1, 0.02),
 			})
 			manaSparks.Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.8),
-				NumberSequenceKeypoint.new(0.25, 0.1),
+				NumberSequenceKeypoint.new(0, 0.85),
+				NumberSequenceKeypoint.new(0.25, 0.15),
 				NumberSequenceKeypoint.new(1, 1),
 			})
-			manaSparks.Lifetime = NumberRange.new(1.8, 3.2)
-			manaSparks.Rate = 22
-			manaSparks.Speed = NumberRange.new(0.8, 2.6)
-			manaSparks.SpreadAngle = Vector2.new(65, 65)
-			manaSparks.Acceleration = V(0, 1.4, 0.6)
+			manaSparks.Lifetime = NumberRange.new(1.6, 2.8)
+			manaSparks.Rate = 0
+			manaSparks.Enabled = false
+			manaSparks.Speed = NumberRange.new(0.5, 1.8)
+			manaSparks.SpreadAngle = Vector2.new(50, 50)
+			manaSparks.Acceleration = V(0, 1.2, 0.2)
 			manaSparks.Parent = sparkAtt
 		else
 			local inlaysGroup = Instance.new("Folder")
@@ -1118,27 +1119,28 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local portalLight = pointLight(centerVFXSocket, zone4Vortex, 2.4, 38, true)
 	portalLight.Name = "PortalPointLight"
 
-	-- Swirling Vortex ParticleEmitter
+	-- Soft Ethereal Vortex Mist ParticleEmitter (no spiky rays, disabled when doors are closed)
 	local swirlEmitter = Instance.new("ParticleEmitter")
 	swirlEmitter.Name = "PortalVortexParticles"
-	swirlEmitter.Texture = "rbxassetid://243660364"
-	swirlEmitter.Color = ColorSequence.new(Color3.fromRGB(220, 250, 255), zone4Vortex)
-	swirlEmitter.LightEmission = 1
+	swirlEmitter.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	swirlEmitter.Color = ColorSequence.new(Color3.fromRGB(165, 240, 255), zone4Vortex)
+	swirlEmitter.LightEmission = 0.85
 	swirlEmitter.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 2.5),
-		NumberSequenceKeypoint.new(0.5, 6.0),
-		NumberSequenceKeypoint.new(1, 1.4),
+		NumberSequenceKeypoint.new(0, 1.2),
+		NumberSequenceKeypoint.new(0.5, 2.6),
+		NumberSequenceKeypoint.new(1, 0.8),
 	})
 	swirlEmitter.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.65),
-		NumberSequenceKeypoint.new(0.4, 0.22),
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.35, 0.72),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	swirlEmitter.Lifetime = NumberRange.new(1.2, 2.0)
-	swirlEmitter.Rate = 28
-	swirlEmitter.Speed = NumberRange.new(1.5, 4.5)
-	swirlEmitter.RotSpeed = NumberRange.new(55, 110)
-	swirlEmitter.SpreadAngle = Vector2.new(35, 35)
+	swirlEmitter.Lifetime = NumberRange.new(1.4, 2.2)
+	swirlEmitter.Rate = 0
+	swirlEmitter.Enabled = false
+	swirlEmitter.Speed = NumberRange.new(0.6, 1.6)
+	swirlEmitter.RotSpeed = NumberRange.new(-35, 35)
+	swirlEmitter.SpreadAngle = Vector2.new(30, 30)
 	swirlEmitter.Parent = centerVFXSocket
 
 	-- Outward God-Ray Beams removed to eliminate intersecting white light shafts across courtyard/abyss
@@ -1167,8 +1169,6 @@ local MB_PROPS_NM = "rbxassetid://125626595855578"
 local MB_PROPS_RM = "rbxassetid://109367096016299"
 
 local MARKET_BAZAAR_MESHES: { BundledMeshSpec } = {
-	{ Name = "Bazaar_FlagstonePath", MeshId = "rbxassetid://120654218023852", Size = V(36.2106, 0.1128, 25.6074), Pos = V(-0.0754, 0.0314, 1.0763), PivotOffset = V(-0.0754, -0.0314, 1.0763), ColorMap = MB_GROUND_CM, NormalMap = MB_GROUND_NM, RoughnessMap = MB_GROUND_RM, CastShadow = false },
-	{ Name = "Bazaar_GrassTufts", MeshId = "rbxassetid://134746546712747", Size = V(31.1276, 1.3751, 16.2294), Pos = V(-0.5799, 0.6676, 3.3078), PivotOffset = V(-0.5799, -0.6676, 3.3078), ColorMap = MB_GROUND_CM, NormalMap = MB_GROUND_NM, RoughnessMap = MB_GROUND_RM, CastShadow = false },
 	{ Name = "Stall_TimberFrame", MeshId = "rbxassetid://94835237518558", Size = V(34.7483, 11.1800, 14.1258), Pos = V(-0.1164, 5.5900, -4.3771), PivotOffset = V(-0.1164, -5.5900, -4.3771), ColorMap = MB_PROPS_CM, NormalMap = MB_PROPS_NM, RoughnessMap = MB_PROPS_RM, CastShadow = true },
 	{ Name = "Stall_Counters", MeshId = "rbxassetid://108082766428988", Size = V(31.1441, 3.4800, 10.3771), Pos = V(0.0159, 1.7400, -2.7232), PivotOffset = V(0.0159, -1.7400, -2.7232), ColorMap = MB_PROPS_CM, NormalMap = MB_PROPS_NM, RoughnessMap = MB_PROPS_RM, CastShadow = true },
 	{ Name = "Awning_Left_RedYellow", MeshId = "rbxassetid://100646726815798", Size = V(12.6421, 3.4000, 9.0359), Pos = V(-10.8776, 9.3500, -4.0898), PivotOffset = V(-10.8776, -9.3500, -4.0898), ColorMap = MB_PROPS_CM, NormalMap = MB_PROPS_NM, RoughnessMap = MB_PROPS_RM, CastShadow = true },
@@ -1181,13 +1181,108 @@ local MARKET_BAZAAR_MESHES: { BundledMeshSpec } = {
 	{ Name = "Lantern_Housing_3", MeshId = "rbxassetid://98025089646022", Size = V(0.4808, 1.0700, 0.4808), Pos = V(6.5300, 6.7150, -1.3100), PivotOffset = V(0.0000, 0.5350, 0.0000), ColorMap = MB_PROPS_CM, NormalMap = MB_PROPS_NM, RoughnessMap = MB_PROPS_RM, CastShadow = true },
 }
 
+local function tryBuildMarketGuildV2(model: Model, centerCF: CFrame): boolean
+	local assetsFolder = ReplicatedStorage:FindFirstChild("Assets")
+	local customMeshes = assetsFolder and assetsFolder:FindFirstChild("CustomFacilityMeshes")
+	local template = customMeshes and customMeshes:FindFirstChild("MarketCluster")
+	if not (template and template:IsA("Model")) then
+		return false
+	end
+	if not (template:FindFirstChild("Market_Timber_And_Counters", true) or template:FindFirstChild("Market_Velvet_Awnings", true)) then
+		return false
+	end
+
+	local cloned = template:Clone()
+	-- Orient into local space: Blender FBX (axis_forward='Z', axis_up='Y') flips 180 deg on Y into Roblox (+Z front).
+	cloned:PivotTo(CFrame.Angles(0, math.pi, 0))
+	local checkSign = cloned:FindFirstChild("Sign_HangingBoard", true)
+	local checkLantern2 = cloned:FindFirstChild("Lantern_Housing_2", true)
+	if checkSign and checkSign:IsA("BasePart") and checkLantern2 and checkLantern2:IsA("BasePart") then
+		if checkSign.Position.X > checkLantern2.Position.X then
+			-- Already oriented with Sign on left (-X)
+			cloned:PivotTo(CFrame.identity)
+		end
+	end
+
+	-- Compute exact X/Z alignment from Lantern_Housing_2 (authored at Roblox X=0.81, Z=-5.05) and ground minY=0 from timber frame
+	local dx, dz = 0, 0
+	if checkLantern2 and checkLantern2:IsA("BasePart") then
+		dx = 0.81 - checkLantern2.Position.X
+		dz = -5.05 - checkLantern2.Position.Z
+	end
+	local timberPart = cloned:FindFirstChild("Market_Timber_And_Counters", true)
+	local minY = math.huge
+	if timberPart and timberPart:IsA("BasePart") then
+		minY = timberPart.Position.Y - timberPart.Size.Y * 0.5
+	else
+		for _, d in ipairs(cloned:GetDescendants()) do
+			if d:IsA("BasePart") then
+				minY = math.min(minY, d.Position.Y - d.Size.Y * 0.5)
+			end
+		end
+	end
+	local dy = if minY < math.huge then -minY else 0
+	local alignOffset = CFrame.new(dx, dy, dz)
+
+	for _, desc in ipairs(cloned:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			desc.Anchored = true
+			desc.CanCollide = false
+			desc.CanTouch = false
+			desc.CanQuery = false
+			desc.CastShadow = true
+			desc.CFrame = centerCF * alignOffset * desc.CFrame
+
+			if desc.Name == "Market_Emissive_Glow" then
+				local sa = desc:FindFirstChildOfClass("SurfaceAppearance")
+				if sa then
+					sa:Destroy()
+				end
+				desc.Material = Enum.Material.Neon
+				desc.Color = Color3.fromRGB(255, 196, 84)
+				desc.CastShadow = false
+			elseif desc:IsA("MeshPart") then
+				-- Preserve baked PBR SurfaceAppearance at full fidelity
+				if desc:FindFirstChildOfClass("SurfaceAppearance") then
+					desc.Material = Enum.Material.SmoothPlastic
+					desc.Color = Color3.fromRGB(255, 255, 255)
+				end
+				if desc.Name == "Market_Velvet_Awnings" then
+					desc.DoubleSided = true
+				end
+			end
+
+			-- Set exact top-hinge PivotOffsets so FacilityWorkerController sways sign & lanterns cleanly from top rings
+			if desc.Name == "Sign_HangingBoard" then
+				desc.PivotOffset = CFrame.new(0, desc.Size.Y * 0.5, 0)
+			elseif string.sub(desc.Name, 1, 16) == "Lantern_Housing_" then
+				desc.PivotOffset = CFrame.new(0, desc.Size.Y * 0.5, 0)
+			end
+
+			desc.Parent = model
+		end
+	end
+
+	cloned:Destroy()
+	return true
+end
+
 function Arch.BuildMarket(folder: Instance, centerCF: CFrame): Part
 	local model = Instance.new("Model")
 	model.Name = "Building_Market"
 	model.Parent = folder
 
-	if not instantiateBundledMeshes("MarketCluster", MARKET_BAZAAR_MESHES, model, centerCF) then
-		warn("[PlotFacilityArchitecture] Failed to load MarketCluster MeshParts")
+	if not tryBuildMarketGuildV2(model, centerCF) then
+		if not instantiateBundledMeshes("MarketCluster", MARKET_BAZAAR_MESHES, model, centerCF) then
+			warn("[PlotFacilityArchitecture] Failed to load MarketCluster MeshParts")
+		end
+		-- Ensure no legacy cobble/dirt/grass floor patch ever survives
+		for _, legacyFloor in ipairs({ "Bazaar_FlagstonePath", "Bazaar_GrassTufts" }) do
+			local old = model:FindFirstChild(legacyFloor, true)
+			if old then
+				old:Destroy()
+			end
+		end
 	end
 
 	-- Attach hinge pivot marker to the left merchant sign
@@ -1195,11 +1290,11 @@ function Arch.BuildMarket(folder: Instance, centerCF: CFrame): Part
 	if signBoard and signBoard:IsA("BasePart") then
 		local signPivot = Instance.new("Attachment")
 		signPivot.Name = "HangingSign_Pivot"
-		signPivot.Position = V(0, 1.2375, 0)
+		signPivot.Position = V(0, signBoard.Size.Y * 0.5, 0)
 		signPivot.Parent = signBoard
 	end
 
-	-- Attach warm amber lantern PointLights & subtle ember sparkles inside each swinging lantern mesh
+	-- Attach warm amber lantern PointLights & clean soft sparkles inside each swinging lantern mesh
 	local warmGold = Color3.fromRGB(245, 158, 11)
 	local emberColor = ColorSequence.new(Color3.fromRGB(255, 204, 102), Color3.fromRGB(245, 158, 11))
 	for i = 1, 3 do
@@ -1207,22 +1302,23 @@ function Arch.BuildMarket(folder: Instance, centerCF: CFrame): Part
 		if lantern and lantern:IsA("BasePart") then
 			local att = Instance.new("Attachment")
 			att.Name = "LanternLight_" .. i
-			att.Position = V(0, -0.18, 0)
+			att.Position = V(0, -0.14, 0)
 			att.Parent = lantern
 
 			local pl = Instance.new("PointLight")
 			pl.Name = "LanternPointLight"
 			pl.Color = warmGold
-			pl.Brightness = 1.15
-			pl.Range = 18
+			pl.Brightness = 1.35
+			pl.Range = 20
 			pl.Shadows = false
 			pl.Parent = att
 
 			local ember = Instance.new("ParticleEmitter")
 			ember.Name = "LanternEmber"
+			ember.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 			ember.Color = emberColor
 			ember.Size = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.09),
+				NumberSequenceKeypoint.new(0, 0.08),
 				NumberSequenceKeypoint.new(1, 0),
 			})
 			ember.Transparency = NumberSequence.new({
@@ -2032,8 +2128,8 @@ function Arch.EnsureFacilityPrefabs(): Folder
 		assetsFolder = f
 	end
 
-	-- 33: only SummoningPortal replicates; the other prefabs live in ServerStorage.PlotFacilities.
-	local PREFAB_VERSION = 34
+	-- 37: Option A Royal Guild Emporium MarketCluster (clean stone floor, no cobble/dirt patch, live bazaar sway + lanterns).
+	local PREFAB_VERSION = 37
 	local existing = assetsFolder:FindFirstChild("PlotFacilities")
 	local existingServer = ServerStorage:FindFirstChild("PlotFacilities")
 	if existing and existing:GetAttribute("PrefabVersion") == PREFAB_VERSION

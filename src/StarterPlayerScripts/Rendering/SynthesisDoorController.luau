@@ -51,6 +51,11 @@ export type ChamberState = {
 	CenterSource: BasePart?,
 	CoreBall: BasePart?,
 	CoreBaseCF: CFrame?,
+	AstrolabeRing: BasePart?,
+	AstrolabeBaseCF: CFrame?,
+	AstrolabeAngle: number,
+	MagicCircle: BasePart?,
+	MagicCircleBaseCF: CFrame?,
 	CoreLight: PointLight?,
 	AmbientLight: PointLight?,
 	CoreEmitter: ParticleEmitter?,
@@ -196,6 +201,8 @@ function SynthesisDoorController.RegisterChamber(chamberModel: Model): ChamberSt
 
 	local openDeg = (chamberModel:GetAttribute("DoorOpenAngleDeg") :: number?) or OUTWARD_ANGLE_DEG
 	local coreBall = chamberModel:FindFirstChild("SynthesisCore", true) :: BasePart?
+	local astrolabe = chamberModel:FindFirstChild("Chamber_Astrolabe_Ring", true) :: BasePart?
+	local magicCircle = chamberModel:FindFirstChild("Chamber_MagicCircle_Disc", true) :: BasePart?
 	local coreLight = chamberModel:FindFirstChild("SynthesisCoreLight", true) :: PointLight?
 	local ambientLight = chamberModel:FindFirstChild("SanctumAmbientLight", true) :: PointLight?
 	local coreEmitter = chamberModel:FindFirstChild("SynthesisCoreFlame", true) :: ParticleEmitter?
@@ -208,6 +215,11 @@ function SynthesisDoorController.RegisterChamber(chamberModel: Model): ChamberSt
 		CenterSource = chamberModel.PrimaryPart,
 		CoreBall = coreBall,
 		CoreBaseCF = if coreBall then coreBall.CFrame else nil,
+		AstrolabeRing = astrolabe,
+		AstrolabeBaseCF = if astrolabe then astrolabe.CFrame else nil,
+		AstrolabeAngle = 0,
+		MagicCircle = magicCircle,
+		MagicCircleBaseCF = if magicCircle then magicCircle.CFrame else nil,
 		CoreLight = coreLight,
 		AmbientLight = ambientLight,
 		CoreEmitter = coreEmitter,
@@ -292,6 +304,14 @@ function SynthesisDoorController.Init()
 			if state.CoreBall and state.CoreBaseCF and state.CoreBall.Parent then
 				local bob = math.sin(now * 2.4) * 0.22
 				state.CoreBall.CFrame = state.CoreBaseCF * CFrame.new(0, bob, 0) * CFrame.Angles(0, now * 1.1, 0)
+			end
+			if state.AstrolabeRing and state.AstrolabeBaseCF and state.AstrolabeRing.Parent then
+				local speed = if state.IsOpen then 0.95 else 0.30
+				state.AstrolabeAngle += dt * speed
+				state.AstrolabeRing.CFrame = state.AstrolabeBaseCF * CFrame.Angles(0, state.AstrolabeAngle, 0)
+			end
+			if state.MagicCircle and state.MagicCircleBaseCF and state.MagicCircle.Parent and state.IsOpen then
+				state.MagicCircle.CFrame = state.MagicCircleBaseCF * CFrame.Angles(0, -now * 0.28, 0)
 			end
 		end
 
