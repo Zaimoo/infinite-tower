@@ -1,8 +1,8 @@
 --!strict
 debug.setmemorycategory("ForgePedestals")
 -- StarterPlayerScripts/Rendering/ForgePedestalController.client.luau
--- Renders 3D rolled weapons and world-space stud-sized Rarity + Name + Cost labels above Open Forge
--- pedestals (Pedestal_1..6) across Workspace.WaitingRoomPlots.
+-- Renders 3D rolled weapons and plated Rarity + Name + Cost cards above Open Forge pedestals
+-- (Pedestal_1..6 across Workspace.WaitingRoomPlots).
 -- Driven by Building_Blacksmith's RollBatchSeq for a strict sequential 1-pedestal-at-a-time rolling
 -- animation (Pedestal 1 rolls -> reveals -> Pedestal 2 rolls -> reveals -> ... -> Pedestal N),
 -- setting LocalPlayer:SetAttribute("ForgeRollAnimating", true) until the final pedestal finishes.
@@ -11,7 +11,6 @@ debug.setmemorycategory("ForgePedestals")
 -- each weapon type has its own reveal motion, Legendary+ keeps a resting aura, and Enhanced /
 -- Gildforged variants add a rune ring / gold filigree.
 
-local CollectionService = game:GetService("CollectionService")
 local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -37,6 +36,12 @@ local New = Tokens.New
 local MAX_RENDER_DISTANCE = 140
 local VFX_CULL_DISTANCE = 65
 local LABEL_MAX_DISTANCE = 68
+-- Every pedestal shows its full card at any distance. Size = studs + a pixel floor: the stud part
+-- shrinks with distance like the pedestal, the pixel part keeps the text readable from across the
+-- courtyard. From far away or looking down a row, cards can overlap; the nearer card's plate then
+-- covers the one behind it cleanly. The owner's card has a price line.
+local LABEL_SIZE = UDim2.new(4.4, 50, 1.4, 16)
+local LABEL_SIZE_UNPRICED = UDim2.new(4.4, 50, 1.03, 12)
 local SPIN_SPEED = 0.85
 local BOB_HEIGHT = 0.20
 local BOB_SPEED = 2.0
@@ -109,6 +114,7 @@ type PedestalVisual = {
 	RarityLabel: TextLabel,
 	NameLabel: TextLabel,
 	PriceLabel: TextLabel,
+	PlateStroke: UIStroke,
 	TemplateId: string,
 	LoadingTemplateId: string,
 	LoadToken: number,
@@ -1186,6 +1192,15 @@ local function revealPedestalWeapon(state: PedestalVisual, playVfx: boolean)
 	end
 end
 
+-- Lays out the card: rarity + variant, name and, on the owner's plot, a price line.
+local function layoutLabel(state: PedestalVisual, priced: boolean)
+	state.PriceLabel.Visible = priced
+	state.Billboard.Size = if priced then LABEL_SIZE else LABEL_SIZE_UNPRICED
+	state.RarityLabel.Size = UDim2.fromScale(1, if priced then 0.27 else 0.38)
+	state.NameLabel.Size = UDim2.fromScale(1, if priced then 0.43 else 0.62)
+	state.PriceLabel.Size = UDim2.fromScale(1, 0.3)
+end
+
 local function updatePedestalMetadata(state: PedestalVisual): (boolean, ArtifactCatalog.ArtifactSeed?, string)
 	local pedestal = state.Pedestal
 	local unlocked = pedestal:GetAttribute("Unlocked") == true
@@ -1246,10 +1261,11 @@ local function updatePedestalMetadata(state: PedestalVisual): (boolean, Artifact
 	if tier < 5 then
 		state.RarityLabel.TextColor3 = rarityInfo.Color:Lerp(Color3.new(1, 1, 1), 0.28)
 	end
+	state.PlateStroke.Color = rarityInfo.Color
 
 	state.NameLabel.Text = seed.DisplayName
 	local owned = isOwnedByLocalPlayer(state.Plot)
-	state.PriceLabel.Visible = owned
+	layoutLabel(state, owned)
 	if owned then
 		state.PriceLabel.Text = string.format("%s Gold · %s PWR", StatBalance.Format(cost), StatBalance.Format(power))
 	end
@@ -1518,11 +1534,13 @@ local function attachPedestal(pedestal: Model)
 	targetBeam.Enabled = false
 	targetBeam.Parent = burstPart
 
-	-- World-space stud-sized BillboardGui (6.2 x 1.85 studs): constant physical size in 3D space!
+	-- Plated card (rarity, name, owner price) sized in studs. SizeOffset keeps the bottom edge on a
+	-- fixed baseline above the weapon so the card grows upward, clear of the buy prompt hung below.
+	-- Not tagged UnitNameplate: this controller already hides pedestal labels while a modal is open.
 	local billboard: BillboardGui = New("BillboardGui", {
 		Name = "PedestalLabel_" .. pedestal.Name,
 		Adornee = anchor,
-		Size = UDim2.fromScale(6.2, 1.85),
+		Size = LABEL_SIZE,
 		SizeOffset = Vector2.new(0, 0.5),
 		StudsOffsetWorldSpace = Vector3.new(0, 2.35, 0),
 		MaxDistance = LABEL_MAX_DISTANCE,
@@ -1532,32 +1550,53 @@ local function attachPedestal(pedestal: Model)
 		ResetOnSpawn = false,
 		Enabled = false,
 	}, billboardFolder)
-	CollectionService:AddTag(billboard, "UnitNameplate")
 
+	local plate: Frame = New("Frame", {
+		Name = "Plate",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = BillboardThemes.Ink,
+		BackgroundTransparency = 0.18,
+		BorderSizePixel = 0,
+	}, billboard)
+	New("UICorner", { CornerRadius = UDim.new(0, 8) }, plate)
+	local plateStroke: UIStroke = New("UIStroke", {
+		Color = BRONZE_DEFAULT,
+		Thickness = 1.5,
+		Transparency = 0.1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	}, plate)
+	New("UIPadding", {
+		PaddingLeft = UDim.new(0.05, 0),
+		PaddingRight = UDim.new(0.05, 0),
+		PaddingTop = UDim.new(0.1, 0),
+		PaddingBottom = UDim.new(0.1, 0),
+	}, plate)
 	New("UIListLayout", {
 		FillDirection = Enum.FillDirection.Vertical,
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		VerticalAlignment = Enum.VerticalAlignment.Bottom,
-		Padding = UDim.new(0.02, 0),
-	}, billboard)
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+	}, plate)
 
-	local function makeWorldLabel(name: string, order: number, heightScale: number, font: Font, color: Color3, maxSize: number): TextLabel
-		local lbl = BillboardThemes.Text(billboard, font, "", maxSize, color)
+	-- Text scales down to fit instead of truncating ("COMMO..."). TextScaled must be set last and
+	-- TextWrapped left alone: TextScaled forces TextWrapped on, and setting TextWrapped = false
+	-- afterwards silently turns TextScaled back off (the old labels' truncation bug).
+	local function makeWorldLabel(name: string, order: number, font: Font, color: Color3, maxSize: number): TextLabel
+		local lbl = BillboardThemes.Text(plate, font, "", maxSize, color)
 		lbl.Name = name
 		lbl.LayoutOrder = order
 		lbl.AutomaticSize = Enum.AutomaticSize.None
-		lbl.Size = UDim2.fromScale(1, heightScale)
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.TextTruncate = Enum.TextTruncate.None
 		lbl.TextScaled = true
-		lbl.TextWrapped = false
-		lbl.TextTruncate = Enum.TextTruncate.AtEnd
-		New("UITextSizeConstraint", { MaxTextSize = maxSize, MinTextSize = 8 }, lbl)
+		New("UITextSizeConstraint", { MaxTextSize = maxSize }, lbl)
 		return lbl
 	end
 
-	local rarityLabel = makeWorldLabel("Rarity", 1, 0.27, Tokens.Fonts.Number, Tokens.Text.Gold, 16)
-	local nameLabel = makeWorldLabel("ArtifactName", 2, 0.42, Tokens.Fonts.Title, Tokens.Text.White, 22)
-	local priceLabel = makeWorldLabel("Price", 3, 0.27, Tokens.Fonts.Number, Tokens.Text.Gold, 16)
+	local rarityLabel = makeWorldLabel("Rarity", 1, Tokens.Fonts.Number, Tokens.Text.Gold, 18)
+	local nameLabel = makeWorldLabel("ArtifactName", 2, Tokens.Fonts.Title, Tokens.Text.White, 24)
+	local priceLabel = makeWorldLabel("Price", 3, Tokens.Fonts.Number, Tokens.Text.Gold, 16)
+	priceLabel.Visible = false
 
 	local plot = getPlotAncestor(pedestal)
 	local forge = getForgeAncestor(pedestal)
@@ -1589,6 +1628,7 @@ local function attachPedestal(pedestal: Model)
 		RarityLabel = rarityLabel,
 		NameLabel = nameLabel,
 		PriceLabel = priceLabel,
+		PlateStroke = plateStroke,
 		TemplateId = "",
 		LoadingTemplateId = "",
 		LoadToken = 0,
@@ -1857,9 +1897,7 @@ RunService.RenderStepped:Connect(function()
 			continue
 		end
 
-		if state.TemplateId ~= "" then
-			state.Billboard.Enabled = not modalOpen
-		end
+		state.Billboard.Enabled = state.TemplateId ~= "" and not modalOpen
 
 		local model = state.WeaponModel
 		if not model then
