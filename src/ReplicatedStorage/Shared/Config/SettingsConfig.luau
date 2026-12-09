@@ -33,6 +33,7 @@ export type SettingsState = {
 	DamageNumbers: boolean,
 	ReduceMotion: boolean,
 	AlwaysSkillCutscenes: boolean, -- every Skill gets its cutscene, not just a hero's first each session (Rendering/SkillCutscene)
+	ForgeCinematics: boolean, -- an Exalted+ Open Forge roll gets a camera close-up (Rendering/ForgeRollCinematic)
 	HighContrast: boolean,
 	LivePreview: boolean,
 	Scale: number,
@@ -71,6 +72,7 @@ SettingsConfig.DEFAULTS = table.freeze({
 	DamageNumbers = true,
 	ReduceMotion = false,
 	AlwaysSkillCutscenes = false,
+	ForgeCinematics = true,
 	HighContrast = false,
 	LivePreview = true,
 	Scale = 1.0,
@@ -182,6 +184,7 @@ function SettingsConfig.Sanitize(raw: any): SettingsState
 	if type(raw.DamageNumbers) == "boolean" then out.DamageNumbers = raw.DamageNumbers end
 	if type(raw.ReduceMotion) == "boolean" then out.ReduceMotion = raw.ReduceMotion end
 	if type(raw.AlwaysSkillCutscenes) == "boolean" then out.AlwaysSkillCutscenes = raw.AlwaysSkillCutscenes end
+	if type(raw.ForgeCinematics) == "boolean" then out.ForgeCinematics = raw.ForgeCinematics end
 	if type(raw.HighContrast) == "boolean" then out.HighContrast = raw.HighContrast end
 	if type(raw.LivePreview) == "boolean" then out.LivePreview = raw.LivePreview end
 

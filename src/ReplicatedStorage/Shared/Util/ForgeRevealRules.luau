@@ -208,6 +208,71 @@ function ForgeRevealRules.MotionPose(motion: Motion, u: number): Pose
 	return { Y = -1.6 * (1 - ease), Spin = math.pi * rest, Tilt = 0, Scale = math.max(0.05, 0.2 + 0.8 * ease) }
 end
 
+-- Forge roll entrance scene (GDD §7.4.1): an Exalted+ (rank 5+) weapon landing on the owner's pedestal gets its own
+-- arrival, staged like a hero's summon arrival. Settings > Overview > "Forge Roll Cinematics" turns it off, and Reduce
+-- Motion always skips it.
+--   GLIMPSE (Exalted): a forge rift tears open over the pedestal, the weapon burns through its silhouette in place,
+--                      then strikes its pose.
+--   FULL (Legendary+): the rift opens with the weapon as a dark silhouette inside, the weapon descends out of it onto
+--                      the pedestal, then strikes its pose (side beams; Mythical+ adds a sky beam).
+-- The pose is per weapon type (ForgeRevealRules.PoseFor).
+export type Arrival = "GLIMPSE" | "FULL"
+export type ArrivalTiming = { In: number, Breach: number, Emerge: number, Pose: number, Out: number }
+export type ShowPose = "PLANTED" | "CROSSED" | "DRAWN" | "CLEAVED" | "RAISED" | "OPENED"
+
+ForgeRevealRules.CINEMATIC_MIN_RANK = 5
+ForgeRevealRules.CINEMATIC_FULL_RANK = 6
+ForgeRevealRules.CINEMATIC_MAX_QUEUE = 3 -- a batch with more Exalted+ pulls than this keeps only the best ones
+
+local ARRIVAL_TIMINGS: { [Arrival]: ArrivalTiming } = {
+	GLIMPSE = table.freeze({ In = 0.45, Breach = 0.7, Emerge = 0, Pose = 2.0, Out = 0.5 }),
+	FULL = table.freeze({ In = 0.5, Breach = 1.3, Emerge = 1.5, Pose = 2.4, Out = 0.55 }),
+}
+ForgeRevealRules.ArrivalTimings = table.freeze(table.clone(ARRIVAL_TIMINGS))
+
+local POSES: { [string]: ShowPose } = {
+	SWORD_SHIELD = "PLANTED", -- point-down in the pedestal, guard up
+	DAGGERS = "CROSSED", -- twin blades crossed in an X
+	BOW = "DRAWN", -- upright, string facing the camera
+	AXE = "CLEAVED", -- head buried in the pedestal at an angle
+	STAFF = "RAISED", -- upright and floating, head high
+	TOME = "OPENED", -- floating open, pages to the camera
+}
+
+function ForgeRevealRules.WantsCinematic(tier: any, enabled: boolean?, reducedMotion: boolean?, owned: boolean?): boolean
+	if enabled == false or reducedMotion == true or owned ~= true then
+		return false
+	end
+	return ForgeRevealRules.Rank(tier) >= ForgeRevealRules.CINEMATIC_MIN_RANK
+end
+
+-- The arrival a rolled tier earns (nil below Exalted).
+function ForgeRevealRules.CinematicArrival(tier: any): Arrival?
+	local rank = ForgeRevealRules.Rank(tier)
+	if rank >= ForgeRevealRules.CINEMATIC_FULL_RANK then
+		return "FULL"
+	elseif rank >= ForgeRevealRules.CINEMATIC_MIN_RANK then
+		return "GLIMPSE"
+	end
+	return nil
+end
+
+function ForgeRevealRules.PoseFor(weaponType: any): ShowPose
+	return if type(weaponType) == "string" and POSES[weaponType] then POSES[weaponType] else "RAISED"
+end
+
+-- Full length of the entrance scene (camera in, breach, emergence, pose, camera out); 0 below Exalted. Better
+-- grades hold the pose a little longer.
+function ForgeRevealRules.CinematicSeconds(tier: any): number
+	local arrival = ForgeRevealRules.CinematicArrival(tier)
+	if not arrival then
+		return 0
+	end
+	local t = ARRIVAL_TIMINGS[arrival]
+	local extra = if ForgeRevealRules.Rank(tier) >= 7 then 0.5 else 0
+	return t.In + t.Breach + t.Emerge + t.Pose + extra + t.Out
+end
+
 -- Per-slot roll seconds for a batch: index i is pedestal i's roll time.
 function ForgeRevealRules.SlotDurations(tiers: { any }, isAuto: boolean): { number }
 	local out = {}

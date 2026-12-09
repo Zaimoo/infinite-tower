@@ -141,6 +141,7 @@ local function applySettingsAttributes(player: Player, s: SettingsConfig.Setting
 	player:SetAttribute("Settings_CompactMode", clean.CompactMode)
 	player:SetAttribute("Settings_ReduceMotion", clean.ReduceMotion)
 	player:SetAttribute("Settings_AlwaysSkillCutscenes", clean.AlwaysSkillCutscenes == true) -- saves from before it: off
+	player:SetAttribute("Settings_ForgeCinematics", clean.ForgeCinematics ~= false) -- saves from before it: on
 	player:SetAttribute("Settings_HighContrast", clean.HighContrast)
 	player:SetAttribute("Settings_LivePreview", clean.LivePreview)
 	player:SetAttribute("Settings_Scale", clean.Scale)
@@ -894,8 +895,8 @@ function DataManager.UpdateSquadPower(player: Player)
 	;(profile :: any).SquadPower = total
 	;(profile :: any).SquadPowerByHero = perHero
 	local floorStat, powerStat = ensureLeaderstats(player)
-	local curFloorAttr = player.Character and player.Character:GetAttribute("TowerFloorId")
-	floorStat.Value = if typeof(curFloorAttr) == "number" and curFloorAttr > 0 then curFloorAttr else (profile.HighestClearedFloor or 0)
+	-- The Floor column is the highest floor cleared, never the floor the Master happens to stand on.
+	floorStat.Value = profile.HighestClearedFloor or 0
 	local now = os.clock()
 	if powerStat.Value ~= total and now - (lastLeaderstatsWrite[player] or -99) >= 2 then
 		lastLeaderstatsWrite[player] = now
@@ -1773,13 +1774,13 @@ local function removeUUIDFromFacilities(profile: PlayerProfile, uuid: string)
 end
 
 -- The squad is locked while the Master or the squad is in the tower or the raid arena (the arena is
--- tower floor RaidConfig.FloorId), and during a floor transition. Returns the refusal and a code the
+-- the room RaidConfig.ArenaRoomId), and during a floor transition. Returns the refusal and a code the
 -- Squad window uses to show it as a modal ("SQUAD_LOCKED_TOWER" / "SQUAD_LOCKED_RAID"), or nil.
 local function squadLockReason(player: Player): (string?, string?)
 	local state = TowerFloorService.GetState(player)
 	if not state then return nil, nil end
 	local floor, squadFloor = state.FloorId or 0, state.SquadFloorId or 0
-	if floor == RaidConfig.FloorId or squadFloor == RaidConfig.FloorId then
+	if RaidConfig.IsArena(floor) or RaidConfig.IsArena(squadFloor) then
 		return "You can't change your squad during a raid.", "SQUAD_LOCKED_RAID"
 	end
 	if floor ~= 0 or squadFloor ~= 0 or state.Pending ~= nil then

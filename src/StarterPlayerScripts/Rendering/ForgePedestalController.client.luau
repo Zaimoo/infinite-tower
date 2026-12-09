@@ -26,6 +26,7 @@ local StatBalance = require(Shared:WaitForChild("Config"):WaitForChild("StatBala
 local ForgeRevealRules = require(Shared:WaitForChild("Util"):WaitForChild("ForgeRevealRules"))
 local AudioManager = require(script.Parent.Parent:WaitForChild("Audio"):WaitForChild("AudioManager"))
 local HubPresence = require(script.Parent:WaitForChild("HubPresence"))
+local ForgeRollCinematic = require(script.Parent:WaitForChild("ForgeRollCinematic"))
 local UIFeel = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("UIFeel"))
 local Kit = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Kit"))
 
@@ -1116,6 +1117,41 @@ local function clearGradient(label: TextLabel)
 	end
 end
 
+local WEAPON_TYPE_NAMES: { [string]: string } = {
+	SWORD_SHIELD = "Sword & Shield",
+	DAGGERS = "Daggers",
+	BOW = "Bow",
+	AXE = "Greataxe",
+	STAFF = "Staff",
+	TOME = "Tome",
+}
+
+-- Exalted+ on the local Master's own pedestal: queue the camera close-up (ForgeRollCinematic checks the
+-- Overview toggle and Reduce Motion).
+local function queueCinematic(state: PedestalVisual)
+	if state.Profile.Rank < ForgeRevealRules.CINEMATIC_MIN_RANK or not isOwnedByLocalPlayer(state.Plot) then
+		return
+	end
+	local templateId = state.Pedestal:GetAttribute("TemplateId")
+	local seed = if type(templateId) == "string" then ArtifactCatalog.Seeds[templateId] else nil
+	local rarityInfo = ArtifactCatalog.GetRarityInfo(state.TargetTier)
+	local typeName = if seed and seed.Type then (WEAPON_TYPE_NAMES[seed.Type] or seed.Type) else "Weapon"
+	local variant = state.Profile.Variant
+	ForgeRollCinematic.Queue({
+		Tier = state.TargetTier,
+		Pedestal = state.Pedestal,
+		Anchor = state.Anchor,
+		Color = state.TargetColor,
+		GradeName = string.upper(rarityInfo.Name),
+		WeaponName = if seed then seed.DisplayName else state.NameLabel.Text,
+		Subtitle = if variant ~= "Standard" then string.format("%s  ·  %s", string.upper(typeName), string.upper(variant)) else string.upper(typeName),
+		Model = state.WeaponModel,
+		Scale = state.BaseScale,
+		WeaponType = if seed then seed.Type else nil,
+		Line = if seed then seed.Description else nil,
+	})
+end
+
 local function revealPedestalWeapon(state: PedestalVisual, playVfx: boolean)
 	destroyRollCore(state)
 	local model = state.PendingWeaponModel
@@ -1174,6 +1210,9 @@ local function revealPedestalWeapon(state: PedestalVisual, playVfx: boolean)
 		fireRevealFx(state, pos, isOwnedByLocalPlayer(state.Plot))
 	elseif playVfx and isOwnedByLocalPlayer(state.Plot) then
 		UIFeel.Sfx(GRADE_SFX[state.Profile.Rank] or "Click")
+	end
+	if playVfx then
+		queueCinematic(state)
 	end
 end
 

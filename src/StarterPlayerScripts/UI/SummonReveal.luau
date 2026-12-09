@@ -25,7 +25,9 @@
 --   * After the tease every pull plays its own summoning beat, in slot order (SummonPacing.Order). Plain repeat
 --     cards move on by themselves after a moment; shiny or new ones wait for a tap.
 --   * SKIP jumps past the repeat pulls to the next first discovery, which still plays its beat and its arrival
---     cutscene (SummonPacing.NextNew); with no first discovery left it goes to the results.
+--     cutscene (SummonPacing.NextNew); with no first discovery left it goes to the results. The SKIP holds for the
+--     rest of the batch (self.Skipping, SummonPacing.NextPos): after that pull it skips on to the next first
+--     discovery instead of falling back to playing the repeats.
 --   * Quick: one burst, then the results with the best card first.
 -- A 10x ends on a results grid that pops in card by card, with SUMMON AGAIN buttons when the caller
 -- passes OnAgain. Heroes and artifacts both work. Sounds/images come from UIAssets (all optional).
@@ -1337,6 +1339,7 @@ function SummonReveal.Play(self: any, list: { any }, isArtifact: boolean?, opts:
 	end
 	self.PacingEntries = entries
 	self.Order = SummonPacing.Order(entries)
+	self.Skipping = false
 	self.BeatPos = 0
 	self.Watching = false
 
@@ -1394,7 +1397,8 @@ end
 function SummonReveal.RunBeats(self: any, run: number, fromPos: number)
 	local items: { Item } = self.Items
 	local order: { number } = self.Order
-	for pos = fromPos, #order do
+	local pos = fromPos
+	while pos >= 1 and pos <= #order do
 		if self.Run ~= run then return end
 		local index = order[pos]
 		local item = items[index]
@@ -1411,15 +1415,18 @@ function SummonReveal.RunBeats(self: any, run: number, fromPos: number)
 			local timeout = if item.Emphasis <= 0 and not item.New then 1.1 else nil
 			if not self:WaitTap(run, timeout) then return end
 		end
+		-- After a SKIP, go on to the next first discovery rather than back to the repeats.
+		pos = SummonPacing.NextPos(self.PacingEntries, order, pos, self.Skipping)
 	end
 	if self.Run == run then self:ShowResults(items) end
 end
 
 -- SKIP: jumps past the repeat pulls to the next first discovery (its beat and cutscene still play), or to the
--- results when none is left (SummonPacing.NextNew).
+-- results when none is left (SummonPacing.NextNew). It holds for the rest of the batch (self.Skipping).
 function SummonReveal.Skip(self: any)
 	if not self.Items or self.Actions.Visible then return end
 	CeremonyClient.NoteSkip("Summons", true)
+	self.Skipping = true
 	self.Run += 1
 	self.Advance:Fire()
 	self.WaitingForTap = false

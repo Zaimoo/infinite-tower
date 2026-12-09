@@ -1,10 +1,12 @@
 --!strict
--- Raid arena (docs/raid-boss-plan.md §7): one shared off-map room per server at RaidConfig.ArenaOrigin,
--- registered with TowerFloorService as floor RaidConfig.FloorId. A circular battle floor with a boss dais
--- in the north half and a CombatSafe staging pad at the south edge, sealed by a barrier until the fight
--- starts. Each boss reskins it with its palette (Retheme).
+-- Raid arena (docs/raid-boss-plan.md §7): one shared off-map location per server at RaidConfig.ArenaOrigin. It is its
+-- own place, not a tower floor: it only borrows the tower's room transport under the room key
+-- RaidConfig.ArenaRoomId. A circular battle floor on a floating island, with a boss dais in the north half and a
+-- CombatSafe staging pad at the south edge, sealed by a barrier until the fight starts. RaidArenaDecor dresses it
+-- (non-colliding set pieces), and each boss reskins it with its palette and its own decor layer (Retheme).
 local RS = game:GetService("ReplicatedStorage")
 local RaidConfig = require(RS.Shared.Config.RaidConfig)
+local Decor = require(script.Parent.RaidArenaDecor)
 
 local Builder = {}
 
@@ -106,6 +108,13 @@ function Builder.Build(id: number, generation: number): any
 	gate:SetAttribute("RaidTheme", "Glow")
 	gate.CanCollide = true
 
+	Decor.BuildShared(model, origin, Builder.BossHome(), STAGING_HALF_WIDTH)
+	Decor.DressFlames(model)
+	local firstBoss = RaidConfig.Bosses[1]
+	Decor.BuildBossLayer(model, origin, Builder.BossHome(), firstBoss)
+	Decor.Paint(model, firstBoss)
+	model:SetAttribute("RaidBossId", firstBoss.Id)
+
 	model.PrimaryPart = ground
 	model.Parent = folder
 
@@ -149,20 +158,18 @@ function Builder.SetGateOpen(room: any, open: boolean)
 	end
 end
 
--- Repaint the arena for a boss.
+-- Dress and repaint the arena for a boss: swap in its decor layer, then paint everything in its palette.
 function Builder.Retheme(room: any, boss: RaidConfig.Boss)
 	if not room or not room.Model then return end
-	for _, d in room.Model:GetDescendants() do
-		if d:IsA("BasePart") then
-			local role = d:GetAttribute("RaidTheme")
-			if role == "Floor" then d.Color = boss.Arena.Floor
-			elseif role == "Trim" then d.Color = boss.Arena.Trim
-			elseif role == "Glow" then d.Color = boss.Accent end
-		elseif d:IsA("PointLight") then
-			d.Color = boss.Accent
-		end
+	local model = room.Model :: Model
+	if model:GetAttribute("RaidBossId") ~= boss.Id or not model:FindFirstChild("BossDecor") then
+		Decor.BuildBossLayer(model, room.Origin or RaidConfig.ArenaOrigin, Builder.BossHome(), boss)
 	end
-	room.Model:SetAttribute("RaidBossId", boss.Id)
+	Decor.Paint(model, boss)
+	for _, d in model:GetDescendants() do
+		if d:IsA("PointLight") and d:GetAttribute("RaidTheme") == nil then d.Color = boss.Accent end
+	end
+	model:SetAttribute("RaidBossId", boss.Id)
 end
 
 return Builder

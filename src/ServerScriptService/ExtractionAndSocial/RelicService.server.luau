@@ -526,6 +526,9 @@ function RelicService.TryPickupRelic(player: Player, relic: ActiveRelic, silentF
 	end
 	if dm.ReportMilestone then dm.ReportMilestone(player, "PickedUpRelic") end
 	Tower.BroadcastAt(RelicStateRemote, relic, relic.RelicId, relic.TierId, "PICKUP", player.UserId, 0)
+	if relic.TrainingFor == player.UserId and _G.RivalLesson and _G.RivalLesson.OnRelicPickedUp then
+		_G.RivalLesson.OnRelicPickedUp(player, relic.RelicId)
+	end
 	return true
 end
 

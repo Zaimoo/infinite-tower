@@ -46,7 +46,7 @@ local function recommendedPower(floorId: number): number
 	end
 	return cached
 end
-local RAID_FLOOR = require(Shared:WaitForChild("Config"):WaitForChild("RaidConfig")).FloorId -- raid arena (docs/raid-boss-plan.md)
+local RaidConfig = require(Shared:WaitForChild("Config"):WaitForChild("RaidConfig")) -- the raid arena is its own location (docs/raid-boss-plan.md)
 local StatFormulas = require(Shared:WaitForChild("Util"):WaitForChild("StatFormulas"))
 local ProfileDelta = require(Shared:WaitForChild("Util"):WaitForChild("ProfileDelta"))
 local GothicBoxStyle = require(Shared:WaitForChild("Util"):WaitForChild("GothicBoxStyle"))
@@ -932,7 +932,8 @@ end)
 -- (nil) squadWipeBanner and errored on every wipe.
 SquadDefeatedRemote.OnClientEvent:Connect(function(floorId: number)
 	squadWipeBanner.Visible = true
-	squadWipeText.Text = string.format("SQUAD WIPED · Floor %d · Carried loot dropped", floorId or 0)
+	squadWipeText.Text = if RaidConfig.IsArena(floorId) then "SQUAD WIPED · Your raid damage still counts"
+		else string.format("SQUAD WIPED · Floor %d · Carried loot dropped", floorId or 0)
 end)
 
 -- Top-centre tower strip. It has no panel, so it never covers the fight:
@@ -2255,7 +2256,7 @@ RunService.RenderStepped:Connect(function()
 	if charFloor == 0 then
 		curFloor = 0
 	end
-	local inRaid = curFloor == RAID_FLOOR
+	local inRaid = RaidConfig.IsArena(curFloor)
 	local hideFloorHud = curFloor > 0 and (Store.ModalFocus or (_G.IsAnyMasterModalOpen and _G.IsAnyMasterModalOpen()))
 	if inRaid and not hasFloorBoss then
 		-- Raid arena: the banner only shows the boss (staging, results and the timer live in RaidHud).

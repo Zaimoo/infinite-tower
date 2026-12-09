@@ -449,6 +449,10 @@ function HubOverhaul.Build(forceRebuild: boolean?): (Instance, boolean)
 			local pModel = plotsFolder:FindFirstChild("Plot_" .. tostring(i))
 			if pModel and pModel:IsA("Model") then
 				alignPlotSpawnAndBeacon(pModel, HubLayout.PlotIslandCFrame(i))
+				local fountain = pModel:FindFirstChild("PlazaFountain")
+				if fountain and fountain:IsA("Model") then
+					FountainBuilder.EnsureColliders(fountain)
+				end
 				local island = pModel:FindFirstChild("FloatingFortressIsland")
 				local accents = island and island:FindFirstChild("CourtyardAccents")
 				if accents then
@@ -564,6 +568,30 @@ function HubOverhaul.StartRuntime(container: Instance, rebuilt: boolean)
 		end
 	end
 	local plotsFolder = Workspace:WaitForChild("WaitingRoomPlots")
+	-- Ensure pre-baked fountains always carry full upper-tier colliders, including plots
+	-- vacated by FacilityPresence before boot and restored later when a player joins.
+	local function ensurePlotFountainColliders(plot: Instance)
+		local function applyTo(inst: Instance)
+			if inst.Name == "PlazaFountain" and inst:IsA("Model") then
+				FountainBuilder.EnsureColliders(inst)
+			end
+		end
+		local existingFountain = plot:FindFirstChild("PlazaFountain")
+		if existingFountain then
+			applyTo(existingFountain)
+		end
+		plot.ChildAdded:Connect(applyTo)
+	end
+	for _, plot in ipairs(plotsFolder:GetChildren()) do
+		if plot:IsA("Model") then
+			ensurePlotFountainColliders(plot)
+		end
+	end
+	plotsFolder.ChildAdded:Connect(function(plot)
+		if plot:IsA("Model") then
+			ensurePlotFountainColliders(plot)
+		end
+	end)
 	GothicLanternSpawner.CleanupLegacyLamps(container)
 	GothicLanternSpawner.CleanupLegacyLamps(plotsFolder)
 	local commons = container:FindFirstChild("MastersCommons")

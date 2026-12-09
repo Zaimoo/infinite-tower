@@ -52,7 +52,7 @@ local CombatTuning=require(script.Parent.CombatTuningService).Start({
 	end,
 })
 local TowerRuns=require(script.Parent.TowerRunService)
-local RAID_FLOOR=require(game:GetService("ReplicatedStorage").Shared.Config.RaidConfig).FloorId -- off-map raid arena (docs/raid-boss-plan.md)
+local RAID_ROOM=require(game:GetService("ReplicatedStorage").Shared.Config.RaidConfig).ArenaRoomId -- the raid arena's room key: its own location, not a floor (docs/raid-boss-plan.md)
 local TowerRun=require(Shared.Util.TowerRun)
 local AttackTimeline=require(Shared.Util.AttackTimeline)
 local MercyRules=require(Shared.Util.MercyRules)
@@ -515,7 +515,7 @@ local function getMasterGroundPosition(player: Player): Vector3?
 end
 
 local function getAssignedSpawnRoot(room: any): Vector3
-	if not room or (room.FloorId or 0) <= 0 or room.FloorId == RAID_FLOOR then
+	if not room or (room.FloorId or 0) <= 0 or room.FloorId == RAID_ROOM then
 		return room and room.Arrival and room.Arrival.Position or Vector3.new(0, 3, 0)
 	end
 	local idx = ((room.FloorId - 1) % 5) + 1
@@ -894,7 +894,7 @@ local function knockHeroIntoComa(simHero: SimHero, _baseComaSeconds: number?)
 				SquadDefeatedRemote:FireClient(simHero.Owner, wipeFloor)
 			end
 
-			if wipeFloor == RAID_FLOOR then
+			if wipeFloor == RAID_ROOM then
 				dm.SendToast(simHero.Owner, "Squad wiped|Your raid damage still counts", "WARN")
 			elseif playerOnWipeFloor then
 				if not hasRunSummary then
@@ -2429,7 +2429,7 @@ if FloorProgressRemote then
 			FloorProgressRemote:FireClient(player, progress)
 		else
 			local state = Tower.GetState(player)
-			if state and state.FloorId and state.FloorId > 0 and state.FloorId ~= RAID_FLOOR then
+			if state and state.FloorId and state.FloorId > 0 and state.FloorId ~= RAID_ROOM then
 				local newProg = TowerProgress.CreateProgress(state.FloorId)
 				ActivePlayerProgress[player] = newProg
 				FloorProgressRemote:FireClient(player, newProg)
@@ -4115,7 +4115,7 @@ local function stepCombatHeartbeat(deltaTime: number)
 			local safety=Tower.GetSafety(location,rootPos)
 			-- Phase 6 run lifecycle: a run starts on a tower floor and ends when the Master is back in the hub or on the plot.
 			if not Tower.IsTransitioning(player) then
-				if location.FloorId == RAID_FLOOR then
+				if location.FloorId == RAID_ROOM then
 					-- raids are not tower runs: no streak, no wipe loss
 				elseif location.FloorId > 0 then
 					TowerRuns.Ensure(player, location.FloorId)

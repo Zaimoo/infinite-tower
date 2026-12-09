@@ -2,7 +2,8 @@
 -- StarterPlayerScripts/Rendering/HubLightingController.client.luau
 -- Blends this player's lighting by where their character stands (HubLighting): warm "Sanctuary" light on
 -- the plots and the Masters' Commons, crimson "Dread" as they cross the causeway to the tower, and the
--- "Storm" grade on the off-map tower floors, tinted per biome (HubLighting.TowerPreset). Lighting changes
+-- "Storm" grade on the off-map tower floors, tinted per biome (HubLighting.TowerPreset), and in the raid arena (its
+-- own location) the Storm grade in the current raid boss's palette (HubLighting.RaidPreset). Lighting changes
 -- made here are local to this client.
 
 local Lighting = game:GetService("Lighting")
@@ -11,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local HubLighting = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("HubLighting"))
+local RaidConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("RaidConfig"))
 
 type Preset = HubLighting.Preset
 
@@ -102,6 +104,14 @@ local function apply(p: Preset)
 	end
 end
 
+-- The raid arena sits far off the hub and the floor grid; anything near its origin is the arena.
+local RAID_GRADE = -1 -- grade key for the raid arena in place of a floor id
+local function inRaidArena(pos: Vector3): boolean
+	local d = pos - RaidConfig.ArenaOrigin
+	local reach = RaidConfig.ArenaRadius + 260
+	return math.abs(d.X) < reach and math.abs(d.Z) < reach and math.abs(d.Y) < 600
+end
+
 -- Target weights: how much Dread and how much Storm the current position calls for, and on a tower floor
 -- the floor whose biome (and own floor) grade tints Storm (HubLighting.TowerPreset).
 local function targetWeights(): (number, number, number?)
@@ -114,6 +124,9 @@ local function targetWeights(): (number, number, number?)
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		pos = if root then root.Position else workspace.CurrentCamera.Focus.Position
 	end
+	if inRaidArena(pos) then
+		return 0, 1, RAID_GRADE
+	end
 	local zone, dread = HubLighting.Classify(pos.X, pos.Z)
 	if zone == "Storm" then
 		return 0, 1, HubLighting.TowerFloorAt(pos.X, pos.Z)
@@ -125,6 +138,9 @@ local dreadW, stormW, startFloor = targetWeights()
 
 -- A floor's grade: its biome's, with the floor's own over it when it has one (HubLighting.FloorGrades).
 local function floorPreset(floorId: number?): Preset
+	if floorId == RAID_GRADE then
+		return HubLighting.RaidPreset(RaidConfig.Get(ReplicatedStorage:GetAttribute("RaidBossId") or ""))
+	end
 	return HubLighting.TowerPreset(if floorId then math.ceil(floorId / 5) else nil, floorId)
 end
 

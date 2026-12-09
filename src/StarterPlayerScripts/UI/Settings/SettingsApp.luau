@@ -71,6 +71,7 @@ local function readInitialSettings(): SettingsConfig.SettingsState
 		base.ShowNews = if LocalPlayer:GetAttribute("Settings_ShowNews") ~= nil then LocalPlayer:GetAttribute("Settings_ShowNews") == true else base.ShowNews
 		base.ReduceMotion = (LocalPlayer:GetAttribute("Settings_ReduceMotion") :: boolean?) or false
 		base.AlwaysSkillCutscenes = LocalPlayer:GetAttribute("Settings_AlwaysSkillCutscenes") == true
+		base.ForgeCinematics = LocalPlayer:GetAttribute("Settings_ForgeCinematics") ~= false
 		for _, key in SettingsConfig.CEREMONY_KEYS do
 			local v = LocalPlayer:GetAttribute("Settings_" .. key)
 			if SettingsConfig.IsCeremonyLevel(v) then (base :: any)[key] = v end
@@ -240,6 +241,7 @@ local function SettingsApp()
 		LocalPlayer:SetAttribute("Settings_CompactMode", settings.CompactMode)
 		LocalPlayer:SetAttribute("Settings_ReduceMotion", settings.ReduceMotion)
 		LocalPlayer:SetAttribute("Settings_AlwaysSkillCutscenes", settings.AlwaysSkillCutscenes)
+		LocalPlayer:SetAttribute("Settings_ForgeCinematics", settings.ForgeCinematics)
 		LocalPlayer:SetAttribute("Settings_CeremonySummons", settings.CeremonySummons)
 		LocalPlayer:SetAttribute("Settings_CeremonyPit", settings.CeremonyPit)
 		LocalPlayer:SetAttribute("Settings_CeremonyForge", settings.CeremonyForge)
@@ -271,6 +273,7 @@ local function SettingsApp()
 		settings.CompactMode,
 		settings.ReduceMotion,
 		settings.AlwaysSkillCutscenes,
+		settings.ForgeCinematics,
 		settings.CeremonySummons,
 		settings.CeremonyPit,
 		settings.CeremonyForge,
@@ -566,11 +569,27 @@ local function SettingsApp()
 					}),
 				},
 			}),
+			-- Forge roll cinematic (GDD §7.4.1): the camera close-up on an Exalted+ Open Forge roll.
+			Cinematics = e(Section, {
+				Title = "Cinematics",
+				Subtitle = "Camera moments for big pulls",
+				LayoutOrder = 3,
+				Children = {
+					ForgeCinematicToggle = e(Toggle, {
+						Label = "Forge Roll Cinematics",
+						Description = "Close-up when an Exalted or better weapon lands on your pedestal",
+						Value = settings.ForgeCinematics,
+						AccentColor = accent,
+						LayoutOrder = 1,
+						OnToggle = function() updateSetting("ForgeCinematics", not settings.ForgeCinematics) end,
+					}),
+				},
+			}),
 			-- Plan A6: problems reach Creator Hub (Audience > Player Support) with device info.
 			Help = e(Section, {
 				Title = "Help",
 				Subtitle = "Something wrong? Tell us",
-				LayoutOrder = 3,
+				LayoutOrder = 4,
 				Children = {
 					Report = e(ActionButton, {
 						Text = "Report a Problem",

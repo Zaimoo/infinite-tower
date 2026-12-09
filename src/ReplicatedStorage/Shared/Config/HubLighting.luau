@@ -641,6 +641,43 @@ end
 
 local gradeCache: { [number]: Preset } = {}
 local floorCache: { [number]: Preset } = {}
+local raidCache: { [string]: Preset } = {}
+
+-- The raid arena is its own location (RaidConfig.ArenaOrigin), off both the hub and the floor grid. It takes the
+-- Storm grade, pushed toward the raid boss's palette: its fog colour for the air and ambient, its accent for the
+-- bloom and the top light, so each boss's arena reads at a glance (crimson court, violet void, toxic brood, glacial
+-- crystal). `boss` is a RaidConfig.Boss; nil gives plain Storm.
+function HubLighting.RaidPreset(boss: any): Preset
+	if type(boss) ~= "table" or type(boss.Id) ~= "string" or type(boss.Arena) ~= "table" then
+		return Presets.Storm
+	end
+	local cached = raidCache[boss.Id]
+	if cached then
+		return cached
+	end
+	local fog: Color3 = boss.Arena.Fog
+	local accent: Color3 = boss.Accent
+	local black = Color3.new(0, 0, 0)
+	local out = table.clone(Presets.Storm) :: any
+	out.Ambient = fog:Lerp(Color3.fromRGB(40, 40, 52), 0.45)
+	out.OutdoorAmbient = fog:Lerp(Color3.fromRGB(70, 70, 86), 0.4)
+	out.ColorShift_Top = accent:Lerp(Color3.new(1, 1, 1), 0.55)
+	out.ColorShift_Bottom = fog:Lerp(black, 0.2)
+	out.ExposureCompensation = -0.05
+	out.AtmosphereDensity = 0.36
+	out.AtmosphereOffset = 0.12
+	out.AtmosphereColor = fog:Lerp(Color3.fromRGB(150, 150, 165), 0.3)
+	out.AtmosphereDecay = fog:Lerp(black, 0.35)
+	out.AtmosphereHaze = 1.4
+	out.TintColor = Color3.new(1, 1, 1):Lerp(accent, 0.08)
+	out.Contrast = 0.16
+	out.Saturation = 0.12
+	out.BloomIntensity = 0.55
+	out.BloomSize = 28
+	out.BloomThreshold = 1.0
+	raidCache[boss.Id] = out
+	return out
+end
 
 -- Storm with the biome's grade applied (Storm itself for nil or an unknown biome), and the floor's own
 -- grade over that when floorId has one.

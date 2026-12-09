@@ -165,4 +165,34 @@ do
 	check(#WeaponVfxConfig.GetSignatures(8, true, true) == 0, "Gildforged keeps its bespoke look")
 end
 
+-- Forge roll entrance scene: Exalted+ on the owner's pedestal, unless turned off or Reduce Motion is on.
+do
+	check(not ForgeRevealRules.WantsCinematic(4, true, false, true), "Superior gets no entrance")
+	check(ForgeRevealRules.WantsCinematic(5, true, false, true), "Exalted gets an entrance")
+	check(ForgeRevealRules.WantsCinematic(7, nil, nil, true), "on by default")
+	check(ForgeRevealRules.WantsCinematic(12, true, false, true), "past Mythical still plays")
+	check(not ForgeRevealRules.WantsCinematic(6, false, false, true), "the Overview toggle turns it off")
+	check(not ForgeRevealRules.WantsCinematic(6, true, true, true), "Reduce Motion skips it")
+	check(not ForgeRevealRules.WantsCinematic(6, true, false, false), "never for another Master's pedestal")
+	-- Arrivals mirror the hero summon: Exalted a glimpse, Legendary+ the full emergence.
+	check(ForgeRevealRules.CinematicArrival(4) == nil, "no arrival below Exalted")
+	check(ForgeRevealRules.CinematicArrival(5) == "GLIMPSE", "Exalted glimpses")
+	check(ForgeRevealRules.CinematicArrival(6) == "FULL" and ForgeRevealRules.CinematicArrival(9) == "FULL", "Legendary+ gets the full arrival")
+	check(ForgeRevealRules.ArrivalTimings.GLIMPSE.Emerge == 0, "a glimpse does not emerge")
+	check(ForgeRevealRules.ArrivalTimings.FULL.Emerge > 0, "a full arrival emerges from the rift")
+	check(ForgeRevealRules.CinematicSeconds(4) == 0, "no length below Exalted")
+	check(ForgeRevealRules.CinematicSeconds(5) > 0, "Exalted has a length")
+	check(ForgeRevealRules.CinematicSeconds(6) > ForgeRevealRules.CinematicSeconds(5), "Legendary holds longer")
+	check(ForgeRevealRules.CinematicSeconds(7) > ForgeRevealRules.CinematicSeconds(6), "Mythical holds longest")
+	check(ForgeRevealRules.CinematicSeconds(7) <= 7.5, "no longer than a hero's full arrival")
+	-- Every weapon type strikes its own pose.
+	local seen = {}
+	for _, weaponType in { "SWORD_SHIELD", "DAGGERS", "BOW", "AXE", "STAFF", "TOME" } do
+		local pose = ForgeRevealRules.PoseFor(weaponType)
+		check(not seen[pose], weaponType .. " has its own pose")
+		seen[pose] = true
+	end
+	check(ForgeRevealRules.PoseFor(nil) == "RAISED", "unknown types float upright")
+end
+
 print("[PASS] forge-reveal")
