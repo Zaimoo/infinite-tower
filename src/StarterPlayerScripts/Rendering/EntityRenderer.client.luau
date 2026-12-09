@@ -581,6 +581,27 @@ local function playSkillCue(node: any, animator: any, cue: any, elapsed: number)
 	end
 end
 
+-- A small dust ring where a stuck hero reappears beside its Master (HERO_UNSTICK).
+local function playUnstickPuff(feet: Vector3)
+	local ring = Instance.new("Part")
+	ring.Name = "UnstickPuff"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.2, 1.5, 1.5)
+	ring.CFrame = CFrame.new(feet.X, feet.Y + 0.15, feet.Z) * CFrame.Angles(0, 0, math.rad(90))
+	ring.Color = Color3.fromRGB(225, 215, 195)
+	ring.Material = Enum.Material.SmoothPlastic
+	ring.Transparency = 0.35
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanTouch = false
+	ring.CanQuery = false
+	ring.CastShadow = false
+	ring.Parent = VisualFolder
+	TweenService:Create(ring, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = Vector3.new(0.2, 7, 7), Transparency = 1 }):Play()
+	Debris:AddItem(ring, 0.45)
+end
+
 local function playComaVFX(node: any)
 	if not node or not node.RootPart or not node.Model or not node.Model.Parent then return end
 	if node.ComaBillboard and node.ComaBillboard.Parent then return end
@@ -1328,6 +1349,16 @@ local function stepRender(dt: number)
 	for _, node in pairs(VisualNodesByNetId) do
 		local n = node :: any
 		local yaw = node.GoalYaw
+		if n.UnstickTo and (os.clock() > n.UnstickExpires or (node.GoalPos - n.UnstickTo).Magnitude < 2) then
+			-- The server moved a stuck hero back beside its Master (HERO_UNSTICK): appear there, don't slide.
+			if os.clock() <= n.UnstickExpires then
+				node.CurrentPos = node.GoalPos
+				n.SegStart = nil
+				n.SegSpeed = 0
+				playUnstickPuff(node.GoalPos)
+			end
+			n.UnstickTo = nil
+		end
 		if (node.GoalPos - node.CurrentPos).Magnitude > TELEPORT_SNAP_DISTANCE then
 			node.CurrentPos = node.GoalPos
 			n.SegStart = nil
@@ -1672,6 +1703,13 @@ CombatVFXRemote.OnClientEvent:Connect(function(context: any, vfxType: string, po
 		-- amount = the attacker's NetId, isOverdrive = the second target's NetId (cosmetic).
 		if type(amount) == "number" and type(isOverdrive) == "number" and typeof(pos) == "Vector3" then
 			TwinMarks[amount] = { NetId = isOverdrive, Position = pos, At = os.clock() }
+		end
+		return
+	elseif vfxType=="HERO_UNSTICK" then
+		-- amount = the hero's NetId, pos = where the server placed it; the render step snaps it there.
+		local node = type(amount) == "number" and VisualNodesByNetId[amount]
+		if node and typeof(pos) == "Vector3" then
+			(node :: any).UnstickTo = pos;(node :: any).UnstickExpires = os.clock() + 1
 		end
 		return
 	elseif vfxType=="HERO_COMA" or vfxType=="HERO_KO" then

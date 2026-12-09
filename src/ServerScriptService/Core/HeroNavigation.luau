@@ -8,10 +8,12 @@ local Graph=require(script.Parent.TowerNavigationGraph)
 local Recovery=require(script.Parent.NavigationRecovery)
 local Queue=require(script.Parent.NavigationQueue)
 local TowerTraversal=require(script.Parent.TowerTraversal)
+local GroundRules=require(script.Parent.NavGroundRules)
 local Navigation={}
 local states: {[any]:any}=setmetatable({},{__mode="k"}) :: any
 local graphs: {[number]:any}={}
 local RADIUS,HEIGHT,STEP_UP,MAX_DROP=1.2,4.8,2.2,3.5
+local ROUTE_KEY_HOLD=.3 -- seconds a new location must hold before the route is rebuilt (Step)
 local diagnostics: any=if game:GetService("RunService"):IsStudio()then {
 	Steps=0,GroundQueries=0,BodyQueries=0,PathRequests=0,PathSuccess=0,PathFailure=0,PeakComputing=0,StalePaths=0,
 }else nil
@@ -52,11 +54,47 @@ local function parameters(group: string?): RaycastParams
 	paramCache[key]=p
 	return p
 end
+-- Narrow scenery in a tower room (a crate, rail, post or lamp base) is not ground: a ground ray passes through it
+-- (NavGroundRules). Parts are anchored and rooms are rebuilt rather than edited, so each part is judged once.
+local incidentalCache: {[Instance]:boolean}=setmetatable({},{__mode="k"}) :: any
+local function isProp(p: BasePart,rooms: Instance): boolean
+	if p:GetAttribute("SolidScenery")~=nil or p:GetAttribute("KitCollider")==true then return true end
+	local at=p.Parent
+	while at and at~=rooms do
+		if at:GetAttribute("PropKind")~=nil then return true end
+		at=at.Parent
+	end
+	return false
+end
+local function incidental(instance: Instance): boolean
+	local cached=incidentalCache[instance]
+	if cached~=nil then return cached end
+	local result=false
+	if instance:IsA("BasePart") and not instance:IsA("Terrain") then
+		local rooms=Workspace:FindFirstChild("TowerRooms")
+		local inRoom=rooms~=nil and instance:IsDescendantOf(rooms)
+		result=GroundRules.IsIncidental({IsTerrain=false,IsStructure=instance:GetAttribute("NavigationStructure")==true,
+			InTowerRoom=inRoom,IsProp=inRoom and isProp(instance,rooms :: Instance),Footprint=GroundRules.Footprint(instance.CFrame,instance.Size)})
+	end
+	incidentalCache[instance]=result
+	return result
+end
 function Navigation.Ground(position: Vector3,group: string?,up: number?,down: number?): Vector3?
 	if diagnostics then diagnostics.GroundQueries+=1 end
 	local rise,drop=up or STEP_UP,down or MAX_DROP
-	local hit=Workspace:Raycast(position+Vector3.new(0,rise,0),Vector3.new(0,-rise-drop,0),parameters(group))
-	return if hit and hit.Normal.Y>=.65 then hit.Position else nil
+	local origin=position+Vector3.new(0,rise,0)
+	local bottom=position.Y-drop
+	local params=parameters(group)
+	for _=0,GroundRules.MAX_PASS_THROUGH do
+		local length=origin.Y-bottom
+		if length<=.01 then return nil end
+		local hit=Workspace:Raycast(origin,Vector3.new(0,-length,0),params)
+		if not hit then return nil end
+		-- A ray that starts inside a part ignores it, so restarting just under a prop's top passes through it.
+		if incidental(hit.Instance)then origin=hit.Position-Vector3.new(0,.05,0);continue end
+		return if GroundRules.Standable(hit.Normal.Y,hit.Instance==Workspace.Terrain)then hit.Position else nil
+	end
+	return nil
 end
 local function groupFor(hero: any): string
 	local char=hero.Owner and hero.Owner.Character
@@ -91,10 +129,12 @@ local function walkSegment(from: Vector3,toward: Vector3,distance: number,group:
 		if not ground then return at,false,"NO_SUPPORT" end
 		if not allowed(ground,origin,corridor,at)then return at,false,"CORRIDOR_EDGE" end
 		local across=Vector3.new(-direction.Z,0,direction.X)*RADIUS
+		local supported=0
 		for _,offset in {across+direction*RADIUS,across-direction*RADIUS,-across+direction*RADIUS,-across-direction*RADIUS}do
 			local support=Navigation.Ground(ground+offset,group)
-			if not support or math.abs(support.Y-ground.Y)>MAX_DROP then return at,false,"UNSUPPORTED_SHOULDER" end
+			if support and math.abs(support.Y-ground.Y)<=MAX_DROP then supported+=1 end
 		end
+		if not GroundRules.ShouldersSupported(supported)then return at,false,"UNSUPPORTED_SHOULDER" end
 		if diagnostics then diagnostics.BodyQueries+=1 end
 		local delta=ground-at
 		if delta.Magnitude>.001 then
@@ -373,7 +413,16 @@ function Navigation.Step(hero: any,goal: Vector3,distance: number,now: number,de
 		g,origin=graphFor(hero.FloorId)
 		location=Graph.Locate(g,localPoint(from,origin));goalLocation=Graph.Locate(g,localPoint(goal,origin))
 	end
+	local goalKey=scope..">"..(goalLocation and goalLocation.Key or "WORLD")
 	local key=scope..":"..(location and location.Key or "WORLD")..">"..(goalLocation and goalLocation.Key or "WORLD")
+	-- Hysteresis: when only the actor's own location changed (same intent, same goal), the new location must hold
+	-- for a moment before the route is rebuilt, so a bump that flips terrace/connector for one tick keeps the path.
+	local routeChanged=s.RouteKey~=key
+	if not routeChanged then s.CandidateKey=nil end
+	if routeChanged and s.RouteKey and s.RouteGoalKey==goalKey and s.TowerRoute then
+		if s.CandidateKey~=key then s.CandidateKey=key;s.CandidateSince=now end
+		routeChanged=now-s.CandidateSince>=ROUTE_KEY_HOLD
+	end
 	local currentLink = if location and location.Link and g then g.LinkById[location.Link] else nil
 
 	local isMidRamp = currentLink ~= nil and TowerTraversal.IsDiagonalRamp(currentLink) and TowerTraversal.IsMidRamp(location and location.T)
@@ -414,8 +463,8 @@ function Navigation.Step(hero: any,goal: Vector3,distance: number,now: number,de
 		end
 	end
 
-	if not shouldCommit and s.RouteKey ~= key then
-		resetPath(hero, s); s.RouteKey = key; s.TowerRoute = {}; s.TowerIndex = 1; s.TowerStart = from
+	if not shouldCommit and routeChanged then
+		resetPath(hero, s); s.RouteKey = key; s.RouteGoalKey = goalKey; s.CandidateKey = nil; s.TowerRoute = {}; s.TowerIndex = 1; s.TowerStart = from
 		local route = if g then Graph.Route(g, localPoint(from, origin), localPoint(goal, origin)) else {{X=goal.X, Y=goal.Y, Z=goal.Z}}
 		for _, p in route do
 			local v = Vector3.new(p.X, p.Y, p.Z) + (origin or Vector3.zero)
