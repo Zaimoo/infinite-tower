@@ -82,13 +82,25 @@ local function defaultOrigin(floorId: number): Vector3
 	return v3(12000 + ((floorId - 1) % 10) * 2400, 1000, 12000 + math.floor((floorId - 1) / 10) * 2400)
 end
 
+local layouts: { [number]: any } = {}
+
+local function layoutFor(floorId: number): any?
+	if not floorId or floorId <= 0 then
+		return nil
+	end
+	if not layouts[floorId] then
+		layouts[floorId] = Layout.Get(((floorId - 1) % 5) + 1, floorId)
+	end
+	return layouts[floorId]
+end
+
 local function graphFor(floorId: number): any?
 	if not floorId or floorId <= 0 then
 		return nil
 	end
 	-- Each floor has its own layout (TowerLayout per-floor variation), so graphs are kept per floor.
 	if not graphs[floorId] then
-		graphs[floorId] = Graph.new(Layout.Get(((floorId - 1) % 5) + 1, floorId))
+		graphs[floorId] = Graph.new(layoutFor(floorId))
 	end
 	return graphs[floorId]
 end
@@ -867,6 +879,57 @@ local function resolveEngagementLanding(floorId: number, worldPos: Vector3, orig
 	return worldPos
 end
 
+-- Assigned squads patrol the floor's camps in a fixed tour: fight the current camp until it is cleared,
+-- skip camps with nobody alive, and walk on to the next camp when the whole floor is between waves.
+SquadMovement.PATROL_ARRIVE_RADIUS = 14.0
+-- Added to a mob's distance when the connector graph has no route to it (terrain-heavy floors), so such
+-- mobs rank behind graph-reachable ones instead of being skipped. Navigation still decides reachability.
+SquadMovement.UNROUTED_COST_PENALTY = 10000.0
+
+export type PatrolStop = { CampId: string, Position: Vector3, Radius: number }
+
+-- The floor's camp tour in world space: a nearest-neighbour walk over the layout camps (the Apex is
+-- only a boss summon point), starting with the camp nearest `startPos`.
+function SquadMovement.PatrolOrder(floorId: number, origin: Vector3, startPos: Vector3): { PatrolStop }
+	local layout = layoutFor(floorId)
+	local pending: { PatrolStop } = {}
+	if layout and layout.Camps then
+		for _, camp in layout.Camps do
+			if camp.Id ~= "APEX_SANCTUM" and not camp.Boss then
+				table.insert(pending, {
+					CampId = "CAMP_" .. camp.Id,
+					Position = v3(origin.X + camp.X, origin.Y + camp.Y, origin.Z + camp.Z),
+					Radius = camp.Radius or SquadMovement.PATROL_ARRIVE_RADIUS,
+				})
+			end
+		end
+	end
+	local order: { PatrolStop } = {}
+	local cursor = startPos
+	while #pending > 0 do
+		local bestIndex, bestDist = 1, math.huge
+		for i, stop in ipairs(pending) do
+			local d = flatDist(cursor, stop.Position)
+			if d < bestDist - 0.001 or (math.abs(d - bestDist) <= 0.001 and stop.CampId < pending[bestIndex].CampId) then
+				bestIndex, bestDist = i, d
+			end
+		end
+		local stop = table.remove(pending, bestIndex) :: PatrolStop
+		table.insert(order, stop)
+		cursor = stop.Position
+	end
+	return order
+end
+
+local function objectiveCost(floorId: number, fromPos: Vector3, toPos: Vector3, origin: Vector3): number
+	local cost = SquadMovement.RouteCost(floorId, fromPos, toPos, origin)
+	if cost < math.huge then
+		return cost
+	end
+	local dy = math.abs(toPos.Y - fromPos.Y)
+	return SquadMovement.UNROUTED_COST_PENALTY + flatDist(fromPos, toPos) + dy * 2.5
+end
+
 function SquadMovement.SelectAssignedAnchor(ownerKey: any, input: {
 	FloorId: number,
 	RoomGeneration: number?,
@@ -883,6 +946,8 @@ function SquadMovement.SelectAssignedAnchor(ownerKey: any, input: {
 	RegroupAnchor: Vector3,
 	ObjectiveNetId: number?,
 	ObjectiveMob: any?,
+	ObjectiveCampId: string?,
+	PatrolCampId: string?,
 	Retained: boolean,
 }
 	local floorId = input.FloorId or 0
@@ -1023,27 +1088,61 @@ function SquadMovement.SelectAssignedAnchor(ownerKey: any, input: {
 		end
 	end
 
-	-- 3. Retain current committed camp until every eligible mob in that camp is cleared
-	if not chosenMob and state.AssignedObjectiveCampId ~= nil then
-		local bestCampCost = math.huge
-		local bestCampId: number? = nil
-		local bestCampMob: any? = nil
-		for netId, _ in pairs(mobs) do
-			local candidate = usableObjective(netId)
-			if candidate and candidate.CampId == state.AssignedObjectiveCampId then
-				local cost = SquadMovement.RouteCost(floorId, refPos, candidate.Position, origin)
-				if cost < math.huge then
-					if cost < bestCampCost or (cost == bestCampCost and bestCampId ~= nil and netId < bestCampId) then
-						bestCampCost = cost
-						bestCampId = netId
-						bestCampMob = candidate
-					end
+	-- Bucket the usable mobs by camp once; costs are only computed for the camp being picked from.
+	local campBuckets: { [any]: { number } } = {}
+	local loose: { number } = {}
+	for netId, _ in pairs(mobs) do
+		local candidate = usableObjective(netId)
+		if candidate then
+			if candidate.CampId ~= nil then
+				local bucket = campBuckets[candidate.CampId]
+				if not bucket then
+					bucket = {}
+					campBuckets[candidate.CampId] = bucket
 				end
+				table.insert(bucket, netId)
+			else
+				table.insert(loose, netId)
 			end
 		end
-		if bestCampMob then
-			chosenId = bestCampId
-			chosenMob = bestCampMob
+	end
+	local function cheapest(ids: { number }?): (number?, any?)
+		if not ids then
+			return nil, nil
+		end
+		local bestCost = math.huge
+		local bestId: number? = nil
+		local bestMob: any? = nil
+		for _, netId in ipairs(ids) do
+			local candidate = mobs[netId]
+			local cost = objectiveCost(floorId, refPos, candidate.Position, origin)
+			if cost < bestCost or (cost == bestCost and bestId ~= nil and netId < bestId) then
+				bestCost = cost
+				bestId = netId
+				bestMob = candidate
+			end
+		end
+		return bestId, bestMob
+	end
+
+	-- The patrol tour (built once per floor visit, starting from the camp nearest the arrival point).
+	local patrol = state.Patrol
+	if not patrol or patrol.Origin ~= origin then
+		local order = SquadMovement.PatrolOrder(floorId, origin, spawnPos)
+		local indexOf = {}
+		for i, stop in ipairs(order) do
+			indexOf[stop.CampId] = i
+		end
+		patrol = { Origin = origin, Order = order, IndexOf = indexOf, Index = 1 }
+		state.Patrol = patrol
+	end
+
+	-- 3. Retain current committed camp until every eligible mob in that camp is cleared
+	if not chosenMob and state.AssignedObjectiveCampId ~= nil then
+		local id, mob = cheapest(campBuckets[state.AssignedObjectiveCampId])
+		if mob then
+			chosenId = id
+			chosenMob = mob
 			retained = true
 		end
 	end
@@ -1063,42 +1162,50 @@ function SquadMovement.SelectAssignedAnchor(ownerKey: any, input: {
 		end
 	end
 
-	-- 5. Select next eligible objective using connector graph connectivity and route cost
+	-- 5. Patrol: the current camp of the tour, else the next camp along it that has anyone alive
+	local stopCount = #patrol.Order
+	if not chosenMob and stopCount > 0 then
+		for step = 0, stopCount - 1 do
+			local index = ((patrol.Index - 1 + step) % stopCount) + 1
+			local id, mob = cheapest(campBuckets[patrol.Order[index].CampId])
+			if mob then
+				chosenId = id
+				chosenMob = mob
+				patrol.Index = index
+				break
+			end
+		end
+	end
+
+	-- 6. Anything else alive on the floor (roaming patrols, surges, camps outside the tour)
 	if not chosenMob then
-		local bestCost = math.huge
-		local bestId: number? = nil
-		local bestCandidate: any? = nil
-		for netId, _ in pairs(mobs) do
-			local candidate = usableObjective(netId)
-			if candidate then
-				local cost = SquadMovement.RouteCost(floorId, refPos, candidate.Position, origin)
-				if cost < math.huge then
-					if cost < bestCost or (cost == bestCost and bestId ~= nil and netId < bestId) then
-						bestCost = cost
-						bestId = netId
-						bestCandidate = candidate
-					end
+		for campId, ids in pairs(campBuckets) do
+			if not patrol.IndexOf[campId] then
+				for _, netId in ipairs(ids) do
+					table.insert(loose, netId)
 				end
 			end
 		end
-		chosenId = bestId
-		chosenMob = bestCandidate
+		chosenId, chosenMob = cheapest(loose)
 	end
 
 	local anchorPos = spawnPos
 	local regroupAnchor = state.LastEngagementPlatformPosition or spawnPos
+	local patrolCampId: string? = nil
 	if chosenMob then
 		state.AssignedObjectiveNetId = chosenId
 		state.AssignedObjectiveGeneration = chosenMob.EntityGeneration or 0
 		state.AssignedObjectiveCampId = chosenMob.CampId
+		local tourIndex = chosenMob.CampId ~= nil and patrol.IndexOf[chosenMob.CampId] or nil
+		if tourIndex then
+			patrol.Index = tourIndex
+			patrolCampId = chosenMob.CampId
+		end
 		local campMobIds = {}
 		if chosenMob.CampId ~= nil then
-			for netId, _ in pairs(mobs) do
+			for _, netId in ipairs(campBuckets[chosenMob.CampId] or {}) do
 				if netId ~= chosenId then
-					local candidate = usableObjective(netId)
-					if candidate and candidate.CampId == chosenMob.CampId then
-						table.insert(campMobIds, netId)
-					end
+					table.insert(campMobIds, netId)
 				end
 			end
 			table.sort(campMobIds)
@@ -1117,6 +1224,21 @@ function SquadMovement.SelectAssignedAnchor(ownerKey: any, input: {
 		state.AssignedObjectiveCampId = nil
 		state.AssignedCampMobIds = nil
 		anchorPos = regroupAnchor
+		-- Nobody alive anywhere: keep walking the tour. Reaching the current stop moves on to the next.
+		if stopCount > 0 then
+			local stop = patrol.Order[patrol.Index]
+			if flatDist(refPos, stop.Position) <= math.max(SquadMovement.PATROL_ARRIVE_RADIUS, stop.Radius) then
+				patrol.Index = (patrol.Index % stopCount) + 1
+				stop = patrol.Order[patrol.Index]
+			end
+			local point = stop.Position
+			if input.PlaceOnGround then
+				point = input.PlaceOnGround(point, v3(0, 0, 0))
+			end
+			anchorPos = point
+			regroupAnchor = point
+			patrolCampId = stop.CampId
+		end
 	end
 
 	local result = {
@@ -1125,6 +1247,7 @@ function SquadMovement.SelectAssignedAnchor(ownerKey: any, input: {
 		ObjectiveNetId = chosenId,
 		ObjectiveMob = chosenMob,
 		ObjectiveCampId = chosenMob and chosenMob.CampId or nil,
+		PatrolCampId = patrolCampId,
 		Retained = retained,
 	}
 	state.LastAssignedAnchorClock = now
@@ -1375,6 +1498,8 @@ function SquadMovement.DebugState(ownerKey: any): any
 		HeadUsableWidth = state.HeadUsableWidth,
 		AssignedObjectiveNetId = state.AssignedObjectiveNetId,
 		AssignedObjectiveCampId = state.AssignedObjectiveCampId,
+		PatrolCampId = state.Patrol and state.Patrol.Order[state.Patrol.Index] and state.Patrol.Order[state.Patrol.Index].CampId or nil,
+		PatrolStops = state.Patrol and #state.Patrol.Order or 0,
 	}
 end
 
