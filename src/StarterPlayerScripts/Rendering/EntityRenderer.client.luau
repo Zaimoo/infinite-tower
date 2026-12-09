@@ -68,6 +68,29 @@ local HeroClips = require(HeroRig:WaitForChild("HeroClips"))
 local ArchetypeCombatSkills = require(Shared.Config:WaitForChild("ArchetypeCombatSkills"))
 local SkillCutscene = require(script.Parent:WaitForChild("SkillCutscene"))
 local OutskirtsSquadBridge = require(script.Parent:WaitForChild("OutskirtsSquadBridge"))
+local SquadHop = require(Shared.Util:WaitForChild("SquadHop"))
+
+-- When the local Master jumps, their following heroes hop with them. It is drawn here only: the server keeps every
+-- hero's feet on the ground, so a hop can never leave one floating.
+local squadHopStart: number? = nil
+local function watchJumps(character: Model)
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	if not humanoid or not humanoid:IsA("Humanoid") then
+		return
+	end
+	humanoid.StateChanged:Connect(function(_, new)
+		local now = os.clock()
+		if new == Enum.HumanoidStateType.Jumping and SquadHop.CanStart(squadHopStart, now) then
+			squadHopStart = now
+		end
+	end)
+end
+if LocalPlayer then
+	LocalPlayer.CharacterAdded:Connect(watchJumps)
+	if LocalPlayer.Character then
+		task.spawn(watchJumps, LocalPlayer.Character)
+	end
+end
 
 local AudioFolder = script.Parent.Parent:WaitForChild("Audio")
 local AudioManager = require(AudioFolder:WaitForChild("AudioManager"))
@@ -1289,6 +1312,19 @@ local function stepRender(dt: number)
 	local camera = Workspace.CurrentCamera
 	local camPos = if camera then camera.CFrame.Position else nil
 	local floorId = if View then (View.FloorId or 0) else 0
+	local hopElapsed: number? = nil
+	local hopRoot: Vector3? = nil
+	if squadHopStart then
+		hopElapsed = os.clock() - squadHopStart
+		if hopElapsed >= SquadHop.Length() then
+			squadHopStart = nil
+			hopElapsed = nil
+		else
+			local character = LocalPlayer and LocalPlayer.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			hopRoot = if root and root:IsA("BasePart") then root.Position else nil
+		end
+	end
 	for _, node in pairs(VisualNodesByNetId) do
 		local n = node :: any
 		local yaw = node.GoalYaw
@@ -1318,6 +1354,17 @@ local function stepRender(dt: number)
 			n.PendingSkillCue = nil
 		end
 		local renderPos = if override then override.VisualPos else node.CurrentPos
+		-- Following heroes (not fighting, not downed) near the Master hop when the Master jumps.
+		if hopElapsed and hopRoot and node.IsHero and not override and node.StateEnum == 1 then
+			local meta = MetadataByNetId[node.NetId]
+			if meta and meta.OwnerUserId == LocalPlayer.UserId
+				and Vector3.new(renderPos.X - hopRoot.X, 0, renderPos.Z - hopRoot.Z).Magnitude <= SquadHop.MAX_DISTANCE then
+				local lift = SquadHop.Offset(hopElapsed, meta.SlotIndex)
+				if lift > 0 then
+					renderPos += Vector3.new(0, lift, 0)
+				end
+			end
+		end
 		local renderYaw = if override then override.VisualYaw else yaw
 		local camDist = if camPos then (renderPos - camPos).Magnitude else 0
 		local highlight = node.Highlight

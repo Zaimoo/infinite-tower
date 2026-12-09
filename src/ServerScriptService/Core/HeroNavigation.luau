@@ -229,12 +229,21 @@ end
 function Navigation.Clear(hero: any)
 	jobs:Cancel(hero);states[hero]=nil;hero.NavigationRejectedTargets=nil
 end
+-- A hero standing still (in its formation slot, or attacking) keeps its feet on the ground: one ray, and only ever
+-- down. Without this, anything that left a paused hero above the floor stayed there until it walked again.
+local function settle(hero: any)
+	local position=hero.Position
+	if typeof(position)~="Vector3" then return end
+	local ground=Navigation.Ground(position,groupFor(hero),.2,MAX_DROP)
+	if ground and position.Y-ground.Y>.05 then hero.Position=Vector3.new(position.X,ground.Y,position.Z)end
+end
 function Navigation.Pause(hero: any)
 	local s=states[hero]
 	if s then
 		resetPath(hero,s);Recovery.Pause(s.Monitor);s.LastStep=nil
 		s.RampLinkId=nil;s.RampDirection=nil;s.RampDirChangeTime=nil
 	end
+	settle(hero)
 end
 function Navigation.Displace(hero: any,destination: Vector3)
 	hero.Position=walkSegment(hero.Position,destination,flatDistance(hero.Position,destination),groupFor(hero),nil,nil)
@@ -347,11 +356,10 @@ function Navigation.Step(hero: any,goal: Vector3,distance: number,now: number,de
 	local group=groupFor(hero)
 	local dt=math.clamp(deltaTime or (s.LastStep and now-s.LastStep)or .1,.001,.3)
 	s.LastStep=now
-	if hero.JumpStart and hero.GroundBaseY then hero.Position=Vector3.new(hero.Position.X,hero.GroundBaseY,hero.Position.Z)end
 	-- An actor whose feet are inside terrain (a ray that began inside it saw through to whatever lies beneath) climbs
 	-- back to the surface instead of walking on underground, circling waypoints it can never step up to. Checked
 	-- about once a second per actor; open air under an overhang is not "inside".
-	if not hero.JumpStart and now>=(s.NextBuryCheck or 0)then
+	if now>=(s.NextBuryCheck or 0)then
 		s.NextBuryCheck=now+1
 		if inTerrain(hero.Position)then
 			local surface=surfaceAbove(hero.Position,group)
@@ -441,7 +449,7 @@ function Navigation.Step(hero: any,goal: Vector3,distance: number,now: number,de
 		local below=Navigation.Ground(from,group,.2,50)
 		if below then
 			hero.Position=Vector3.new(from.X,math.max(below.Y,from.Y-45*dt),from.Z)
-			hero.GroundBaseY=hero.Position.Y;s.Status="FALLING"
+			s.Status="FALLING"
 			return {Status="FALLING",Remaining=(goal-hero.Position).Magnitude}
 		end
 	end
@@ -501,7 +509,6 @@ function Navigation.Step(hero: any,goal: Vector3,distance: number,now: number,de
 		if spent<.01 then break end
 	end
 	s.Neighbours=nil
-	hero.GroundBaseY=hero.Position.Y
 	local moved=hero.Position-from
 	s.ConsumedDistance=moved.Magnitude
 	if moved.Magnitude>.02 then hero.Yaw=math.atan2(-moved.X,-moved.Z)end
