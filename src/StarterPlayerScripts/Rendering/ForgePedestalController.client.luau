@@ -1,9 +1,8 @@
 --!strict
 debug.setmemorycategory("ForgePedestals")
 -- StarterPlayerScripts/Rendering/ForgePedestalController.client.luau
--- Renders 3D rolled weapons and plated labels above Open Forge pedestals: a compact rarity pill, and a full
--- Rarity + Name + Cost card on the pedestal nearest the local character (Pedestal_1..6 across
--- Workspace.WaitingRoomPlots).
+-- Renders 3D rolled weapons and plated Rarity + Name + Cost cards above Open Forge pedestals
+-- (Pedestal_1..6 across Workspace.WaitingRoomPlots).
 -- Driven by Building_Blacksmith's RollBatchSeq for a strict sequential 1-pedestal-at-a-time rolling
 -- animation (Pedestal 1 rolls -> reveals -> Pedestal 2 rolls -> reveals -> ... -> Pedestal N),
 -- setting LocalPlayer:SetAttribute("ForgeRollAnimating", true) until the final pedestal finishes.
@@ -37,12 +36,12 @@ local New = Tokens.New
 local MAX_RENDER_DISTANCE = 140
 local VFX_CULL_DISTANCE = 65
 local LABEL_MAX_DISTANCE = 68
--- Only the pedestal nearest the local character (within this many studs, flat) shows its full card;
--- the rest show a compact rarity pill, so a 3 x 2 gallery seen at an angle never stacks six cards.
-local LABEL_FOCUS_RADIUS = 9
-local LABEL_COMPACT_SIZE = UDim2.fromScale(4.6, 1) -- studs: shrinks with distance like the pedestal
-local LABEL_FOCUS_SIZE = UDim2.fromOffset(250, 78) -- pixels: always readable up close
-local LABEL_FOCUS_SIZE_UNPRICED = UDim2.fromOffset(250, 56)
+-- Every pedestal shows its full card at any distance. Size = studs + a pixel floor: the stud part
+-- shrinks with distance like the pedestal, the pixel part keeps the text readable from across the
+-- courtyard. From far away or looking down a row, cards can overlap; the nearer card's plate then
+-- covers the one behind it cleanly. The owner's card has a price line.
+local LABEL_SIZE = UDim2.new(4.4, 50, 1.4, 16)
+local LABEL_SIZE_UNPRICED = UDim2.new(4.4, 50, 1.03, 12)
 local SPIN_SPEED = 0.85
 local BOB_HEIGHT = 0.20
 local BOB_SPEED = 2.0
@@ -116,10 +115,6 @@ type PedestalVisual = {
 	NameLabel: TextLabel,
 	PriceLabel: TextLabel,
 	PlateStroke: UIStroke,
-	RarityShort: string, -- compact pill text (rarity only)
-	RarityFull: string, -- focused card text (rarity + variant)
-	Priced: boolean, -- the price line shows (owner's plot)
-	LabelMode: number, -- -1 unknown, 0 compact, 1 focused
 	TemplateId: string,
 	LoadingTemplateId: string,
 	LoadToken: number,
@@ -1197,28 +1192,13 @@ local function revealPedestalWeapon(state: PedestalVisual, playVfx: boolean)
 	end
 end
 
--- Compact: a rarity-only pill sized in studs. Focused: rarity + variant, name and (owner) price, sized
--- in pixels and drawn on top so neighbouring pills never cover it.
-local function applyLabelMode(state: PedestalVisual, focused: boolean)
-	local mode = if focused then 1 else 0
-	if state.LabelMode == mode then
-		return
-	end
-	state.LabelMode = mode
-	local priced = focused and state.Priced
-	state.NameLabel.Visible = focused
+-- Lays out the card: rarity + variant, name and, on the owner's plot, a price line.
+local function layoutLabel(state: PedestalVisual, priced: boolean)
 	state.PriceLabel.Visible = priced
-	state.RarityLabel.Text = if focused then state.RarityFull else state.RarityShort
-	state.Billboard.AlwaysOnTop = focused
-	if focused then
-		state.Billboard.Size = if priced then LABEL_FOCUS_SIZE else LABEL_FOCUS_SIZE_UNPRICED
-		state.RarityLabel.Size = UDim2.fromScale(1, if priced then 0.27 else 0.38)
-		state.NameLabel.Size = UDim2.fromScale(1, if priced then 0.43 else 0.62)
-		state.PriceLabel.Size = UDim2.fromScale(1, 0.3)
-	else
-		state.Billboard.Size = LABEL_COMPACT_SIZE
-		state.RarityLabel.Size = UDim2.fromScale(1, 1)
-	end
+	state.Billboard.Size = if priced then LABEL_SIZE else LABEL_SIZE_UNPRICED
+	state.RarityLabel.Size = UDim2.fromScale(1, if priced then 0.27 else 0.38)
+	state.NameLabel.Size = UDim2.fromScale(1, if priced then 0.43 else 0.62)
+	state.PriceLabel.Size = UDim2.fromScale(1, 0.3)
 end
 
 local function updatePedestalMetadata(state: PedestalVisual): (boolean, ArtifactCatalog.ArtifactSeed?, string)
@@ -1271,13 +1251,12 @@ local function updatePedestalMetadata(state: PedestalVisual): (boolean, Artifact
 
 	clearGradient(state.RarityLabel)
 	local rarityText = string.upper(rarityInfo.Name)
-	state.RarityShort = rarityText
 	if state.Profile.Variant == "Gildforged" then
 		rarityText ..= " · GILDFORGED"
 	elseif state.Profile.Variant == "Enhanced" then
 		rarityText ..= " · ENHANCED"
 	end
-	state.RarityFull = rarityText
+	state.RarityLabel.Text = rarityText
 	BillboardThemes.PaintTitle(state.RarityLabel, theme)
 	if tier < 5 then
 		state.RarityLabel.TextColor3 = rarityInfo.Color:Lerp(Color3.new(1, 1, 1), 0.28)
@@ -1286,11 +1265,10 @@ local function updatePedestalMetadata(state: PedestalVisual): (boolean, Artifact
 
 	state.NameLabel.Text = seed.DisplayName
 	local owned = isOwnedByLocalPlayer(state.Plot)
-	state.Priced = owned
+	layoutLabel(state, owned)
 	if owned then
 		state.PriceLabel.Text = string.format("%s Gold · %s PWR", StatBalance.Format(cost), StatBalance.Format(power))
 	end
-	state.LabelMode = -1 -- the frame loop re-applies compact/focused with the new text
 
 	return true, seed, templateId
 end
@@ -1556,14 +1534,13 @@ local function attachPedestal(pedestal: Model)
 	targetBeam.Enabled = false
 	targetBeam.Parent = burstPart
 
-	-- Plated label. Compact (rarity only, sized in studs) by default; the pedestal nearest the local
-	-- character opens into a full card sized in pixels (see applyLabelMode). SizeOffset keeps the bottom
-	-- edge on the same baseline in both modes so the card grows upward.
+	-- Plated card (rarity, name, owner price) sized in studs. SizeOffset keeps the bottom edge on a
+	-- fixed baseline above the weapon so the card grows upward, clear of the buy prompt hung below.
 	-- Not tagged UnitNameplate: this controller already hides pedestal labels while a modal is open.
 	local billboard: BillboardGui = New("BillboardGui", {
 		Name = "PedestalLabel_" .. pedestal.Name,
 		Adornee = anchor,
-		Size = LABEL_COMPACT_SIZE,
+		Size = LABEL_SIZE,
 		SizeOffset = Vector2.new(0, 0.5),
 		StudsOffsetWorldSpace = Vector3.new(0, 2.35, 0),
 		MaxDistance = LABEL_MAX_DISTANCE,
@@ -1619,7 +1596,6 @@ local function attachPedestal(pedestal: Model)
 	local rarityLabel = makeWorldLabel("Rarity", 1, Tokens.Fonts.Number, Tokens.Text.Gold, 18)
 	local nameLabel = makeWorldLabel("ArtifactName", 2, Tokens.Fonts.Title, Tokens.Text.White, 24)
 	local priceLabel = makeWorldLabel("Price", 3, Tokens.Fonts.Number, Tokens.Text.Gold, 16)
-	nameLabel.Visible = false
 	priceLabel.Visible = false
 
 	local plot = getPlotAncestor(pedestal)
@@ -1653,10 +1629,6 @@ local function attachPedestal(pedestal: Model)
 		NameLabel = nameLabel,
 		PriceLabel = priceLabel,
 		PlateStroke = plateStroke,
-		RarityShort = "",
-		RarityFull = "",
-		Priced = false,
-		LabelMode = -1,
 		TemplateId = "",
 		LoadingTemplateId = "",
 		LoadToken = 0,
@@ -1794,24 +1766,6 @@ RunService.RenderStepped:Connect(function()
 	local modalOpen = (_G :: any).IsAnyMasterModalOpen ~= nil and (_G :: any).IsAnyMasterModalOpen()
 	local anyLocalRolling = false
 
-	-- The one pedestal whose label opens into a full card: nearest the character, flat distance.
-	local focusState: PedestalVisual? = nil
-	local character = LocalPlayer.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if root and root:IsA("BasePart") then
-		local best = LABEL_FOCUS_RADIUS
-		for _, state in activePedestals do
-			if state.TemplateId ~= "" and (state.AnimPhase == "IDLE" or state.AnimPhase == "REVEALING") then
-				local offset = state.Anchor.WorldPosition - root.Position
-				local flat = Vector2.new(offset.X, offset.Z).Magnitude
-				if flat <= best then
-					best = flat
-					focusState = state
-				end
-			end
-		end
-	end
-
 	for pedestal, state in activePedestals do
 		if not pedestal.Parent then
 			detachPedestal(pedestal)
@@ -1944,9 +1898,6 @@ RunService.RenderStepped:Connect(function()
 		end
 
 		state.Billboard.Enabled = state.TemplateId ~= "" and not modalOpen
-		if state.TemplateId ~= "" then
-			applyLabelMode(state, state == focusState)
-		end
 
 		local model = state.WeaponModel
 		if not model then

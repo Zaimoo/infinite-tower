@@ -10,6 +10,7 @@
 -- pulled toward the player onto the near edge of its facility's footprint (Util/PromptPlacement),
 -- so prompts anchored inside a model (the fountain, the portals) read in front of it instead of
 -- being hidden by it. A prompt's numeric "PromptReach" attribute overrides the footprint reach.
+-- A prompt with PromptHang = "Below" draws its card under the anchor, clear of a label overhead.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -138,10 +139,13 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 	if not adornee then return end
 
 	local touch = inputType == Enum.ProximityPromptInputType.Touch
+	-- PromptHang = "Below": the card hangs under its anchor instead of rising above it, for prompts
+	-- whose object already has its own label overhead (the Open Forge pedestals).
+	local hangBelow = prompt:GetAttribute("PromptHang") == "Below"
 	local billboard = New("BillboardGui", {
 		Name = "Prompt_" .. prompt.Name, Adornee = adornee, AlwaysOnTop = true, Active = true,
-		Size = UDim2.fromOffset(360, 82), SizeOffset = Vector2.new(0, 0.5),
-		StudsOffset = Vector3.new(0, 1.8, 0), LightInfluence = 0, MaxDistance = prompt.MaxActivationDistance + 30,
+		Size = UDim2.fromOffset(360, 82), SizeOffset = Vector2.new(0, if hangBelow then -0.5 else 0.5),
+		StudsOffset = Vector3.new(0, if hangBelow then -0.3 else 1.8, 0), LightInfluence = 0, MaxDistance = prompt.MaxActivationDistance + 30,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling, ResetOnSpawn = false,
 	}, gui)
 

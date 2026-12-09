@@ -487,6 +487,9 @@ local function bindForgeInteractions(forge: Model)
 					end
 				end))
 			elseif inst.Name == "BuyArtifactPrompt" then
+				-- The pedestal's card sits above the weapon; ActionPrompt hangs this prompt below it.
+				-- Set here, not in PlotBuildings, so plots reused from the place file get it too.
+				inst:SetAttribute("PromptHang", "Below")
 				table.insert(conns, inst.Triggered:Connect(function(who: Player)
 					local plot = getOwnedPlot(who)
 					if plot and forge:IsDescendantOf(plot) then
