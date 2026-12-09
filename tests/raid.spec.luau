@@ -108,7 +108,9 @@ test("Every boss has a full kit with known telegraph shapes", function()
 		for _, a in boss.Signatures do assert(shapes[a.Shape] and a.Signature and a.Windup > 0) end
 		assert(boss.Height > 0 and boss.HitRadius > 0 and boss.AttackInterval > 0)
 	end
-	assert(Config.FloorId > 50 and Config.FloorId <= 255)
+	-- The arena is its own location: its room key sits outside the tower's 1..50 and fits the u8 room id.
+	assert(Config.ArenaRoomId > 50 and Config.ArenaRoomId <= 255)
+	assert(Config.IsArena(Config.ArenaRoomId) and not Config.IsArena(50) and not Config.IsArena(0) and not Config.IsArena(nil))
 end)
 
 -- Roblox shows a prompt only while its anchor is on screen, and measures its range from the anchor.

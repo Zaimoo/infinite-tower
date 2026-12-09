@@ -23,7 +23,7 @@ local Tower = require(script.Parent.Parent.Core.TowerFloorService)
 local Arena = require(script.Parent.RaidArenaBuilder)
 local PortalKit = require(script.Parent.RaidPortalKit)
 
-local FLOOR = Config.FloorId
+local ARENA = Config.ArenaRoomId -- room key only: the arena is not a tower floor
 
 -- Remotes ----------------------------------------------------------------------------------------
 local remoteRoot = ReplicatedStorage:WaitForChild("Remotes")
@@ -88,7 +88,7 @@ local function toastAll(text: string, kind: string)
 end
 
 local function inArena(player: Player): boolean
-	return Tower.GetState(player).FloorId == FLOOR
+	return Tower.GetState(player).FloorId == ARENA
 end
 
 local function arenaPlayers(): { Player }
@@ -147,7 +147,7 @@ end
 
 -- Boss -------------------------------------------------------------------------------------------
 local function arenaRoom(): any
-	return Tower.EnsureRoom(FLOOR)
+	return Tower.EnsureRoom(ARENA)
 end
 
 -- Boss ATK follows the participants' median best floor, at half a Biome Boss's hit (many squads share it).
@@ -167,7 +167,7 @@ end
 local function spawnBoss(room: any)
 	local cs = combat()
 	if not cs or not cs.SpawnRaidMob then return end
-	cs.ClearRaidMobs(FLOOR)
+	cs.ClearRaidMobs(ARENA)
 	local home = room.Origin + Arena.BossHome()
 	local enemyId = Combat.RaidEnemyId(boss.Id)
 	bossMob = cs.SpawnRaidMob(room, enemyId, home, {
@@ -196,7 +196,7 @@ local function enrage(mob: any)
 	for _, p in arenaPlayers() do dm.SendToast(p, `{boss.DisplayName} enraged|{boss.Enrage.DisplayName}`, "WARN") end
 	local adds = boss.Adds
 	local cs = combat()
-	local room = Tower.GetRoom(FLOOR)
+	local room = Tower.GetRoom(ARENA)
 	if adds and cs and room then
 		for i = 1, adds.Count do
 			local a = (i / adds.Count) * math.pi * 2
@@ -301,7 +301,7 @@ function Service.TryEnter(player: Player)
 		return
 	end
 	local ok = pcall(arenaRoom)
-	if not ok or not Tower.EnterRaidFloor(player, FLOOR) then
+	if not ok or not Tower.EnterRaidArena(player, ARENA) then
 		dataManager().SendToast(player, "Portal busy|Try again", "WARN")
 	end
 end
@@ -399,7 +399,7 @@ end
 
 local function enterActive()
 	phase = "ACTIVE"
-	local room = Tower.GetRoom(FLOOR)
+	local room = Tower.GetRoom(ARENA)
 	if room then Arena.SetGateOpen(room, true) end
 	for _, p in arenaPlayers() do admit(p) end
 	if bossMob then
@@ -421,8 +421,8 @@ local function enterResults()
 	endedAt = now()
 	payout()
 	local cs = combat()
-	if bossMob and bossMob.IsAlive and cs then cs.ClearRaidMobs(FLOOR) end
-	local room = Tower.GetRoom(FLOOR)
+	if bossMob and bossMob.IsAlive and cs then cs.ClearRaidMobs(ARENA) end
+	local room = Tower.GetRoom(ARENA)
 	if room then Arena.SetGateOpen(room, false) end
 	broadcastBoard()
 	publish()
@@ -431,7 +431,7 @@ end
 local function finish()
 	for _, p in arenaPlayers() do returnToHub(p) end
 	local cs = combat()
-	if cs then cs.ClearRaidMobs(FLOOR) end
+	if cs then cs.ClearRaidMobs(ARENA) end
 	scheduleNext(now())
 end
 
@@ -480,11 +480,11 @@ local function step(dt: number)
 end
 
 -- Boot -------------------------------------------------------------------------------------------
-Tower.RegisterRoomBuilder(FLOOR, Arena.Build)
+Tower.RegisterRoomBuilder(ARENA, Arena.Build)
 Tower.RegisterAdapter("Raid", {
 	-- Keep the arena alive from the warning until everyone is back in the hub.
 	Pins = function(id: number, _generation: number): boolean
-		return id == FLOOR and phase ~= "CALM"
+		return id == ARENA and phase ~= "CALM"
 	end,
 })
 

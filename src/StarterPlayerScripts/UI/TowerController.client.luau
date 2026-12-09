@@ -16,6 +16,7 @@ local player = Players.LocalPlayer
 local floors = require(RS.Shared.Config.TowerFloorConfig)
 local TowerRequestPolicy = require(RS.Shared.Util.TowerRequestPolicy)
 local mobs = require(RS.Shared.Config.MobCatalog)
+local RaidConfig = require(RS.Shared.Config.RaidConfig) -- the raid arena is its own location, never "Floor N"
 local GothicBoxStyle = require(RS.Shared.Util.GothicBoxStyle)
 local ModalFit = require(script.Parent:WaitForChild("ModalFit"))
 local GildedGrimoire = require(RS.Shared.Util.GildedGrimoire)
@@ -90,6 +91,81 @@ local function new<T>(className: string, props: { [string]: any }, parent: Insta
 		inst.Parent = parent
 	end
 	return inst :: any
+end
+
+-- People previews: overlapping avatar headshots of the Masters on a floor (or anywhere in a biome), read from
+-- the server's presence push. Shows up to `maxHeads` faces, then a "+N" chip.
+type PeopleStack = { Root: Frame, Heads: { ImageLabel }, More: TextLabel, Size: number, Overlap: number }
+
+local function createPeopleStack(parent: GuiObject, headSize: number, maxHeads: number, zIndex: number): PeopleStack
+	local overlap = math.floor(headSize * 0.3)
+	local holder = new("Frame", {
+		Name = "PeoplePreview",
+		Size = UDim2.fromOffset(headSize, headSize),
+		BackgroundTransparency = 1,
+		Active = false,
+		Visible = false,
+		ZIndex = zIndex,
+	}, parent) :: Frame
+	new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		Padding = UDim.new(0, -overlap),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}, holder)
+	local heads: { ImageLabel } = {}
+	for i = 1, maxHeads do
+		local head = new("ImageLabel", {
+			Name = "Head" .. i,
+			LayoutOrder = i,
+			Size = UDim2.fromOffset(headSize, headSize),
+			BackgroundColor3 = C.ObsidianMid,
+			Image = "",
+			Visible = false,
+			Active = false,
+			ZIndex = zIndex + i,
+		}, holder) :: ImageLabel
+		new("UICorner", { CornerRadius = UDim.new(1, 0) }, head)
+		new("UIStroke", { Color = C.GoldAccent, Thickness = 1.5 }, head)
+		heads[i] = head
+	end
+	local more = new("TextLabel", {
+		Name = "More",
+		LayoutOrder = maxHeads + 1,
+		Size = UDim2.fromOffset(headSize, headSize),
+		BackgroundColor3 = C.ObsidianDark,
+		Text = "",
+		TextColor3 = C.TextWhite,
+		Font = Enum.Font.GothamBold,
+		TextSize = math.floor(headSize * 0.45),
+		Visible = false,
+		Active = false,
+		ZIndex = zIndex + maxHeads + 1,
+	}, holder) :: TextLabel
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, more)
+	new("UIStroke", { Color = C.GoldAccent, Thickness = 1.5 }, more)
+	return { Root = holder, Heads = heads, More = more, Size = headSize, Overlap = overlap }
+end
+
+local function setPeopleStack(stack: PeopleStack, people: { any })
+	local count = #people
+	local shown = math.min(count, #stack.Heads)
+	for i, head in ipairs(stack.Heads) do
+		local who = people[i]
+		if i <= shown and who then
+			local image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=48&h=48", math.max(1, who.UserId))
+			if head.Image ~= image then head.Image = image end
+			head.Visible = true
+		else
+			head.Visible = false
+		end
+	end
+	local extra = count - shown
+	stack.More.Visible = extra > 0
+	stack.More.Text = "+" .. extra
+	local items = shown + (if extra > 0 then 1 else 0)
+	stack.Root.Size = UDim2.fromOffset(math.max(1, items * stack.Size - math.max(0, items - 1) * stack.Overlap), stack.Size)
+	stack.Root.Visible = count > 0
 end
 
 -- ScreenGui Setup
@@ -242,7 +318,7 @@ local biomeListLayout = new("UIListLayout", {
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, biomeScroll)
 
-local biomeCards: { [number]: { Root: TextButton, Stroke: UIStroke, Label: TextLabel, PillStroke: UIStroke, Banner: ImageLabel?, Vignette: Frame? } } = {}
+local biomeCards: { [number]: { Root: TextButton, Stroke: UIStroke, Label: TextLabel, PillStroke: UIStroke, Banner: ImageLabel?, Vignette: Frame?, People: PeopleStack } } = {}
 
 -- ============================================================================
 -- RIGHT COLUMN: ACTIVE BIOME FLOOR SELECTION & TELEMETRY
@@ -272,7 +348,7 @@ local floorRowLayout = new("UIListLayout", {
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, floorRow)
 
-local activeFloorButtons: { [number]: { Root: TextButton, Stroke: UIStroke, Corners: { Frame }, Number: TextLabel, Tag: TextLabel, Lock: Frame, FloorId: number } } = {}
+local activeFloorButtons: { [number]: { Root: TextButton, Stroke: UIStroke, Corners: { Frame }, Number: TextLabel, Tag: TextLabel, Lock: Frame, People: PeopleStack, FloorId: number } } = {}
 
 -- 2. Floor Details Card (Middle)
 local detailsCard = new("Frame", {
@@ -509,6 +585,10 @@ local function createFloorTile(indexInRow: number): any
 	lockIcon.AnchorPoint = Vector2.new(1, 0)
 	lockIcon.Position = UDim2.new(1, 4, 0, -6)
 	lockIcon.Visible = false
+	-- Faces of the Masters on this floor straddle the tile's top edge, left of the lock.
+	local people = createPeopleStack(btn, 20, 3, 48)
+	people.Root.AnchorPoint = Vector2.new(0, 0.5)
+	people.Root.Position = UDim2.fromOffset(-3, 0)
 
 	local slotData: any
 	slotData = {
@@ -518,6 +598,7 @@ local function createFloorTile(indexInRow: number): any
 		Number = numLabel,
 		Tag = tagLabel,
 		Lock = lockIcon,
+		People = people,
 		FloorId = indexInRow,
 	}
 
@@ -697,6 +778,11 @@ for biomeIdx, biome in ipairs(mobs.Biomes) do
 		ZIndex = 47,
 	}, pill)
 
+	-- Faces of the Masters anywhere in this biome's five floors, top-right of the banner.
+	local people = createPeopleStack(card, 24, 4, 48)
+	people.Root.AnchorPoint = Vector2.new(1, 0)
+	people.Root.Position = UDim2.new(1, -8, 0, 7)
+
 	card.Activated:Connect(function()
 		activeBiomeIndex = biomeIdx
 		selected = (biomeIdx - 1) * 5 + 1
@@ -726,6 +812,7 @@ for biomeIdx, biome in ipairs(mobs.Biomes) do
 		PillStroke = pillStroke,
 		Banner = bannerImage,
 		Vignette = vignette,
+		People = people,
 	}
 end
 
@@ -900,11 +987,24 @@ render = function()
 	end
 	detailRoster.Text = string.format("Roster: %s", #encounterNames > 0 and table.concat(encounterNames, ", ") or "None")
 
+	local visitorNames = {}
+	if info and info.Visitors then
+		for _, v in info.Visitors do
+			table.insert(visitorNames, v.DisplayName)
+		end
+	end
 	detailVisitors.Text = string.format(
-		"Visitors: %d · Stationed Squads: %s",
-		info and #info.Visitors or 0,
+		"Visitors: %s · Stationed Squads: %s",
+		if #visitorNames > 0 then string.format("%d (%s)", #visitorNames, table.concat(visitorNames, ", ")) else "0",
 		#squadSummaries > 0 and table.concat(squadSummaries, ", ") or "none"
 	)
+	detailVisitors.TextTruncate = Enum.TextTruncate.AtEnd
+
+	-- Masters standing on a floor (presence.Floors is indexed FloorId + 1).
+	local function visitorsOn(fId: number): { any }
+		local at = presence and presence.Floors and presence.Floors[fId + 1]
+		return if at and at.Visitors then at.Visitors else {}
+	end
 
 	local visitingFloor = if selfState and selfState.PlayerLocation then selfState.PlayerLocation.FloorId else 0
 	local assignedFloor = if selfState then selfState.SquadAssignment else nil
@@ -953,6 +1053,13 @@ render = function()
 					cardData.Vignette.BackgroundTransparency = 0.45
 				end
 			end
+			local biomePeople = {}
+			for fId = firstF, firstF + 4 do
+				for _, v in visitorsOn(fId) do
+					table.insert(biomePeople, v)
+				end
+			end
+			setPeopleStack(cardData.People, biomePeople)
 		end
 	end
 	-- 3. Update 5 Floor Buttons of the Active Biome
@@ -976,6 +1083,7 @@ render = function()
 				elseif isBoss then "BOSS"
 				else ""
 			slotData.Lock.Visible = isFloorLocked
+			setPeopleStack(slotData.People, visitorsOn(fId))
 
 			-- State Colors
 			if isSelectedFloor then
@@ -1076,6 +1184,7 @@ render = function()
 	if selfState then
 		local floorSpec = if visitingFloor > 0 then floors.Get(visitingFloor) else nil
 		local locStr = if visitingFloor == 0 then "Hub"
+			elseif RaidConfig.IsArena(visitingFloor) then RaidConfig.LocationName
 			elseif floorSpec then string.format("Floor %d (%s)", visitingFloor, floorSpec.DisplayName)
 			else string.format("Floor %d", visitingFloor)
 		local sqStr = if assignedFloor then string.format("Stationed on Floor %d", assignedFloor) else "Following Master"
@@ -1606,7 +1715,7 @@ remotes.Context.OnClientEvent:Connect(function(c)
 		end
 		context = c
 		_G.TowerView = c
-		if c.FloorId > 0 and c.FloorId <= 50 and not isViewingSquad then selected = c.FloorId end -- 60 is the raid arena
+		if c.FloorId > 0 and c.FloorId <= 50 and not isViewingSquad then selected = c.FloorId end -- the raid arena is not a floor
 		if c.MasterFloorId ~= nil then
 			Store.SetTowerState(c.MasterFloorId, selfState and selfState.SquadAssignment)
 		end

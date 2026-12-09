@@ -104,12 +104,12 @@ local function readPhase(): Phase
 		StartsAt = ReplicatedStorage:GetAttribute("RaidStartsAt") or 0,
 		EndsAt = ReplicatedStorage:GetAttribute("RaidEndsAt") or 0,
 		Now = Workspace:GetServerTimeNow(),
-		InRaid = Store.PlayerFloorId == RaidConfig.FloorId,
+		InRaid = RaidConfig.IsArena(Store.PlayerFloorId),
 	}
 end
 
 function RaidHud.InRaid(): boolean
-	return Store.PlayerFloorId == RaidConfig.FloorId
+	return RaidConfig.IsArena(Store.PlayerFloorId)
 end
 
 -- Phase state, refreshed on attribute changes, remote updates and twice a second for timers.

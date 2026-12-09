@@ -66,7 +66,11 @@ Config.KillUrnTopN = 3
 Config.KillHeartChance = 0.10
 
 -- World
-Config.FloorId = 60 -- room-local protocol stores FloorId as a u8
+-- The raid arena is its own location, not a tower floor. It borrows the tower's room transport (room-local
+-- replication, squad transfer), which keys rooms by a u8, so it needs a room key outside 1..50. The key is
+-- internal only: players never see it, and nothing tower-only (floor selector, runs, kill progress, relics,
+-- leaderstats, floor labels) treats it as a floor. Use IsArena, never a bare number.
+Config.ArenaRoomId = 60
 Config.ArenaOrigin = Vector3.new(-14000, 1000, -14000)
 Config.ArenaRadius = 160
 Config.StagingDepth = 30
@@ -135,6 +139,14 @@ function Config.Get(id: string): Boss?
 	end
 	return nil
 end
+
+-- True when a room / location id is the raid arena.
+function Config.IsArena(id: any): boolean
+	return id == Config.ArenaRoomId
+end
+
+-- Player-facing name of the raid location (squad wipe banner, travel footer, ...).
+Config.LocationName = "Raid Arena"
 
 function Config.FullName(boss: Boss): string
 	return `{boss.DisplayName}, {boss.Title}`

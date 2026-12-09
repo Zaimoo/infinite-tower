@@ -19,7 +19,7 @@ local ROOM_BUILD_SECONDS=30 -- longest a floor build may run before a request wa
 local READY_SECONDS=8 -- after the room exists, how long the client has to stream it in and answer READY
 local generations: {[number]:number}={}
 local adapters: {[string]:any}={}
-local roomBuilders: {[number]:(number,number)->any}={} -- off-grid rooms (the raid arena, floor 60)
+local roomBuilders: {[number]:(number,number)->any}={} -- off-grid locations keyed by room id (the raid arena): their own places, never tower floors
 local presenceRevision=0
 local started=false
 local remotes: any
@@ -345,12 +345,7 @@ local function commit(player: Player)
 	if p.View then
 		s.FloorId=r.FloorId;s.RoomGeneration=r.RoomGeneration;s.LocationRevision+=1;s.ViewEpoch=p.ViewEpoch;s.BankArmed=(#records > 0)
 		char:SetAttribute("TowerFloorId",s.FloorId)
-		local ls = player:FindFirstChild("leaderstats")
-		local floorStat = ls and ls:FindFirstChild("Floor") :: IntValue?
-		if floorStat then
-			local profile = _G.DataManager and _G.DataManager.GetProfile(player)
-			floorStat.Value = if s.FloorId > 0 and s.FloorId <= 50 then s.FloorId else ((profile and profile.HighestClearedFloor) or 0) -- the raid arena is not a floor
-		end
+		-- leaderstats.Floor is the highest floor cleared (DataManager.UpdateSquadPower), not where the Master stands.
 	end
 	if movingSquad then
 		s.SquadFloorId=r.FloorId;s.SquadRoomGeneration=r.RoomGeneration;s.SquadRevision+=1
@@ -369,7 +364,7 @@ local function commit(player: Player)
 		dm.ReportProgress(player, "SquadStationed", r.FloorId)
 	elseif p.View and dm and dm.ReportProgress then
 		if p.Action == "VISIT" then
-			dm.ReportProgress(player, if r.FloorId > 50 then "RaidEntered" else "FloorVisited", r.FloorId)
+			dm.ReportProgress(player, if roomBuilders[r.FloorId] then "RaidEntered" else "FloorVisited", r.FloorId)
 		elseif r.FloorId == 0 and sourceFloor > 0 and sourceFloor <= 50 then
 			dm.ReportProgress(player, "TowerReturned", s.SquadAssignment)
 		end
@@ -466,7 +461,7 @@ local function handleRequest(player: Player,r: any,serverInitiated: boolean?,spa
 	if r.RecallSquad and (s.FloorId ~= 0 or not s.SquadAssignment) then reject("STALE_REVISION");return end
 	local id=r.Action=='HUB' and 0 or r.Action=='RECALL' and s.FloorId or r.FloorId
 	-- The raid arena only opens with a one-shot pass that RaidService issues after its own entry checks.
-	local raidEntry=r.Action=='VISIT' and id>50
+	local raidEntry=r.Action=='VISIT' and roomBuilders[id]~=nil
 	if raidEntry then
 		if s.RaidPass~=id then reject('INVALID_FLOOR');return end
 		s.RaidPass=nil
@@ -581,8 +576,9 @@ function Service.Recall(player: Player,request: any?)
 	Service.Request(player,request or {ContractVersion=1,RequestId=Http:GenerateGUID(false),Action="RECALL",CharacterGeneration=s.CharacterGeneration,
 		ExpectedLocationRevision=s.LocationRevision,ExpectedSquadRevision=s.SquadRevision})
 end
--- Raid entry (RaidService): drop any tower assignment so the squad travels with its Master, then VISIT.
-function Service.EnterRaidFloor(player: Player,id: number): boolean
+-- Raid entry (RaidService): the arena is its own location, reached only through the Raid Portal. Drop any tower
+-- assignment so the squad travels with its Master, then hop into the arena room with a one-shot pass.
+function Service.EnterRaidArena(player: Player,id: number): boolean
 	local s=createState(player)
 	if s.Pending or not roomBuilders[id] then return false end
 	if s.SquadAssignment~=nil then s.SquadAssignment=nil;s.SpectatingSquad=false;pcall(function() player.ReplicationFocus=nil end) end

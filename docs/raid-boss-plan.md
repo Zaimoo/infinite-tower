@@ -114,9 +114,10 @@ Gold_i     = round(Gems_i × 25 × floorScale(HighestClearedFloor_i))
 ## 7. Raid arena
 
 - **Location:** off-map at `(-14000, 1000, -14000)`, well away from the tower grid (x, z ≥ 12,000). It is one shared room per server.
-- **Floor id:** `RaidLayout.FloorId = 60`. The v2 room protocol stores `FloorId` as a u8, so 60 fits. Floors 1–50 stay the tower, and `TowerFloorService.EnsureRoom` gets a raid adapter (`RegisterAdapter("RAID", …)`). Every `FloorId <= 50` check in tower-only code (floor selector, Rift Attunement, kill progress, relic drops, onboarding `FloorCleared`) must exclude 60.
+- **Its own location, not a floor:** the arena borrows the tower's room transport under an internal room key, `RaidConfig.ArenaRoomId` (60; the v2 room protocol stores the id as a u8). Players never see it: check it with `RaidConfig.IsArena`, and name the place `RaidConfig.LocationName` ("Raid Arena"). Floors 1–50 stay the tower; `TowerFloorService` treats any id with a registered room builder as an off-grid location (`RegisterRoomBuilder`, `EnterRaidArena`), and every `FloorId <= 50` check in tower-only code (floor selector, Rift Attunement, kill progress, relic drops, onboarding `FloorCleared`, floor labels) excludes it.
 - **Shape:** a 320-stud circular arena built by `RaidArenaBuilder`. The boss dais is in the north half. The staging pad (`CombatSafe`, the return portal, 30 studs deep) sits at the south edge behind a barrier that drops at T. Each boss reskins the arena with its palette, matching the per-biome themes in `TowerRoomBuilder`.
-- **Lighting:** a fifth preset, **Raid** (`HubLighting`/`TowerAtmosphereController`), tinted by the boss: crimson for the King, violet for Ozrith, green for the Broodmother, cyan for Aurelith.
+- **Dressing (`RaidArenaDecor`):** a floating-island underside, floor inlays (rune circle, glyphs, flagstones, cracks), a stepped dais with rune obelisks, a rift gate behind the boss, a rim colonnade (braziers, banners, arches, rubble), floating isles and spires over a fog sea, and drifting motes. A per-boss layer is swapped in on every retheme (throne and grave-swords, floating eyes and void rifts, webs and egg sacs, crystal clusters and gold veins). All of it is non-colliding and non-queryable.
+- **Lighting:** `HubLighting.RaidPreset(boss)`, applied by `HubLightingController` near `RaidConfig.ArenaOrigin`: the Storm grade pushed toward the boss's fog and accent colours: crimson for the King, violet for Ozrith, green for the Broodmother, cyan for Aurelith.
 
 ## 8. HUD
 
@@ -139,7 +140,7 @@ All of this lives in the React HUD (`Hud/HudApp.luau`), driven by `Store.Raid` (
 | `RaidRemotes.Roster` | S→C, reliable | `{ [slot]: { UserId, Name } }` | Sent on each join |
 | `RaidRemotes.Result` | S→C, reliable | `{ Rank, Damage, Share, Gems, Gold, Relics }` | Sent once per raid |
 
-Boss position, HP permille and state ride the normal v2 room entity records for floor 60. Damage popups and telegraphs reuse `CombatVFX` and `TowerAction`.
+Boss position, HP permille and state ride the normal v2 room entity records for the arena's room (`RaidConfig.ArenaRoomId`, an internal key: the arena is its own location, not a floor). Damage popups and telegraphs reuse `CombatVFX` and `TowerAction`.
 
 ## 10. Save data
 
@@ -170,7 +171,7 @@ This needs a migration in `DataManager.SyncProfile` and in `ProfileMigrations`. 
 | `StarterPlayerScripts/Rendering/RaidPortalController.luau` (+ runtime) | portal state visuals |
 | `tests/raid.spec.luau` | `RaidRules` tests |
 
-**Touched:** `CombatSimulation` (damage hook, raid-floor guards), `TowerFloorService` (raid adapter, floor-60 context), `TowerProtocol` (no change, but documented), `HudApp` (rail swap, Leave, badge), `HUDController` (banner text), `CloisterBuilder` / `HubLayout` (portal slot), `DataManager` (migration, payout), `HubLighting` (Raid preset), `docs/GAME_DESIGN.MD`.
+**Touched:** `CombatSimulation` (damage hook, raid-floor guards), `TowerFloorService` (raid adapter, arena room context), `TowerProtocol` (no change, but documented), `HudApp` (rail swap, Leave, badge), `HUDController` (banner text), `CloisterBuilder` / `HubLayout` (portal slot), `DataManager` (migration, payout), `HubLighting` (Raid preset), `docs/GAME_DESIGN.MD`.
 
 ## 12. Build order
 
@@ -178,7 +179,7 @@ Each step is its own PR.
 
 1. **Rules and config:** `RaidConfig` and `RaidRules`, plus `tests/raid.spec.luau` (schedule alignment, rotation, HP scaling on join, reward curve, the 2,000 cap, ties, qualification).
 2. **Portal in the hub:** `RaidPortalAssets` and `RaidPortalKit`, the `HubLayout` slot, the `CloisterBuilder` clearance, `RaidPortalController`, and the `RaidPhase` attributes with a stub cycle.
-3. **Arena and travel:** `RaidArenaBuilder`, floor id 60 in `TowerFloorService`, the enter and leave transitions with the squad, and the auto-return.
+3. **Arena and travel:** `RaidArenaBuilder` and `RaidArenaDecor`, the arena room in `TowerFloorService`, the enter and leave transitions with the squad, and the auto-return.
 4. **Boss combat:** `RaidBossRigs` with the part fallback first, `RaidBossBrain`, the damage hook, HP scaling, then the boss banner.
 5. **HUD:** the leaderboard rail swap, the Leave button, the results card and the hub badge.
 6. **Rewards and save:** the payout, the `profile.Raid` migration, relic extras and toasts.

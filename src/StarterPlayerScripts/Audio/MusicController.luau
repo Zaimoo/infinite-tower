@@ -20,6 +20,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared", 10)
 local configFolder = if Shared then Shared:WaitForChild("Config", 10) else nil
 local soundCatalogModule = if configFolder then configFolder:WaitForChild("SoundCatalog", 10) else nil
 local SoundCatalog = if soundCatalogModule and soundCatalogModule:IsA("ModuleScript") then require(soundCatalogModule) else nil
+local raidConfigModule = if configFolder then configFolder:WaitForChild("RaidConfig", 10) else nil
+local RaidConfig = if raidConfigModule and raidConfigModule:IsA("ModuleScript") then require(raidConfigModule) :: any else nil
 
 local function getCatalog()
 	if not SoundCatalog then
@@ -290,7 +292,7 @@ function MusicController.PlayForFloor(floorId: number?)
 		return
 	end
 
-	if floorId == 60 then
+	if RaidConfig and RaidConfig.IsArena(floorId) then -- the raid arena, its own location
 		MusicController.PlayRaidMusic()
 		return
 	end
