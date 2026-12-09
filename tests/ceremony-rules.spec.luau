@@ -41,6 +41,19 @@ do
 	check(a == "CARD" and w == true, "forced context cards everything, Watch kept")
 	a, w = CeremonyRules.ApplyLevel("CARD", "FULL", true)
 	check(a == "CARD" and not w, "a plain card has no Watch")
+	-- Legendary+ heroes keep their arrival at every level; only a forced context cards them.
+	a, w = CeremonyRules.ApplyLevel("POSE", "NEW", false, 5)
+	check(a == "POSE" and not w, "New only keeps a repeat Legendary POSE")
+	a, w = CeremonyRules.ApplyLevel("POSE", "NEW", false, 6)
+	check(a == "POSE" and not w, "New only keeps a repeat Exalted POSE")
+	a, w = CeremonyRules.ApplyLevel("FULL", "QUICK", false, 6)
+	check(a == "FULL" and not w, "Quick keeps a new Exalted FULL")
+	a, w = CeremonyRules.ApplyLevel("GLIMPSE", "QUICK", false, 4)
+	check(a == "CARD" and w == true, "Quick still cards a Superior GLIMPSE")
+	a, w = CeremonyRules.ApplyLevel("POSE", "FULL", true, 7)
+	check(a == "CARD" and w == true, "forced context still cards a Mythical")
+	a, w = CeremonyRules.ApplyLevel("CARD", "QUICK", false, 7)
+	check(a == "CARD" and not w, "a card stays a card")
 end
 
 -- Pit

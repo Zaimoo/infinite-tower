@@ -188,6 +188,7 @@ do
 	check(arrival(6, true) == "FULL", "new Exalted is FULL")
 	check(arrival(6, false) == "POSE", "repeat Exalted is POSE")
 	check(arrival(5, true) == "GLIMPSE", "new Legendary is GLIMPSE")
+	check(arrival(5, false) == "POSE", "repeat Legendary is POSE")
 	check(arrival(4, true) == "GLIMPSE", "new Superior is GLIMPSE")
 	check(arrival(4, false) == "CARD", "repeat Superior is a card")
 	check(arrival(3, true) == "CARD", "new Rare is a card")
@@ -204,6 +205,8 @@ do
 		local t = R.ARRIVAL_TIMINGS[kind]
 		check(t ~= nil and t.Breach > 0 and t.Pose > 0, kind .. " has breach and pose timings")
 	end
+	check(string.find(R.ResolveCutsceneTheme(5, "CALL_OF_THE_RIFT", false).Eyebrow, "FIRST DISCOVERY", 1, true) == nil, "repeat Legendary eyebrow claims no discovery")
+	check(string.find(R.ResolveCutsceneTheme(5, "CALL_OF_THE_RIFT", true).Eyebrow, "FIRST DISCOVERY", 1, true) ~= nil, "new Legendary eyebrow is a discovery")
 	check(R.ARRIVAL_TIMINGS.FULL.Walk > 0 and R.ARRIVAL_TIMINGS.GLIMPSE.Walk == 0, "only FULL walks the runway")
 	check((R.ARRIVAL_TIMINGS.FULL :: any).Pledge > 0, "FULL ends on the Pledge beat")
 	check(HeroClips.Shared.Pledge ~= nil, "shared Pledge clip exists")

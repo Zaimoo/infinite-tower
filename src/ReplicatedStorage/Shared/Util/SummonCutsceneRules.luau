@@ -11,9 +11,11 @@ SummonCutsceneRules.WALK_DURATION = 1.60
 SummonCutsceneRules.WALK_DISTANCE = 5.8
 SummonCutsceneRules.POSE_DURATION = 2.30
 SummonCutsceneRules.SUPERIOR_MIN_RARITY = 4
+-- Legendary and higher heroes always come out of the portal and pose, new or repeat (GDD §4.1.1).
+SummonCutsceneRules.LEGENDARY_MIN_RARITY = 5
 
 -- Arrival timings (docs/summon-ceremony-plan.md §3, PR 4). GLIMPSE (Superior/Legendary first discovery) is a breach and
--- the pose, no walk. POSE (an Exalted+ repeat) is the same at a quicker clip. FULL is the long first-discovery shot
+-- the pose, no walk. POSE (a Legendary+ repeat) is the same at a quicker clip. FULL is the long first-discovery shot
 -- list: a longer rim-lit breach, the walk, the pose with an epithet, then the contract beat.
 SummonCutsceneRules.ARRIVAL_TIMINGS = table.freeze({
 	FULL = table.freeze({ Breach = 1.40, Walk = 2.10, Pose = 2.30, Pledge = 1.50 }),
@@ -166,8 +168,9 @@ end
 
 -- The arrival matrix (plan §3) before the Ceremony level: what a pull earns on its own.
 --   Common-Rare                       CARD
---   Superior / Legendary   new: GLIMPSE  repeat: CARD (shiny)
---   Exalted / Mythical new: FULL     repeat: POSE
+--   Superior               new: GLIMPSE  repeat: CARD (shiny)
+--   Legendary              new: GLIMPSE  repeat: POSE
+--   Exalted / Mythical     new: FULL     repeat: POSE
 -- Robux packs keep their own walk-out rules: a pack walk-out is FULL when new, POSE when a repeat.
 function SummonCutsceneRules.ResolveArrival(hero: any, context: WalkoutContext?): Arrival
 	local ctx = context or {}
@@ -182,6 +185,8 @@ function SummonCutsceneRules.ResolveArrival(hero: any, context: WalkoutContext?)
 	end
 	if rarity >= SummonCutsceneRules.EXALTED_MIN_RARITY then
 		return if isNew then "FULL" else "POSE"
+	elseif rarity >= SummonCutsceneRules.LEGENDARY_MIN_RARITY then
+		return if isNew then "GLIMPSE" else "POSE"
 	elseif rarity >= SummonCutsceneRules.SUPERIOR_MIN_RARITY then
 		return if isNew then "GLIMPSE" else "CARD"
 	end
@@ -230,8 +235,9 @@ function SummonCutsceneRules.ComputeHeroWalkoutPlan(heroes: { any }, context: Wa
 	return plan
 end
 
--- Resolves the visual set-piece, lighting palette, and text banner for a walk-out or pack cutscene.
-function SummonCutsceneRules.ResolveCutsceneTheme(rarity: number?, bannerOrPackKind: string?): CutsceneTheme
+-- Resolves the visual set-piece, lighting palette, and text banner for a walk-out or pack cutscene. `isNew = false`
+-- marks a repeat, so a Superior/Legendary arrival does not claim a first discovery.
+function SummonCutsceneRules.ResolveCutsceneTheme(rarity: number?, bannerOrPackKind: string?, isNew: boolean?): CutsceneTheme
 	local r = if type(rarity) == "number" then math.floor(rarity) else 6
 	local kind = normalizeKind(bannerOrPackKind)
 	local tierLabel = SummonCutsceneRules.RarityLabel(r)
@@ -328,8 +334,9 @@ function SummonCutsceneRules.ResolveCutsceneTheme(rarity: number?, bannerOrPackK
 			IsPremium = false,
 		}
 	elseif r == 4 or r == 5 then
-		-- GLIMPSE arrivals (Superior / Legendary first discoveries) on the gold-portal set piece, in their own colour.
+		-- Superior / Legendary arrivals (GLIMPSE when new, POSE for a Legendary repeat) on the gold-portal set piece.
 		local legendary = r == 5
+		local discovery = if isNew == false then "RIFT ANSWERED" else "FIRST DISCOVERY"
 		return {
 			Mode = "LEGENDARY",
 			Primary = if legendary then Color3.fromRGB(255, 160, 50) else Color3.fromRGB(176, 104, 255),
@@ -337,7 +344,7 @@ function SummonCutsceneRules.ResolveCutsceneTheme(rarity: number?, bannerOrPackK
 			Rim = if legendary then Color3.fromRGB(255, 196, 120) else Color3.fromRGB(206, 160, 255),
 			PortalCore = if legendary then Color3.fromRGB(255, 176, 80) else Color3.fromRGB(190, 128, 255),
 			LightningColor = if legendary then Color3.fromRGB(255, 220, 160) else Color3.fromRGB(220, 196, 255),
-			Eyebrow = if legendary then "LEGENDARY ARRIVAL • FIRST DISCOVERY" else "SUPERIOR ARRIVAL • FIRST DISCOVERY",
+			Eyebrow = (if legendary then "LEGENDARY ARRIVAL • " else "SUPERIOR ARRIVAL • ") .. discovery,
 			TierLabel = tierLabel,
 			WalkDuration = SummonCutsceneRules.WALK_DURATION,
 			WalkDistance = SummonCutsceneRules.WALK_DISTANCE,

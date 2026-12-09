@@ -24,6 +24,8 @@
 --   * A 10x tease never promises more than Superior; Exalted+ cracks the circle to gold on its last charge step.
 --   * After the tease every pull plays its own summoning beat, in slot order (SummonPacing.Order). Plain repeat
 --     cards move on by themselves after a moment; shiny or new ones wait for a tap.
+--   * A Legendary+ hero always gets its portal arrival (FULL / GLIMPSE / POSE), at every Ceremony level, unless a
+--     fight, bounty or duel forces Quick. Under Quick those arrivals play best first after the burst.
 --   * SKIP jumps past the repeat pulls to the next first discovery or Legendary+ arrival, which still plays its beat
 --     and its arrival cutscene (SummonPacing.NextNew); with none left it goes to the results. A Legendary+ arrival
 --     cutscene hides its own SKIP and ignores Escape (SummonPacing.IsUnskippable).
@@ -888,6 +890,31 @@ function SummonReveal.ForgeCharge(self: any, run: number, item: Item, reduced: b
 	return true
 end
 
+-- Plays one hero's 3D portal arrival with the reveal screen hidden, and brings the screen back if the run is still
+-- current. Returns false (and plays nothing) when the cutscene module is missing.
+function SummonReveal.PlayArrival(self: any, run: number, item: Item, showSkip: boolean): (boolean, any)
+	local portalCutscene = getPortalCutscene()
+	if not portalCutscene or not portalCutscene.Play then return false, nil end
+	self.Scrim.Visible = false
+	if self.RevealGui and self.RevealGui:IsA("ScreenGui") then
+		self.RevealGui.Enabled = false
+	end
+	local res = portalCutscene.Play(item.Hero, {
+		PackKind = self.Options.PackKind,
+		BannerId = self.Options.BannerId,
+		IsNew = item.New,
+		ShowSkip = showSkip,
+		Arrival = item.Arrival :: any,
+	})
+	if self.Run == run then
+		if self.RevealGui and self.RevealGui:IsA("ScreenGui") then
+			self.RevealGui.Enabled = true
+		end
+		self.Scrim.Visible = true
+	end
+	return true, res
+end
+
 -- One beat: the charge (rift circle or forge strikes), the burst, then the card flips in.
 function SummonReveal.Beat(self: any, run: number, item: Item, index: number?): boolean
 	self:StopFx()
@@ -912,24 +939,9 @@ function SummonReveal.Beat(self: any, run: number, item: Item, index: number?): 
 
 	-- Eligible Exalted/Mythical pulls & Premium Pack climaxes launch the 3D Portal Walk-Out & SummonPose.
 	if wantsWalkout then
-		local portalCutscene = getPortalCutscene()
-		if portalCutscene and portalCutscene.Play then
-			self.Scrim.Visible = false
-			if self.RevealGui and self.RevealGui:IsA("ScreenGui") then
-				self.RevealGui.Enabled = false
-			end
-			local res = portalCutscene.Play(item.Hero, {
-				PackKind = self.Options.PackKind,
-				BannerId = self.Options.BannerId,
-				IsNew = item.New,
-				ShowSkip = self.Items ~= nil and #self.Items > 1 and not SummonPacing.IsUnskippable(item),
-				Arrival = item.Arrival :: any,
-			})
+		local played, res = self:PlayArrival(run, item, self.Items ~= nil and #self.Items > 1 and not SummonPacing.IsUnskippable(item))
+		if played then
 			if self.Run ~= run then return false end
-			if self.RevealGui and self.RevealGui:IsA("ScreenGui") then
-				self.RevealGui.Enabled = true
-			end
-			self.Scrim.Visible = true
 			self.Orb.Visible = false
 			self.Circle.Root.Visible = false
 			self.JustPlayedWalkout = true
@@ -1326,7 +1338,7 @@ function SummonReveal.Play(self: any, list: { any }, isArtifact: boolean?, opts:
 		})
 		for i, item in items do
 			local base = arrivals[i] or "CARD"
-			local mapped, watch = CeremonyRules.ApplyLevel(base, level, forced)
+			local mapped, watch = CeremonyRules.ApplyLevel(base, level, forced, item.Rarity)
 			item.BaseArrival = base
 			item.Arrival = mapped
 			item.Watch = watch
@@ -1383,7 +1395,16 @@ function SummonReveal.Play(self: any, list: { any }, isArtifact: boolean?, opts:
 			UIFeel.Sfx(if best.Emphasis == 2 then "SummonBurstJackpot" elseif best.Emphasis == 1 then "SummonBurstRare" else "SummonBurstCommon")
 			UIFeel.Haptic(if best.Emphasis == 2 then "Impact" else "Notify")
 			if not self:Wait(run, 0.25) then return end
-			self:ShowResults(items, SummonPacing.BestFirst(entries))
+			-- Legendary+ arrivals still play under Quick (CeremonyRules.ApplyLevel), best first, then the results.
+			local bestFirst = SummonPacing.BestFirst(entries)
+			for _, index in bestFirst do
+				local item = items[index]
+				if not self.IsArtifact and item.Hero ~= nil and item.Arrival ~= "CARD" then
+					self:PlayArrival(run, item, false)
+					if self.Run ~= run then return end
+				end
+			end
+			self:ShowResults(items, bestFirst)
 			return
 		end
 		if not self:Tease(run, items) then return end

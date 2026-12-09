@@ -727,7 +727,7 @@ function SummonPortalCutscene.Play(heroItem: any, options: PlayOptions?): PlayRe
 	local archetype, weaponType = SummonCutsceneRules.ResolveArchetypeAndWeapon(heroItem, seed)
 	local archPres = SummonCutsceneRules.ResolveArchetypePresentation(archetype)
 	local isNew = opts.IsNew == true or (type(heroItem) == "table" and heroItem.IsNew == true)
-	local theme = SummonCutsceneRules.ResolveCutsceneTheme(rarity, opts.PackKind or opts.BannerId)
+	local theme = SummonCutsceneRules.ResolveCutsceneTheme(rarity, opts.PackKind or opts.BannerId, isNew)
 	local reduced = UIFeel.ReducedMotion()
 	local arrival = opts.Arrival
 	local timing = arrival and SummonCutsceneRules.ARRIVAL_TIMINGS[arrival]
