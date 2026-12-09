@@ -46,8 +46,8 @@ WallsBuilder.Config = {
 	RearOpeningWidth = 14,
 	RearOpeningArchHeight = 15,
 
-	-- North Portcullis Alcove Gate (+X wall at Z = -20, matching image_8b03db.jpg top-left wall)
-	IncludeNorthPortcullisGate = true,
+	-- North Portcullis Alcove Gate disabled (strictly ONLY 2 entrances: Hub Bridge & Guard Tower / Outskirts)
+	IncludeNorthPortcullisGate = false,
 	NorthGateCenterZ = -20,
 
 	-- Invisible Backup Safety Barrier
@@ -104,12 +104,12 @@ local function createSocketPart(parent: Instance, name: string, cf: CFrame): Par
 	})
 end
 
--- Attaches the Stage 3 flickering PointLight + dual ParticleEmitters (Flame Core + Rising Sparks)
+-- Attaches clean billowing fire & ember VFX (uses native fire_main.dds / sparkles_main.dds — ZERO spiky streaks!)
 local function attachTorchLightAndVFX(emberCore: BasePart)
 	local pt = Instance.new("PointLight")
 	pt.Name = "WallTorchPointLight"
 	pt.Color = Color3.fromRGB(255, 148, 56) -- #FF9438
-	pt.Brightness = 2.2
+	pt.Brightness = 2.0
 	pt.Range = 22
 	pt.Shadows = false
 	pt.Parent = emberCore
@@ -117,44 +117,160 @@ local function attachTorchLightAndVFX(emberCore: BasePart)
 
 	local flameEmit = Instance.new("ParticleEmitter")
 	flameEmit.Name = "TorchFlameCore"
-	flameEmit.Texture = "rbxassetid://243660364"
-	flameEmit.Color = ColorSequence.new(Color3.fromRGB(255, 220, 100), Color3.fromRGB(255, 90, 15))
-	flameEmit.LightEmission = 1
+	flameEmit.Texture = "rbxasset://textures/particles/fire_main.dds"
+	flameEmit.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 232, 130)),
+		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(255, 132, 32)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 42, 10)),
+	})
+	flameEmit.LightEmission = 0.85
 	flameEmit.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.8),
-		NumberSequenceKeypoint.new(1, 0),
+		NumberSequenceKeypoint.new(0, 0.55),
+		NumberSequenceKeypoint.new(0.35, 0.72),
+		NumberSequenceKeypoint.new(1, 0.08),
 	})
 	flameEmit.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.1),
+		NumberSequenceKeypoint.new(0, 0.35),
+		NumberSequenceKeypoint.new(0.25, 0.12),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	flameEmit.Lifetime = NumberRange.new(0.35, 0.6)
-	flameEmit.Rate = 28
+	flameEmit.Lifetime = NumberRange.new(0.45, 0.75)
+	flameEmit.Rate = 18
 	flameEmit.EmissionDirection = Enum.NormalId.Top
-	flameEmit.Speed = NumberRange.new(2.5, 4)
-	flameEmit.Acceleration = Vector3.new(0, 4, 0)
+	flameEmit.Speed = NumberRange.new(1.4, 2.6)
+	flameEmit.RotSpeed = NumberRange.new(-50, 50)
+	flameEmit.Rotation = NumberRange.new(0, 360)
+	flameEmit.SpreadAngle = Vector2.new(10, 10)
+	flameEmit.Acceleration = Vector3.new(0, 2.5, 0)
 	flameEmit.Parent = emberCore
 
 	local sparkEmit = Instance.new("ParticleEmitter")
 	sparkEmit.Name = "TorchRisingSparks"
-	sparkEmit.Texture = "rbxassetid://243660364"
-	sparkEmit.Color = ColorSequence.new(Color3.fromRGB(255, 195, 85), Color3.fromRGB(255, 95, 20))
+	sparkEmit.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparkEmit.Color = ColorSequence.new(Color3.fromRGB(255, 210, 95), Color3.fromRGB(255, 105, 25))
 	sparkEmit.LightEmission = 1
 	sparkEmit.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.15),
-		NumberSequenceKeypoint.new(1, 0),
+		NumberSequenceKeypoint.new(0, 0.10),
+		NumberSequenceKeypoint.new(1, 0.02),
 	})
 	sparkEmit.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0, 0.15),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	sparkEmit.Lifetime = NumberRange.new(0.75, 1.05)
-	sparkEmit.Rate = 8
+	sparkEmit.Lifetime = NumberRange.new(0.8, 1.3)
+	sparkEmit.Rate = 6
 	sparkEmit.EmissionDirection = Enum.NormalId.Top
-	sparkEmit.Speed = NumberRange.new(2.2, 3.8)
-	sparkEmit.SpreadAngle = Vector2.new(18, 18)
-	sparkEmit.Acceleration = Vector3.new(0, 4, 0)
+	sparkEmit.Speed = NumberRange.new(1.8, 3.2)
+	sparkEmit.SpreadAngle = Vector2.new(16, 16)
+	sparkEmit.Acceleration = Vector3.new(0, 2.8, 0)
 	sparkEmit.Parent = emberCore
+end
+
+-- Lush billowing medieval beacon fire + rising charcoal smoke + warm embers for the 4 corner tower braziers
+local function attachTowerBeaconFire(host: BasePart)
+	local pt = Instance.new("PointLight")
+	pt.Name = "TowerBeaconPointLight"
+	pt.Color = Color3.fromRGB(255, 148, 52)
+	pt.Brightness = 2.4
+	pt.Range = 36
+	pt.Shadows = false
+	pt.Parent = host
+	CollectionService:AddTag(pt, "WallTorchFlicker")
+
+	-- Soft billowing fire tongues (fire_main.dds — organic flame, zero spiky lines!)
+	local fire = Instance.new("ParticleEmitter")
+	fire.Name = "BeaconFlame"
+	fire.Texture = "rbxasset://textures/particles/fire_main.dds"
+	fire.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 240, 155)),
+		ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 145, 36)),
+		ColorSequenceKeypoint.new(0.75, Color3.fromRGB(215, 58, 14)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(110, 22, 8)),
+	})
+	fire.LightEmission = 0.85
+	fire.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1.6),
+		NumberSequenceKeypoint.new(0.35, 2.2),
+		NumberSequenceKeypoint.new(1, 0.25),
+	})
+	fire.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.35),
+		NumberSequenceKeypoint.new(0.25, 0.10),
+		NumberSequenceKeypoint.new(0.75, 0.45),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	fire.Lifetime = NumberRange.new(0.7, 1.25)
+	fire.Rate = 22
+	fire.EmissionDirection = Enum.NormalId.Top
+	fire.Speed = NumberRange.new(2.8, 5.2)
+	fire.RotSpeed = NumberRange.new(-45, 45)
+	fire.Rotation = NumberRange.new(0, 360)
+	fire.SpreadAngle = Vector2.new(14, 14)
+	fire.Acceleration = Vector3.new(0, 3.2, 0)
+	fire.Parent = host
+
+	-- Gentle dark charcoal smoke drifting up into the night sky
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Name = "BeaconSmoke"
+	smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	smoke.Color = ColorSequence.new(Color3.fromRGB(48, 44, 42), Color3.fromRGB(22, 22, 26))
+	smoke.LightEmission = 0
+	smoke.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1.4),
+		NumberSequenceKeypoint.new(0.5, 3.6),
+		NumberSequenceKeypoint.new(1, 5.8),
+	})
+	smoke.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.25, 0.68),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	smoke.Lifetime = NumberRange.new(2.4, 3.8)
+	smoke.Rate = 7
+	smoke.EmissionDirection = Enum.NormalId.Top
+	smoke.Speed = NumberRange.new(3.2, 5.2)
+	smoke.RotSpeed = NumberRange.new(-22, 22)
+	smoke.Rotation = NumberRange.new(0, 360)
+	smoke.SpreadAngle = Vector2.new(18, 18)
+	smoke.Acceleration = Vector3.new(0.6, 2.2, -0.4)
+	smoke.Parent = host
+
+	-- Tiny drifting golden embers
+	local embers = Instance.new("ParticleEmitter")
+	embers.Name = "BeaconEmbers"
+	embers.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	embers.Color = ColorSequence.new(Color3.fromRGB(255, 225, 115), Color3.fromRGB(255, 100, 20))
+	embers.LightEmission = 1
+	embers.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.16),
+		NumberSequenceKeypoint.new(1, 0.04),
+	})
+	embers.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	embers.Lifetime = NumberRange.new(1.5, 2.6)
+	embers.Rate = 10
+	embers.EmissionDirection = Enum.NormalId.Top
+	embers.Speed = NumberRange.new(3.5, 6.8)
+	embers.SpreadAngle = Vector2.new(24, 24)
+	embers.Acceleration = Vector3.new(0.5, 3.5, -0.3)
+	embers.Parent = host
+end
+
+local function findSingleAssetFortressTemplate(): Model?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	if not assets then
+		return nil
+	end
+	for _, folderName in ipairs({ "CustomFacilityMeshes", "PlotWalls" }) do
+		local folder = assets:FindFirstChild(folderName)
+		local found = folder and folder:FindFirstChild("FortressCastlePerimeter")
+		if found and found:IsA("Model") and found:FindFirstChildWhichIsA("MeshPart", true) then
+			return found
+		end
+	end
+	return nil
 end
 
 -- Module 4B: Wrought-Iron Wall Sconce + Pitch Torch + Ember Core + Stage 3 VFX
@@ -1488,6 +1604,145 @@ function WallsBuilder.Build(parentIsland: Instance?, customConfig: { [string]: a
 
 	local halfW = cfg.PerimeterWidth * 0.5 - (cfg.WallThickness * 0.5) -- 77
 	local halfL = cfg.PerimeterLength * 0.5 - (cfg.WallThickness * 0.5) -- 57
+	local gateX = cfg.RearGateCenterX or 14
+
+	-- Fast Path: Single-Asset Low-Poly PBR Ironclad Bastion Stronghold (`FortressCastlePerimeter`)
+	local singleAssetTemplate = findSingleAssetFortressTemplate()
+	if singleAssetTemplate then
+		local clone = singleAssetTemplate:Clone()
+		-- Blender FBX exports with front/back inverted along Z; flip 180 deg so Hub Gate lands at Z=-57 & Rear Gate at (14, +57)
+		clone:PivotTo(CFrame.Angles(0, math.pi, 0))
+
+		-- Ground lowest point flush to Y = 0 and center X/Z on Castle_CornerTowers (symmetric around 0,0)
+		local towersPart = clone:FindFirstChild("Castle_CornerTowers", true)
+		local minY = math.huge
+		for _, d in ipairs(clone:GetDescendants()) do
+			if d:IsA("BasePart") then
+				local yBot = d.Position.Y - d.Size.Y * 0.5
+				if yBot < minY then
+					minY = yBot
+				end
+			end
+		end
+		local cx = if towersPart and towersPart:IsA("BasePart") then towersPart.Position.X else 0
+		local cz = if towersPart and towersPart:IsA("BasePart") then towersPart.Position.Z else 0
+		local shift = Vector3.new(-cx, if minY < math.huge then -minY else 0, -cz)
+		if shift.Magnitude > 0.001 then
+			for _, d in ipairs(clone:GetDescendants()) do
+				if d:IsA("BasePart") then
+					d.CFrame = d.CFrame + shift
+				end
+			end
+		end
+
+		local meshFolder = Instance.new("Folder")
+		meshFolder.Name = "BastionFortressMeshes"
+		meshFolder.Parent = wallsModel
+
+		for _, d in ipairs(clone:GetDescendants()) do
+			if d:IsA("MeshPart") then
+				d.Anchored = true
+				d.CanCollide = false
+				d.CanQuery = false
+				d.CanTouch = false
+				if d.Name == "Castle_Emissive_Glow" then
+					for _, sa in ipairs(d:GetChildren()) do
+						if sa:IsA("SurfaceAppearance") then
+							sa:Destroy()
+						end
+					end
+					d.Material = Enum.Material.Neon
+					d.Color = Color3.fromRGB(255, 178, 72)
+					d.CastShadow = false
+				else
+					d.Material = Enum.Material.SmoothPlastic
+					d.Color = Color3.fromRGB(255, 255, 255)
+					d.CastShadow = true
+				end
+				d.Parent = meshFolder
+			end
+		end
+		clone:Destroy()
+
+		-- Clean Invisible Solid Colliders matching the 4 walls & 4 corner towers, leaving strictly the 2 gates walkable!
+		local colFolder = Instance.new("Folder")
+		colFolder.Name = "FortressColliders"
+		colFolder.Parent = wallsModel
+
+		local function addCol(name: string, sz: Vector3, pos: Vector3)
+			makePart({
+				Name = name,
+				Size = sz,
+				CFrame = CFrame.new(pos),
+				Transparency = 1,
+				CastShadow = false,
+				Decorative = false,
+				Parent = colFolder,
+			})
+		end
+
+		local wallH = cfg.InvisibleBarrierHeight
+		local halfOpen = (cfg.OpeningWidth or 14) * 0.5
+		-- Solid Left & Right flanks (X = -77 and X = +77, NO side gates!)
+		addCol("Col_SouthWall", Vector3.new(8, wallH, cfg.PerimeterLength + 6), Vector3.new(-halfW, wallH * 0.5, 0))
+		addCol("Col_NorthWall", Vector3.new(8, wallH, cfg.PerimeterLength + 6), Vector3.new(halfW, wallH * 0.5, 0))
+		-- Front Hub Gate wall (Z = -57, open X in [-7, +7])
+		local fLeftW = (-halfOpen) - (-halfW - 4)
+		local fRightW = (halfW + 4) - halfOpen
+		addCol("Col_FrontLeft", Vector3.new(fLeftW, wallH, 8), Vector3.new((-halfW - 4) + fLeftW * 0.5, wallH * 0.5, -halfL))
+		addCol("Col_FrontRight", Vector3.new(fRightW, wallH, 8), Vector3.new(halfOpen + fRightW * 0.5, wallH * 0.5, -halfL))
+		-- Rear Guardpost Gate wall (Z = +57, open X in [gateX - 7, gateX + 7])
+		local rLeftW = (gateX - halfOpen) - (-halfW - 4)
+		local rRightW = (halfW + 4) - (gateX + halfOpen)
+		addCol("Col_RearLeft", Vector3.new(rLeftW, wallH, 8), Vector3.new((-halfW - 4) + rLeftW * 0.5, wallH * 0.5, halfL))
+		addCol("Col_RearRight", Vector3.new(rRightW, wallH, 8), Vector3.new((gateX + halfOpen) + rRightW * 0.5, wallH * 0.5, halfL))
+		-- 4 Corner Tower base colliders
+		for idx, cp in ipairs({
+			Vector3.new(halfW, 18, -halfL),
+			Vector3.new(halfW, 18, halfL),
+			Vector3.new(-halfW, 18, -halfL),
+			Vector3.new(-halfW, 18, halfL),
+		}) do
+			addCol("Col_Tower_" .. idx, Vector3.new(20, 36, 20), cp)
+		end
+
+		-- Lush Billowing Fire + Smoke + Embers VFX on all 4 Corner Tower Beacons & Gatehouse Torches!
+		local vfxFolder = Instance.new("Folder")
+		vfxFolder.Name = "FortressFireVFX"
+		vfxFolder.Parent = wallsModel
+
+		for idx, bp in ipairs({
+			Vector3.new(halfW, 55.1, -halfL),
+			Vector3.new(halfW, 55.1, halfL),
+			Vector3.new(-halfW, 55.1, -halfL),
+			Vector3.new(-halfW, 55.1, halfL),
+		}) do
+			local host = createSocketPart(vfxFolder, "TowerBeaconVFX_" .. idx, CFrame.new(bp))
+			attachTowerBeaconFire(host)
+		end
+
+		-- Gatehouse entrance torches (4 around Hub Bridge gate + 4 around Guardpost gate)
+		local gateTorches = {
+			Vector3.new(-8.65, 11.1, -halfL + 5.05),
+			Vector3.new( 8.65, 11.1, -halfL + 5.05),
+			Vector3.new(-8.65, 11.1, -halfL - 5.05),
+			Vector3.new( 8.65, 11.1, -halfL - 5.05),
+			Vector3.new(gateX - 8.65, 11.1, halfL - 5.05),
+			Vector3.new(gateX + 8.65, 11.1, halfL - 5.05),
+			Vector3.new(gateX - 8.65, 11.1, halfL + 5.05),
+			Vector3.new(gateX + 8.65, 11.1, halfL + 5.05),
+		}
+		for idx, tp in ipairs(gateTorches) do
+			local host = createSocketPart(vfxFolder, "GateTorchVFX_" .. idx, CFrame.new(tp))
+			attachTorchLightAndVFX(host)
+		end
+
+		wallsModel:SetAttribute("VisualSource", "FortressBastionV2")
+		if parentIsland then
+			wallsModel.Parent = parentIsland
+		end
+		return wallsModel
+	end
 
 	-- 1. Four Spire Corner Bastion Towers (`Tower_Gothic_CornerSpire` at (±77, 0, ±57))
 	local corners = {

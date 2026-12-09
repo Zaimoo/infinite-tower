@@ -326,12 +326,14 @@ function PortalEffectController.SetState(portalModel: Model, newState: PortalSta
 		end
 	end
 
-	-- 3. Particle Emitters & PointLight Intensity
+	-- 3. Particle Emitters & PointLight Intensity (keep particles off while Closed so nothing pokes through doors)
 	if managed.VortexEmitter then
-		managed.VortexEmitter.Rate = if isActive then 38 else 8
+		managed.VortexEmitter.Enabled = isActive
+		managed.VortexEmitter.Rate = if isActive then 12 else 0
 	end
 	if managed.ManaSparkEmitter then
-		managed.ManaSparkEmitter.Rate = if isActive then 24 else 4
+		managed.ManaSparkEmitter.Enabled = isActive
+		managed.ManaSparkEmitter.Rate = if isActive then 18 else 0
 	end
 	if managed.PointLight then
 		local goalBrightness = if isActive then 4.2 else 1.8
