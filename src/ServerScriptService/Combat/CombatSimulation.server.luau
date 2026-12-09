@@ -3315,9 +3315,12 @@ local function stepHeroSimulation(simHero: SimHero, dt: number, now: number)
 			end
 		end
 		local distToGoal = (simHero.Position - moveGoal).Magnitude
+		-- Closing on a target: the archetype's approach speed (Strikers run in faster), never slower
+		-- than the follow speed that keeps up with a sprinting Master.
+		local approachSpeed = math.max(baseFollowSpeed, heroBaseSpeed * overdriveMult * HeroCombatMovement.Profile(simHero.Archetype).ApproachSpeed)
 		local stepDist = if moveGoal == targetPos
-			then math.min(math.max(.5, distToTarget - simHero.AttackRange * .85), baseFollowSpeed * dt)
-			else math.min(math.max(.5, distToGoal), baseFollowSpeed * dt)
+			then math.min(math.max(.5, distToTarget - simHero.AttackRange * .85), approachSpeed * dt)
+			else math.min(math.max(.5, distToGoal), approachSpeed * dt)
 		local outcome = HeroNavigation.Step(simHero, moveGoal, stepDist, now, dt)
 		movementHero.NavigationStatus = outcome.Status
 		if outcome.Status == "UNREACHABLE" and targetMob then
