@@ -1,7 +1,9 @@
 --!strict
 -- ServerScriptService/Core/ForgeRollService.luau
 -- Server-authoritative Open Forge pedestal rolling, relic-scaled Gold purchases, world prompt/click
--- wiring, and the permanent Robux Auto-Roll GamePass loop.
+-- wiring, and the permanent Robux Auto-Roll GamePass loop. The Forge Lever (front of the terrace) is
+-- the free manual reroll; the Master Anvil opens the Auto-Roll panel on the client
+-- (ForgeAutoRollController) and strikes on every Auto-Roll.
 
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -16,6 +18,7 @@ local FortressTree = require(Shared:WaitForChild("Util"):WaitForChild("FortressT
 local ForgeRollRules = require(Shared:WaitForChild("Util"):WaitForChild("ForgeRollRules"))
 local ForgeRevealRules = require(Shared:WaitForChild("Util"):WaitForChild("ForgeRevealRules"))
 local TowerActionLock = require(Shared:WaitForChild("Util"):WaitForChild("TowerActionLock"))
+local PlotBuildings = require(script.Parent:WaitForChild("PlotBuildings"))
 
 export type Dependencies = {
 	-- The Master's tower floor from server state (0 in the hub / on plots); the Forge is hub-only.
@@ -33,7 +36,7 @@ export type Dependencies = {
 }
 
 local AUTO_ROLL_POLL_SECONDS = 0.15
-local MAX_ANVIL_CLICK_DIST = 30
+local MAX_LEVER_DIST = 30
 local MAX_AUTOROLL_FORGE_DIST = 55
 
 local ForgeRollService = {}
@@ -113,11 +116,39 @@ local function ownsAutoRollPass(player: Player): boolean
 	return false
 end
 
-local function setAutoRollState(player: Player, enabled: boolean)
+-- Auto-Roll session attributes the Anvil panel and the forge dock read:
+--   ForgeAutoRollActive, ForgeAutoRollRolls (rolls this run), ForgeAutoRollBest (best tier seen this run),
+--   ForgeAutoRollStartedAt (server time), ForgeAutoRollStop (why the last run ended: MATCH, LIMIT, AWAY,
+--   MANUAL, LEVER, BOUGHT, PASS).
+local function setAutoRollState(player: Player, enabled: boolean, stopReason: string?)
+	local wasActive = autoRollActive[player] == true
 	autoRollActive[player] = if enabled then true else nil
-	if player.Parent == Players then
-		player:SetAttribute("ForgeAutoRollActive", enabled)
+	if player.Parent ~= Players then
+		return
 	end
+	if enabled and not wasActive then
+		player:SetAttribute("ForgeAutoRollRolls", 0)
+		player:SetAttribute("ForgeAutoRollBest", 0)
+		player:SetAttribute("ForgeAutoRollStartedAt", Workspace:GetServerTimeNow())
+		player:SetAttribute("ForgeAutoRollStop", "")
+	elseif not enabled and (wasActive or stopReason == "MATCH") then
+		player:SetAttribute("ForgeAutoRollStop", stopReason or "MANUAL")
+	end
+	player:SetAttribute("ForgeAutoRollActive", enabled)
+end
+
+local function getLeverPart(forge: Instance?): BasePart?
+	local lever = forge and forge:FindFirstChild("LeverInteraction", true)
+	return if lever and lever:IsA("BasePart") then lever else nil
+end
+
+local function isNearPart(player: Player, target: BasePart?, maxDist: number): boolean
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not (hrp and hrp:IsA("BasePart") and target) then
+		return false
+	end
+	return (hrp.Position - target.Position).Magnitude <= maxDist
 end
 
 function ForgeRollService.ClearPlotPedestals(plotModel: Instance?)
@@ -177,20 +208,22 @@ function ForgeRollService.SyncPlotPedestals(
 	local slotDurations, slotEnds, totalDur = computeRollSchedule(state, pedestalCount, isAutoRoll == true)
 	if bumpRollSeq then
 		batchSeq += 1
-		forge:SetAttribute("AnvilStrikeSeq", (tonumber(forge:GetAttribute("AnvilStrikeSeq")) or 0) + 1)
+		-- Manual rolls pull the Forge Lever; Auto-Roll strikes the Master Anvil (client FX listen to these).
+		local signal = if isAutoRoll then "AnvilStrikeSeq" else "LeverPullSeq"
+		forge:SetAttribute(signal, (tonumber(forge:GetAttribute(signal)) or 0) + 1)
 		forge:SetAttribute("RollSlotDuration", slotDurations[1] or 0.42)
 		forge:SetAttribute("RollSlotSchedule", ForgeRevealRules.Encode(slotDurations))
 		forge:SetAttribute("RollTotalDuration", totalDur)
 		forge:SetAttribute("RollUnlockedCount", pedestalCount)
 		forge:SetAttribute("RollAnimUntil", Workspace:GetServerTimeNow() + totalDur)
-		-- Lock the Anvil ProximityPrompt until the sequential reveal animation completes
-		local anvilPrompt = forge:FindFirstChild("AnvilRollPrompt", true)
-		if anvilPrompt and anvilPrompt:IsA("ProximityPrompt") then
-			anvilPrompt.Enabled = false
+		-- Lock the Forge Lever until the sequential reveal animation completes
+		local leverPrompt = forge:FindFirstChild("LeverRollPrompt", true)
+		if leverPrompt and leverPrompt:IsA("ProximityPrompt") then
+			leverPrompt.Enabled = false
 			local thisBatch = batchSeq
 			task.delay(totalDur, function()
-				if forge.Parent and anvilPrompt.Parent and (tonumber(forge:GetAttribute("RollBatchSeq")) or 0) == thisBatch then
-					anvilPrompt.Enabled = true
+				if forge.Parent and leverPrompt.Parent and (tonumber(forge:GetAttribute("RollBatchSeq")) or 0) == thisBatch then
+					leverPrompt.Enabled = true
 				end
 			end)
 		end
@@ -300,7 +333,7 @@ function ForgeRollService.Reroll(player: Player, fromAutoRoll: boolean?): (boole
 		return false, "Rolling in progress…", nil
 	end
 	if not fromAutoRoll and autoRollActive[player] then
-		setAutoRollState(player, false)
+		setAutoRollState(player, false, "LEVER")
 	end
 
 	local pedestalCount = FortressTree.ForgePedestals(profile.FortressTree)
@@ -345,7 +378,7 @@ function ForgeRollService.BuyPedestal(player: Player, slotIndex: any): (boolean,
 	end
 
 	if autoRollActive[player] then
-		setAutoRollState(player, false)
+		setAutoRollState(player, false, "BOUGHT")
 	end
 
 	-- Atomic deduction, slot clear, and 1★ instantiation
@@ -404,18 +437,9 @@ function ForgeRollService.ConfigureAutoRoll(player: Player, payload: any): (bool
 	end
 
 	local state = ForgeRollRules.EnsureState(profile)
-	local minR, wType = ForgeRollRules.SanitizeFilter(payload.MinRarity, payload.WeaponType)
-	if payload.MinRarity ~= nil and minR == nil then
-		return false, "Invalid rarity filter"
-	end
-	if payload.WeaponType ~= nil and wType == nil then
-		return false, "Invalid weapon filter"
-	end
-	if minR then
-		state.MinRarity = minR
-	end
-	if wType then
-		state.WeaponType = wType
+	local applied, applyError = ForgeRollRules.ApplyConfig(state, payload)
+	if not applied then
+		return false, applyError
 	end
 
 	if type(payload.Enabled) == "boolean" then
@@ -429,14 +453,16 @@ function ForgeRollService.ConfigureAutoRoll(player: Player, payload: any): (bool
 				return false, "Clear Floor 1 first"
 			end
 			local plotModel = getOwnedPlot(player)
-			if not plotModel then
+			local forge = getForgeModel(plotModel)
+			local anvil = forge and forge:FindFirstChild("AnvilInteraction")
+			if not plotModel or not isNearPart(player, if anvil and anvil:IsA("BasePart") then anvil else nil, MAX_AUTOROLL_FORGE_DIST) then
 				setAutoRollState(player, false)
 				return false, "Stand near your Open Forge to start Auto-Roll"
 			end
 			-- Guard: if an existing pedestal ALREADY satisfies the filter, highlight it instead of rolling over it!
 			local alreadyMatched = ForgeRollRules.MatchingSlots(profile)
 			if #alreadyMatched > 0 then
-				setAutoRollState(player, false)
+				setAutoRollState(player, false, "MATCH")
 				local matchedSet: { [number]: boolean } = {}
 				for _, s in ipairs(alreadyMatched) do
 					matchedSet[s] = true
@@ -451,7 +477,7 @@ function ForgeRollService.ConfigureAutoRoll(player: Player, payload: any): (bool
 			end
 			setAutoRollState(player, true)
 		else
-			setAutoRollState(player, false)
+			setAutoRollState(player, false, "MANUAL")
 		end
 	end
 
@@ -460,14 +486,9 @@ function ForgeRollService.ConfigureAutoRoll(player: Player, payload: any): (bool
 end
 
 local function isPlayerNearForge(player: Player, plotModel: Model): boolean
-	local char = player.Character
-	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	local forge = getForgeModel(plotModel)
 	local anvil = forge and forge:FindFirstChild("AnvilInteraction")
-	if not (hrp and hrp:IsA("BasePart") and anvil and anvil:IsA("BasePart")) then
-		return false
-	end
-	return (hrp.Position - anvil.Position).Magnitude <= MAX_AUTOROLL_FORGE_DIST
+	return isNearPart(player, if anvil and anvil:IsA("BasePart") then anvil else nil, MAX_AUTOROLL_FORGE_DIST)
 end
 
 local function bindForgeInteractions(forge: Model)
@@ -477,9 +498,16 @@ local function bindForgeInteractions(forge: Model)
 	local conns: { RBXScriptConnection } = {}
 	boundForgeModels[forge] = conns
 
+	-- Forges saved in the place file predate the lever: add it and swap the Anvil's prompt first.
+	local okUpgrade, upgradeError = pcall(PlotBuildings.EnsureOpenForge, forge)
+	if not okUpgrade then
+		warn("[ForgeRollService] Open Forge upgrade failed: " .. tostring(upgradeError))
+	end
+
 	local function connectDescendant(inst: Instance)
+		-- The Anvil's prompt and click open the Auto-Roll panel on the client; only the lever rolls here.
 		if inst:IsA("ProximityPrompt") then
-			if inst.Name == "AnvilRollPrompt" then
+			if inst.Name == "LeverRollPrompt" then
 				table.insert(conns, inst.Triggered:Connect(function(who: Player)
 					local plot = getOwnedPlot(who)
 					if plot and forge:IsDescendantOf(plot) then
@@ -498,19 +526,14 @@ local function bindForgeInteractions(forge: Model)
 					end
 				end))
 			end
-		elseif inst:IsA("ClickDetector") and inst.Name == "AnvilClickDetector" then
+		elseif inst:IsA("ClickDetector") and inst.Name == "LeverClickDetector" then
 			table.insert(conns, inst.MouseClick:Connect(function(who: Player)
 				local plot = getOwnedPlot(who)
 				if not (plot and forge:IsDescendantOf(plot)) then
 					return
 				end
-				local char = who.Character
-				local hrp = char and char:FindFirstChild("HumanoidRootPart")
 				local parentPart = inst.Parent
-				if not (hrp and hrp:IsA("BasePart") and parentPart and parentPart:IsA("BasePart")) then
-					return
-				end
-				if (hrp.Position - parentPart.Position).Magnitude > MAX_ANVIL_CLICK_DIST then
+				if not (parentPart and parentPart:IsA("BasePart") and isNearPart(who, parentPart, MAX_LEVER_DIST)) then
 					return
 				end
 				ForgeRollService.Reroll(who, false)
@@ -544,7 +567,12 @@ function ForgeRollService.Init(dependencies: Dependencies)
 	local buyRemote = ensureRemote(dependencies.ArtifactRemotes, "BuyPedestalArtifact")
 	local autoRemote = ensureRemote(dependencies.ArtifactRemotes, "SetAutoRollConfig")
 
+	-- Rolling is done at the Forge Lever: the remote (gamepad/touch fallbacks) needs the Master beside it.
 	rerollRemote.OnServerInvoke = function(player: Player)
+		local plotModel = getOwnedPlot(player)
+		if plotModel and not isNearPart(player, getLeverPart(getForgeModel(plotModel)), MAX_LEVER_DIST) then
+			return false, "Pull the Forge Lever at the front of the Open Forge", nil
+		end
 		return ForgeRollService.Reroll(player, false)
 	end
 	buyRemote.OnServerInvoke = function(player: Player, slotIndex: any)
@@ -580,7 +608,7 @@ function ForgeRollService.Init(dependencies: Dependencies)
 			local now = os.clock()
 			for player in pairs(autoRollActive) do
 				if player.Parent ~= Players or not ownsAutoRollPass(player) then
-					setAutoRollState(player, false)
+					setAutoRollState(player, false, "PASS")
 					continue
 				end
 				if now < (nextAutoRollAt[player] or 0) or now < (rollLockedUntil[player] or 0) then
@@ -588,7 +616,7 @@ function ForgeRollService.Init(dependencies: Dependencies)
 				end
 				local plotModel = getOwnedPlot(player)
 				if not plotModel or not isPlayerNearForge(player, plotModel) then
-					setAutoRollState(player, false)
+					setAutoRollState(player, false, "AWAY")
 					if player.Parent == Players then
 						d.SendToast(player, "Auto-Roll paused|Stepped away from the Open Forge", "INFO")
 					end
@@ -601,9 +629,28 @@ function ForgeRollService.Init(dependencies: Dependencies)
 				end
 
 				local profile = d.GetProfile(player)
+				local rollState = if profile then ForgeRollRules.EnsureState(profile) else nil
+				local rolls = (tonumber(player:GetAttribute("ForgeAutoRollRolls")) or 0) + 1
+				player:SetAttribute("ForgeAutoRollRolls", rolls)
+				if rollState then
+					local best = tonumber(player:GetAttribute("ForgeAutoRollBest")) or 0
+					for _, templateId in pairs(rollState.Slots) do
+						local seed = ArtifactCatalog.Seeds[templateId]
+						if seed and (seed.RarityTier or 1) > best then
+							best = seed.RarityTier or 1
+						end
+					end
+					player:SetAttribute("ForgeAutoRollBest", best)
+				end
 				local matched = if profile then ForgeRollRules.MatchingSlots(profile) else {}
+				local limit = if rollState then rollState.RollLimit or 0 else 0
+				if #matched == 0 and limit > 0 and rolls >= limit then
+					setAutoRollState(player, false, "LIMIT")
+					d.SendToast(player, string.format("Auto-Roll finished|%d rolls · no target this run", rolls), "INFO")
+					continue
+				end
 				if #matched > 0 and profile then
-					setAutoRollState(player, false)
+					setAutoRollState(player, false, "MATCH")
 					local matchedSet: { [number]: boolean } = {}
 					for _, s in ipairs(matched) do
 						matchedSet[s] = true
@@ -630,7 +677,7 @@ function ForgeRollService.Forget(player: Player)
 	rollLockedUntil[player] = nil
 	nextAutoRollAt[player] = nil
 	lastPassRecheck[player] = nil
-	setAutoRollState(player, false)
+	autoRollActive[player] = nil
 end
 
 _G.ForgeRollService = ForgeRollService

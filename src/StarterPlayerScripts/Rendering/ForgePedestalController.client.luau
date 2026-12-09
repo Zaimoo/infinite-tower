@@ -1722,7 +1722,82 @@ local function attachPedestal(pedestal: Model)
 	refreshPedestalVisual(state)
 end
 
--- Watch each Open Forge building for Anvil strike sparks/audio AND RollBatchSeq sequential rolls
+-- Forge Lever pull (LeverPullSeq, manual rerolls): the handle swings PullAngle degrees toward the Master
+-- about its hinge and springs back, the rune face throws sparks and the ember conduit to the gallery flares.
+-- Purely local: the server never moves the handle, so its rest pivot is cached on first use.
+local leverRestPivot: { [Model]: CFrame } = {}
+local leverPullToken: { [Model]: number } = {}
+
+local function flashPart(target: Instance?, peakTransparency: number, restTransparency: number, seconds: number)
+	if not (target and target:IsA("BasePart")) then
+		return
+	end
+	target.Transparency = peakTransparency
+	TweenService:Create(target, TweenInfo.new(seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Transparency = restTransparency,
+	}):Play()
+end
+
+local function playLeverPull(forge: Model)
+	local lever = forge:FindFirstChild("ForgeLever")
+	local handle = lever and lever:FindFirstChild("LeverHandle")
+	if not (handle and handle:IsA("Model")) then
+		return
+	end
+	local runeFace = lever:FindFirstChild("LeverRuneFace")
+	local owned = isOwnedByLocalPlayer(getPlotAncestor(forge))
+	pcall(function()
+		AudioManager.Play3D("ForgeHammer", handle:GetPivot().Position, 0.72)
+	end)
+	flashPart(lever:FindFirstChild("LeverConduit"), 0, 0.35, 0.9)
+	if UIFeel.ReducedMotion() then
+		return
+	end
+	local sparks = runeFace and runeFace:FindFirstChild("LeverSparks")
+	if sparks and sparks:IsA("ParticleEmitter") then
+		sparks:Emit(18)
+	end
+	if owned then
+		addShake(0.16, 0.12)
+	end
+
+	local rest = leverRestPivot[handle]
+	if not rest then
+		rest = handle:GetPivot()
+		leverRestPivot[handle] = rest
+		handle.Destroying:Once(function()
+			leverRestPivot[handle] = nil
+			leverPullToken[handle] = nil
+		end)
+	end
+	local token = (leverPullToken[handle] or 0) + 1
+	leverPullToken[handle] = token
+	local pullAngle = math.rad(tonumber(handle:GetAttribute("PullAngle")) or 75)
+	local DOWN, HOLD, UP = 0.14, 0.1, 0.5
+	task.spawn(function()
+		local started = os.clock()
+		while leverPullToken[handle] == token and handle.Parent do
+			local t = os.clock() - started
+			local angle: number
+			if t < DOWN then
+				local a = t / DOWN
+				angle = pullAngle * a * a
+			elseif t < DOWN + HOLD then
+				angle = pullAngle
+			elseif t < DOWN + HOLD + UP then
+				local a = (t - DOWN - HOLD) / UP
+				angle = pullAngle * (1 - TweenService:GetValue(a, Enum.EasingStyle.Back, Enum.EasingDirection.Out))
+			else
+				handle:PivotTo(rest :: CFrame)
+				break
+			end
+			handle:PivotTo((rest :: CFrame) * CFrame.Angles(angle, 0, 0))
+			RunService.Heartbeat:Wait()
+		end
+	end)
+end
+
+-- Watch each Open Forge building for lever pulls, Anvil (Auto-Roll) strikes AND RollBatchSeq sequential rolls
 local watchedForges: { [Instance]: { RBXScriptConnection } } = {}
 local function watchForgeBuilding(forge: Model)
 	if watchedForges[forge] then
@@ -1745,6 +1820,10 @@ local function watchForgeBuilding(forge: Model)
 				addShake(0.22, 0.16)
 			end
 		end
+	end))
+
+	table.insert(conns, forge:GetAttributeChangedSignal("LeverPullSeq"):Connect(function()
+		playLeverPull(forge)
 	end))
 
 	table.insert(conns, forge:GetAttributeChangedSignal("RollBatchSeq"):Connect(function()

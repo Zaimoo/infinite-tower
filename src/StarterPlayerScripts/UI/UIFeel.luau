@@ -588,14 +588,29 @@ end
 local WINDOW_IN = TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local WINDOW_OUT = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 
+local openTweens: { [UIScale]: Tween } = setmetatable({}, { __mode = "k" }) :: any
+
 function UIFeel.WindowIn(scale: UIScale, rest: number)
+	local previous = openTweens[scale]
+	if previous then previous:Cancel() end
 	if UIFeel.ReducedMotion() then
 		scale.Scale = rest
 		return
 	end
 	scale.Scale = rest * 0.94
-	TweenService:Create(scale, WINDOW_IN, { Scale = rest }):Play()
+	local tween = TweenService:Create(scale, WINDOW_IN, { Scale = rest })
+	openTweens[scale] = tween
+	tween:Play()
 	UIFeel.Sfx("WindowOpen", 1, 0.6)
+end
+
+-- Sets a window's resting scale, cutting short an open pop still on its way to an old target (a
+-- ScreenGui reports a stale size until its first layout after being enabled, so the first fit can be wrong).
+function UIFeel.SetWindowScale(scale: UIScale, rest: number)
+	local tween = openTweens[scale]
+	if tween and tween.PlaybackState == Enum.PlaybackState.Playing then tween:Cancel() end
+	openTweens[scale] = nil
+	scale.Scale = rest
 end
 
 -- Shrinks the window out, runs `done` (which hides or unmounts it), then puts the scale back so the

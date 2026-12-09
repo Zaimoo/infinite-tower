@@ -604,7 +604,7 @@ local function ForgeOddsModal(props: Props)
 					Size = UDim2.new(1, -24, 0, 18),
 					BackgroundTransparency = 1,
 					FontFace = T.Theme.Fonts.Body,
-					Text = "Anvil rerolls are FREE  ·  Every weapon drops at 1★  ·  Standard (60%, 1.00×) & Enhanced (40%, 1.20× stats, 1.30× Gold)",
+					Text = "Forge Lever rerolls are FREE  ·  Every weapon drops at 1★  ·  Standard (60%, 1.00×) & Enhanced (40%, 1.20× stats, 1.30× Gold)",
 					TextSize = 12,
 					TextColor3 = SUBTEXT,
 					TextXAlignment = Enum.TextXAlignment.Left,

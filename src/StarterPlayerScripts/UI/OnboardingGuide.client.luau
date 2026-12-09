@@ -379,7 +379,7 @@ local function modalControl(goal: any): (GuiObject?, boolean, string?)
 			if button then label = "Open the banner" end
 		end
 	elseif id == "Roll" then
-		-- Rolling and buying happen in 3D at the Open Forge Anvil & Pedestals, not inside the Smelter modal.
+		-- Rolling and buying happen in 3D at the Open Forge Lever & Pedestals, not inside the Smelter modal.
 		root = nil
 		button = nil
 	elseif id == "Equip" then
@@ -488,12 +488,6 @@ local HUD_BUTTONS: { [string]: { string } } = {
 	Upgrades = { "FortressRailButton" },
 	Hub = { "HubRailButton" },
 }
--- Per-lesson HUD buttons tried before the target's own: at the Forge, its dock's Upgrades opens the
--- tree at the pedestal branch.
-local LESSON_HUD_BUTTONS: { [string]: { string } } = {
-	Pedestal = { "ForgeHudUpgradesBtn", "FortressRailButton" },
-}
-
 -- Targets that live on a tower floor (the rest are on the plot or in the hub).
 local FLOOR_TARGETS: { [string]: boolean } = { Bank = true, Hub = true, Thief = true, NextFloor = true, RivalRelic = true, Rival = true }
 
@@ -505,13 +499,6 @@ local function ownPlot(): Instance?
 		end
 	end
 	return nil
-end
-
--- The Open Forge on the player's own plot.
-local function ownForge(): Instance?
-	local plot = ownPlot()
-	local buildings = plot and plot:FindFirstChild("PlotBuildings")
-	return buildings and buildings:FindFirstChild("Building_Blacksmith")
 end
 
 -- A pedestal's Buy prompt for a weapon the player can afford now (the server fills pedestals, and a
@@ -612,8 +599,8 @@ local function worldTarget(target: string, root: BasePart): (Vector3?, Instance?
 	local prompt: Instance? = nil
 	if target == "Blacksmith" then
 		if Store.Goal and Store.Goal.Id == "Roll" and Store.Goal.Action ~= "Sell weapons" then
-			-- A pedestal with a weapon the player can afford; otherwise the Anvil, for a free reroll.
-			prompt = affordablePedestalPrompt(building) or building:FindFirstChild("AnvilRollPrompt", true)
+			-- A pedestal with a weapon the player can afford; otherwise the Forge Lever, for a free reroll.
+			prompt = affordablePedestalPrompt(building) or building:FindFirstChild("LeverRollPrompt", true)
 		else
 			prompt = building:FindFirstChild("BlacksmithPrompt", true)
 		end
@@ -901,10 +888,6 @@ local function refresh()
 			if visual and visual.RootPart and visual.RootPart.Parent and (visual.RootPart.Position - root.Position).Magnitude > 35 then
 				position = visual.RootPart.Position + Vector3.new(0, 8, 0)
 			end
-		elseif goal.Id == "Roll" and goal.Target == "Blacksmith" and goal.Action ~= "Sell weapons" and Store.PlayerFloorId == 0 and control(playerGui, "ForgeHudRerollBtn")
-			and not affordablePedestalPrompt(ownForge()) then
-			-- At the Forge with nothing affordable on the pedestals: the dock's free reroll.
-			object, stepLabel = control(playerGui, "ForgeHudRerollBtn"), "Reroll (free)"
 		elseif target and (Store.PlayerFloorId == 0 or FLOOR_TARGETS[target]) then
 			position, model = worldTarget(target, root)
 			if target == "Tower" and position and (position - root.Position).Magnitude > 80 then position, model = nil, nil end
@@ -913,7 +896,7 @@ local function refresh()
 				if object then position, model = nil, nil end
 			end
 			if not position and not object then
-				for _, name in LESSON_HUD_BUTTONS[goal.Id] or HUD_BUTTONS[target] or {} do
+				for _, name in HUD_BUTTONS[target] or {} do
 					object = control(playerGui, name)
 					if object then break end
 				end

@@ -1491,6 +1491,97 @@ local PEDESTAL_OFFSETS: { Vector3 } = {
 	V(15.0, 0, -3.4),  -- Pedestal 6 (fp_5, back-right)
 }
 
+--============================================================================
+-- FORGE LEVER (`ForgeLever` at X = +7.25, Z = +11.4 of the Open Forge): the free manual reroll.
+-- Front edge of the terrace, centred on the pedestal gallery, so the Master faces the pedestals
+-- while pulling. `LeverHandle` pivots about `LeverHinge`; the client swings it
+-- (ForgePedestalController) on `LeverPullSeq`. The ember conduit runs to the gallery.
+-- Also called by UpgradeOpenForge on forges built before the lever existed.
+--============================================================================
+function Arch.BuildForgeLever(model: Instance, centerCF: CFrame): Model
+	local stoneAshlar = Color3.fromRGB(104, 109, 122)
+	local obsidianPad = Color3.fromRGB(26, 22, 34)
+	local woodTimber = Color3.fromRGB(74, 50, 33)
+	local ironDark = Color3.fromRGB(38, 41, 48)
+	local steelSilver = Color3.fromRGB(162, 170, 184)
+	local bronzeTrim = Color3.fromRGB(186, 138, 68)
+	local emberOrange = Color3.fromRGB(255, 122, 26)
+
+	local lx, lz = 7.25, 11.4
+	local lever = Instance.new("Model")
+	lever.Name = "ForgeLever"
+
+	part(lever, "LeverPlinth", V(3.0, 0.7, 2.2), centerCF * CFrame.new(lx, 0.88, lz), stoneAshlar, Enum.Material.Slate, true)
+	part(lever, "LeverHousing", V(1.9, 1.8, 1.3), centerCF * CFrame.new(lx, 2.13, lz), ironDark, Enum.Material.Metal, true)
+	part(lever, "LeverBandLow", V(2.05, 0.18, 1.45), centerCF * CFrame.new(lx, 1.42, lz), bronzeTrim, Enum.Material.Metal, false)
+	part(lever, "LeverBandTop", V(2.05, 0.2, 1.45), centerCF * CFrame.new(lx, 3.0, lz), bronzeTrim, Enum.Material.Metal, false)
+	part(lever, "LeverSlot", V(0.42, 0.06, 1.05), centerCF * CFrame.new(lx, 3.13, lz), obsidianPad, Enum.Material.SmoothPlastic, false)
+	local runeFace = part(lever, "LeverRuneFace", V(1.1, 0.8, 0.06), centerCF * CFrame.new(lx, 2.15, lz + 0.67), emberOrange, Enum.Material.Neon, false)
+	part(lever, "LeverRuneInset", V(0.8, 0.5, 0.08), centerCF * CFrame.new(lx, 2.15, lz + 0.68), ironDark, Enum.Material.Metal, false)
+	cylinder(lever, "LeverAxle", 0.2, 2.3, centerCF * CFrame.new(lx, 3.1, lz) * CFrame.Angles(0, 0, -math.pi / 2), steelSilver, Enum.Material.Metal, false)
+	local conduit = part(lever, "LeverConduit", V(0.3, 0.04, 2.1), centerCF * CFrame.new(lx, 0.55, lz - 2.15), emberOrange, Enum.Material.Neon, false)
+	conduit.Transparency = 0.35
+
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Name = "LeverSparks"
+	sparks.Texture = "rbxassetid://243660364"
+	sparks.Color = ColorSequence.new(Color3.fromRGB(255, 240, 130), emberOrange)
+	sparks.LightEmission = 1
+	sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 0.05) })
+	sparks.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) })
+	sparks.Lifetime = NumberRange.new(0.3, 0.55)
+	sparks.Rate = 0
+	sparks.Speed = NumberRange.new(8, 16)
+	sparks.SpreadAngle = Vector2.new(60, 60)
+	sparks.Acceleration = V(0, -30, 0)
+	sparks.Parent = runeFace
+
+	-- Handle: rests leaning back toward the pedestals; a pull swings it PullAngle degrees toward the Master.
+	local hingeCF = centerCF * CFrame.new(lx, 3.1, lz)
+	local restCF = hingeCF * CFrame.Angles(math.rad(-25), 0, 0)
+	local handle = Instance.new("Model")
+	handle.Name = "LeverHandle"
+	handle:SetAttribute("PullAngle", 75)
+	handle.Parent = lever
+	local hinge = part(handle, "LeverHinge", V(0.2, 0.2, 0.2), hingeCF, steelSilver, Enum.Material.Metal, false)
+	hinge.Transparency = 1
+	part(handle, "LeverArm", V(0.28, 3.3, 0.28), restCF * CFrame.new(0, 1.65, 0), ironDark, Enum.Material.Metal, false)
+	cylinder(handle, "LeverCollar", 0.24, 0.3, restCF * CFrame.new(0, 0.35, 0), bronzeTrim, Enum.Material.Metal, false)
+	cylinder(handle, "LeverGrip", 0.22, 0.9, restCF * CFrame.new(0, 3.0, 0), woodTimber, Enum.Material.Wood, false)
+	local knob = sphere(handle, "LeverKnob", 0.62, restCF * CFrame.new(0, 3.6, 0), emberOrange, Enum.Material.Neon)
+	pointLight(knob, emberOrange, 1.4, 9, false)
+	handle.PrimaryPart = hinge
+	handle.WorldPivot = hingeCF
+
+	-- Prompt anchor + click hitbox (the server binds both to the free reroll).
+	local leverInteract = part(lever, "LeverInteraction", V(2, 2, 2), centerCF * CFrame.new(lx, 3.0, lz), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, false)
+	leverInteract.Transparency = 1
+	local leverClickBox = part(lever, "LeverClickBox", V(3.2, 5.6, 2.8), centerCF * CFrame.new(lx, 3.3, lz), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, false)
+	leverClickBox.Transparency = 1
+	leverClickBox.CanQuery = true
+	local leverClick = Instance.new("ClickDetector")
+	leverClick.Name = "LeverClickDetector"
+	leverClick.MaxActivationDistance = 24
+	leverClick.Parent = leverClickBox
+	lever.Parent = model -- last, so a lever added to a live forge replicates whole
+	return lever
+end
+
+-- Adds what newer Open Forge builds have to a forge built earlier (plots reused from the place file
+-- or an older session): the Forge Lever. Idempotent. The forge's centre is recovered from the Anvil's
+-- interaction part, which every build places at (-11.5, 4.6, 5.2).
+function Arch.UpgradeOpenForge(forge: Instance): boolean
+	if forge:FindFirstChild("ForgeLever") then
+		return false
+	end
+	local anvil = forge:FindFirstChild("AnvilInteraction")
+	if not (anvil and anvil:IsA("BasePart")) then
+		return false
+	end
+	Arch.BuildForgeLever(forge, anvil.CFrame * CFrame.new(11.5, -4.6, -5.2))
+	return true
+end
+
 function Arch.BuildBlacksmith(folder: Instance, centerCF: CFrame): Part
 	local model = Instance.new("Model")
 	model.Name = "Building_Blacksmith"
@@ -1769,7 +1860,7 @@ function Arch.BuildBlacksmith(folder: Instance, centerCF: CFrame): Part
 	})
 	strikeBurst.Parent = anvilSparkAnchor
 
-	-- Anvil Prompt Anchor + Direct Click Hitbox (both trigger free Forge rerolls!)
+	-- Anvil Prompt Anchor + Direct Click Hitbox (both open the Auto-Roll panel on the client)
 	local anvilInteract = part(model, "AnvilInteraction", V(2, 2, 2), centerCF * CFrame.new(-11.5, 4.6, 5.2), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, false)
 	anvilInteract.Transparency = 1
 
@@ -1780,6 +1871,8 @@ function Arch.BuildBlacksmith(folder: Instance, centerCF: CFrame): Part
 	clickDetector.Name = "AnvilClickDetector"
 	clickDetector.MaxActivationDistance = 24
 	clickDetector.Parent = anvilClickBox
+
+	Arch.BuildForgeLever(model, centerCF)
 
 	-- PrimaryRoot + Smelter FacilityInteraction (`BlacksmithPrompt` opens Smelter Artifacts & Upgrade UI)
 	local interactionPart = finalizeFacilityModel(model, centerCF, V(38, 1.0, 28), V(-10.5, 4.2, -5.0))

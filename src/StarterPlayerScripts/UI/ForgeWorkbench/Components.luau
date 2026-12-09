@@ -836,7 +836,7 @@ function C.InventoryGrid(props: GridProps)
 			[React.Change.AbsoluteWindowSize] = observe,
 		}, children),
 		Empty = if #props.Items == 0 then e(C.Text, {
-			Text = if next(props.Snapshot.Artifacts) == nil then "No artifacts yet. Strike the Anvil and buy from a pedestal in the Open Forge!" else "No matching artifacts. Clear your filters to see all owned weapons.",
+			Text = if next(props.Snapshot.Artifacts) == nil then "No artifacts yet. Pull the Forge Lever and buy from a pedestal in the Open Forge!" else "No matching artifacts. Clear your filters to see all owned weapons.",
 			Size = UDim2.new(1, -20, 0, 100),
 			Position = UDim2.fromOffset(8, 12),
 		}) else nil,
