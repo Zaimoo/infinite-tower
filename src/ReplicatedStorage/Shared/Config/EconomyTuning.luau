@@ -43,7 +43,7 @@ EconomyTuning.Keys = table.freeze({
 	RestedXpMinutesPerDay = table.freeze({ Default = 30, Min = 0, Max = 240, Step = 8, Scope = "Player", Note = "Rested minutes per UTC day away" }),
 	RestedXpCapMinutes = table.freeze({ Default = 90, Min = 0, Max = 600, Step = 8, Scope = "Player", Note = "Rested minutes banked at most" }),
 	-- Step 9 (E3): Gems move from kills into first clears and quests; relic Gold inflation is compressed.
-	GemReanchor = table.freeze({ Default = false, Step = 9, Scope = "Global", Note = "Re-anchored kill Gems, relic payouts, first-clear and quest Gems" }),
+	GemReanchor = table.freeze({ Default = false, Step = 9, Scope = "Global", Note = "Re-anchored relic payouts, first-clear and quest Gems (kill Gems unchanged)" }),
 	-- Step 9 follow-up: multiplies the per-biome relic Gem scale (RelicConfig.ReanchorGemScaleByBiome) while GemReanchor
 	-- is on. 1 = the table as designed; 0 turns the scale off (plain re-anchored relic Gems).
 	ReanchorGemScale = table.freeze({ Default = 1, Min = 0, Max = 5, Step = 9, Scope = "Global", Note = "Multiplier on the per-biome re-anchored relic Gem scale" }),
