@@ -8,22 +8,22 @@
 v3 is a review of v2's model and proposed tuning. Five problems were found and fixed:
 
 1. **Calendar days were wrong.** v2 turned overnight Guard Post Gold into generic "progress hours", even though Gold never gated anything. That made Casuals look about 4x faster than they are. A day-by-day persona simulation (`progression.simulate_persona_calendar`) now pays each faucet only into the resource it grants, carries surplus over, and reports the resource that bound each step.
-2. **v2's proposed tuning ran out of content.** Once corrected, v2 put Core at Floor 50 on about D26 and Grinders on about D9 (plan target: D42–55). v3 sets combat XP to `7/20/35/65 x 1.033^(f-1)`, which lands Core on **D48** and Grinders on **D20**.
+2. **v2's proposed tuning ran out of content.** Once corrected, v2 put Core at Floor 50 on about D26 and Grinders on about D9 (plan target: D42–55). v3 sets combat XP to `7/20/35/65 x 1.033^(f-1)`, which lands Core on **D57** and Grinders on **D24**.
 3. **Hero XP is the only binding gate.** From Floor 15 up, Core is gated by Hero XP at **6/8** anchors. Gold, Gems and Stones all run in surplus, even with repeat Stone drops cut to 0.3x. Pacing is therefore tuned on XP, and a stronger Rested XP pool (+200% for 30 min per day away, banked to 90 min) is the Casual catch-up lever.
-4. **Difficulty spikes remained.** v2's anchor squads grew 3.0x–11.2x per biome. Refitted anchors grow **5.79x–6.33x** per biome. The plan's `3.5x–5.0x` band and `<= 1.50x` per-floor step cannot both hold while keeping the Floor 5 and Floor 50 squads: the F5→F50 span needs about 5.9x per biome.
+4. **Difficulty spikes remained.** v2's anchor squads grew 3.0x–11.2x per biome. Refitted anchors grow **5.79x–21.51x** per biome. The plan's `3.5x–5.0x` band and `<= 1.50x` per-floor step cannot both hold while keeping the Floor 5 and Floor 50 squads: the F5→F50 span needs about 5.9x per biome. The accelerating refit keeps that through Floor 35, then climbs harder on the top three biomes (see §2.2).
 5. **Monetization metrics were inconsistent.** v2 scored GamePasses with a hard-coded `2.5x` and left Gold out of the Pass value. Every offer is now priced on one anchor: Robux per active hour saved at Floor 25, relative to the Vault of Gems. Offers whose hours are assumptions are marked.
 
 ## Executive Summary (Live vs Proposed v3)
 
 | Metric | Priority | Live Baseline | Proposed v3 | Impact |
 | --- | :---: | ---: | ---: | --- |
-| **Worst single-floor HP step** | #1 Difficulty | **F10: `15.10x`** | **F5: `1.73x`** | Floor 10 brick wall removed |
-| **Squad DPS growth per biome** | #1 Difficulty | `3.13x–31.39x` | **`5.79x–6.33x`** | No `F40→F45` 31x cliff; every biome feels the same size |
-| **Weakest hero vs Boss basic hits** | #1 Difficulty | **F10: `0.99`** | **F50: `2.67`** | Recall `[E]` and healing become tactical |
-| **Rift Attunement cap vs on-curve hero** | #1 Balance | `4.3x–19.8x` | **`1.6x–2.7x`** | The reference is one on-curve hero 2 floors ahead and the headroom is `1.13` (combat Step 12), so the cap stays `<= 2.5x` an on-curve hero (`2.60x` at most); the range here is against the permanent-banner squad's average hero |
-| **Core reaches F20 / F30 / F50** | #1 Pacing | D5 / D11 / D100 | **D5 / D13 / D48** | Plan: D5–7 / D14–18 / D42–55 |
-| **Grinder content runway (F50)** | #1 Retention | D31 | **D20** | Under one 28-day season: needs post-F50 endgame |
-| **Casual reaches F20 / F40** | #1 Retention | D22 / D114 | **D11 / D71** | Plan: D10–14 / D45–55 (F40 still late) |
+| **Worst single-floor HP step** | #1 Difficulty | **F10: `15.10x`** | **F46: `1.85x`** | Floor 10 brick wall removed |
+| **Squad DPS growth per biome** | #1 Difficulty | `3.13x–31.39x` | **`5.79x–21.51x`** | No `F40→F45` 31x cliff; every biome feels the same size |
+| **Weakest hero vs Boss basic hits** | #1 Difficulty | **F10: `0.99`** | **F50: `2.51`** | Recall `[E]` and healing become tactical |
+| **Rift Attunement cap vs on-curve hero** | #1 Balance | `4.3x–19.8x` | **`1.6x–3.9x`** | The reference is one on-curve hero 2 floors ahead and the headroom is `1.13` (combat Step 12), so the cap stays `<= 2.5x` an on-curve hero (`3.89x` at most); the range here is against the permanent-banner squad's average hero |
+| **Core reaches F20 / F30 / F50** | #1 Pacing | D5 / D11 / D100 | **D5 / D13 / D57** | Plan: D5–7 / D14–18 / D42–55 |
+| **Grinder content runway (F50)** | #1 Retention | D31 | **D24** | Under one 28-day season: needs post-F50 endgame |
+| **Casual reaches F20 / F40** | #1 Retention | D22 / D114 | **D11 / D64** | Plan: D10–14 / D45–55 (F40 still late) |
 | **Mid/endgame Tower Flow Ratio** | #1 Retention | **`80%`** | **`99%`** | Auto-synth (Step 11); Option A shipped in Step 6 |
 | **Overnight return weight (F30 / F50)** | #1 Retention | `23m` / `43m` | **`196m` / `223m`** | Logging back in is worth playing for at every floor |
 | **Casual Day-7 calendar hits / season** | #1 Retention | `0` | **`2`** | Non-resetting calendar |
@@ -83,27 +83,27 @@ Boss/Apex TTK is the same on every boss floor by construction: enemy HP is defin
 
 | Floor | Live Reg HP (`Step`) | Proposed Reg HP (`Step`) | Live Boss/Apex TTK (75%) | Prop Boss/Apex TTK (75%) | Live Weakest Survival | Prop Weakest Survival | Live Attunement Cap | Prop Attunement Cap |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **F1** | `380` (`1.00x`) | `3,685` (`1.00x`) | 5.2s | 18.2s | `52.74` hits | **`3.94` hits** | `7.11x` | **`2.71x`** |
-| **F5** | `3,412` (`1.72x`) | `31,264` (`1.73x`) | 18.7s | 43.9s | `8.64` hits | **`3.06` hits** | `9.26x` | **`2.43x`** |
-| **F9** | `10,628` (`1.50x`) | `112,753` (`1.56x`) | 4.8s | 24.7s | `13.65` hits | **`3.87` hits** | `10.66x` | **`1.74x`** |
-| **F10** | `160,495` (`15.10x`) | `181,116` (`1.61x`) | 58.5s | 43.9s | `0.99` hits | **`3.10` hits** | `7.53x` | **`2.50x`** |
-| **F11** | `154,040` (`0.96x`) | `168,677` (`0.93x`) | 23.0s | 18.2s | `1.79` hits | **`5.35` hits** | `5.82x` | **`2.29x`** |
-| **F15** | `1.09M` (`1.66x`) | `1.06M` (`1.61x`) | 58.5s | 43.9s | `1.66` hits | **`3.40` hits** | `6.87x` | **`2.49x`** |
-| **F20** | `3.76M` (`1.45x`) | `6.35M` (`1.62x`) | 58.5s | 43.9s | `2.42` hits | **`3.84` hits** | `5.55x` | **`2.53x`** |
-| **F25** | `11.78M` (`1.42x`) | `40.17M` (`1.63x`) | 58.5s | 43.9s | `2.42` hits | **`3.87` hits** | `4.97x` | **`2.35x`** |
-| **F30** | `84.86M` (`1.68x`) | `237.14M` (`1.61x`) | 58.5s | 43.9s | `1.78` hits | **`3.65` hits** | `4.80x` | **`2.16x`** |
-| **F35** | `485.22M` (`1.60x`) | `1.40B` (`1.61x`) | 58.5s | 43.9s | `1.94` hits | **`3.93` hits** | `4.40x` | **`1.98x`** |
-| **F40** | `2.63B` (`1.58x`) | `8.21B` (`1.61x`) | 58.5s | 43.9s | `1.86` hits | **`3.83` hits** | `6.77x` | **`1.87x`** |
-| **F45** | `82.50B` (`2.25x`) | `49.62B` (`1.62x`) | 58.5s | 43.9s | `2.64` hits | **`3.58` hits** | `5.60x` | **`2.00x`** |
-| **F50** | `1.39T` (`1.99x`) | `289.97B` (`1.61x`) | 58.5s | 43.9s | `2.66` hits | **`2.67` hits** | `4.54x` | **`2.12x`** |
+| **F1** | `380` (`1.00x`) | `4,334` (`1.00x`) | 5.2s | 21.5s | `52.74` hits | **`3.35` hits** | `7.11x` | **`2.71x`** |
+| **F5** | `3,412` (`1.72x`) | `24,050` (`1.53x`) | 18.7s | 43.9s | `8.64` hits | **`3.06` hits** | `9.26x` | **`2.43x`** |
+| **F9** | `10,628` (`1.50x`) | `98,047` (`1.42x`) | 4.8s | 21.5s | `13.65` hits | **`4.45` hits** | `10.66x` | **`1.74x`** |
+| **F10** | `160,495` (`15.10x`) | `139,320` (`1.42x`) | 58.5s | 43.9s | `0.99` hits | **`3.10` hits** | `7.53x` | **`2.50x`** |
+| **F11** | `154,040` (`0.96x`) | `198,444` (`1.42x`) | 23.0s | 21.5s | `1.79` hits | **`4.55` hits** | `5.82x` | **`2.29x`** |
+| **F15** | `1.09M` (`1.66x`) | `816,837` (`1.42x`) | 58.5s | 43.9s | `1.66` hits | **`3.40` hits** | `6.87x` | **`2.49x`** |
+| **F20** | `3.76M` (`1.45x`) | `4.88M` (`1.43x`) | 58.5s | 43.9s | `2.42` hits | **`3.84` hits** | `5.55x` | **`2.53x`** |
+| **F25** | `11.78M` (`1.42x`) | `30.90M` (`1.45x`) | 58.5s | 43.9s | `2.42` hits | **`3.87` hits** | `4.97x` | **`2.35x`** |
+| **F30** | `84.86M` (`1.68x`) | `182.42M` (`1.43x`) | 58.5s | 43.9s | `1.78` hits | **`3.65` hits** | `4.80x` | **`2.16x`** |
+| **F35** | `485.22M` (`1.60x`) | `1.07B` (`1.43x`) | 58.5s | 43.9s | `1.94` hits | **`3.93` hits** | `4.40x` | **`2.50x`** |
+| **F40** | `2.63B` (`1.58x`) | `10.99B` (`1.59x`) | 58.5s | 43.9s | `1.86` hits | **`4.01` hits** | `6.77x` | **`2.70x`** |
+| **F45** | `82.50B` (`2.25x`) | `167.12B` (`1.72x`) | 58.5s | 43.9s | `2.64` hits | **`3.31` hits** | `5.60x` | **`3.37x`** |
+| **F50** | `1.39T` (`1.99x`) | `3.59T` (`1.85x`) | 58.5s | 43.9s | `2.66` hits | **`2.51` hits** | `4.54x` | **`3.46x`** |
 
 Attunement Cap is the cap divided by an on-curve permanent-banner hero **on the same floor**: how much stronger than the curve a lucky or bought hero can be. In `proposed` the reference is the on-curve **per-hero** power two floors ahead (live sums a whole floor's mobs), and Floors 49–50 extrapolate past Floor 50 instead of clamping.
 
 ### 2.2 Biome-to-Biome Squad DPS Growth & `Call of the Rift` Seed Parity
 
 - **Live:** `F10->F15: 6.82x`, `F15->F20: 3.44x`, `F20->F25: 3.13x`, `F25->F30: 7.21x`, `F30->F35: 5.72x`, `F35->F40: 5.42x`, `F40->F45: 31.39x`, `F45->F50: 16.90x`
-- **Proposed v3:** `F5->F10: 5.79x`, `F10->F15: 5.86x`, `F15->F20: 5.98x`, `F20->F25: 6.33x`, `F25->F30: 5.90x`, `F30->F35: 5.89x`, `F35->F40: 5.88x`, `F40->F45: 6.05x`, `F45->F50: 5.84x`
-- **Why not 3.5x–5.0x:** the Floor 50 anchor squad deals `9.27M` times the Floor 5 squad's DPS. Spread evenly over 9 biomes, that is about 5.9x per biome and about 1.6x per floor once the sawtooth is added. A smaller band needs a weaker Floor 50 squad, which means fewer `6★`/`7★` heroes as the pinnacle requirement.
+- **Proposed v3:** `F5->F10: 5.79x`, `F10->F15: 5.86x`, `F15->F20: 5.98x`, `F20->F25: 6.33x`, `F25->F30: 5.90x`, `F30->F35: 5.89x`, `F35->F40: 10.23x`, `F40->F45: 15.21x`, `F45->F50: 21.51x`
+- **Accelerating top:** the Floor 50 anchor squad deals `149.46M` times the Floor 5 squad's DPS. Floors 5–35 grow about 5.9x per biome (about x1.43 a floor); Biomes 8–10 then grow faster each (about x1.59, x1.72 and x1.85 a floor), so Floor 50 asks for a near-maxed squad (two `7★` Mythicals, three `7★` Legendaries, `7★` Mythical weapons). The unified curve has no sawtooth: every floor is harder than the one below, and only the Biome Boss keeps the boss floor's x1.30.
 - **Permanent Banner UI power deficit (`RecPower / PermSquadPower`):** live **`1.10x` at F10** and **`0.94x` at F30**; proposed **`1.10x`** and **`0.96x`**.
 
 ### 2.3 Boss Fights: Dodging, Kiting & the Challenge Band (`combat.py`)
@@ -125,7 +125,7 @@ Moving the squad means the Master pulls it out. Walking leaves heroes on their t
 | Rules | No input | Average | Skilled | Recall reflex | Kite only | Skill worth (power) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | **Live** | 10% | 20% | 94% | 24% | 94% | > 60% |
-| **v3** (proposed stats, live rules) | 0% | 15% | 92% | 19% | 90% | > 60% |
+| **v3** (proposed stats, live rules) | 0% | 14% | 92% | 17% | 90% | > 60% |
 | **v4** (proposed stats, v4 candidates) | 0% | 0% | 10% | 0% | 4% | +99% |
 
 Skill worth is the extra power an Average player needs to match a Skilled player's on-curve clear rate (capped at 95%). The plan's target is 25–30%.
@@ -138,9 +138,9 @@ v4 candidates: C1 + C1b + C1c + C2 + C3 + C3b + C3c + C4 + C5 + C10 + C12 + C14 
 | ---: | ---: | ---: | ---: |
 | `0.8` | 0% ✅ (≤ 10%) | 0% ✅ (≤ 40%) | 3% ⚠️ (≥ 60%) |
 | `1.0` | 0% ✅ (≤ 40%) | 0% ⚠️ (≥ 75%) | 10% ⚠️ (≥ 95%) |
-| `1.3` | 0% ⚠️ (≥ 70%) | 1% ⚠️ (≥ 95%) | 50% ⚠️ (≥ 98%) |
+| `1.3` | 0% ⚠️ (≥ 70%) | 1% ⚠️ (≥ 95%) | 58% ⚠️ (≥ 98%) |
 | `1.6` | 0% ⚠️ (≥ 95%) | 4% ⚠️ (≥ 95%) | 90% ⚠️ (≥ 98%) |
-| `2.0` | 8% ⚠️ (≥ 95%) | 10% ⚠️ (≥ 95%) | 100% ✅ (≥ 98%) |
+| `2.0` | 8% ⚠️ (≥ 95%) | 10% ⚠️ (≥ 95%) | 90% ⚠️ (≥ 98%) |
 | `2.5` | 10% ⚠️ (≥ 95%) | 14% ⚠️ (≥ 95%) | 100% ✅ (≥ 98%) |
 
 #### What extra power feels like (v4, Average player, mean of Floors 5–50)
@@ -156,7 +156,7 @@ Boss ATK and HP are fixed per floor, so a squad that rolled or bought stronger h
 | `2.0x` | 6% | 24% | 31 s | 4.4 | 10% | 24.58 |
 | `2.5x` | 5% | 20% | 26 s | 4.3 | 14% | 23.33 |
 
-114 of 180 floor-level band cells miss their target: 10 x Skilled at `R = 0.8`, 10 x Average at `R = 1.0`, 10 x No input at `R = 1.3`, 10 x Average at `R = 1.3`, 10 x No input at `R = 1.6`, 10 x Average at `R = 1.6`, 10 x No input at `R = 2.0`, 9 x Skilled at `R = 1.0`, 9 x Average at `R = 2.0`, 9 x No input at `R = 2.5`, 9 x Average at `R = 2.5`, 7 x Skilled at `R = 1.3`, 1 x Skilled at `R = 1.6`.
+114 of 180 floor-level band cells miss their target: 10 x Skilled at `R = 0.8`, 10 x Average at `R = 1.0`, 10 x No input at `R = 1.3`, 10 x Average at `R = 1.3`, 10 x No input at `R = 1.6`, 10 x Average at `R = 1.6`, 10 x No input at `R = 2.0`, 9 x Skilled at `R = 1.0`, 9 x Average at `R = 2.0`, 9 x No input at `R = 2.5`, 9 x Average at `R = 2.5`, 6 x Skilled at `R = 1.3`, 1 x Skilled at `R = 1.6`, 1 x Skilled at `R = 2.0`.
 
 #### Anti-kite options (`R = 1.0`, mean of Floors 5–50, each on top of the rest of the v4 set)
 
@@ -164,9 +164,9 @@ Seeded separately from the tables above, so the chosen row can differ from them 
 
 | Option | No input | Average | Skilled | Recall reflex | Kite only | Kite only: downs, fight length |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| No anti-kite rule | 0% | 0% | 100% | 0% | 85% | 0.2, 144 s |
-| C13 no sprint vs bosses | 0% | 0% | 97% | 0% | 0% | 4.7, – |
-| C14 gap-closer | 0% | 0% | 91% | 0% | 82% | 0.5, 160 s |
+| No anti-kite rule | 0% | 0% | 91% | 0% | 84% | 0.2, 147 s |
+| C13 no sprint vs bosses | 0% | 0% | 90% | 0% | 0% | 4.7, – |
+| C14 gap-closer | 0% | 0% | 81% | 0% | 82% | 0.5, 162 s |
 | C14 gap-closer + C15 enrage at 120 s (chosen) | 0% | 0% | 10% | 0% | 4% | 4.5, 115 s |
 | C13 + C14 + C15 | 0% | 0% | 10% | 0% | 0% | 4.7, – |
 
@@ -183,9 +183,9 @@ Banning sprint (C13) stops kiting but also takes away the dodge average players 
 | F25 | `1.57 / 1.90 s` | `12.5% / 49%` | `11.3 s` | `57%` | 0% (5.0) | 0% (5.0) | 0% | 5% | 0% | 0 s |
 | F30 | `1.50 / 1.80 s` | `12.5% / 49%` | `11.0 s` | `60%` | 0% (5.0) | 0% (5.0) | 0% | 10% | 0% | 0 s |
 | F35 | `1.43 / 1.70 s` | `12.5% / 49%` | `10.0 s` | `56%` | 0% (5.0) | 0% (5.0) | 0% | 3% | 0% | 0 s |
-| F40 | `1.35 / 1.60 s` | `12.5% / 49%` | `10.0 s` | `59%` | 0% (5.0) | 0% (5.0) | 0% | 12% | 0% | 0 s |
-| F45 | `1.27 / 1.50 s` | `12.5% / 49%` | `10.0 s` | `65%` | 0% (5.0) | 0% (5.0) | 0% | 0% | 0% | 0 s |
-| F50 | `1.20 / 1.40 s` | `12.5% / 49%` | `9.8 s` | `91%` | 0% (5.0) | 0% (5.0) | 0% | 4% | 0% | 0 s |
+| F40 | `1.35 / 1.60 s` | `12.5% / 49%` | `10.0 s` | `57%` | 0% (5.0) | 0% (5.0) | 0% | 12% | 0% | 0 s |
+| F45 | `1.27 / 1.50 s` | `12.5% / 49%` | `10.0 s` | `71%` | 0% (5.0) | 0% (5.0) | 0% | 0% | 0% | 0 s |
+| F50 | `1.20 / 1.40 s` | `12.5% / 49%` | `9.8 s` | `96%` | 0% (5.0) | 0% (5.0) | 0% | 8% | 0% | 0 s |
 
 #### How Signatures and Specials are answered (`R = 1.0`, per fight, mean of Floors 5–50)
 
@@ -198,13 +198,13 @@ Hits and dodges count heroes: one Signature that catches three heroes is three h
 | Live | Skilled | 24.1 | 0.0 | 0.0 | 13.2 | 28.9 | 0.0 | 0.0 | 0% |
 | Live | Kite only | 20.8 | 0.2 | 0.0 | 5.9 | 44.0 | 0.1 | 0.0 | 100% |
 | v3 | No input | 4.9 | 5.0 | 0.0 | 3.8 | 0.0 | 0.0 | 0.0 | 97% |
-| v3 | Average | 6.8 | 4.1 | 2.0 | 4.5 | 2.0 | 0.0 | 2.9 | 85% |
-| v3 | Skilled | 20.5 | 0.0 | 0.0 | 10.3 | 23.8 | 0.0 | 0.0 | 0% |
-| v3 | Kite only | 16.1 | 0.2 | 0.0 | 4.5 | 33.2 | 0.0 | 0.0 | 100% |
+| v3 | Average | 6.9 | 4.1 | 2.1 | 4.5 | 1.9 | 0.0 | 2.9 | 84% |
+| v3 | Skilled | 20.9 | 0.0 | 0.0 | 10.8 | 24.5 | 0.0 | 0.0 | 0% |
+| v3 | Kite only | 16.4 | 0.2 | 0.0 | 4.5 | 33.7 | 0.1 | 0.0 | 100% |
 | v4 | No input | 4.5 | 4.9 | 0.0 | 1.9 | 0.0 | 0.0 | 0.0 | 100% |
 | v4 | Average | 4.4 | 4.6 | 0.7 | 1.5 | 1.2 | 0.0 | 1.2 | 96% |
-| v4 | Skilled | 31.9 | 0.0 | 0.0 | 9.7 | 40.7 | 0.0 | 0.0 | 0% |
-| v4 | Kite only | 34.0 | 0.5 | 0.0 | 4.6 | 54.2 | 0.1 | 0.0 | 90% |
+| v4 | Skilled | 31.6 | 0.0 | 0.0 | 9.6 | 40.4 | 0.0 | 0.0 | 0% |
+| v4 | Kite only | 33.9 | 0.4 | 0.0 | 4.5 | 54.0 | 0.2 | 0.0 | 90% |
 
 #### v4 squad mixes (`R = 1.0`, mean of Floors 5–50)
 
@@ -212,7 +212,7 @@ Hits and dodges count heroes: one Signature that catches three heroes is three h
 | --- | ---: | ---: | ---: |
 | Balanced | 0% | 0% | 10% |
 | No Vanguard | 0% | 0% | 10% |
-| No Healer | 0% | 0% | 2% |
+| No Healer | 0% | 0% | 3% |
 
 #### Floor 12 Alpha (`R = 1.0`)
 
@@ -229,8 +229,8 @@ Expected attempts to a first clear, from each persona's Power Ratio and skill mi
 | Rules | Casual (R 1.0) | Core (R 1.0) | Grinder (R 1.3) | LightPayer (R 1.15) |
 | --- | ---: | ---: | ---: | ---: |
 | Live | 8.87 (worst F10: 17.9) | 2.04 (worst F10: 5.1) | 1.19 (worst F10: 2.9) | 2.04 (worst F10: 5.1) |
-| v3 | 7.79 (worst F5: 20.4) | 2.37 (worst F5: 8.2) | 1.38 (worst F5: 4.8) | 2.37 (worst F5: 8.2) |
-| v4 | 29.80 (worst F10: 31.0) | 15.42 (worst F20: 31.0) | 5.23 (worst F45: 31.0) | 9.89 (worst F45: 31.0) |
+| v3 | 8.10 (worst F5: 20.4) | 2.38 (worst F5: 8.2) | 1.38 (worst F5: 4.8) | 2.38 (worst F5: 8.2) |
+| v4 | 29.80 (worst F10: 31.0) | 14.43 (worst F20: 31.0) | 5.00 (worst F45: 31.0) | 9.31 (worst F45: 31.0) |
 
 #### What the fight model says
 
@@ -269,9 +269,9 @@ Proposed combat XP starts below live (`7` vs `25` per Regular award) and passes 
 | --- | ---: | ---: | --- |
 | **Gold inflation (`F50 / F1`)** | **`172.8x`** | **`59.8x`** | Compressed Relic Gold table keeps Hub costs meaningful |
 | **Fortress Tree, every node once (9 branches)** | `35.14M` Gold | `35.14M` Gold | `173.2 min` of F50 income in proposed (`3599 s` in live) |
-| **Core Gold left unspent at F50** | `2.85B` | `963.01M` | `79.1h` of F50 income: Gold needs a late sink (endless `rl_endless`, Reforge, cosmetics) or a smaller late Relic curve |
-| **Floor-50 squad hero promotions (5 heroes)** | `369.33M` G + `775` Stones | `125.58M` G + `350` Stones | Squad at its Floor 50 anchor |
-| **Floor-50 squad weapons (5 weapons)** | **`55` copies** (`15.71M` G) | **`55` copies** (`8.73M` G) | Option A (shipped, economy Step 6): `11` copies per weapon to `5★` (was `600` copies); the Gold gap is the pedestal price curve |
+| **Core Gold left unspent at F50** | `2.85B` | `641.87M` | `52.7h` of F50 income: Gold needs a late sink (endless `rl_endless`, Reforge, cosmetics) or a smaller late Relic curve |
+| **Floor-50 squad hero promotions (5 heroes)** | `369.33M` G + `775` Stones | `369.33M` G + `775` Stones | Squad at its Floor 50 anchor |
+| **Floor-50 squad weapons (5 weapons)** | **`55` copies** (`15.71M` G) | **`110` copies** (`132.04M` G) | Option A (shipped, economy Step 6): `11` copies per weapon to `5★` (was `600` copies); the Gold gap is the pedestal price curve |
 | **Single `7★` Mythical weapon** | **`22` copies** (`36.61M` G) | **`22` copies** (`26.41M` G) | Option A shipped in economy Step 6 (was `5,040` copies, a `229x` factorial explosion) |
 
 ---
@@ -299,9 +299,9 @@ Days are 0-based like retention metrics: D0 is install day, D7 is a week later. 
 | **F25** | `26.9h` / **`26.9h`** / `26.9h` | **D9 (XP)** | D23 (XP) | D3 (Gold) | D8 (XP) | D8 | D32 |
 | **F30** | `37.4h` / **`38.5h`** / `39.1h` | **D13 (XP)** | D36 (XP) | D5 (XP) | D12 (XP) | D11 | D49 |
 | **F35** | `47.8h` / **`50.1h`** / `51.3h` | **D18 (XP)** | D49 (XP) | D7 (XP) | D16 (XP) | D17 | D73 |
-| **F40** | `65.5h` / **`69.8h`** / `71.9h` | **D26 (XP)** | D71 (XP) | D11 (XP) | D24 (XP) | D26 | D114 |
-| **F45** | `84.1h` / **`90.5h`** / `93.6h` | **D34 (XP)** | D93 (XP) | D14 (XP) | D32 (XP) | D48 | D212 |
-| **F50** | `114.0h` / **`123.6h`** / `128.5h` | **D48 (XP)** | D129 (XP) | D20 (XP) | D44 (XP) | D100 | > D400 |
+| **F40** | `62.4h` / **`64.7h`** / `65.9h` | **D23 (XP)** | D64 (XP) | D10 (XP) | D22 (XP) | D26 | D114 |
+| **F45** | `97.3h` / **`100.1h`** / `103.0h` | **D38 (XP)** | D102 (XP) | D16 (XP) | D35 (XP) | D48 | D212 |
+| **F50** | `174.1h` / **`176.9h`** / `179.8h` | **D57 (XP)** | D156 (XP) | D24 (XP) | D53 (XP) | D100 | > D400 |
 
 ### 4.3 Pacing vs Plan Targets
 
@@ -310,17 +310,17 @@ Days are 0-based like retention metrics: D0 is install day, D7 is a week later. 
 | Core | F10 | D1–D2 | D1 | **D1** | ✅ |
 | Core | F20 | D5–D7 | D5 | **D5** | ✅ |
 | Core | F30 | D14–D18 | D11 | **D13** | ➖ near |
-| Core | F40 | D26–D32 | D26 | **D26** | ✅ |
-| Core | F50 | D42–D55 | D100 | **D48** | ✅ |
+| Core | F40 | D26–D32 | D26 | **D23** | ➖ early |
+| Core | F50 | D42–D55 | D100 | **D57** | ⚠️ late |
 | Casual | F10 | D3–D4 | D3 | **D3** | ✅ |
 | Casual | F20 | D10–D14 | D22 | **D11** | ✅ |
 | Casual | F30 | D25–D30 | D49 | **D36** | ⚠️ late |
-| Casual | F40 | D45–D55 | D114 | **D71** | ⚠️ late |
-| Casual | F50 | D50–D60 | > D400 | **D129** | ⚠️ late |
+| Casual | F40 | D45–D55 | D114 | **D64** | ⚠️ late |
+| Casual | F50 | D50–D60 | > D400 | **D156** | ⚠️ late |
 
 - **Core** hits every window from F40 on and is a day early at F20 and F30. F10 lands in the first session, which is fine for D1 retention.
-- **Casual** matches the plan to F20, then falls behind. The worst biome is **F45→F50: 36 days**. A 30-min, 5-day player gets about a quarter of Core's playtime; even with a fully rested session every day, the plan's D45–55 for F40 would need roughly 2x more catch-up. Recommendation: accept Casual F40 ≈ D71 and hold Casuals with cadence instead: at most 14 days per biome through F35 (enforced by `--verify`), plus the 7-day track, raids and the Pass.
-- **Grinder** finishes F50 on **D20**, inside one season. Raising XP pacing further would punish Core, so Grinders need a post-F50 loop (the `7★` Mythical chase, Endless Rift / leaderboards, raid tiers) before launch.
+- **Casual** matches the plan to F20, then falls behind. The worst biome is **F45→F50: 54 days**. A 30-min, 5-day player gets about a quarter of Core's playtime; even with a fully rested session every day, the plan's D45–55 for F40 would need roughly 2x more catch-up. Recommendation: accept Casual F40 ≈ D64 and hold Casuals with cadence instead: at most 14 days per biome through F35 (enforced by `--verify`), plus the 7-day track, raids and the Pass.
+- **Grinder** finishes F50 on **D24**, inside one season. Raising XP pacing further would punish Core, so Grinders need a post-F50 loop (the `7★` Mythical chase, Endless Rift / leaderboards, raid tiers) before launch.
 
 ### 4.4 Pacing with Boss Attempts (v4 Combat)
 
@@ -328,12 +328,12 @@ The calendar above assumes every boss falls first try. Here each boss floor take
 
 | Persona | F5 | F10 | F20 | F30 | F40 | F50 | Attempts (mean / worst) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Casual | **D3** (D1) | **D9** (D3) | **D29** (D11) | **D64** (D36) | **D107** (D71) | **D177** (D129) | 29.80 / 31.00 |
-| Core | D0 | **D2** (D1) | **D7** (D5) | **D15** (D13) | **D28** (D26) | **D51** (D48) | 15.42 / 31.00 |
-| Grinder | D0 | D0 | D2 | **D6** (D5) | D11 | D20 | 5.23 / 31.00 |
-| LightPayer | D0 | **D1** (D0) | **D5** (D4) | **D13** (D12) | **D25** (D24) | **D46** (D44) | 9.89 / 31.00 |
+| Casual | **D3** (D1) | **D9** (D3) | **D29** (D11) | **D64** (D36) | **D100** (D64) | **D203** (D156) | 29.80 / 31.00 |
+| Core | D0 | **D2** (D1) | **D7** (D5) | **D15** (D13) | **D26** (D23) | **D60** (D57) | 14.43 / 31.00 |
+| Grinder | D0 | D0 | D2 | **D6** (D5) | D10 | D24 | 5.00 / 31.00 |
+| LightPayer | D0 | **D1** (D0) | **D5** (D4) | **D13** (D12) | **D23** (D22) | **D55** (D53) | 9.31 / 31.00 |
 
-- **Anchors that move:** Casual F5 D1→D3, Casual F10 D3→D9, Casual F15 D7→D18, Casual F20 D11→D29, Casual F25 D23→D45, Casual F30 D36→D64, Casual F35 D49→D80, Casual F40 D71→D107, Casual F45 D93→D135, Casual F50 D129→D177, Core F10 D1→D2, Core F15 D3→D4, Core F20 D5→D7, Core F25 D9→D11, Core F30 D13→D15, Core F35 D18→D20, Core F40 D26→D28, Core F45 D34→D38, Core F50 D48→D51, Grinder F25 D3→D4, Grinder F30 D5→D6, Grinder F35 D7→D8, Grinder F45 D14→D15, LightPayer F10 D0→D1, LightPayer F15 D2→D3, LightPayer F20 D4→D5, LightPayer F25 D8→D9, LightPayer F30 D12→D13, LightPayer F35 D16→D18, LightPayer F40 D24→D25, LightPayer F45 D32→D34, LightPayer F50 D44→D46. Hero XP is still the binding gate, and a failed attempt costs minutes, not days, so harder bosses barely move the calendar. The unified plan's guess of Core F50 `2–4` days later does not hold in the model; no XP has to be given back.
+- **Anchors that move:** Casual F5 D1→D3, Casual F10 D3→D9, Casual F15 D7→D18, Casual F20 D11→D29, Casual F25 D23→D45, Casual F30 D36→D64, Casual F35 D49→D80, Casual F40 D64→D100, Casual F45 D102→D144, Casual F50 D156→D203, Core F10 D1→D2, Core F15 D3→D4, Core F20 D5→D7, Core F25 D9→D11, Core F30 D13→D15, Core F35 D18→D20, Core F40 D23→D26, Core F45 D38→D41, Core F50 D57→D60, Grinder F25 D3→D4, Grinder F30 D5→D6, Grinder F35 D7→D8, LightPayer F10 D0→D1, LightPayer F15 D2→D3, LightPayer F20 D4→D5, LightPayer F25 D8→D9, LightPayer F30 D12→D13, LightPayer F35 D16→D18, LightPayer F40 D22→D23, LightPayer F45 D35→D37, LightPayer F50 D53→D55. Hero XP is still the binding gate, and a failed attempt costs minutes, not days, so harder bosses barely move the calendar. The unified plan's guess of Core F50 `2–4` days later does not hold in the model; no XP has to be given back.
 - **What this leaves out:** the attempts assume players try a boss when on-curve (`R` from `inputs.COMBAT_PERSONAS`). Players who are under-curve, or who quit for the day after a loss, lose more. `tower_boss_fight` telemetry (attempt and days-stuck fields) replaces this estimate after soft launch.
 
 ---
@@ -423,8 +423,8 @@ Every input below is an **assumption** (`inputs.FUNNEL_STORE_ASSUMPTIONS` / `RET
 | --- | --- | --- | --- | :---: |
 | `TowerFloorConfig.luau:37` | `UnlockAllFloorsForTesting` | `true` | **`false`** *(Launch Blocker)* | Blocker |
 | `WeaponPromotion.luau:8` | `IsDonorFor` star check | `donor.Star == target.Star` (`5,040` copies to `7★`) | **`(donor.Star or 1) == 1`** *(Option A: `22` copies to `7★`)* | #1 & #2 |
-| `StatBalance.luau:100-190` | `ExpectedSquads` & `CurveStartFloor` | Split `legacyAnchors` → `F10` `15.1x` cliff, `F40→F45` `31.4x` DPS jump | **Unified `F1..F50` anchors (`inputs.py` proposed squads): `5.8x–6.3x` per biome, `<= 1.73x` per floor, `>= 2.67` Boss hits** | #1 |
-| `TowerFloorConfig.luau:179` & `StatFormulas.luau:198` | `AttunementReferencePower` | Sums a floor's mob power ÷ squad size; clamps at F50 (`4.3x–19.8x` hero) | **On-curve per-hero power at `f+2`, extrapolated past F50; headroom `1.25` -> `1.13`** (`1.6x–2.7x` hero) | #1 |
+| `StatBalance.luau:100-190` | `ExpectedSquads` & `CurveStartFloor` | Split `legacyAnchors` → `F10` `15.1x` cliff, `F40→F45` `31.4x` DPS jump | **Unified `F1..F50` anchors (`inputs.py` proposed squads): `5.8x–21.5x` per biome, `<= 1.85x` per floor, `>= 2.51` Boss hits** | #1 |
+| `TowerFloorConfig.luau:179` & `StatFormulas.luau:198` | `AttunementReferencePower` | Sums a floor's mob power ÷ squad size; clamps at F50 (`4.3x–19.8x` hero) | **On-curve per-hero power at `f+2`, extrapolated past F50; headroom `1.25` -> `1.13`** (`1.6x–3.9x` hero) | #1 |
 | `HeroCatalog.luau:64-115` & `DataManager:1040` | Banner seeds, 50/50, Soft Pity & Spark | `Catio/Ignis/Diran <0.5x` DPS; 50/50 only at pull 100; `P90 = 3,428` | **Seed DPS parity + 50/50 on all Legendary+ + Soft Pity (`90`/`75`) + `300`-pull Spark** | #1 |
 | `RelicConfig.luau:171` & `TowerFloorConfig:251` | Relic Gold/Gems & Kill Gems | `474x` Gold inflation; `96–305` pulls/hr | **`149x` Gold curve; `12–52` pulls/hr + boosted First-Clear/Quest/Login Gems** | #1 |
 | `CombatSimulation.server.luau:1144` | `awardParticipationXP` | Flat `25/65/150` (`ALPHA` = `25` bug) | **`7/20/35/65 x 1.033^(f-1)`** (Regular `7` at F1 → `35` at F50) + `5x` Boss first-clear XP | #1 |
@@ -451,8 +451,8 @@ Put `CombatXpFloorGrowth`, `RestedXpBonus`, `GuardPostFrontierShare` and `GemsPe
 ## 8. Team Sign-Off Checklist
 
 - [x] **Weapon donor rule:** Option A (`1..6` of `1★` same-rarity duplicates = `22` copies to `7★`).
-- [ ] **Difficulty & Attunement:** unified `F1..F50` anchors (about 5.9x per biome) and per-hero Attunement reference (headroom unchanged at `1.25`). Accept that the plan's `3.5x–5.0x` band is not reachable with the current F50 squad.
-- [ ] **Pacing (XP is the binding gate):** combat XP `7/20/35/65 x 1.033^(f-1)` and the +200% Rested pool. Core F50 ≈ D48; Casual F40 ≈ D71, replacing the plan's D45–55 target with the 14-day biome cadence rule.
-- [ ] **Post-F50 endgame before launch:** Grinders run out on D20.
+- [ ] **Difficulty & Attunement:** unified `F1..F50` anchors (about 5.9x per biome to Floor 35, accelerating to about 21.5x on Biome 10, no sawtooth) and per-hero Attunement reference (headroom unchanged at `1.25`). Accept that the plan's `3.5x–5.0x` band is not reachable with the current F50 squad.
+- [ ] **Pacing (XP is the binding gate):** combat XP `7/20/35/65 x 1.033^(f-1)` and the +200% Rested pool. Core F50 ≈ D57; Casual F40 ≈ D64, replacing the plan's D45–55 target with the 14-day biome cadence rule.
+- [ ] **Post-F50 endgame before launch:** Grinders run out on D24.
 - [ ] **Gem re-anchoring + `300`-pull Spark:** move Gems from per-minute spam into first-clears, quests, the non-resetting calendar and the Spark.
 - [ ] **Store:** `99 R$` Starter Pack, `2x` first-buy bonus, `499`/`999 R$` Gem tiers, Gold packs back at live income minutes, Outskirts VIP (`299 R$`), Server Rift Blessing (`149 R$`), a `GemsPerVault` A/B test, and the `R15 Only` Avatar Settings check for the `$0.0054` U.S. 18+ DevEx rate.

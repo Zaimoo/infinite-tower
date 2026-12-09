@@ -195,7 +195,8 @@ end
 -- Economy Step 3 (EconomyTuning AttunementPerHero): the reference is already one on-curve hero, two floors ahead even
 -- past Floor 50 (TowerFloorConfig extrapolates), so it is not divided by the squad size. Live clamps at Floor 50.
 -- Combat Step 12 (economy Step 5): the headroom is EconomyTuning AttunementHeadroom (global, live 1.25). With UnifiedCurve and
--- AttunementPerHero on, 1.13 keeps the cap <= 2.5x an on-curve hero on every floor (tools/econ-model --verify).
+-- AttunementPerHero on, 1.13 keeps the cap about 2.6x an on-curve hero through Floor 35; the accelerating top biomes make
+-- two floors ahead a bigger step, up to about 3.9x on Floor 50 (tools/econ-model --verify).
 function StatFormulas.GetAttunementHeadroom(): number
  return EconomyTuning.Read("AttunementHeadroom") :: number
 end

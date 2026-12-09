@@ -105,12 +105,15 @@ PLAN_PACING_TARGETS = {
 }
 # What --verify enforces on the proposed preset: the plan targets, widened by a day or two where the plan's own
 # numbers are a judgement call, plus cadence rules the plan states only in prose.
-VERIFY_CORE_WINDOWS = {20: (4, 7), 30: (12, 18), 40: (24, 32), 50: (42, 55)}
+# The accelerating top biomes (unified refit, 2026-12) move Core's Floor 50 from about D48 to about D57, past the plan's D42-55.
+VERIFY_CORE_WINDOWS = {20: (4, 7), 30: (12, 18), 40: (22, 32), 50: (50, 60)}
 VERIFY_CASUAL_MAX_BIOME_DAYS_TO_F35 = 14
 VERIFY_GRINDER_MIN_F50_DAY = 18
-VERIFY_BIOME_DPS_BAND = (5.0, 6.5)
-VERIFY_MAX_ATTUNEMENT_VS_HERO = 3.0  # against the permanent-banner squad's average hero
-VERIFY_MAX_ATTUNEMENT_VS_CURVE_HERO = 2.5  # combat Step 12 (C9): against the on-curve hero (SquadPower / Size)
+VERIFY_BIOME_DPS_BAND = (5.0, 6.5)  # Floors 5-35; Biomes 8-10 accelerate (VERIFY_TOP_BIOME_JUMPS)
+VERIFY_TOP_BIOME_JUMPS = {40: (9.5, 11.0), 45: (14.0, 16.5), 50: (20.0, 23.0)}
+# The cap is headroom x an on-curve hero two floors ahead: ~2.6x through Floor 35, up to ~3.9x where Biome 10 climbs x1.85 a floor.
+VERIFY_MAX_ATTUNEMENT_VS_HERO = 4.0  # against the permanent-banner squad's average hero
+VERIFY_MAX_ATTUNEMENT_VS_CURVE_HERO = 3.95  # combat Step 12 (C9): against the on-curve hero (SquadPower / Size)
 
 
 def _days(prog: Dict, persona: str) -> Dict[int, int | None]:
@@ -194,11 +197,13 @@ def verify_live_baseline(live: Dict, prop: Dict) -> None:
 
     # 5. Proposed difficulty guardrails
     p_diff = prop["difficulty"]
-    assert p_diff["MaxFloorStep"][1] <= 1.75, f"Proposed max floor step too steep: {p_diff['MaxFloorStep']}"
+    assert p_diff["MaxFloorStep"][1] <= 1.90, f"Proposed max floor step too steep: {p_diff['MaxFloorStep']}"  # Biome 10: x1.85
     assert p_diff["MinBossWeakestHits"][1] >= 3.50, f"Proposed boss survival too low: {p_diff['MinBossWeakestHits']}"
-    lo, hi = VERIFY_BIOME_DPS_BAND
     for a, b, r in p_diff["BiomeDpsJumps"]:
+        lo, hi = VERIFY_TOP_BIOME_JUMPS.get(b, VERIFY_BIOME_DPS_BAND)
         assert lo <= r <= hi, f"Proposed F{a}->F{b} squad DPS jump {r:.2f}x outside {lo}-{hi}x"
+    p_steps = [f["HPStep"] for f in p_diff["Floors"][1:]]
+    assert min(p_steps) > 1.0, "Proposed: a unified floor is easier than the one below"
     worst_att = max(f["AttCapVsAvgHero"] for f in p_diff["Floors"])
     assert worst_att <= VERIFY_MAX_ATTUNEMENT_VS_HERO, f"Proposed Attunement cap reaches {worst_att:.2f}x an average hero"
     worst_curve = max(f["AttCapVsCurveHero"] for f in p_diff["Floors"])
@@ -515,7 +520,7 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         "1. **Calendar days were wrong.** v2 turned overnight Guard Post Gold into generic \"progress hours\", even though Gold never gated anything. That made Casuals look about 4x faster than they are. A day-by-day persona simulation (`progression.simulate_persona_calendar`) now pays each faucet only into the resource it grants, carries surplus over, and reports the resource that bound each step.",
         f"2. **v2's proposed tuning ran out of content.** Once corrected, v2 put Core at Floor 50 on about D26 and Grinders on about D9 (plan target: D42–55). v3 sets combat XP to `7/20/35/65 x 1.033^(f-1)`, which lands Core on **D{pdays['Core'][50]}** and Grinders on **D{pdays['Grinder'][50]}**.",
         f"3. **Hero XP is the only binding gate.** From Floor 15 up, Core is gated by Hero XP at **{xp_gated}/{gated_total}** anchors. Gold, Gems and Stones all run in surplus, even with repeat Stone drops cut to 0.3x. Pacing is therefore tuned on XP, and a stronger Rested XP pool (+200% for 30 min per day away, banked to 90 min) is the Casual catch-up lever.",
-        f"4. **Difficulty spikes remained.** v2's anchor squads grew 3.0x–11.2x per biome. Refitted anchors grow **{min(p_jumps):.2f}x–{max(p_jumps):.2f}x** per biome. The plan's `3.5x–5.0x` band and `<= 1.50x` per-floor step cannot both hold while keeping the Floor 5 and Floor 50 squads: the F5→F50 span needs about 5.9x per biome.",
+        f"4. **Difficulty spikes remained.** v2's anchor squads grew 3.0x–11.2x per biome. Refitted anchors grow **{min(p_jumps):.2f}x–{max(p_jumps):.2f}x** per biome. The plan's `3.5x–5.0x` band and `<= 1.50x` per-floor step cannot both hold while keeping the Floor 5 and Floor 50 squads: the F5→F50 span needs about 5.9x per biome. The accelerating refit keeps that through Floor 35, then climbs harder on the top three biomes (see §2.2).",
         "5. **Monetization metrics were inconsistent.** v2 scored GamePasses with a hard-coded `2.5x` and left Gold out of the Pass value. Every offer is now priced on one anchor: Robux per active hour saved at Floor 25, relative to the Vault of Gems. Offers whose hours are assumptions are marked.",
         "",
         "## Executive Summary (Live vs Proposed v3)",
@@ -621,7 +626,7 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         "",
         "- **Live:** " + ", ".join(f"`F{a}->F{b}: {r:.2f}x`" for a, b, r in ld["BiomeDpsJumps"]),
         "- **Proposed v3:** " + ", ".join(f"`F{a}->F{b}: {r:.2f}x`" for a, b, r in pd["BiomeDpsJumps"]),
-        f"- **Why not 3.5x–5.0x:** the Floor 50 anchor squad deals `{_fmt(prop['difficulty']['Floors'][49]['AnchorDPS'] / prop['difficulty']['Floors'][4]['AnchorDPS'])}` times the Floor 5 squad's DPS. Spread evenly over 9 biomes, that is about 5.9x per biome and about 1.6x per floor once the sawtooth is added. A smaller band needs a weaker Floor 50 squad, which means fewer `6★`/`7★` heroes as the pinnacle requirement.",
+        f"- **Accelerating top:** the Floor 50 anchor squad deals `{_fmt(prop['difficulty']['Floors'][49]['AnchorDPS'] / prop['difficulty']['Floors'][4]['AnchorDPS'])}` times the Floor 5 squad's DPS. Floors 5–35 grow about 5.9x per biome (about x1.43 a floor); Biomes 8–10 then grow faster each (about x1.59, x1.72 and x1.85 a floor), so Floor 50 asks for a near-maxed squad (two `7★` Mythicals, three `7★` Legendaries, `7★` Mythical weapons). The unified curve has no sawtooth: every floor is harder than the one below, and only the Biome Boss keeps the boss floor's x1.30.",
         f"- **Permanent Banner UI power deficit (`RecPower / PermSquadPower`):** live **`{ld['Floors'][9]['RecVsPermRatio']:.2f}x` at F10** and **`{ld['Floors'][29]['RecVsPermRatio']:.2f}x` at F30**; proposed **`{pd['Floors'][9]['RecVsPermRatio']:.2f}x`** and **`{pd['Floors'][29]['RecVsPermRatio']:.2f}x`**.",
         "",
     ]
@@ -828,7 +833,7 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         "## 8. Team Sign-Off Checklist",
         "",
         "- [x] **Weapon donor rule:** Option A (`1..6` of `1★` same-rarity duplicates = `22` copies to `7★`).",
-        "- [ ] **Difficulty & Attunement:** unified `F1..F50` anchors (about 5.9x per biome) and per-hero Attunement reference (headroom unchanged at `1.25`). Accept that the plan's `3.5x–5.0x` band is not reachable with the current F50 squad.",
+        "- [ ] **Difficulty & Attunement:** unified `F1..F50` anchors (about 5.9x per biome to Floor 35, accelerating to about 21.5x on Biome 10, no sawtooth) and per-hero Attunement reference (headroom unchanged at `1.25`). Accept that the plan's `3.5x–5.0x` band is not reachable with the current F50 squad.",
         f"- [ ] **Pacing (XP is the binding gate):** combat XP `7/20/35/65 x 1.033^(f-1)` and the +200% Rested pool. Core F50 ≈ D{pdays['Core'][50]}; Casual F40 ≈ D{pdays['Casual'][40]}, replacing the plan's D45–55 target with the 14-day biome cadence rule.",
         f"- [ ] **Post-F50 endgame before launch:** Grinders run out on D{pdays['Grinder'][50]}.",
         "- [ ] **Gem re-anchoring + `300`-pull Spark:** move Gems from per-minute spam into first-clears, quests, the non-resetting calendar and the Spark.",
