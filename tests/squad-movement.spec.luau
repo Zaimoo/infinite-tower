@@ -499,4 +499,72 @@ test("Assigned squad on diagonal ramp stays committed to current camp until clea
 	SquadMovement.Reset(owner)
 end)
 
+test("Assigned squad patrols camps in tour order, skips empty camps and walks on while the floor is clear", function()
+	local owner = {}
+	SquadMovement.Reset(owner)
+	local floorId = 18
+	local origin = v3(0, 0, 0)
+	local layout = Layout.Get(3, floorId)
+	local basin = layout.Platforms.Basin
+	local basinPos = v3(basin.X, basin.Y, basin.Z)
+
+	local order = SquadMovement.PatrolOrder(floorId, origin, basinPos)
+	assert(#order >= 4, "Patrol tour needs at least four camps on floor 18, got " .. #order)
+	local nearest = math.huge
+	for _, stop in ipairs(order) do
+		assert(stop.CampId ~= "CAMP_APEX_SANCTUM", "Patrol tour includes the boss summon point")
+		nearest = math.min(nearest, flatDist(stop.Position, basinPos))
+	end
+	assert(math.abs(flatDist(order[1].Position, basinPos) - nearest) < 0.01, "Patrol tour does not start at the camp nearest the arrival")
+
+	local heroes = {}
+	for slot = 1, 3 do
+		heroes[slot] = { NetId = slot, SlotIndex = slot, FloorId = floorId, RoomGeneration = 1, Position = basinPos + v3(slot, 0, 0), CurrentHP = 100, State = "FOLLOW_MASTER", MoveSpeed = 20 }
+	end
+	local function mob(netId, stop, dx)
+		return { NetId = netId, FloorId = floorId, RoomGeneration = 1, EntityGeneration = 1, IsAlive = true, CampId = stop.CampId, Position = stop.Position + v3(dx, 0, 0) }
+	end
+	local first1, first2 = mob(301, order[1], 0), mob(302, order[1], 4)
+	local third = mob(303, order[3], 0)
+	local mobs = { [301] = first1, [302] = first2, [303] = third }
+	local clock = 1.0
+	local function select()
+		clock += 0.2
+		return SquadMovement.SelectAssignedAnchor(owner, {
+			FloorId = floorId, RoomGeneration = 1, Origin = origin, DefaultSpawnPosition = basinPos,
+			Heroes = heroes, Mobs = mobs, Now = clock,
+		})
+	end
+
+	local sel = select()
+	assert(sel.ObjectiveCampId == order[1].CampId and sel.PatrolCampId == order[1].CampId, "Patrol did not start with the first camp of the tour")
+
+	first1.IsAlive = false
+	sel = select()
+	assert(sel.ObjectiveNetId == 302 and sel.Retained, "Patrol left its camp before clearing it")
+
+	-- The second camp has nobody alive: the patrol skips it for the third.
+	first2.IsAlive = false
+	sel = select()
+	assert(sel.ObjectiveNetId == 303 and sel.PatrolCampId == order[3].CampId, "Patrol did not skip the empty camp for the next live one")
+
+	-- Floor clear: hold the route at the current stop until the squad gets there, then walk on.
+	third.IsAlive = false
+	sel = select()
+	assert(sel.ObjectiveNetId == nil and sel.PatrolCampId == order[3].CampId, "Idle patrol did not head for its current stop")
+	assert(flatDist(sel.RegroupAnchor, order[3].Position) < 0.01, "Idle patrol regroup anchor is not the camp")
+	for _, h in ipairs(heroes) do
+		h.Position = order[3].Position
+	end
+	sel = select()
+	assert(sel.ObjectiveNetId == nil and sel.PatrolCampId == order[4].CampId, "Patrol did not walk on after reaching a cleared camp")
+
+	-- A mob the connector graph cannot route to is still hunted rather than skipped.
+	local stray = { NetId = 401, FloorId = floorId, RoomGeneration = 1, EntityGeneration = 1, IsAlive = true, Position = v3(5000, 900, 5000) }
+	mobs = { [401] = stray }
+	sel = select()
+	assert(sel.ObjectiveNetId == 401, "Off-graph mob was ignored by the assigned squad")
+	SquadMovement.Reset(owner)
+end)
+
 print(string.format("Squad movement tests: %d passed", passed))

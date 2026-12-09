@@ -1187,7 +1187,7 @@ render = function()
 			elseif RaidConfig.IsArena(visitingFloor) then RaidConfig.LocationName
 			elseif floorSpec then string.format("Floor %d (%s)", visitingFloor, floorSpec.DisplayName)
 			else string.format("Floor %d", visitingFloor)
-		local sqStr = if assignedFloor then string.format("Stationed on Floor %d", assignedFloor) else "Following Master"
+		local sqStr = if assignedFloor then string.format("Patrolling Floor %d camps", assignedFloor) else "Following Master"
 		local feedbackStr = if pending then string.format("Pending: %s…", pendingActionName or "request")
 			elseif lastFeedback then lastFeedback
 			else "Hub travel complete"
