@@ -23,6 +23,8 @@ local FacilityConfig = require(Shared:WaitForChild("Config"):WaitForChild("Facil
 local SettingsConfig = require(Shared:WaitForChild("Config"):WaitForChild("SettingsConfig"))
 local TowerFloorConfig = require(Shared:WaitForChild("Config"):WaitForChild("TowerFloorConfig"))
 local StatBalance = require(Shared:WaitForChild("Config"):WaitForChild("StatBalance"))
+local TowerActionLock = require(Shared:WaitForChild("Util"):WaitForChild("TowerActionLock"))
+local HubPresence = require(script.Parent.Parent:WaitForChild("Rendering"):WaitForChild("HubPresence"))
 
 -- 1234567 -> "1.2M", matching the floor selector's power readout.
 local function abbreviatePower(n: number): string
@@ -542,6 +544,17 @@ local KitNotify = (function()
 end)()
 
 SystemToastEvent.OnClientEvent:Connect(function(msg: string, colorType: string, receipt: any?)
+	-- A developer announcement to every server (GlobalAnnounceService, GDD §4.8.2): "Headline|detail", held longer.
+	if colorType == "ANNOUNCE" then
+		local hold = 10 -- GlobalAnnounceRules.TOAST_HOLD
+		local headline, detail = string.match(tostring(msg), "^([^|]*)|(.*)$")
+		if KitNotify then
+			KitNotify.Push("info", headline or tostring(msg), { Lines = if detail then { detail } else nil, Hold = hold })
+		else
+			playToast(if headline then headline .. " · " .. detail else tostring(msg), Color3.fromRGB(255, 214, 120), hold, false)
+		end
+		return
+	end
 	if KitNotify then
 		if type(receipt) == "table" then
 			KitNotify.RelicReceipt(receipt)
@@ -1651,7 +1664,16 @@ local MASTER_KEEP = {
 _G.IsAnyMasterModalOpen = function(): boolean
 	return WindowManager.IsAnyOpen() or blacksmithModal.Visible
 end
+-- Summons and the Forge are hub-only (TowerActionLock). Every client route into their windows (Hero Index,
+-- Shop button, B key) asks here first and explains with a toast; the server refuses the remotes regardless.
+local function refusedInTower(action: "SUMMON" | "FORGE"): boolean
+	if not HubPresence.InTower() then return false end
+	if KitNotify then KitNotify.Push("warn", TowerActionLock.ShortReason(action)) end
+	return true
+end
+
 _G.OpenMasterModal = function(which: string)
+	if which == "BLACKSMITH" and refusedInTower("FORGE") then return end
 	-- One window at a time: close everything but the one being opened (animated).
 	WindowManager.CloseAll(MASTER_KEEP[which])
 	if which == "BLACKSMITH" and forgeController then
@@ -1742,6 +1764,8 @@ _G.OpenFortressBranch = function(branchId: string?)
 	updateBottomTabHighlights()
 end
 _G.OpenFacilityHUD = function(facility: string)
+	if facility == "Summoning" and refusedInTower("SUMMON") then return end
+	if (facility == "Blacksmith" or facility == "Forge") and refusedInTower("FORGE") then return end
 	setModalFocusMode(true)
 	-- Phase 5: The Pit has one prompt and opens on its Synthesis tab (the React tab bar switches).
 	if facility == "Pit" or facility == "ThePit" then
@@ -2095,6 +2119,11 @@ local function refreshPanels(touched: { [string]: boolean }?)
 	-- Note: SynthesisController and PromotionController fetch STATE on Open()
 	-- and reconcile on COMMIT. Do NOT auto-refresh them on ProfileDeltaSyncEvent
 	-- as it fires continuously (every 3s passive gold tick, combat) and causes network/render lag.
+	-- Their Gold chips read the cached profile, so repainting those costs no request.
+	if not touched or touched.Currencies then
+		if synthesisController and synthesisController:IsOpen() then synthesisController:RenderGold() end
+		if promotionController and promotionController:IsOpen() then promotionController:RenderGold() end
+	end
 	if forgeController and forgeController.Root and forgeController.Root.Visible and ProfileDelta.Affects(touched, PANEL_IGNORES.Forge) then
 		forgeController:Refresh()
 	end
@@ -2644,15 +2673,29 @@ do
 	local StarterGuiService = game:GetService("StarterGui")
 	local peopleUserOverride: boolean? = nil
 	local peopleListShown = false
-	local function applyPlayerListState(show: boolean)
+	local function updatePeopleButtonStyle(show: boolean)
 		peopleListShown = show
-		pcall(function()
-			StarterGuiService:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, show)
-		end)
 		peopleStroke.Color = if show then Color3.fromRGB(229, 196, 112) else Color3.fromRGB(45, 45, 52)
 		peopleStroke.Transparency = if show then 0.1 else 0.55
 		peopleLabel.TextColor3 = if show then Color3.fromRGB(245, 216, 138) else Color3.fromRGB(215, 224, 236)
 	end
+
+	local function applyPlayerListState(show: boolean)
+		-- Never re-enable Roblox's default CoreGui PlayerList; our CustomLeaderboardGui is the default.
+		pcall(function()
+			StarterGuiService:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+		end)
+		updatePeopleButtonStyle(show)
+		if _G.SetCustomLeaderboardVisible then
+			_G.SetCustomLeaderboardVisible(show)
+		end
+	end
+
+	task.defer(function()
+		if _G.OnCustomLeaderboardVisibilityChanged then
+			_G.OnCustomLeaderboardVisibilityChanged(updatePeopleButtonStyle)
+		end
+	end)
 
 	local function refreshPeopleAuto()
 		local count = #Players:GetPlayers()
@@ -2663,7 +2706,7 @@ do
 		end
 		local cam = Workspace.CurrentCamera
 		local vpX = if cam then cam.ViewportSize.X else 1280
-		local autoShow = count > 1 and vpX >= 700
+		local autoShow = vpX >= 700
 		applyPlayerListState(autoShow)
 	end
 

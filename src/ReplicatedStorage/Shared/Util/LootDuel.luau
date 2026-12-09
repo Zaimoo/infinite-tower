@@ -209,7 +209,7 @@ local function relicRankValue(relic: any): (number, number)
 	local spec = relic.Spec or (if type(relic.TierId) == "string" then RelicConfig.GetItem(relic.TierId) else nil)
 	if spec then
 		local payout = RelicConfig.PayoutOf(spec)
-		return math.round((payout.Gems or 0) * (relic.GemMultiplier or 1)),
+		return math.round((payout.Gems or 0) * (relic.GemMultiplier or 1) * RelicConfig.GemScale(spec)),
 			math.round((payout.Gold or 0) * (relic.RewardMultiplier or 1))
 	end
 	return relic.Gems or 0, relic.Gold or 0

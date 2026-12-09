@@ -113,4 +113,34 @@ test("Every boss has a full kit with known telegraph shapes", function()
 	assert(Config.IsArena(Config.ArenaRoomId) and not Config.IsArena(50) and not Config.IsArena(0) and not Config.IsArena(nil))
 end)
 
+-- Roblox shows a prompt only while its anchor is on screen, and measures its range from the anchor.
+local PortalAssets = require(nodes["ReplicatedStorage.Shared.Config.RaidPortalAssets"])
+local ROOT_HEIGHT = 3 -- a standing Master's HumanoidRootPart above the floor
+local function distanceToAnchor(anchor: Vector3, horizontal: number, floorY: number): number
+	local dy = (floorY + ROOT_HEIGHT) - anchor.Y
+	return math.sqrt(horizontal * horizontal + dy * dy)
+end
+
+test("The Enter Raid prompt anchor sits in the doorway at a standing Master's chest height", function()
+	local anchor = PortalAssets.PromptOffset
+	local aboveDais = anchor.Y - PortalAssets.DaisTop
+	assert(aboveDais >= 1.5 and aboveDais <= 4.5, "anchor should be at chest height above the dais")
+	assert(math.abs(anchor.X) < PortalAssets.ArchHalfSpan - 1.75 and anchor.Z == 0, "anchor should be inside the doorway")
+	-- The old anchor, the trigger's centre up in the arch, left the screen whenever the camera dropped.
+	assert(PortalAssets.TriggerOffset.Y - anchor.Y > 5)
+end)
+
+test("The Enter Raid prompt reaches the whole dais, and the server accepts wherever it shows", function()
+	local anchor = PortalAssets.PromptOffset
+	local radius = PortalAssets.DaisRadius
+	-- Standing on the dais top anywhere out to its edge, or on the ground at its foot.
+	assert(distanceToAnchor(anchor, radius, PortalAssets.DaisTop) <= Config.PortalPromptDistance)
+	assert(distanceToAnchor(anchor, radius, 0) <= Config.PortalPromptDistance)
+	-- From the trigger's centre the dais edge was out of range.
+	assert(distanceToAnchor(PortalAssets.TriggerOffset, radius, 0) > Config.PortalPromptDistance)
+	assert(Rules.NearPortal(0) and Rules.NearPortal(Config.PortalPromptDistance))
+	assert(Rules.NearPortal(Config.PortalPromptDistance + Config.PortalPromptSlack))
+	assert(not Rules.NearPortal(Config.PortalPromptDistance + Config.PortalPromptSlack + 0.5))
+end)
+
 print(`raid.spec: {passed} passed`)

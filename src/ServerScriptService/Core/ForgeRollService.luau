@@ -15,8 +15,11 @@ local ShopConfig = require(Shared:WaitForChild("Config"):WaitForChild("ShopConfi
 local FortressTree = require(Shared:WaitForChild("Util"):WaitForChild("FortressTree"))
 local ForgeRollRules = require(Shared:WaitForChild("Util"):WaitForChild("ForgeRollRules"))
 local ForgeRevealRules = require(Shared:WaitForChild("Util"):WaitForChild("ForgeRevealRules"))
+local TowerActionLock = require(Shared:WaitForChild("Util"):WaitForChild("TowerActionLock"))
 
 export type Dependencies = {
+	-- The Master's tower floor from server state (0 in the hub / on plots); the Forge is hub-only.
+	TowerFloorOf: ((Player) -> number)?,
 	GetProfile: (Player) -> any,
 	SyncProfile: (Player, boolean?) -> (),
 	SendToast: (Player, string, string?) -> (),
@@ -40,6 +43,13 @@ local nextAutoRollAt: { [Player]: number } = {}
 local autoRollActive: { [Player]: boolean } = {}
 local lastPassRecheck: { [Player]: number } = {}
 local boundForgeModels: { [Instance]: { RBXScriptConnection } } = {}
+
+-- TowerActionLock for the Forge: refused on a tower floor (server state, never the client's attribute).
+local function forgeTowerLock(d: Dependencies, player: Player): string?
+	local floor = if d.TowerFloorOf then d.TowerFloorOf(player) else 0
+	local ok, message = TowerActionLock.Check("FORGE", floor)
+	return if ok then nil else message
+end
 
 -- Tier-aware roll schedule (ForgeRevealRules): better weapons roll longer, so each pedestal's Buy
 -- prompt unlocks at its own end offset and the Anvil stays locked for the whole batch.
@@ -272,6 +282,10 @@ function ForgeRollService.Reroll(player: Player, fromAutoRoll: boolean?): (boole
 	if not profile then
 		return false, "Profile not loaded", nil
 	end
+	local towerLock = forgeTowerLock(d, player)
+	if towerLock then
+		return false, towerLock, nil
+	end
 	local plotModel = getOwnedPlot(player)
 	if not plotModel then
 		return false, "Return to your Fortress Plot to use the Forge", nil
@@ -310,6 +324,10 @@ function ForgeRollService.BuyPedestal(player: Player, slotIndex: any): (boolean,
 	local profile = d.GetProfile(player)
 	if not profile then
 		return false, "Profile not loaded", nil
+	end
+	local towerLock = forgeTowerLock(d, player)
+	if towerLock then
+		return false, towerLock, nil
 	end
 	local plotModel = getOwnedPlot(player)
 	if not plotModel then
@@ -377,6 +395,12 @@ function ForgeRollService.ConfigureAutoRoll(player: Player, payload: any): (bool
 	end
 	if type(payload) ~= "table" then
 		return false, "Invalid request"
+	end
+	-- Switching Auto-Roll off (or changing its filters) works anywhere; switching it on is a Forge action.
+	local floor = if d.TowerFloorOf then d.TowerFloorOf(player) else 0
+	local autoOk, autoLockMessage = TowerActionLock.CheckAutoRoll(payload, floor)
+	if not autoOk then
+		return false, autoLockMessage
 	end
 
 	local state = ForgeRollRules.EnsureState(profile)
@@ -463,6 +487,9 @@ local function bindForgeInteractions(forge: Model)
 					end
 				end))
 			elseif inst.Name == "BuyArtifactPrompt" then
+				-- The pedestal's card sits above the weapon; ActionPrompt hangs this prompt below it.
+				-- Set here, not in PlotBuildings, so plots reused from the place file get it too.
+				inst:SetAttribute("PromptHang", "Below")
 				table.insert(conns, inst.Triggered:Connect(function(who: Player)
 					local plot = getOwnedPlot(who)
 					if plot and forge:IsDescendantOf(plot) then

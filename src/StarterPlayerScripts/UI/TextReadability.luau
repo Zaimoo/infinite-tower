@@ -28,7 +28,11 @@ function TextReadability.Watch(root: Instance)
 	local watched: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 	local function visit(instance: Instance)
 		if not (instance:IsA("TextLabel") or instance:IsA("TextButton") or instance:IsA("TextBox")) then return end
-		if not instance:FindFirstAncestorOfClass("ScreenGui") or watched[instance] then return end
+		local screenGui = instance:FindFirstAncestorOfClass("ScreenGui")
+		if not screenGui or watched[instance] then return end
+		if screenGui:GetAttribute("NoTextReadability") or instance:GetAttribute("NoTextReadability") then
+			return
+		end
 		watched[instance] = true
 		local obj = instance :: TextLabel
 		local connections: { RBXScriptConnection } = {}

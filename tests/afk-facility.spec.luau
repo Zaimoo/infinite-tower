@@ -115,7 +115,7 @@ do
 		QualityScalar = 1.0,
 		Assignment = "FACILITY_MARKET",
 	}
-	-- Archon is Exalted (tier 5): inherent rarity multiplies labor by 1.12^4 (Phase 4 §7).
+	-- Archon is Legendary (tier 5): inherent rarity multiplies labor by 1.12^4 (Phase 4 §7).
 	local archonBase = HeroCatalog.Seeds.hero_archon.BaseLabor_1Star * 1.12 ^ 4
 	assertEq(StatFormulas.GetEffectiveLabor(mockUniversal, "FACILITY_MARKET"), math.round(archonBase * 1.25 * 100) / 100, "Universal hero receives +25% synergy anywhere")
 

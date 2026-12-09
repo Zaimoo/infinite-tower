@@ -32,15 +32,24 @@ BASE_ROLE_REWARDS = {
 KILL_GEMS_BY_ROLE_LIVE = {"REGULAR": 1.0, "ELITE": 5.0, "ALPHA": 10.0, "BOSS": 50.0}
 KILL_GEM_FLOOR_SCALING_LIVE = 0.02
 
-# src/ReplicatedStorage/Shared/Config/TowerFloorConfig.luau:242-243
-RELIC_GOLD_FLOOR_SCALING = 0.05
-RELIC_GEM_FLOOR_SCALING = 0.01
+# src/ReplicatedStorage/Shared/Config/TowerFloorConfig.luau RelicFloorMultipliers
+RELIC_GOLD_FLOOR_SCALING = 0.05  # per floor inside the biome: x1.00 .. x1.20, restarting at each biome
+RELIC_GEM_FLOOR_SCALING = 0.01   # per floor above Floor 1
+
+
+# src/ReplicatedStorage/Shared/Config/RelicConfig.luau ReanchorGemScaleByBiome (GemReanchor on; live multiplier 1)
+REANCHOR_GEM_SCALE_BY_BIOME = [3.50, 3.28, 3.06, 2.83, 2.61, 2.39, 2.17, 1.94, 1.72, 1.51]
+
+
+def relic_gold_floor_mult(floor_id: int) -> float:
+    """Matches TowerFloorConfig.RelicFloorMultipliers (Gold): scaling restarts at each biome's first floor."""
+    return 1.0 + RELIC_GOLD_FLOOR_SCALING * ((floor_id - 1) % FLOORS_PER_BIOME)
 
 # src/ReplicatedStorage/Shared/Config/TowerFloorConfig.luau:194-200
 RELIC_DROP_STEP = 11
 RELIC_DROPS = {
-    "REGULAR": {"Drop": (0.04, 0.065, 0.085), "Heart": (0.0, 0.0), "Core": (0.0, 0.0), "Urn": (0.12, 0.25)},
-    "ELITE": {"Drop": (0.16, 0.24, 0.34), "Heart": (0.0, 0.0), "Core": (0.06, 0.15), "Urn": (0.30, 0.40)},
+    "REGULAR": {"Drop": (0.04, 0.065, 0.055), "Heart": (0.0, 0.0), "Core": (0.0, 0.0), "Urn": (0.12, 0.25)},
+    "ELITE": {"Drop": (0.16, 0.24, 0.22), "Heart": (0.0, 0.0), "Core": (0.06, 0.15), "Urn": (0.30, 0.40)},
     "ALPHA": {"Drop": (0.32, 0.40, 0.45), "Heart": (0.02, 0.05), "Core": (0.0, 0.0), "Urn": (0.45, 0.55)},
     "BOSS": {"Drop": (0.38, 0.44, 0.49), "Heart": (0.04, 0.10), "Core": (0.0, 0.0), "Urn": (0.45, 0.55)},
 }
@@ -303,19 +312,30 @@ REFORGE_EPIC_PITY = 50
 # 4. FORTRESS TREE, FACILITIES, RAIDS, EVENTS, REWARDS, PASS & SHOP
 # ==============================================================================
 
-# src/ReplicatedStorage/Shared/Config/FortressTreeConfig.luau:43-174 (Studio MCP verified totals)
-FORTRESS_TREE_FIXED_BY_BRANCH = {
-    "Command": 23500,
-    "Storage": 222500,
-    "Outskirts": 170500,
-    "Commerce": 266500,
-    "Martial": 302200,
-    "Divine": 515500,
-    "ForgePedestals": 472500,
-    "ForgeLuck": 99500,
-}
-FORTRESS_TREE_TOTAL_FIXED_GOLD = sum(FORTRESS_TREE_FIXED_BY_BRANCH.values())  # 2,072,700
-ENDLESS_ROLL_LUCK_BASE_GOLD = 50000     # FortressTreeConfig.luau:172
+# src/ReplicatedStorage/Shared/Config/FortressTreeConfig.luau: every bought node as (id, fixed Gold, FloorGate, IncomeMinutes).
+# Income-priced nodes cost max(Gold, round3(minutes x frontier Gold/min at the gate)) (FortressTree.BaseCost).
+FORTRESS_TREE_NODES = [
+    ("sq_1", 500, 0, None), ("sq_2", 2000, 0, None), ("sq_3", 6000, 5, None), ("sq_4", 15000, 10, None),
+    ("st_1", 1500, 0, None), ("st_2", 4000, 0, None), ("st_3", 12000, 5, None), ("st_4", 30000, 15, 20),
+    ("st_5", 75000, 25, 40), ("st_6", 100000, 25, 45),
+    ("rs_1", 2000, 0, None), ("rs_2", 8000, 5, None), ("rs_3", 30000, 10, 15), ("rs_4", 100000, 20, 30),
+    ("rs_5", 300000, 30, 60),
+    ("gp_2", 1500, 0, None), ("gp_3", 6000, 5, None), ("gp_night_watch", 8000, 5, None), ("gp_4", 20000, 15, 20),
+    ("gp_5", 60000, 25, 45), ("gp_long_patrols", 75000, 25, 60),
+    ("mk_1", 1000, 0, None), ("mk_2", 3500, 0, None), ("mk_3", 12000, 5, None), ("mk_extra_stall", 15000, 5, None),
+    ("mk_4", 35000, 15, 20), ("mk_5", 90000, 25, 45), ("mk_appraiser", 110000, 25, 60),
+    ("tg_1", 1200, 0, None), ("tg_2", 4000, 0, None), ("tg_3", 14000, 5, None), ("tg_drill_sergeant", 18000, 5, None),
+    ("tg_4", 40000, 15, 20), ("tg_5", 100000, 25, 45), ("tg_veteran_drills", 125000, 25, 60),
+    ("gb_1", 2500, 5, None), ("gb_2", 8000, 5, None), ("gb_3", 25000, 5, None), ("gb_votive_candles", 30000, 5, None),
+    ("gb_4", 70000, 15, 25), ("gb_5", 180000, 25, 50), ("gb_saints_favor", 200000, 25, 60),
+    ("fp_1", 1500, 0, None), ("fp_2", 6000, 5, None), ("fp_3", 25000, 15, 20), ("fp_4", 90000, 25, 45),
+    ("fp_5", 350000, 35, 75),
+    ("rl_1", 2000, 0, None), ("rl_2", 7500, 5, None), ("rl_3", 25000, 10, 15), ("rl_4", 65000, 20, 30),
+]
+FORTRESS_TREE_FIXED_FLOOR_GOLD = sum(n[1] for n in FORTRESS_TREE_NODES)  # 2,512,700: the old fixed prices
+ENDLESS_ROLL_LUCK_BASE_GOLD = 50000     # rl_endless fixed floor; rank-0 price is 20 income minutes at Floor 20
+ENDLESS_ROLL_LUCK_INCOME_MINUTES = 20
+ENDLESS_ROLL_LUCK_GATE = 20
 ENDLESS_ROLL_LUCK_GROWTH = 1.22
 ENDLESS_ROLL_LUCK_STEP = 0.05
 FIXED_ROLL_LUCK_TOTAL = 0.50            # rl_1..rl_4 = +50%
@@ -365,26 +385,26 @@ ONBOARDING_GUIDE_REWARDS = {"Gold": 6750, "Gems": 1050, "Stones": 0}  # GuideCon
 # src/ReplicatedStorage/Shared/Config/BattlePassConfig.luau:21-145
 BATTLE_PASS_LIVE = {
     "SeasonDays": 28,
-    "MaxLevel": 30,
-    "XpPerLevel": 1000,
-    "KillRegular": 5,
-    "KillElite": 20,
-    "KillAlpha": 60,
+    "MaxLevel": 50,
+    "XpPerLevel": 1500,  # 75,000 XP for Lv.50 -> Core finishes ~Day 25, Grinder ~Day 16, Casual ~Lv.32
+    "KillRegular": 1,
+    "KillElite": 4,
+    "KillAlpha": 15,
     "FloorBoss": 60,
     "BiomeBoss": 150,
     "FirstClear": 100,
-    "RelicBanked": 25,
+    "RelicBanked": 8,
     "Raid": 200,
     "DailyClaim": 150,
     "WeeklyClaim": 500,
     "PlaytimeClaim": 30,
     "DailyQuestsTotalXp": 600,
     "WeeklyQuestsTotalXp": 3600,
-    "DailyCombatXpSoftCap": None,
-    "PostCapRate": 1.0,
-    # BattlePassConfig.luau:82-145 (Free has 2 Hero XP Potions, Premium 6; PotionConfig.XpPotion = +100% for 30 min)
-    "FreeTotals": {"Gold": 97000, "Gems": 880, "Stones": 16, "IncomeMinutes": 0, "XpPotionMinutes": 60},
-    "PremiumTotals": {"Gold": 173000, "Gems": 3520, "Stones": 41, "IncomeMinutes": 0, "XpPotionMinutes": 180},
+    "DailyCombatXpSoftCap": 750,
+    "PostCapRate": 0.20,
+    # BattlePassConfig.Free / Premium (Free has 4 Hero XP Potions, Premium 6; PotionConfig.XpPotion = +100% for 30 min)
+    "FreeTotals": {"Gold": 303000, "Gems": 1700, "Stones": 31, "IncomeMinutes": 0, "XpPotionMinutes": 120},
+    "PremiumTotals": {"Gold": 513000, "Gems": 7220, "Stones": 85, "IncomeMinutes": 0, "XpPotionMinutes": 180},
 }
 
 # src/ReplicatedStorage/Shared/Config/ShopConfig.luau:50-124
@@ -678,7 +698,7 @@ def get_preset(name: str) -> ModelConfig:
         ]
 
         # 3. Compressed Relic Gold curve (~149x total Gold inflation vs 474x) + re-anchored Gem & Stone pacing
-        #    (12-25 pulls/hr active play vs 96-305 pulls/hr spam, paired with Soft Pity, 50/50 on all Exalted+, & 300-pull Spark).
+        #    (12-25 pulls/hr active play vs 96-305 pulls/hr spam, paired with Soft Pity, 50/50 on all Legendary+, & 300-pull Spark).
         proposed_relics: List[List[Tuple[int, int, int]]] = [
             [(325, 10, 0), (625, 18, 0), (950, 60, 0), (1300, 180, 0)],
             [(850, 12, 0), (1350, 22, 0), (1900, 75, 1), (2600, 220, 1)],
@@ -691,20 +711,26 @@ def get_preset(name: str) -> ModelConfig:
             [(75000, 30, 1), (98000, 60, 2), (132000, 260, 3), (182000, 740, 4)],
             [(125000, 34, 2), (162000, 68, 3), (218000, 310, 4), (300000, 880, 4)],
         ]
+        # RelicConfig.ReanchorGemScaleByBiome: relic Gems x the biome's scale (the frontier Master's own biome, so the
+        # banker cap in RelicConfig.GemScale never bites here).
+        proposed_relics = [
+            [(gold, gems * REANCHOR_GEM_SCALE_BY_BIOME[b], stones) for gold, gems, stones in biome]
+            for b, biome in enumerate(proposed_relics)
+        ]
 
         perm_banner = copy.deepcopy(PERMANENT_BANNER_LIVE)
         perm_banner["SoftPityStart"] = 90
-        perm_banner["WishlistSpark"] = 300  # Guaranteed chosen Legendary/Mythical every 300 pulls!
+        perm_banner["WishlistSpark"] = 300  # Guaranteed chosen Exalted/Mythical every 300 pulls!
         perm_banner["Rates"] = [0.7420, 0.1840, 0.0500, 0.0180, 0.0040, 0.0015, 0.0005]
 
         lim_banner = copy.deepcopy(LIMITED_BANNER_LIVE)
         lim_banner["SoftPityStart"] = 75
-        lim_banner["Featured5050OnAnyExalted"] = True  # Standard 50/50 on EVERY Exalted+ hit (not only hard pity 100!)
+        lim_banner["Featured5050OnAnyLegendary"] = True  # Standard 50/50 on EVERY Legendary+ hit (not only hard pity 100!)
         lim_banner["Rates"] = [0.6000, 0.2450, 0.0980, 0.0400, 0.0130, 0.0032, 0.0008]
 
         bp = copy.deepcopy(BATTLE_PASS_LIVE)
         bp.update({
-            "XpPerLevel": 2500,  # 75,000 XP for Lv.30 -> Core finishes Day 19-21, Casual Lv.22-24 (Lv.30 w/ 2x wknd)
+            "XpPerLevel": 1500,  # 75,000 XP for Lv.50 -> Core finishes Day 19-21
             "KillRegular": 1,
             "KillElite": 4,
             "KillAlpha": 15,
@@ -714,7 +740,7 @@ def get_preset(name: str) -> ModelConfig:
             "WeeklyQuestsTotalXp": 6000,
             "DailyCombatXpSoftCap": 750,
             "PostCapRate": 0.20,
-            "FreeTotals": {"Gold": 0, "Gems": 2700, "Stones": 28, "IncomeMinutes": 180, "XpPotionMinutes": 60},
+            "FreeTotals": {"Gold": 0, "Gems": 3910, "Stones": 45, "IncomeMinutes": 310, "XpPotionMinutes": 120},
             "PremiumTotals": {"Gold": 0, "Gems": 9000, "Stones": 65, "IncomeMinutes": 420, "XpPotionMinutes": 240},
         })
 

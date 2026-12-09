@@ -40,13 +40,15 @@ type ManagedPortal = {
 	RightDoor: DoorLeafRecord?,
 	DoorsGroup: Instance?,
 	VortexGroup: Instance?,
-	VortexSpinParts: { { Part: BasePart, BaseCF: CFrame, Speed: number } },
+	VortexSpinParts: { { Part: BasePart, BaseCF: CFrame, Speed: number, Axis: ("X" | "Z") } },
 	LightningParts: { BasePart },
+	LightningBeams: { { Beam: Beam, BaseCurve0: number, BaseCurve1: number } },
 	GodRayBeams: { Beam },
 	SkyBeams: { Beam },
 	VolumetricShaft: BasePart?,
 	PointLight: PointLight?,
 	VortexEmitter: ParticleEmitter?,
+	ManaSparkEmitter: ParticleEmitter?,
 	SummonHoldUntil: number,
 }
 
@@ -61,7 +63,7 @@ local LIGHT_TWEEN_INFO = TweenInfo.new(0.85, Enum.EasingStyle.Sine, Enum.EasingD
 
 local COLOR_CYAN_VORTEX = Color3.fromRGB(0, 229, 255)   -- #00E5FF Zone 4
 local COLOR_RUNE_GLOW   = Color3.fromRGB(34, 211, 238)  -- #22D3EE Zone 3
-local COLOR_EXALTED_GOLD = Color3.fromRGB(255, 215, 90)
+local COLOR_LEGENDARY_GOLD = Color3.fromRGB(255, 215, 90)
 
 local function setInstancePivot(inst: Instance, cf: CFrame)
 	if inst:IsA("Model") then
@@ -161,16 +163,19 @@ function PortalEffectController.BindPortal(portalModel: Model): ManagedPortal?
 	local rightDoorInst = portalModel:FindFirstChild("Portal_Door_Right", true)
 	local vortexGroup = portalModel:FindFirstChild("Portal_Active_VortexMesh", true)
 
-	local spinParts: { { Part: BasePart, BaseCF: CFrame, Speed: number } } = {}
+	local spinParts: { { Part: BasePart, BaseCF: CFrame, Speed: number, Axis: ("X" | "Z") } } = {}
 	local lightningParts: { BasePart } = {}
+	local lightningBeams: { { Beam: Beam, BaseCurve0: number, BaseCurve1: number } } = {}
 
 	if vortexGroup then
 		for _, desc in ipairs(vortexGroup:GetDescendants()) do
 			if desc:IsA("BasePart") then
 				if desc.Name == "PortalVortexDisc" then
-					table.insert(spinParts, { Part = desc, BaseCF = desc.CFrame, Speed = 0.85 })
+					table.insert(spinParts, { Part = desc, BaseCF = desc.CFrame, Speed = 0.85, Axis = "X" })
 				elseif desc.Name == "PortalInnerCore" then
-					table.insert(spinParts, { Part = desc, BaseCF = desc.CFrame, Speed = -1.45 })
+					table.insert(spinParts, { Part = desc, BaseCF = desc.CFrame, Speed = -1.45, Axis = "X" })
+				elseif desc.Name == "Portal_RuneRing_Disc" then
+					table.insert(spinParts, { Part = desc, BaseCF = desc.CFrame, Speed = 0.55, Axis = "Z" })
 				elseif string.find(desc.Name, "LightningArc") then
 					table.insert(lightningParts, desc)
 				end
@@ -187,12 +192,19 @@ function PortalEffectController.BindPortal(portalModel: Model): ManagedPortal?
 	local skyBeams: { Beam } = {}
 	local pointLight: PointLight? = nil
 	local vortexEmitter: ParticleEmitter? = nil
+	local manaSparkEmitter: ParticleEmitter? = nil
 
 	for _, desc in ipairs(portalModel:GetDescendants()) do
 		if desc:IsA("Beam") then
 			if string.find(desc.Name, "GodRayBeam") then
 				desc.Enabled = false
 				desc:Destroy()
+			elseif string.find(desc.Name, "VortexLightningBeam") then
+				table.insert(lightningBeams, {
+					Beam = desc,
+					BaseCurve0 = desc.CurveSize0,
+					BaseCurve1 = desc.CurveSize1,
+				})
 			elseif string.find(desc.Name, "SkyColumn") or string.find(desc.Name, "VolumetricLightColumn") then
 				table.insert(skyBeams, desc)
 			end
@@ -202,6 +214,8 @@ function PortalEffectController.BindPortal(portalModel: Model): ManagedPortal?
 			pointLight = desc
 		elseif desc:IsA("ParticleEmitter") and desc.Name == "PortalVortexParticles" then
 			vortexEmitter = desc
+		elseif desc:IsA("ParticleEmitter") and desc.Name == "PortalManaSparks" then
+			manaSparkEmitter = desc
 		end
 	end
 
@@ -216,11 +230,13 @@ function PortalEffectController.BindPortal(portalModel: Model): ManagedPortal?
 		VortexGroup = vortexGroup,
 		VortexSpinParts = spinParts,
 		LightningParts = lightningParts,
+		LightningBeams = lightningBeams,
 		GodRayBeams = godRayBeams,
 		SkyBeams = skyBeams,
 		VolumetricShaft = volumetricShaft,
 		PointLight = pointLight,
 		VortexEmitter = vortexEmitter,
+		ManaSparkEmitter = manaSparkEmitter,
 		SummonHoldUntil = 0,
 	}
 
@@ -291,14 +307,31 @@ function PortalEffectController.SetState(portalModel: Model, newState: PortalSta
 		setHierarchyTransparency(managed.DoorsGroup, if isActive then 1 else 0)
 	end
 
-	-- 2. Reveal / Dim Recessed Vortex Plane (keep BackingWallShield opaque at all times)
+	-- 2. Reveal / Dim Recessed Vortex Plane (keep BackingWallShield, VortexBeamHost & RuneRing carrier untouched)
 	if managed.VortexGroup then
-		setHierarchyTransparency(managed.VortexGroup, if isActive then 0 else 0.65, { BackingWallShield = true })
+		setHierarchyTransparency(
+			managed.VortexGroup,
+			if isActive then 0 else 0.65,
+			{ BackingWallShield = true, VortexBeamHost = true, Portal_RuneRing_Disc = true }
+		)
+		for _, desc in ipairs(managed.VortexGroup:GetDescendants()) do
+			if desc:IsA("ImageLabel") and desc.Name == "RuneHaloImage" then
+				desc.ImageTransparency = if isActive then 0.0 else 0.85
+			end
+		end
+	end
+	for _, rec in ipairs(managed.LightningBeams) do
+		if rec.Beam.Parent then
+			rec.Beam.Enabled = isActive
+		end
 	end
 
-	-- 3. Particle Emitter & PointLight Intensity
+	-- 3. Particle Emitters & PointLight Intensity
 	if managed.VortexEmitter then
 		managed.VortexEmitter.Rate = if isActive then 38 else 8
+	end
+	if managed.ManaSparkEmitter then
+		managed.ManaSparkEmitter.Rate = if isActive then 24 else 4
 	end
 	if managed.PointLight then
 		local goalBrightness = if isActive then 4.2 else 1.8
@@ -356,9 +389,12 @@ function PortalEffectController.TriggerSummonBurst(portalModel: Model?, rarityTi
 	if managed.VortexEmitter then
 		managed.VortexEmitter:Emit(35)
 	end
+	if managed.ManaSparkEmitter then
+		managed.ManaSparkEmitter:Emit(28)
+	end
 	if managed.PointLight then
 		local isHighTier = (rarityTier or 1) >= 5
-		managed.PointLight.Color = if isHighTier then COLOR_EXALTED_GOLD else COLOR_CYAN_VORTEX
+		managed.PointLight.Color = if isHighTier then COLOR_LEGENDARY_GOLD else COLOR_CYAN_VORTEX
 		managed.PointLight.Brightness = 7.5
 		managed.PointLight.Range = 56
 		TweenService:Create(managed.PointLight, TweenInfo.new(1.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
@@ -427,11 +463,16 @@ function PortalEffectController.Start()
 				end
 			end
 
-			-- Animate swirling vortex layers & crackling lightning arcs when active or opening
+			-- Animate swirling vortex layers, rotating rune halo & crackling lightning arcs when active or opening
 			if managed.State == "Active" or (managed.LeftDoor and managed.LeftDoor.AlphaValue.Value > 0.05) then
+				local burstBoost = if now < managed.SummonHoldUntil then 2.4 else 1.0
 				for _, spin in ipairs(managed.VortexSpinParts) do
 					if spin.Part.Parent then
-						spin.Part.CFrame = spin.BaseCF * CFrame.Angles(now * spin.Speed, 0, 0)
+						if spin.Axis == "Z" then
+							spin.Part.CFrame = spin.BaseCF * CFrame.Angles(0, 0, now * spin.Speed * burstBoost)
+						else
+							spin.Part.CFrame = spin.BaseCF * CFrame.Angles(now * spin.Speed * burstBoost, 0, 0)
+						end
 					end
 				end
 
@@ -439,6 +480,16 @@ function PortalEffectController.Start()
 					if bolt.Parent then
 						local pulse = math.sin(now * 18.0 + idx * 1.7)
 						bolt.Transparency = if pulse > -0.2 then 0.05 else 0.75
+					end
+				end
+
+				for idx, rec in ipairs(managed.LightningBeams) do
+					if rec.Beam.Parent then
+						local wave = math.sin(now * 11.0 + idx * 2.1)
+						local crackle = math.sin(now * 23.0 + idx * 3.7)
+						rec.Beam.Enabled = (crackle > -0.35) or (now < managed.SummonHoldUntil)
+						rec.Beam.CurveSize0 = rec.BaseCurve0 + wave * 0.65
+						rec.Beam.CurveSize1 = rec.BaseCurve1 - wave * 0.55
 					end
 				end
 			end

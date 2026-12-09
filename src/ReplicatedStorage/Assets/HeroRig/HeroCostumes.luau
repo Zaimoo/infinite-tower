@@ -379,7 +379,7 @@ do
 	}, "rbxassetid://121586827857415"))
 end
 
--- 4. VALERIA (Exalted Healer - Emerald Guardian) ---------------------------------------
+-- 4. VALERIA (Legendary Healer - Emerald Guardian) ---------------------------------------
 -- Sleepy field-medic priest from her reference art: fluffy shoulder-length brown hair, white and
 -- green robe with gold trim, high collar with goggles resting at the neck, white pauldrons with
 -- gold stars, a green tabard with a gold cross and stars, belt with potion vials and a herb
@@ -1071,7 +1071,7 @@ do
 	}, "rbxassetid://125537387280969"))
 end
 
--- 13. EDIS CALLEN (6★ Striker - Legendary Black-Leather Rogue) ---------------------------
+-- 13. EDIS CALLEN (6★ Striker - Exalted Black-Leather Rogue) ---------------------------
 -- Rogue from her card art and render: long, wild, curly black hair, a cropped dark-brown leather
 -- jacket with a popped collar and fur-trimmed hem, a black sweetheart crop top with a buckled
 -- corset band, a bare midriff, a slung belt with pouches and a hanging tongue, a torn black coat
@@ -1301,7 +1301,7 @@ do
 	}, "rbxassetid://120275678632025"))
 end
 
--- 16. DIRAN (Exalted Healer - Covenant Battle-Cleric) ----------------------------------
+-- 16. DIRAN (Legendary Healer - Covenant Battle-Cleric) ----------------------------------
 -- From his reference art: sturdy battle-cleric (Heavy body) with long silver-white hair tied into a
 -- high side-swept ponytail and face-framing center-parted bangs, calm amber-brown eyes, a layered
 -- bronze-ochre cowl pinned with a four-point gold compass brooch, an off-white and forest-green
@@ -1377,7 +1377,7 @@ do
 	}, "rbxassetid://106105764225054"))
 end
 
--- 17. VANE (6★ Scholar - Legendary Void Archmage) ------------------------------------------
+-- 17. VANE (6★ Scholar - Exalted Void Archmage) ------------------------------------------
 -- From his reference art: a deep-purple archmage's coat with gold filigree edges over a black
 -- undershirt, a high standing collar, a broad double mantle on the shoulders and across the back,
 -- wide bell sleeves with gold rims, a violet chest tabard under a gold chain and amethyst pendant,
@@ -1533,7 +1533,7 @@ do
 	}, "rbxassetid://71843671065006"))
 end
 
--- 19. RHYMAN (6★ Berserker - Legendary Scarred Headsman) ------------------------------------
+-- 19. RHYMAN (6★ Berserker - Exalted Scarred Headsman) ------------------------------------
 -- From his reference art: a broad, grinning brute (Heavy body) with a swept-back dirty-blond
 -- mane, a scarred face and a chin beard, bare fists, dark studded leather armour under crossed
 -- chest straps, a torn maroon scarf bunched round his neck, layered dark-steel pauldrons and
@@ -1992,7 +1992,7 @@ do
 	}, "rbxassetid://125042561277680"))
 end
 
--- 25. LIORA (Legendary Healer - Lantern Pilgrim, Battle Pass Lv.30 reward) ----------------------
+-- 25. LIORA (Exalted Healer - Lantern Pilgrim, Battle Pass Lv.50 reward) ----------------------
 -- Her own design (Slim body, docs/hero-art-pipeline.md §4.2 "Feminine body"): a travelling healer
 -- on the night road. A deep night-indigo dress with a cinched leather corset and belt, the skirt
 -- flaring from the belt to mid-calf over a warm-white hem; a cream capelet with a brass hem and a
@@ -2073,7 +2073,7 @@ do
 	}, "rbxassetid://99793582569899"))
 end
 
--- 26. HALCYON (Mythical Vanguard - Lighthouse Warden, Premium Battle Pass Lv.30) -----------------
+-- 26. HALCYON (Mythical Vanguard - Lighthouse Warden, Premium Battle Pass Lv.50) -----------------
 -- His design (GDD §4.1), on a Heavy body: white-enamel plate trimmed in gilt over a harbour-navy
 -- undersuit; a high gorget; a fresnel lens on the breastplate (a glass disc in gilt rings around a
 -- glowing core) with four gilt beams; pauldrons rimmed like a lighthouse gallery; a navy surcoat

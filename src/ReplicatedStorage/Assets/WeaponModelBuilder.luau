@@ -436,28 +436,28 @@ function WeaponModelBuilder.BuildPrismaticArbalest(): Model
 end
 
 -- ============================================================================
--- 9. Phoenix Flatbow (art_phoenix_flatbow) - Exalted Standard
+-- 9. Phoenix Flatbow (art_phoenix_flatbow) - Legendary Standard
 -- ============================================================================
 function WeaponModelBuilder.BuildPhoenixFlatbow(): Model
 	return makeMeshSwordBow("art_phoenix_flatbow")
 end
 
 -- ============================================================================
--- 10. Solar Flare Recurve (art_solar_flare_recurve) - Exalted Enhanced
+-- 10. Solar Flare Recurve (art_solar_flare_recurve) - Legendary Enhanced
 -- ============================================================================
 function WeaponModelBuilder.BuildSolarFlareRecurve(): Model
 	return makeMeshSwordBow("art_solar_flare_recurve")
 end
 
 -- ============================================================================
--- 11. Celestial Zenith (art_celestial_zenith) - Legendary Standard
+-- 11. Celestial Zenith (art_celestial_zenith) - Exalted Standard
 -- ============================================================================
 function WeaponModelBuilder.BuildCelestialZenith(): Model
 	return makeMeshSwordBow("art_celestial_zenith")
 end
 
 -- ============================================================================
--- 12. Supernova Greatbow (art_supernova_greatbow) - Legendary Enhanced
+-- 12. Supernova Greatbow (art_supernova_greatbow) - Exalted Enhanced
 -- ============================================================================
 function WeaponModelBuilder.BuildSupernovaGreatbow(): Model
 	return makeMeshSwordBow("art_supernova_greatbow")
@@ -1075,7 +1075,7 @@ function WeaponModelBuilder.Style(wModel: Model, weaponAssetId: string?, rarityI
 		end
 	end
 
-	-- Subtle accent rune glow for Exalted+ weapons (rarity >= 5), applied ONLY to dedicated micro-pip parts.
+	-- Subtle accent rune glow for Legendary+ weapons (rarity >= 5), applied ONLY to dedicated micro-pip parts.
 	-- Main staves, limbs, blades, wings, rings, and crystals retain their physical materials.
 	-- Gildforged (The Gilded Anvil) weapons preserve their sculpted bespoke element palettes.
 	local isGildforged = wModel:GetAttribute("IsGildforged") == true or (weaponAssetId ~= nil and GildedAnvilMeshData.Weapons[weaponAssetId] ~= nil)

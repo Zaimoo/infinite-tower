@@ -1,6 +1,5 @@
 --!strict
--- SummonPacing: every pull plays its own beat; SKIP jumps past repeats to the next first discovery and holds for the
--- rest of the batch; Quick best-first.
+-- SummonPacing: every pull plays its own beat; SKIP jumps past repeats to the next first discovery; Quick best-first.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SummonPacing = require(ReplicatedStorage.Shared.Util.SummonPacing)
@@ -18,8 +17,8 @@ local entries = {
 	{ Emphasis = 1, Rarity = 4, Arrival = "CARD", New = false },
 	{ Emphasis = 0, Rarity = 3, New = true },
 	{ Emphasis = 1, Rarity = 4, Arrival = "GLIMPSE", New = true },
-	{ Emphasis = 1, Rarity = 5, Arrival = "GLIMPSE", New = true },
-	{ Emphasis = 1, Rarity = 5, Arrival = "CARD", New = false },
+	{ Emphasis = 0, Rarity = 1, New = false },
+	{ Emphasis = 0, Rarity = 2, New = false },
 	{ Emphasis = 0, Rarity = 3, New = false },
 	{ Emphasis = 0, Rarity = 1, New = false },
 }
@@ -31,26 +30,35 @@ for i = 1, 10 do
 	check(order[i] == i, "slot order " .. i)
 end
 
--- SKIP lands on the next first discovery after the current beat, whatever its rarity, else the results.
+-- SKIP lands on the next first discovery after the current beat, else the results.
 check(SummonPacing.NextNew(entries, order, 0) == 2, "from the tease: first new pull")
 check(SummonPacing.NextNew(entries, order, 1) == 2, "skips the repeat ahead of a new pull")
 check(SummonPacing.NextNew(entries, order, 2) == 5, "skips repeats, a new Rare still plays")
-check(SummonPacing.NextNew(entries, order, 5) == 6, "a new Superior still plays")
-check(SummonPacing.NextNew(entries, order, 6) == 7, "a new Exalted still plays")
-check(SummonPacing.NextNew(entries, order, 7) == 0, "a repeat Exalted is skipped: results")
+check(SummonPacing.NextNew(entries, order, 5) == 6, "next new pull")
+check(SummonPacing.NextNew(entries, order, 6) == 0, "no new pull left: results")
 check(SummonPacing.NextNew(entries, order, 10) == 0, "on the last beat: results")
 check(SummonPacing.NextNew({}, {}, 0) == 0, "empty batch: results")
-check(SummonPacing.KeepsOnSkip({ Emphasis = 0, Rarity = 1, New = true }), "a new Common keeps its beat")
-check(not SummonPacing.KeepsOnSkip({ Emphasis = 2, Rarity = 7, New = false }), "a repeat Mythical does not")
-check(not SummonPacing.KeepsOnSkip(nil), "nil entry")
 
--- A SKIP holds for the rest of the batch: after the first discovery it skipped to, the reveal never falls back to
--- playing the repeats behind it (the bug: SKIP worked once, then every remaining pull played again).
-check(SummonPacing.NextPos(entries, order, 2, false) == 3, "no skip: the next pull plays")
-check(SummonPacing.NextPos(entries, order, 10, false) == 0, "no skip: after the last pull, the results")
-check(SummonPacing.NextPos(entries, order, 2, true) == 5, "skipping: from the new Legendary on to the new Rare, past the repeats")
-check(SummonPacing.NextPos(entries, order, 5, true) == 6, "skipping: on to the new Superior")
-check(SummonPacing.NextPos(entries, order, 7, true) == 0, "skipping: no first discovery left, the results")
+-- Legendary+ arrival cutscenes are never skipped past, even as repeats; Legendary repeat cards and artifacts are.
+do
+	local mixed = {
+		{ Emphasis = 0, Rarity = 1, New = false },
+		{ Emphasis = 2, Rarity = 6, Arrival = "POSE", New = false },
+		{ Emphasis = 1, Rarity = 5, Arrival = "CARD", New = false },
+		{ Emphasis = 1, Rarity = 5, Arrival = "GLIMPSE", New = true },
+		{ Emphasis = 2, Rarity = 7, New = false },
+	}
+	local o = SummonPacing.Order(mixed)
+	check(SummonPacing.NextNew(mixed, o, 0) == 2, "a repeat Exalted walk-out still plays")
+	check(SummonPacing.NextNew(mixed, o, 2) == 4, "a Legendary repeat card is skipped, its new arrival is not")
+	check(SummonPacing.NextNew(mixed, o, 4) == 0, "no cutscene (artifact) left: results")
+	check(SummonPacing.IsUnskippable(mixed[2]), "Exalted POSE is unskippable")
+	check(SummonPacing.IsUnskippable(mixed[4]), "Legendary GLIMPSE is unskippable")
+	check(not SummonPacing.IsUnskippable(mixed[3]), "Legendary CARD has no cutscene")
+	check(not SummonPacing.IsUnskippable(mixed[5]), "no arrival, no cutscene")
+	check(not SummonPacing.IsUnskippable(entries[6]), "Superior GLIMPSE stays skippable")
+	check(not SummonPacing.IsUnskippable(nil), "nil entry")
+end
 
 -- Quick: best card first, then slot order.
 do
@@ -63,6 +71,6 @@ end
 
 -- Upgrade-only tease never promises past Superior.
 check(SummonPacing.TeaseEmphasis(0) == 0, "plain tease")
-check(SummonPacing.TeaseEmphasis(3) == 1, "Legendary+ is capped to Superior in the tease")
+check(SummonPacing.TeaseEmphasis(3) == 1, "Exalted+ is capped to Superior in the tease")
 
 print("[PASS] summon-pacing")

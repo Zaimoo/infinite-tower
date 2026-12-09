@@ -36,6 +36,14 @@ Assets.Apex = 26.79
 Assets.ShardPivot = Vector3.new(0, 15.5, 0)
 Assets.TriggerSize = Vector3.new(14, 20, 6)
 Assets.TriggerOffset = Vector3.new(0, 12.4, 0)
+-- The Enter Raid prompt's anchor: in the doorway, at the chest height of a Master standing on the
+-- dais. Roblox only shows a prompt while its anchor is on screen and measures its range from that
+-- point, so an anchor up in the middle of the arch (the trigger's centre, 12.4 studs up) hid the
+-- prompt whenever the camera dropped or swung away from the arch's middle, and put the dais edge
+-- out of range. At chest height it is on screen whenever the player's own Master is.
+Assets.PromptOffset = Vector3.new(0, Assets.DaisTop + 3, 0)
+-- Outer radius of the stepped dais (its bottom tier), where players step up onto it.
+Assets.DaisRadius = 15.5
 
 function Assets.HasMeshes(): boolean
 	for _, piece in Assets.Pieces do

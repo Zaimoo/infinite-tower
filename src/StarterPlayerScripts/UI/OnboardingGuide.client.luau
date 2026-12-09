@@ -347,7 +347,11 @@ local function modalControl(goal: any): (GuiObject?, boolean, string?)
 		return nil, shown(root), goal.Action
 	end
 	if id == "Sell" or (id == "Roll" and goal.Action == "Sell weapons") then return sellControl() end
-	if id == "Visit" then
+	if id == "SendSquad" then
+		root = playerGui:FindFirstChild("FloorSelector", true)
+		if root and root:GetAttribute("TowerPending") == true then return nil, shown(root), "Sending..." end
+		button = control(root, "GuideSendFloor1") or control(root, "GuideFloor1")
+	elseif id == "Visit" then
 		root = playerGui:FindFirstChild("FloorSelector", true)
 		-- The trip is on its way (TowerController): nothing to press, so nothing to hold the player to.
 		if root and root:GetAttribute("TowerPending") == true then return nil, shown(root), "On the way..." end
@@ -479,6 +483,7 @@ local BUILDINGS: { [string]: string } = {
 -- HUD buttons that stand in for a place that is far away or has no spot in the world.
 local HUD_BUTTONS: { [string]: { string } } = {
 	Tower = { "TowerRailButton" },
+	Dispatch = { "AssignSquadButton" },
 	Squad = { "SquadRailButton", "GuideSquadHudSlot1", "SquadDrawerToggle" },
 	Upgrades = { "FortressRailButton" },
 	Hub = { "HubRailButton" },
@@ -867,6 +872,8 @@ local function refresh()
 	local model: Instance? = nil
 	local offline = playerGui:FindFirstChild("OfflineRewardScreenGui")
 	local core = goal ~= nil and goal.Core == true
+	local squadAway = Store.PlayerFloorId == 0 and Store.SquadAssignment ~= nil
+	local managingSquad = squadAway and Store.ModalFocus and shown(playerGui:FindFirstChild("FloorSelector", true))
 
 	local goalKey = if goal then tostring(goal.Id) .. ":" .. tostring(goal.Control) else ""
 	if goalKey ~= lastGoalKey then
@@ -874,7 +881,7 @@ local function refresh()
 		table.clear(released)
 	end
 
-	if goal and loaded and (core or Store.GuideVisible) and workspace:GetAttribute("OnboardingMarkers") ~= false
+	if goal and loaded and not managingSquad and (core or Store.GuideVisible) and workspace:GetAttribute("OnboardingMarkers") ~= false
 		and not shown(offline and offline:FindFirstChild("ModalFrame")) and not shown(playerGui:FindFirstChild("SummonRevealScrim", true))
 		and root and root:IsA("BasePart") and humanoid and humanoid.Health > 0
 		and not Store.ViewingSquad and not (_G.IsDuelActive and _G.IsDuelActive()) then
@@ -885,6 +892,8 @@ local function refresh()
 				object = topCloseButton()
 				if object then stepLabel = "Close this" end
 			end
+		elseif (goal.Id == "Overdrive" or goal.Id == "Recall") and Store.PlayerFloorId == 1 then
+			object = control(playerGui, goal.Id .. "RailButton") or control(playerGui, goal.Id .. "Button")
 		elseif goal.Id == "Clear" and Store.PlayerFloorId == 1 then
 			local state = _G.ClientCombatState
 			local boss = state and state.FloorBoss
@@ -926,7 +935,8 @@ local function refresh()
 		-- Earning Gold for the Forge / climbing the Tower ("Choose a floor") is also open-ended:
 		-- never lock or dim the screen out of Reforge, summoning, synthesizing, facilities, etc.
 		local openEnded = stepLabel == "Synthesize" or (goal ~= nil and goal.Target == "Tower" and goal.Id ~= "Visit")
-		local shouldLock = core and not released[goalId] and not openEnded
+		-- At home the Forge cue can stay visible while the player watches or calls back their squad.
+		local shouldLock = core and not released[goalId] and not openEnded and not (squadAway and target == "Blacksmith")
 		setDim(shouldLock, shouldLock)
 		if locked and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
 			local button: GuiButton? = if object:IsA("GuiButton") then object else object:FindFirstChildWhichIsA("GuiButton", true)

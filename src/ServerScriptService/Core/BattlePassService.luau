@@ -117,7 +117,7 @@ local function recordQuests(player: Player, state: BattlePassRules.State, metric
 	local d = deps
 	if d then
 		for _, quest in finished do
-			d.SendToast(player, string.format("Quest complete|%s · +%d XP to claim", quest.Text, quest.Xp), "SUCCESS")
+			d.SendToast(player, string.format("Quest complete|%s · +%d XP to claim", quest.Text, BattlePassRules.QuestXp(quest)), "SUCCESS")
 		end
 	end
 	return #finished > 0
@@ -138,7 +138,7 @@ function BattlePassService.AddXp(player: Player, source: string, count: number?)
 	if not profile or not state then return end
 	local times = math.max(1, count or 1)
 	local amount = math.round(base * times * d.XpMultiplier(player))
-	-- PassV3: kills and relics soft-cap per UTC day (economy Step 13).
+	-- Kills and relics soft-cap per UTC day (BattlePassConfig.DailyCombatSoftCap).
 	if BattlePassRules.IsCombatSource(source) then
 		amount = BattlePassRules.CapCombatXp(state, amount, os.time())
 	end

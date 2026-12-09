@@ -119,7 +119,7 @@ def simulate_battle_pass_28d(cfg: I.ModelConfig) -> Dict[str, Dict]:
         weekly_fixed = bp["WeeklyClaim"] + bp["WeeklyQuestsTotalXp"] * (0.75 if p_name == "Casual" else 1.0)
 
         xp = 0.0
-        day_hit_30 = None
+        day_hit_max = None
         for day in range(1, bp["SeasonDays"] + 1):
             dow = (day - 1) % 7 + 1  # 1..7
             played = dow <= int(p["days_per_week"])
@@ -130,18 +130,18 @@ def simulate_battle_pass_28d(cfg: I.ModelConfig) -> Dict[str, Dict]:
                     xp += 1.5 * (bp["FloorBoss"] + bp["FirstClear"])
             if dow == 7:
                 xp += weekly_fixed
-            if day_hit_30 is None and xp >= target_xp:
-                day_hit_30 = day
+            if day_hit_max is None and xp >= target_xp:
+                day_hit_max = day
 
-        # Hours of pure active play to hit 30 if uncapped (Session-1/2 check)
+        # Hours of pure active play to finish the track if uncapped (Session-1/2 check)
         pure_grind_hours = target_xp / max(1.0, combat_xp_per_min * 60.0 * p["efficiency"])
         bonus_chests = max(0, int((xp - target_xp) // 2000))
         results[p_name] = {
-            "DayReachedLv30": day_hit_30,
+            "DayReachedMax": day_hit_max,
             "LevelAtDay28": min(bp["MaxLevel"], int(xp // bp["XpPerLevel"])),
             "TotalSeasonXp": round(xp),
             "PureGrindHoursUncapped": round(pure_grind_hours, 1),
-            "Post30BonusChests": bonus_chests,
+            "PostMaxBonusChests": bonus_chests,
         }
     return results
 

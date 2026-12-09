@@ -56,13 +56,37 @@ local function context(overrides: { [string]: any }?): any
 	return ctx
 end
 
+test("Send Squad is an optional homecoming for new and returning Masters", function()
+	for _, finishedForge in { false, true } do
+		local profile, guide = veteran()
+		guide.Facts.Roll = finishedForge
+		local function selectGoal(extra)
+			extra.DispatchInvitation = true
+			return GuideLessons.Select(profile, context(extra))
+		end
+		local invite = selectGoal({})
+		assert(invite.Id == "SendSquad" and not invite.Core and not invite.Reward)
+		assert(idOf(selectGoal({ Floor = 1 })) ~= "SendSquad")
+		assert(idOf(selectGoal({ Ready = false })) ~= "SendSquad")
+		assert(idOf(GuideLessons.Select(profile, context())) ~= "SendSquad")
+		guide.Snoozed.SendSquad = 200
+		assert(idOf(selectGoal({})) ~= "SendSquad")
+		guide.Snoozed.SendSquad, guide.Facts.SendSquad = nil, true
+		assert(idOf(selectGoal({})) ~= "SendSquad")
+	end
+end)
+
 test("A wipe on Floor 1 before the first clear sends the player to travel, not at the boss", function()
 	local state = Onboarding.NewState()
 	local guide = Onboarding.EnsureGuide(state)
 	guide.Facts.Summon, guide.Facts.Limited, guide.Facts.Squad, guide.Facts.Visit = true, true, true, true
 	local profile: any = { Onboarding = state, Unlocks = { Tower = true }, Currencies = { Gold = 0, Gems = 0 }, Heroes = {}, Artifacts = {} }
 	local lesson = GuideLessons.Select(profile, context({ Floor = 1 }))
-	assert(lesson.Id == "Clear", "a standing squad on Floor 1 is told to clear it")
+	assert(lesson.Id == "Overdrive" and not lesson.Core)
+	guide.Facts.Recall = true -- a player may use the whistles in either order
+	assert(GuideLessons.Select(profile, context({ Floor = 1 })).Id == "Overdrive")
+	guide.Facts.Overdrive = true
+	assert(GuideLessons.Select(profile, context({ Floor = 1 })).Id == "Clear")
 	lesson = GuideLessons.Select(profile, context({ Floor = 1, Wiped = true }))
 	assert(lesson.Id == "Regroup" and lesson.Target == "Hub" and not lesson.Core, "a downed squad is told to travel")
 	guide.Snoozed.Regroup = 1000

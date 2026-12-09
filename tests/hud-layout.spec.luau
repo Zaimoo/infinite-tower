@@ -111,4 +111,50 @@ test("travel pills outside topbar meet 44px touch height and fit within 388px wi
 	assert(3 * w + 2 * 8 <= 388 - 24, `3 pills ({3 * w + 16}) exceed 388px safe width`)
 end)
 
+test("one boost is one compact card, never a bar across the free width", function()
+	local w = Layout.BoostCardWidth(52) -- "+50% GOLD"
+	assert(w >= Layout.BOOST_CARD_MIN and w <= Layout.BOOST_CARD_MAX, `card width {w} out of range`)
+	local g = Layout.BoostGrid(1, w, 962) -- the reported desktop case: ~960 px free beside the currency bar
+	assert(g.Columns == 1 and g.Rows == 1 and g.Width == w and g.Height == Layout.BOOST_CARD_HEIGHT, `single card grid {g.Width}x{g.Height}`)
+	assert(Layout.BoostCardWidth(0) == Layout.BOOST_CARD_MIN and Layout.BoostCardWidth(0 / 0) == Layout.BOOST_CARD_MIN, "empty or NaN text keeps the minimum")
+	assert(Layout.BoostCardWidth(10000) == Layout.BOOST_CARD_MAX, "a long label is clamped, not stretched")
+	local none = Layout.BoostGrid(0, w, 962)
+	assert(none.Width == 0 and none.Height == 0, "no boosts, no strip")
+end)
+
+test("several boosts sit side by side, then stack upward in rows within the room", function()
+	local w, gap = 110, Layout.BOOST_CARD_GAP
+	local wide = Layout.BoostGrid(5, w, 962)
+	assert(wide.Columns == 5 and wide.Rows == 1 and wide.Width == 5 * w + 4 * gap, `5 cards on one row, got {wide.Columns}x{wide.Rows}`)
+	for _, room in { 160, 230, 300, 388 - 24, 500 } do
+		for count = 1, 8 do
+			local g = Layout.BoostGrid(count, w, room)
+			assert(g.Width <= math.max(room, w), `{count} cards in {room}px: width {g.Width}`)
+			assert(g.Columns * g.Rows >= count and (g.Rows - 1) * g.Columns < count, `{count} cards in {room}px: {g.Columns}x{g.Rows} grid`)
+			assert(g.Height == g.Rows * Layout.BOOST_CARD_HEIGHT + (g.Rows - 1) * gap, "height follows rows")
+			assert(g.Width == g.Columns * g.CardWidth + (g.Columns - 1) * gap, "width follows columns")
+		end
+	end
+	local tiny = Layout.BoostGrid(3, w, 60) -- never wider than the room, even below one card
+	assert(tiny.Columns == 1 and tiny.Rows == 3 and tiny.Width == 60, `tiny room grid {tiny.Width}`)
+end)
+
+test("boost cards stay clear of the squad drawer, Send Squad, Squad Power and the event badge", function()
+	for _, vp in { { 1327, 697 }, { 1920, 1080 }, { 1280, 720 }, { 844, 390 }, { 388, 762 }, { 360, 640 } } do
+		for slots = 1, 5 do
+			for _, raid in { false, true } do
+			local res = Layout.Solve({ ScreenX = vp[1], ScreenY = vp[2], OpenSlots = slots, HasLocked = slots < 5, DrawerExpanded = true, HasRaidChip = raid })
+			local g = Layout.BoostGrid(5, 110, res.BoostMaxWidth)
+			assert(g.Width <= res.BoostMaxWidth, "boosts fit their room")
+			local rect = { X = res.BoostLeft, Y = vp[2] - res.BoostBottom - g.Height, W = g.Width, H = g.Height }
+			for _, name in { "Drawer", "Assign", "Power", "Event", "RaidChip" } do
+				local other = (res.Rects :: any)[name]
+				assert(other == nil or not Layout.Intersects(rect, other), `{vp[1]}x{vp[2]} slots={slots} raid={raid}: boosts hit {name}`)
+			end
+			assert(rect.Y >= 0, `{vp[1]}x{vp[2]}: boosts run off the top`)
+			end
+		end
+	end
+end)
+
 print(string.format("hud-layout.spec: %d passed", passed))

@@ -137,7 +137,9 @@ function ForgeTransactions.new(options: { Clock: () -> number, GenerateToken: ()
 		return copyReceipt(receipt)
 	end
 
-	function service.Execute(profile: any, command: any, upgradeAllowed: boolean): any
+	-- `blockedReason` (TowerActionLock on a tower floor) refuses the command with an ordinary receipt, so the
+	-- client settles instead of going uncertain; an already-committed RequestId still returns its real receipt.
+	function service.Execute(profile: any, command: any, upgradeAllowed: boolean, blockedReason: string?): any
 		local state = session(profile)
 		if type(command) ~= "table" or not validId(command.RequestId) then return response(profile, nil, false, "Invalid Forge request") end
 		prune(state)
@@ -160,6 +162,7 @@ function ForgeTransactions.new(options: { Clock: () -> number, GenerateToken: ()
 			table.insert(state.ReceiptOrder, { Id = command.RequestId, Time = options.Clock() })
 			return copyReceipt(result), ok
 		end
+		if blockedReason then return finish(false, blockedReason, nil) end
 		if not Balance.Integer(command.ExpectedRevision, 0, 2 ^ 53 - 1) or command.ExpectedRevision ~= before.Revision then
 			return finish(false, "Inventory changed. Review the refreshed selection.", nil)
 		end

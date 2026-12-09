@@ -391,6 +391,9 @@ function Synth.new(gui: ScreenGui, remote: RemoteFunction)
 	tabs.Position = UDim2.fromOffset(204, 11)
 
 	GothicBoxStyle.CreateCloseButton(root, function() if not self.Busy then self:Close() end end)
+	-- The player's Gold, beside the close button (Synthesis spends it).
+	local _, renderGold = PitTabs.CreateGoldChip(root, Z + 2)
+	self.RenderGoldChip = renderGold
 
 	-- LEFT COLUMN: the recipient as a big card, with a button to select or change it.
 	local recipientPanel = new("Frame", {
@@ -1807,6 +1810,7 @@ function Synth.Open(self: any)
 	self.LastRecipientUID = nil
 	self.LastBaseRatio = 0
 	self.LastTotalRatio = 0
+	self:RenderGold()
 	self:Render()
 	self:Refresh()
 end
@@ -1834,6 +1838,11 @@ function Synth.Close(self: any)
 	self.LastBaseRatio = 0
 	self.LastTotalRatio = 0
 	self:Render()
+end
+
+-- Repaints the Gold chip from the cached profile (no request); the HUD calls this when Gold changes.
+function Synth.RenderGold(self: any)
+	if self.RenderGoldChip then self.RenderGoldChip(PitTabs.ProfileGold()) end
 end
 
 function Synth.IsOpen(self: any): boolean

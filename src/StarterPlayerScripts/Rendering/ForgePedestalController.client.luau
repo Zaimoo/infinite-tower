@@ -1,17 +1,16 @@
 --!strict
 debug.setmemorycategory("ForgePedestals")
 -- StarterPlayerScripts/Rendering/ForgePedestalController.client.luau
--- Renders 3D rolled weapons and world-space stud-sized Rarity + Name + Cost labels above Open Forge
--- pedestals (Pedestal_1..6) across Workspace.WaitingRoomPlots.
+-- Renders 3D rolled weapons and plated Rarity + Name + Cost cards above Open Forge pedestals
+-- (Pedestal_1..6 across Workspace.WaitingRoomPlots).
 -- Driven by Building_Blacksmith's RollBatchSeq for a strict sequential 1-pedestal-at-a-time rolling
 -- animation (Pedestal 1 rolls -> reveals -> Pedestal 2 rolls -> reveals -> ... -> Pedestal N),
 -- setting LocalPlayer:SetAttribute("ForgeRollAnimating", true) until the final pedestal finishes.
 -- ForgeRevealRules sets each pedestal's look by tier and weapon type (GDD §7.4.1): the rolling core
 -- climbs rarity colours up to the rolled tier, better weapons roll longer and crack before the reveal,
--- each weapon type has its own reveal motion, Exalted+ keeps a resting aura, and Enhanced /
+-- each weapon type has its own reveal motion, Legendary+ keeps a resting aura, and Enhanced /
 -- Gildforged variants add a rune ring / gold filigree.
 
-local CollectionService = game:GetService("CollectionService")
 local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -38,6 +37,12 @@ local New = Tokens.New
 local MAX_RENDER_DISTANCE = 140
 local VFX_CULL_DISTANCE = 65
 local LABEL_MAX_DISTANCE = 68
+-- Every pedestal shows its full card at any distance. Size = studs + a pixel floor: the stud part
+-- shrinks with distance like the pedestal, the pixel part keeps the text readable from across the
+-- courtyard. From far away or looking down a row, cards can overlap; the nearer card's plate then
+-- covers the one behind it cleanly. The owner's card has a price line.
+local LABEL_SIZE = UDim2.new(4.4, 50, 1.4, 16)
+local LABEL_SIZE_UNPRICED = UDim2.new(4.4, 50, 1.03, 12)
 local SPIN_SPEED = 0.85
 local BOB_HEIGHT = 0.20
 local BOB_SPEED = 2.0
@@ -47,7 +52,7 @@ local SPARK_TEXTURE = "rbxassetid://243660364"
 local SPARKLE_TEXTURE = "rbxasset://textures/particles/sparkles_main.dds"
 
 local DEFAULT_SLOT_ROLL_SECONDS = 0.42
-local CRACK_AT = 0.82 -- roll progress where Exalted+ cores crack white before the reveal
+local CRACK_AT = 0.82 -- roll progress where Legendary+ cores crack white before the reveal
 local WHITE = Color3.new(1, 1, 1)
 local ENHANCED_COLOR = Color3.fromRGB(140, 220, 255)
 local GILD_COLOR = Color3.fromRGB(255, 214, 110)
@@ -110,6 +115,7 @@ type PedestalVisual = {
 	RarityLabel: TextLabel,
 	NameLabel: TextLabel,
 	PriceLabel: TextLabel,
+	PlateStroke: UIStroke,
 	TemplateId: string,
 	LoadingTemplateId: string,
 	LoadToken: number,
@@ -135,12 +141,12 @@ type PedestalVisual = {
 	IdleEmitters: { ParticleEmitter },
 	IdleBeams: { Beam },
 	IdleShown: number, -- -1 unknown, 0 hidden, 1 static (Reduce Motion), 2 full
+	GlowShown: number, -- -1 unknown, 0 culled (far), 1 shown: the weapon Highlight and pedestal light
 	Phase: number,
 	Connections: { RBXScriptConnection },
 }
 
 local activePedestals: { [Model]: PedestalVisual } = {}
-local pendingPedestals: { [Model]: boolean } = {}
 local localRollEndAt = 0
 
 type PreparedPrefab = {
@@ -236,19 +242,20 @@ local function getWeaponModelBuilder(): any
 	return cachedBuilder
 end
 
-local function cloneRawWeaponModel(modelAssetId: string, waitTime: number?): Model?
+local function cloneRawWeaponModel(modelAssetId: string): Model?
 	local builder = getWeaponModelBuilder()
 	if builder and builder.IsGildedTemplate and builder.IsGildedTemplate(modelAssetId) then
 		return builder.CloneOrBuildPrefab(modelAssetId)
 	end
-	local weapons = getWeaponsFolder(waitTime)
-	if not weapons then
-		return nil
-	end
-	local source = weapons:FindFirstChild(modelAssetId)
-		or (if waitTime then weapons:WaitForChild(modelAssetId, waitTime) else nil)
-	if source and source:IsA("Model") and source:FindFirstChildWhichIsA("BasePart", true) then
-		return source:Clone()
+	local weapons = getWeaponsFolder()
+	local source = weapons and weapons:FindFirstChild(modelAssetId)
+	if source and source:IsA("Model") then
+		-- A prefab's invisible handle can replicate before its mesh. Never cache a handle-only copy.
+		for _, part in source:GetDescendants() do
+			if part:IsA("BasePart") and part.Transparency < 0.98 then
+				return source:Clone()
+			end
+		end
 	end
 	return nil
 end
@@ -272,6 +279,14 @@ local function prepareWeaponForPedestal(model: Model): (number, number, { Partic
 			desc:Destroy()
 		elseif desc:IsA("ParticleEmitter") then
 			table.insert(emitters, desc)
+		elseif desc:IsA("Highlight") then
+			-- Imported weapon art can carry its own Highlight; keep it behind walls like the mesh.
+			desc.DepthMode = Enum.HighlightDepthMode.Occluded
+		elseif desc:IsA("BillboardGui") then
+			desc.AlwaysOnTop = false
+		elseif desc:IsA("Light") then
+			-- WeaponVfx / WeaponModelBuilder glows are shadowless; unshadowed they light the far side of a wall.
+			desc.Shadows = true
 		elseif desc:IsA("BasePart") then
 			desc.Anchored = true
 			desc.CanCollide = false
@@ -340,12 +355,12 @@ local function collectEmitters(model: Model): { ParticleEmitter }
 end
 
 -- Builds and caches a showcase-ready template for `modelAssetId` so subsequent pedestal clones are instant.
-local function getOrBuildPreparedPrefab(modelAssetId: string, waitTime: number?): PreparedPrefab?
+local function getOrBuildPreparedPrefab(modelAssetId: string): PreparedPrefab?
 	local existing = preparedCache[modelAssetId]
 	if existing then
 		return existing
 	end
-	local raw = cloneRawWeaponModel(modelAssetId, waitTime)
+	local raw = cloneRawWeaponModel(modelAssetId)
 	if not raw then
 		return nil
 	end
@@ -375,8 +390,7 @@ task.spawn(function()
 		if not (src and src:IsA("Model") and src:FindFirstChildWhichIsA("BasePart", true)) then
 			return
 		end
-		preloadedIds[modelAssetId] = true
-		getOrBuildPreparedPrefab(modelAssetId, nil)
+		preloadedIds[modelAssetId] = getOrBuildPreparedPrefab(modelAssetId) ~= nil
 	end
 
 	-- Pass 1: warm all 84 Open Forge catalog weapons in small non-blocking batches + PreloadAsync GPU assets
@@ -518,7 +532,7 @@ local function spawnRing(pos: Vector3, color: Color3, diameter: number, delaySec
 	end)
 end
 
--- Exalted+: a column of light shooting up from the pedestal.
+-- Legendary+: a column of light shooting up from the pedestal.
 local function spawnPillar(pos: Vector3, color: Color3, height: number, seconds: number)
 	local base = pos - Vector3.new(0, 1.2, 0)
 	local upright = CFrame.Angles(0, 0, math.rad(90))
@@ -551,7 +565,7 @@ local function spawnOneShotEmitter(pos: Vector3, count: number, configure: (Part
 	end)
 end
 
--- Exalted+: embers fountaining up and drifting down.
+-- Legendary+: embers fountaining up and drifting down.
 local function spawnEmbers(pos: Vector3, color: Color3, count: number)
 	spawnOneShotEmitter(pos - Vector3.new(0, 1.0, 0), count, function(e)
 		e.Texture = SPARK_TEXTURE
@@ -567,7 +581,7 @@ local function spawnEmbers(pos: Vector3, color: Color3, count: number)
 	end, 2.0)
 end
 
--- Legendary+: rays fanning out from behind the weapon.
+-- Exalted+: rays fanning out from behind the weapon.
 local function spawnGodRays(pos: Vector3, color: Color3, count: number)
 	for i = 1, count do
 		local yaw = (i / count) * math.pi * 2
@@ -704,7 +718,7 @@ local function playOwnerSfx(owned: boolean, name: string, pitch: number?)
 end
 
 -- Roll extras around the core, scaled by grade: gyroscope rings of neon segments (1 ring Common-Uncommon,
--- 2 Rare-Superior, 3 Exalted+), a rune circle on the pedestal that tightens as the roll goes on, motes pulled
+-- 2 Rare-Superior, 3 Legendary+), a rune circle on the pedestal that tightens as the roll goes on, motes pulled
 -- into the core, and a light column that widens. All parented to the core model, so destroyRollCore clears them.
 local function buildRollExtras(state: PedestalVisual, core: Model, pos: Vector3)
 	local p = state.Profile
@@ -848,7 +862,7 @@ local function destroyIdleFx(state: PedestalVisual)
 	state.IdleShown = -1
 end
 
--- Resting look for the weapon on its pedestal: Exalted+ rising embers, Legendary+ light shaft and an
+-- Resting look for the weapon on its pedestal: Legendary+ rising embers, Exalted+ light shaft and an
 -- orbiting crown, Mythical+ orbiting shards, Enhanced a circling rune ring, Gildforged gold glints.
 local function buildIdleFx(state: PedestalVisual)
 	destroyIdleFx(state)
@@ -1072,7 +1086,7 @@ local function fireRevealFx(state: PedestalVisual, pos: Vector3, owned: boolean)
 			UIFeel.Haptic("Impact")
 		end
 	elseif p.Rank >= 6 then
-		-- Nearby Masters hear a Legendary+ pull land.
+		-- Nearby Masters hear an Exalted+ pull land.
 		pcall(function()
 			AudioManager.Play3D(sting, pos)
 		end)
@@ -1182,6 +1196,7 @@ local function revealPedestalWeapon(state: PedestalVisual, playVfx: boolean)
 		state.Light.Brightness = if playVfx then state.TargetLightBrightness * 2.4 else state.TargetLightBrightness
 		state.Light.Enabled = true
 	end
+	state.GlowShown = -1 -- re-apply the distance cull to the new weapon next frame
 
 	local reduced = UIFeel.ReducedMotion()
 	if reduced or not playVfx then
@@ -1214,6 +1229,15 @@ local function revealPedestalWeapon(state: PedestalVisual, playVfx: boolean)
 	if playVfx then
 		queueCinematic(state)
 	end
+end
+
+-- Lays out the card: rarity + variant, name and, on the owner's plot, a price line.
+local function layoutLabel(state: PedestalVisual, priced: boolean)
+	state.PriceLabel.Visible = priced
+	state.Billboard.Size = if priced then LABEL_SIZE else LABEL_SIZE_UNPRICED
+	state.RarityLabel.Size = UDim2.fromScale(1, if priced then 0.27 else 0.38)
+	state.NameLabel.Size = UDim2.fromScale(1, if priced then 0.43 else 0.62)
+	state.PriceLabel.Size = UDim2.fromScale(1, 0.3)
 end
 
 local function updatePedestalMetadata(state: PedestalVisual): (boolean, ArtifactCatalog.ArtifactSeed?, string)
@@ -1276,10 +1300,11 @@ local function updatePedestalMetadata(state: PedestalVisual): (boolean, Artifact
 	if tier < 5 then
 		state.RarityLabel.TextColor3 = rarityInfo.Color:Lerp(Color3.new(1, 1, 1), 0.28)
 	end
+	state.PlateStroke.Color = rarityInfo.Color
 
 	state.NameLabel.Text = seed.DisplayName
 	local owned = isOwnedByLocalPlayer(state.Plot)
-	state.PriceLabel.Visible = owned
+	layoutLabel(state, owned)
 	if owned then
 		state.PriceLabel.Text = string.format("%s Gold · %s PWR", StatBalance.Format(cost), StatBalance.Format(power))
 	end
@@ -1290,6 +1315,8 @@ end
 local function applyTierHighlight(cloned: Model, tier: number, targetColor: Color3)
 	if tier >= 5 then
 		local hl = Instance.new("Highlight")
+		-- Highlight defaults to AlwaysOnTop, which drew Exalted+ weapons through the castle walls.
+		hl.DepthMode = Enum.HighlightDepthMode.Occluded
 		hl.FillColor = targetColor
 		hl.OutlineColor = targetColor:Lerp(Color3.new(1, 1, 1), 0.35)
 		hl.FillTransparency = 0.88
@@ -1299,7 +1326,7 @@ local function applyTierHighlight(cloned: Model, tier: number, targetColor: Colo
 	end
 end
 
-local function queueWeaponClone(state: PedestalVisual, seed: ArtifactCatalog.ArtifactSeed, templateId: string, revealImmediately: boolean)
+local function queueWeaponClone(state: PedestalVisual, seed: ArtifactCatalog.ArtifactSeed, templateId: string)
 	destroyPendingWeapon(state)
 	state.TemplateId = templateId
 	state.LoadToken += 1
@@ -1307,45 +1334,9 @@ local function queueWeaponClone(state: PedestalVisual, seed: ArtifactCatalog.Art
 	local tier = state.TargetTier
 	local targetColor = state.TargetColor
 
-	-- Fast synchronous path: when the background warmup cache already holds this weapon, clone it
-	-- instantly on frame 0 with zero yield, zero bounding-box recompute, and zero reveal hitch!
-	local cached = preparedCache[seed.ModelAssetId]
-	if cached then
-		local cloned = cached.Template:Clone()
-		applyTierHighlight(cloned, tier, targetColor)
-		state.PendingWeaponModel = cloned
-		state.PendingHalfHeight = cached.HalfHeight
-		state.PendingBaseScale = cached.BaseScale
-		state.PendingEmitters = collectEmitters(cloned)
-		state.LoadingTemplateId = ""
-		if revealImmediately and state.AnimPhase == "IDLE" then
-			revealPedestalWeapon(state, false)
-		elseif state.AnimPhase == "ROLLING" and os.clock() >= state.RollEndAt then
-			revealPedestalWeapon(state, true)
-		end
-		return
-	end
-
-	-- Cold fallback (only if player rolls in the first moment after join before warmup finishes)
 	state.LoadingTemplateId = templateId
-	task.spawn(function()
-		local entry = getOrBuildPreparedPrefab(seed.ModelAssetId, 5)
-		if not entry then
-			if state.LoadToken == myToken then
-				state.LoadingTemplateId = ""
-				if state.AnimPhase == "ROLLING" or state.AnimPhase == "QUEUED" then
-					destroyRollCore(state)
-					state.AnimPhase = "IDLE"
-				end
-			end
-			return
-		end
-		pcall(function()
-			ContentProvider:PreloadAsync({ entry.Template })
-		end)
-		if state.LoadToken ~= myToken or state.TemplateId ~= templateId or not state.Pedestal.Parent then
-			return
-		end
+	local function install(entry: PreparedPrefab)
+		if state.LoadToken ~= myToken then return end
 		local cloned = entry.Template:Clone()
 		applyTierHighlight(cloned, tier, targetColor)
 		state.PendingWeaponModel = cloned
@@ -1354,10 +1345,28 @@ local function queueWeaponClone(state: PedestalVisual, seed: ArtifactCatalog.Art
 		state.PendingEmitters = collectEmitters(cloned)
 		state.LoadingTemplateId = ""
 
-		if revealImmediately and state.AnimPhase == "IDLE" then
-			revealPedestalWeapon(state, false)
-		elseif state.AnimPhase == "ROLLING" and os.clock() >= state.RollEndAt then
+		-- The roll may already have timed out, or a previous offer may still be revealing.
+		if state.AnimPhase == "ROLLING" and os.clock() >= state.RollEndAt then
 			revealPedestalWeapon(state, true)
+		elseif state.AnimPhase ~= "QUEUED" and state.AnimPhase ~= "ROLLING" then
+			revealPedestalWeapon(state, false)
+		end
+	end
+	local cached = preparedCache[seed.ModelAssetId]
+	if cached then
+		install(cached)
+		return
+	end
+	task.spawn(function()
+		local retryDelay = 0.25
+		while state.LoadToken == myToken do
+			local entry = getOrBuildPreparedPrefab(seed.ModelAssetId)
+			if entry then
+				install(entry)
+				return
+			end
+			task.wait(retryDelay)
+			retryDelay = math.min(5, retryDelay * 2)
 		end
 	end)
 end
@@ -1375,7 +1384,7 @@ local function refreshPedestalVisual(state: PedestalVisual)
 	if inRollSequence then
 		-- If TemplateId replicated slightly after RollBatchSeq, swap the pending clone without disrupting roll timing!
 		if not alreadyLoaded and not alreadyLoading then
-			queueWeaponClone(state, seed, templateId, false)
+			queueWeaponClone(state, seed, templateId)
 		end
 		return
 	end
@@ -1388,7 +1397,7 @@ local function refreshPedestalVisual(state: PedestalVisual)
 		return
 	end
 
-	queueWeaponClone(state, seed, templateId, true)
+	queueWeaponClone(state, seed, templateId)
 end
 
 -- Starts a sequential 1-by-1 rolling animation across all unlocked pedestals of `forge`:
@@ -1465,7 +1474,7 @@ local function startSequentialForgeRoll(forge: Model)
 			state.CrackFired = false
 			state.LastBoltAt = 0
 			-- Force a fresh clone even if the exact same TemplateId rolled again
-			queueWeaponClone(state, seed, templateId, false)
+			queueWeaponClone(state, seed, templateId)
 		else
 			state.AnimPhase = "IDLE"
 		end
@@ -1479,6 +1488,7 @@ local function detachPedestal(pedestal: Model)
 		return
 	end
 	activePedestals[pedestal] = nil
+	state.LoadToken += 1
 	for _, conn in state.Connections do
 		conn:Disconnect()
 	end
@@ -1493,14 +1503,14 @@ local function detachPedestal(pedestal: Model)
 end
 
 local function attachPedestal(pedestal: Model)
-	if activePedestals[pedestal] or pendingPedestals[pedestal] then
+	local root = pedestal:FindFirstChild("PedestalRoot")
+	local anchor = root and root:FindFirstChild("DisplayAnchor")
+	local existing = activePedestals[pedestal]
+	if existing and existing.Anchor == anchor then
 		return
 	end
-	pendingPedestals[pedestal] = true
-	local root = pedestal:FindFirstChild("PedestalRoot") or pedestal:WaitForChild("PedestalRoot", 15)
-	local anchor = if root then (root:FindFirstChild("DisplayAnchor") or root:WaitForChild("DisplayAnchor", 15)) else nil
-	pendingPedestals[pedestal] = nil
-	if activePedestals[pedestal] or not pedestal:IsDescendantOf(Workspace) then
+	if existing then detachPedestal(pedestal) end
+	if not pedestal:IsDescendantOf(Workspace) then
 		return
 	end
 	if not (root and root:IsA("BasePart") and anchor and anchor:IsA("Attachment")) then
@@ -1521,7 +1531,8 @@ local function attachPedestal(pedestal: Model)
 
 	local light = Instance.new("PointLight")
 	light.Enabled = false
-	light.Shadows = false
+	-- Shadowed so the rarity glow stops at the forge walls instead of bleeding onto their outer faces.
+	light.Shadows = true
 	light.Parent = burstPart
 
 	local burstEmitter = Instance.new("ParticleEmitter")
@@ -1562,11 +1573,13 @@ local function attachPedestal(pedestal: Model)
 	targetBeam.Enabled = false
 	targetBeam.Parent = burstPart
 
-	-- World-space stud-sized BillboardGui (6.2 x 1.85 studs): constant physical size in 3D space!
+	-- Plated card (rarity, name, owner price) sized in studs. SizeOffset keeps the bottom edge on a
+	-- fixed baseline above the weapon so the card grows upward, clear of the buy prompt hung below.
+	-- Not tagged UnitNameplate: this controller already hides pedestal labels while a modal is open.
 	local billboard: BillboardGui = New("BillboardGui", {
 		Name = "PedestalLabel_" .. pedestal.Name,
 		Adornee = anchor,
-		Size = UDim2.fromScale(6.2, 1.85),
+		Size = LABEL_SIZE,
 		SizeOffset = Vector2.new(0, 0.5),
 		StudsOffsetWorldSpace = Vector3.new(0, 2.35, 0),
 		MaxDistance = LABEL_MAX_DISTANCE,
@@ -1576,32 +1589,53 @@ local function attachPedestal(pedestal: Model)
 		ResetOnSpawn = false,
 		Enabled = false,
 	}, billboardFolder)
-	CollectionService:AddTag(billboard, "UnitNameplate")
 
+	local plate: Frame = New("Frame", {
+		Name = "Plate",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = BillboardThemes.Ink,
+		BackgroundTransparency = 0.18,
+		BorderSizePixel = 0,
+	}, billboard)
+	New("UICorner", { CornerRadius = UDim.new(0, 8) }, plate)
+	local plateStroke: UIStroke = New("UIStroke", {
+		Color = BRONZE_DEFAULT,
+		Thickness = 1.5,
+		Transparency = 0.1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	}, plate)
+	New("UIPadding", {
+		PaddingLeft = UDim.new(0.05, 0),
+		PaddingRight = UDim.new(0.05, 0),
+		PaddingTop = UDim.new(0.1, 0),
+		PaddingBottom = UDim.new(0.1, 0),
+	}, plate)
 	New("UIListLayout", {
 		FillDirection = Enum.FillDirection.Vertical,
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		VerticalAlignment = Enum.VerticalAlignment.Bottom,
-		Padding = UDim.new(0.02, 0),
-	}, billboard)
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+	}, plate)
 
-	local function makeWorldLabel(name: string, order: number, heightScale: number, font: Font, color: Color3, maxSize: number): TextLabel
-		local lbl = BillboardThemes.Text(billboard, font, "", maxSize, color)
+	-- Text scales down to fit instead of truncating ("COMMO..."). TextScaled must be set last and
+	-- TextWrapped left alone: TextScaled forces TextWrapped on, and setting TextWrapped = false
+	-- afterwards silently turns TextScaled back off (the old labels' truncation bug).
+	local function makeWorldLabel(name: string, order: number, font: Font, color: Color3, maxSize: number): TextLabel
+		local lbl = BillboardThemes.Text(plate, font, "", maxSize, color)
 		lbl.Name = name
 		lbl.LayoutOrder = order
 		lbl.AutomaticSize = Enum.AutomaticSize.None
-		lbl.Size = UDim2.fromScale(1, heightScale)
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.TextTruncate = Enum.TextTruncate.None
 		lbl.TextScaled = true
-		lbl.TextWrapped = false
-		lbl.TextTruncate = Enum.TextTruncate.AtEnd
-		New("UITextSizeConstraint", { MaxTextSize = maxSize, MinTextSize = 8 }, lbl)
+		New("UITextSizeConstraint", { MaxTextSize = maxSize }, lbl)
 		return lbl
 	end
 
-	local rarityLabel = makeWorldLabel("Rarity", 1, 0.27, Tokens.Fonts.Number, Tokens.Text.Gold, 16)
-	local nameLabel = makeWorldLabel("ArtifactName", 2, 0.42, Tokens.Fonts.Title, Tokens.Text.White, 22)
-	local priceLabel = makeWorldLabel("Price", 3, 0.27, Tokens.Fonts.Number, Tokens.Text.Gold, 16)
+	local rarityLabel = makeWorldLabel("Rarity", 1, Tokens.Fonts.Number, Tokens.Text.Gold, 18)
+	local nameLabel = makeWorldLabel("ArtifactName", 2, Tokens.Fonts.Title, Tokens.Text.White, 24)
+	local priceLabel = makeWorldLabel("Price", 3, Tokens.Fonts.Number, Tokens.Text.Gold, 16)
+	priceLabel.Visible = false
 
 	local plot = getPlotAncestor(pedestal)
 	local forge = getForgeAncestor(pedestal)
@@ -1633,6 +1667,7 @@ local function attachPedestal(pedestal: Model)
 		RarityLabel = rarityLabel,
 		NameLabel = nameLabel,
 		PriceLabel = priceLabel,
+		PlateStroke = plateStroke,
 		TemplateId = "",
 		LoadingTemplateId = "",
 		LoadToken = 0,
@@ -1658,6 +1693,7 @@ local function attachPedestal(pedestal: Model)
 		IdleEmitters = {},
 		IdleBeams = {},
 		IdleShown = -1,
+		GlowShown = -1,
 		Phase = slotIdx * 0.95,
 		Connections = {},
 	}
@@ -1676,8 +1712,9 @@ local function attachPedestal(pedestal: Model)
 	table.insert(state.Connections, pedestal.Destroying:Connect(function()
 		detachPedestal(pedestal)
 	end))
-	table.insert(state.Connections, pedestal.AncestryChanged:Connect(function()
-		if not pedestal:IsDescendantOf(Workspace) then
+	table.insert(state.Connections, anchor.AncestryChanged:Connect(function()
+		if not anchor:IsDescendantOf(pedestal) or not pedestal:IsDescendantOf(Workspace) then
+			if activePedestals[pedestal] ~= state then return end
 			detachPedestal(pedestal)
 		end
 	end))
@@ -1851,7 +1888,7 @@ RunService.RenderStepped:Connect(function()
 						end
 					end
 				end
-				-- Exalted+: the core cracks white just before the reveal and starts to shudder.
+				-- Legendary+: the core cracks white just before the reveal and starts to shudder.
 				local cracked = profile.Crack and progress >= CRACK_AT
 				if cracked and not state.CrackFired then
 					state.CrackFired = true
@@ -1899,13 +1936,23 @@ RunService.RenderStepped:Connect(function()
 			continue
 		end
 
-		if state.TemplateId ~= "" then
-			state.Billboard.Enabled = not modalOpen
-		end
+		state.Billboard.Enabled = state.TemplateId ~= "" and not modalOpen
 
 		local model = state.WeaponModel
 		if not model then
 			continue
+		end
+		-- Far pedestals drop their tier Highlight and rarity light (cheap; only flips on change).
+		local glow = if dist <= VFX_CULL_DISTANCE then 1 else 0
+		if glow ~= state.GlowShown then
+			state.GlowShown = glow
+			local hl = model:FindFirstChildOfClass("Highlight")
+			if hl then
+				hl.Enabled = glow == 1
+			end
+			if state.Light then
+				state.Light.Enabled = glow == 1
+			end
 		end
 		if dist > MAX_RENDER_DISTANCE then
 			continue

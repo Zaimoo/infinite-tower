@@ -10,6 +10,7 @@ from .economy import (
     apply_roll_luck,
     cumulative_hero_xp,
     expected_fodder_xp_per_pull,
+    fortress_tree_total_gold,
     frontier_per_minute,
     guard_post_rates,
     hero_promotion_cost_to_star,
@@ -21,11 +22,11 @@ def _roll_tier_with_soft_pity(rates: List[float], pity_count: int, banner: Dict,
     """Rolls 1..7 tier with optional soft pity ramp over the final 25 pulls before MaxPity."""
     soft_start = banner.get("SoftPityStart")
     max_pity = banner["MaxPity"]
-    pity_min = banner["PityMinTier"]  # 5 = Exalted+
+    pity_min = banner["PityMinTier"]  # 5 = Legendary+
 
     eff_rates = list(rates)
     if soft_start is not None and pity_count >= soft_start and pity_count < max_pity:
-        # Linearly ramp Exalted+ total probability up to 45% right before hard pity
+        # Linearly ramp Legendary+ total probability up to 45% right before hard pity
         span = max(1, max_pity - soft_start)
         frac = (pity_count - soft_start + 1) / span
         hi_sum = sum(eff_rates[pity_min - 1 :])
@@ -53,7 +54,7 @@ def simulate_single_target_pulls(banner: Dict, target_tier: int, trials: int = 4
     rates = banner["Rates"]
     max_pity = banner["MaxPity"]
     limited = banner["Limited5050"]
-    any_ex_5050 = banner.get("Featured5050OnAnyExalted", False)
+    any_ex_5050 = banner.get("Featured5050OnAnyLegendary", False)
     spark = banner.get("WishlistSpark")
     hi = rates[4:]
     hs = sum(hi)
@@ -116,7 +117,7 @@ def _simulate_roster_gems_curve(cfg: I.ModelConfig, trials: int = 2000, seed: in
 
     Strategy:
       - Starter roster begins with 1x Common (Gide), 1x Rare (Catio), plus 1st 10-pull showcase Superior (Aeli).
-      - Uses Call of the Rift (90 Gems/pull) for Tiers <= 5 & first Legendary, and A Star's Arrival (180 Gems/pull)
+      - Uses Call of the Rift (90 Gems/pull) for Tiers <= 5 & first Exalted, and A Star's Arrival (180 Gems/pull)
         when chasing Mythicals (or cheaper-per-Gem banner under current preset).
     """
     rng = random.Random(seed)
@@ -192,7 +193,7 @@ def _simulate_roster_gems_curve(cfg: I.ModelConfig, trials: int = 2000, seed: in
                     if p_lim >= lim["MaxPity"]:
                         if lim_guar:
                             t = 7
-                        elif lim.get("Featured5050OnAnyExalted"):
+                        elif lim.get("Featured5050OnAnyLegendary"):
                             t = 7 if rng.random() < 0.50 else 5
                         else:
                             hi = lim["Rates"][4:]
@@ -206,7 +207,7 @@ def _simulate_roster_gems_curve(cfg: I.ModelConfig, trials: int = 2000, seed: in
                                     break
                     else:
                         t = _roll_tier_with_soft_pity(lim["Rates"], p_lim, lim, rng)
-                        if t >= 5 and lim.get("Featured5050OnAnyExalted"):
+                        if t >= 5 and lim.get("Featured5050OnAnyLegendary"):
                             t = 7 if (lim_guar or rng.random() < 0.50) else (5 if rng.random() < 0.80 else 6)
                     if t >= 5:
                         p_lim = 0
@@ -478,6 +479,7 @@ def simulate_progression(cfg: I.ModelConfig, attempts: Dict[str, Dict[int, float
 
     anchors = cfg.expected_squads
     step_rows = []
+    tree_total_gold = fortress_tree_total_gold(cfg)
 
     # Track carried-over squad state [(rarity, stars, level)] and weapon (rarity, star)
     prev_floor = 0
@@ -536,7 +538,7 @@ def simulate_progression(cfg: I.ModelConfig, attempts: Dict[str, Dict[int, float
 
         # Fortress Tree slice gated by floor depth (FortressTreeConfig.FloorGate: 0, 5, 10, 15, 20, 25, 35)
         tree_share_by_floor = {1: 0.00, 5: 0.004, 10: 0.015, 15: 0.045, 20: 0.09, 25: 0.25, 30: 0.28, 35: 0.30, 40: 0.02, 45: 0.00, 50: 0.00}
-        tree_gold = I.FORTRESS_TREE_TOTAL_FIXED_GOLD * tree_share_by_floor.get(fl, 0.05)
+        tree_gold = tree_total_gold * tree_share_by_floor.get(fl, 0.05)
 
         # Forge reroll time for `copies_needed`
         pedestals = min(6, 1 + fl // 8)

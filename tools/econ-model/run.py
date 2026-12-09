@@ -153,14 +153,15 @@ def verify_live_baseline(live: Dict, prop: Dict) -> None:
     diff = live["difficulty"]
     prog = live["progression"]
 
-    # 1. Frontier income table (Floors 1, 10, 20, 30, 40, 50)
+    # 1. Frontier income table (Floors 1, 10, 20, 30, 40, 50). Gold reflects the per-biome relic Gold scaling
+    #    (TowerFloorConfig.RelicFloorMultipliers restarts each biome), which replaced the 474x-compounding curve.
     expected_income = {
         1: (3391, 144, 0.12),
-        10: (7127, 167, 0.29),
-        20: (26754, 213, 1.34),
-        30: (97077, 306, 2.39),
-        40: (422963, 377, 3.44),
-        50: (1605919, 457, 4.49),
+        10: (6746, 167, 0.29),
+        20: (19684, 213, 1.34),
+        30: (54852, 306, 2.39),
+        40: (186566, 377, 3.44),
+        50: (585825, 457, 4.49),
     }
     for row in econ["StrictCheckTable"]:
         fl = row["Floor"]
@@ -187,7 +188,7 @@ def verify_live_baseline(live: Dict, prop: Dict) -> None:
 
     # 4. XP & Fortress Tree & Banner Monte Carlo
     assert live["xp_7_10"] == 664744
-    assert econ["FortressTreeFixedGold"] == 2072700
+    assert econ["FortressTreeFixedGold"] == 35138700  # FortressTree.BaseCost over every node, live tables
     assert prog["HanMonteCarlo"]["P50Pulls"] == 1091 and prog["HanMonteCarlo"]["P90Pulls"] == 3428
     assert prog["AstreaMonteCarlo"]["P50Pulls"] == 216
 
@@ -214,8 +215,9 @@ def verify_live_baseline(live: Dict, prop: Dict) -> None:
     grinder_f50 = _days(prop["progression"], "Grinder")[50]
     assert grinder_f50 is not None and grinder_f50 >= VERIFY_GRINDER_MIN_F50_DAY, f"Proposed Grinder exhausts F50 on D{grinder_f50}"
     bp = prop["retention"]["BattlePass28d"]
-    assert bp["Core"]["DayReachedLv30"] and 18 <= bp["Core"]["DayReachedLv30"] <= 22, f"Core Pass Lv.30 on day {bp['Core']['DayReachedLv30']}"
-    assert bp["Casual"]["LevelAtDay28"] >= 22, f"Casual Pass only reaches Lv.{bp['Casual']['LevelAtDay28']}"
+    bp_max = I.get_preset("proposed").battle_pass["MaxLevel"]
+    assert bp["Core"]["DayReachedMax"] and 18 <= bp["Core"]["DayReachedMax"] <= 22, f"Core Pass Lv.{bp_max} on day {bp['Core']['DayReachedMax']}"
+    assert bp["Casual"]["LevelAtDay28"] >= 22 * bp_max // 30, f"Casual Pass only reaches Lv.{bp['Casual']['LevelAtDay28']}"
 
     # 7. Proposed store: no traps, no offer that cannibalises the Vault (social gifts exempt)
     assert not prop["shop"]["FlaggedOffers"], f"Proposed store has flagged offers: {prop['shop']['FlaggedOffers']}"
@@ -530,7 +532,7 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         f"| **Mid/endgame Tower Flow Ratio** | #1 Retention | **`{min(x['TowerFlowRatio'] for x in lr['FlowStages']):.0%}`** | **`{min(x['TowerFlowRatio'] for x in pr['FlowStages']):.0%}`** | Auto-synth (Step 11); Option A shipped in Step 6 |",
         f"| **Overnight return weight (F30 / F50)** | #1 Retention | `{lr['ReturnHooks'][3]['TotalReturnHookMinutes']:.0f}m` / `{lr['ReturnHooks'][5]['TotalReturnHookMinutes']:.0f}m` | **`{pr['ReturnHooks'][3]['TotalReturnHookMinutes']:.0f}m` / `{pr['ReturnHooks'][5]['TotalReturnHookMinutes']:.0f}m`** | Logging back in is worth playing for at every floor |",
         f"| **Casual Day-7 calendar hits / season** | #1 Retention | `{lr['CasualDay7CompletionsPerSeason']}` | **`{pr['CasualDay7CompletionsPerSeason']}`** | Non-resetting calendar |",
-        f"| **Battle Pass Lv.30 (Grinder / Core / Casual)** | #1 / #2 | Day {lr['BattlePass28d']['Grinder']['DayReachedLv30']} / Day {lr['BattlePass28d']['Core']['DayReachedLv30']} / Lv.{lr['BattlePass28d']['Casual']['LevelAtDay28']} | **Day {pr['BattlePass28d']['Grinder']['DayReachedLv30']} / Day {pr['BattlePass28d']['Core']['DayReachedLv30']} / Lv.{pr['BattlePass28d']['Casual']['LevelAtDay28']}** | 28-day habit |",
+        f"| **Battle Pass Lv.50 (Grinder / Core / Casual)** | #1 / #2 | Day {lr['BattlePass28d']['Grinder']['DayReachedMax']} / Day {lr['BattlePass28d']['Core']['DayReachedMax']} / Lv.{lr['BattlePass28d']['Casual']['LevelAtDay28']} | **Day {pr['BattlePass28d']['Grinder']['DayReachedMax']} / Day {pr['BattlePass28d']['Core']['DayReachedMax']} / Lv.{pr['BattlePass28d']['Casual']['LevelAtDay28']}** | 28-day habit |",
         f"| **Call of the Rift Mythical `P90`** | #1 Variance | `{lp['HanMonteCarlo']['P90Pulls']:,}` pulls | **`{pp['HanMonteCarlo']['P90Pulls']:,}` pulls** | Tail cut `{han_cut:.1f}x` by the 300-pull Wishlist Spark |",
         f"| **Light Payer F50 vs Core** | #2 Fairness | {ldays['Core'][50] - ldays['LightPayer'][50]} days sooner | **{lp_speedup} days sooner** | Paying is comfort, not a skip (but see §7, limitation 1) |",
         f"| **Gilded Anvil `7★` cost** | #2 Whale | `{ls['Anvil7StarWhaleCheck']['ExpectedRobux']:,} R$` | **`{ps['Anvil7StarWhaleCheck']['ExpectedRobux']:,} R$`** | Option A shipped in economy Step 6 (was `474,747 R$` in the v2 audit); the difference left is the Relic Gold curve |",
@@ -576,16 +578,16 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         "",
         "### 1.3 28-Day Battle Pass Pacing Across Personas",
         "",
-        "| Persona | Live Uncapped Grind | Live Finishes Lv.30 | Proposed Finishes Lv.30 | Proposed Day-28 Level | Post-30 Bonus Chests |",
+        "| Persona | Live Uncapped Grind | Live Finishes Lv.50 | Proposed Finishes Lv.50 | Proposed Day-28 Level | Post-50 Bonus Chests |",
         "| --- | ---: | :---: | :---: | :---: | ---: |",
     ]
     for p_name in ("Casual", "Core", "Grinder"):
         lbp = lr["BattlePass28d"][p_name]
         pbp = pr["BattlePass28d"][p_name]
-        l_fin = f"Day {lbp['DayReachedLv30']}" if lbp["DayReachedLv30"] else f"DNF (Lv.{lbp['LevelAtDay28']})"
-        p_fin = f"Day {pbp['DayReachedLv30']}" if pbp["DayReachedLv30"] else f"Lv.{pbp['LevelAtDay28']} (Lv.30 w/ 2x wknd)"
+        l_fin = f"Day {lbp['DayReachedMax']}" if lbp["DayReachedMax"] else f"DNF (Lv.{lbp['LevelAtDay28']})"
+        p_fin = f"Day {pbp['DayReachedMax']}" if pbp["DayReachedMax"] else f"Lv.{pbp['LevelAtDay28']}"
         lines.append(
-            f"| **{p_name}** | `{lbp['PureGrindHoursUncapped']}h` | {l_fin} | **{p_fin}** | Lv.{pbp['LevelAtDay28']} (`{pbp['TotalSeasonXp']:,}` XP) | `{pbp['Post30BonusChests']}` |"
+            f"| **{p_name}** | `{lbp['PureGrindHoursUncapped']}h` | {l_fin} | **{p_fin}** | Lv.{pbp['LevelAtDay28']} (`{pbp['TotalSeasonXp']:,}` XP) | `{pbp['PostMaxBonusChests']}` |"
         )
 
     lines += [
@@ -651,7 +653,7 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         "| Sink | Live Baseline | Proposed (Option A) | Notes |",
         "| --- | ---: | ---: | --- |",
         f"| **Gold inflation (`F50 / F1`)** | **`{le['GoldInflationRatio']:.1f}x`** | **`{pe['GoldInflationRatio']:.1f}x`** | Compressed Relic Gold table keeps Hub costs meaningful |",
-        f"| **Fortress Tree fixed nodes (8 branches)** | `{_fmt(le['FortressTreeFixedGold'])}` Gold | `{_fmt(pe['FortressTreeFixedGold'])}` Gold | `{pe['FortressTreeFixedGold'] / f50_gold_min:.1f} min` of F50 income in proposed (`{le['FortressTreeFixedGold'] / l_f50_gold_min * 60:.0f} s` in live) |",
+        f"| **Fortress Tree, every node once (9 branches)** | `{_fmt(le['FortressTreeFixedGold'])}` Gold | `{_fmt(pe['FortressTreeFixedGold'])}` Gold | `{pe['FortressTreeFixedGold'] / f50_gold_min:.1f} min` of F50 income in proposed (`{le['FortressTreeFixedGold'] / l_f50_gold_min * 60:.0f} s` in live) |",
         f"| **Core Gold left unspent at F50** | `{_fmt(lp['PersonaSurplus']['Core']['Gold'])}` | `{_fmt(pp['PersonaSurplus']['Core']['Gold'])}` | `{pp['PersonaSurplus']['Core']['Gold'] / f50_gold_min / 60:.1f}h` of F50 income: Gold needs a late sink (endless `rl_endless`, Reforge, cosmetics) or a smaller late Relic curve |",
         f"| **Floor-50 squad hero promotions (5 heroes)** | `{_fmt(le['Floor50SquadHeroPromoGold'])}` G + `{le['Floor50SquadHeroPromoStones']}` Stones | `{_fmt(pe['Floor50SquadHeroPromoGold'])}` G + `{pe['Floor50SquadHeroPromoStones']}` Stones | Squad at its Floor 50 anchor |",
         f"| **Floor-50 squad weapons (5 weapons)** | **`{le['Floor50FiveWeaponsCost']['TotalCopies']}` copies** (`{_fmt(le['Floor50FiveWeaponsCost']['PedestalGold'] + le['Floor50FiveWeaponsCost']['PromoGold'])}` G) | **`{pe['Floor50FiveWeaponsCost']['TotalCopies']}` copies** (`{_fmt(pe['Floor50FiveWeaponsCost']['PedestalGold'] + pe['Floor50FiveWeaponsCost']['PromoGold'])}` G) | Option A (shipped, economy Step 6): `11` copies per weapon to `5★` (was `600` copies); the Gold gap is the pedestal price curve |",
@@ -800,13 +802,13 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         "| `WeaponPromotion.luau:8` | `IsDonorFor` star check | `donor.Star == target.Star` (`5,040` copies to `7★`) | **`(donor.Star or 1) == 1`** *(Option A: `22` copies to `7★`)* | #1 & #2 |",
         f"| `StatBalance.luau:100-190` | `ExpectedSquads` & `CurveStartFloor` | Split `legacyAnchors` → `F10` `15.1x` cliff, `F40→F45` `31.4x` DPS jump | **Unified `F1..F50` anchors (`inputs.py` proposed squads): `{min(p_jumps):.1f}x–{max(p_jumps):.1f}x` per biome, `<= {pd['MaxFloorStep'][1]:.2f}x` per floor, `>= {pd['MinBossWeakestHits'][1]:.2f}` Boss hits** | #1 |",
         f"| `TowerFloorConfig.luau:179` & `StatFormulas.luau:198` | `AttunementReferencePower` | Sums a floor's mob power ÷ squad size; clamps at F50 (`{min(l_att):.1f}x–{max(l_att):.1f}x` hero) | **On-curve per-hero power at `f+2`, extrapolated past F50; headroom `1.25` -> `{prop_cfg_headroom}`** (`{min(p_att):.1f}x–{max(p_att):.1f}x` hero) | #1 |",
-        "| `HeroCatalog.luau:64-115` & `DataManager:1040` | Banner seeds, 50/50, Soft Pity & Spark | `Catio/Ignis/Diran <0.5x` DPS; 50/50 only at pull 100; `P90 = 3,428` | **Seed DPS parity + 50/50 on all Exalted+ + Soft Pity (`90`/`75`) + `300`-pull Spark** | #1 |",
+        "| `HeroCatalog.luau:64-115` & `DataManager:1040` | Banner seeds, 50/50, Soft Pity & Spark | `Catio/Ignis/Diran <0.5x` DPS; 50/50 only at pull 100; `P90 = 3,428` | **Seed DPS parity + 50/50 on all Legendary+ + Soft Pity (`90`/`75`) + `300`-pull Spark** | #1 |",
         "| `RelicConfig.luau:171` & `TowerFloorConfig:251` | Relic Gold/Gems & Kill Gems | `474x` Gold inflation; `96–305` pulls/hr | **`149x` Gold curve; `12–52` pulls/hr + boosted First-Clear/Quest/Login Gems** | #1 |",
         "| `CombatSimulation.server.luau:1144` | `awardParticipationXP` | Flat `25/65/150` (`ALPHA` = `25` bug) | **`7/20/35/65 x 1.033^(f-1)`** (Regular `7` at F1 → `35` at F50) + `5x` Boss first-clear XP | #1 |",
         "| new `RestedXp` (Profile + `CombatSimulation`) | Rested Hero XP pool | none | **+200% combat XP, 30 min accrued per day away, banked to 90 min** (needs a `SyncProfile` migration) | #1 |",
         "| `PitService` / `ForgeRollService` | Fodder QoL & batch reroll | Manual 50-cap Pit trips; manual 1x anvil | **Free Auto-Synthesize Common/Uncommon + `2m`-income 10x Instant Forge Reroll** | #1 |",
         "| `StatFormulas.luau:257` & `RewardsConfig:17` | Guard Post & Daily Calendar | Flat Guard Post (`<2%` at F50); calendar resets on 1 miss | **`10%/12%/14%/16%/18%` of `FrontierIncome` by level + non-resetting calendar + `IncomeMinutes` Gold** | #1 |",
-        f"| `BattlePassConfig.luau:27-145` | Pass XP & reward rows | `1,000 XP/lv`, `235 XP/min` (`2.7h` finish); `3,520` Premium Gems | **`2,500 XP/lv`, `1/4/15/8` combat XP (`750/day` soft cap), `1,200/day` quests, Premium `{prem['Gems']:,}` Gems + `{prem['XpPotionMinutes']}m` XP Potions + post-30 chests** | #1 & #2 |",
+        f"| `BattlePassConfig.luau` | Pass XP & reward rows | 50 levels of `1,500 XP`, `1/4/15/8` combat XP (`750/day` soft cap), `600/day` quests; `7,220` Premium Gems | **`1,500 XP/lv`, same combat XP and cap, `1,200/day` quests, Premium `{prem['Gems']:,}` Gems + `{prem['XpPotionMinutes']}m` XP Potions + post-50 chests** | #1 & #2 |",
         "| `ShopConfig.luau` & `ShopService.server.luau` | Store ladder, overflow & `PolicyService` | `10.5x` Star's Arrival trap; `3 Gems/R$` restricted; full-bag `NotProcessedYet` | **Vault-anchored ladder (`99 R$` Starter, `2x` first-buy, `499`/`999 R$` Gem tiers, Gold packs at `10/52/168` min, VIP/Speed passes, `149 R$` server gift), paid soft-cap overflow, GamePass leaderboard credit, `PaidGems` / restricted guard** | #2 |",
         "| `ProfilePersistence.luau:46,62` | Studio playtest fallback | `available=true` on Studio 403, stalls 14s and kicks | **Fall back to an unsaved session when `RunService:IsStudio()` and `UpdateAsync` lacks API access** | Blocker |",
         "",
@@ -816,7 +818,7 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         "",
         "## 7. Model Limitations (read before trusting a number)",
         "",
-        "1. **Rarity does not substitute for XP.** Anchors are fixed (rarity, star, level) slots, so a payer's extra Legendary does not lower the levels they need. One rarity tier is worth about 3.5 stars of combat power, so payer acceleration (the Light Payer row) is **understated**, capped in practice by Rift Attunement. Next step: a power-based requirement model.",
+        "1. **Rarity does not substitute for XP.** Anchors are fixed (rarity, star, level) slots, so a payer's extra Exalted does not lower the levels they need. One rarity tier is worth about 3.5 stars of combat power, so payer acceleration (the Light Payer row) is **understated**, capped in practice by Rift Attunement. Next step: a power-based requirement model.",
         "2. **Floor clear time is a constant 3.5 min per floor.** It gates F1–F10. Replace it with `TowerTelemetry` `tower_floor_clear` durations after the first playtest.",
         "3. **Retention and conversion are assumptions (§5.3).** The model ranks designs by blockers removed; it cannot predict D7.",
         "4. **GamePass, Mirror, Anvil and Server Blessing hours are design guesses**, marked *assumed* in §5.",

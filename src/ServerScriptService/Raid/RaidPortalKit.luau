@@ -5,6 +5,7 @@
 -- The client (RaidPortalController) spins the shards and pulses the vortex; the server owns the prompt.
 local RS = game:GetService("ReplicatedStorage")
 local Assets = require(RS.Shared.Config.RaidPortalAssets)
+local RaidConfig = require(RS.Shared.Config.RaidConfig)
 local HubLayout = require(RS.Shared.Config.HubLayout)
 local WorldSignStyle = require(RS.Shared.Util.WorldSignStyle)
 local MeshCache = require(RS.Assets.RaidMeshCache)
@@ -144,7 +145,7 @@ local function buildMeshes(model: Model, origin: CFrame, s: number): boolean
 	return true
 end
 
-export type Portal = { Model: Model, Trigger: BasePart, Prompt: ProximityPrompt, Title: TextLabel, Status: TextLabel }
+export type Portal = { Model: Model, Trigger: BasePart, PromptAnchor: Attachment, Prompt: ProximityPrompt, Title: TextLabel, Status: TextLabel }
 
 function Kit.Build(parent: Instance): Portal
 	local old = parent:FindFirstChild("RaidPortal")
@@ -171,16 +172,22 @@ function Kit.Build(parent: Instance): Portal
 	trigger.CanQuery = false
 	trigger.CanTouch = false
 	trigger.Parent = model
+	-- The prompt hangs off a chest-height anchor in the doorway, not the trigger's centre up in the
+	-- arch: Roblox hides a prompt whose anchor is off screen (see RaidPortalAssets.PromptOffset).
+	local promptAnchor = Instance.new("Attachment")
+	promptAnchor.Name = "PromptAnchor"
+	promptAnchor.Position = (Assets.PromptOffset - Assets.TriggerOffset) * s
+	promptAnchor.Parent = trigger
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "EnterRaid"
 	prompt.ActionText = "Enter Raid"
 	prompt.ObjectText = "Raid Portal"
 	prompt.KeyboardKeyCode = Enum.KeyCode.F
 	prompt.HoldDuration = 0.4
-	prompt.MaxActivationDistance = 16
+	prompt.MaxActivationDistance = RaidConfig.PortalPromptDistance
 	prompt.RequiresLineOfSight = false
 	prompt.Enabled = false
-	prompt.Parent = trigger
+	prompt.Parent = promptAnchor
 
 	local anchor = Instance.new("Attachment")
 	anchor.Name = "BillboardAnchor"
@@ -213,7 +220,7 @@ function Kit.Build(parent: Instance): Portal
 		plaque.StatusBand.Visible = status.Text ~= ""
 	end)
 	model.Parent = parent
-	return { Model = model, Trigger = trigger, Prompt = prompt, Title = title, Status = status }
+	return { Model = model, Trigger = trigger, PromptAnchor = promptAnchor, Prompt = prompt, Title = title, Status = status }
 end
 
 -- Recolour the glowing pieces: dormant while calm, the boss's accent when the raid opens.

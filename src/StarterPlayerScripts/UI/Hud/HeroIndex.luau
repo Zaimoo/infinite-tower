@@ -13,6 +13,7 @@
 -- Client-only: catalog data plus the synced profile. Narrow screens show one column at a time with
 -- a back button. ButtonB / the close button closes it.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ContextActionService = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
@@ -30,6 +31,8 @@ local HeroBannerOdds = require(Shared:WaitForChild("Util"):WaitForChild("HeroBan
 local BannerFairness = require(Shared:WaitForChild("Util"):WaitForChild("BannerFairness"))
 local DiscoveryRules = require(Shared:WaitForChild("Util"):WaitForChild("DiscoveryRules"))
 local Grimoire = require(Shared:WaitForChild("Util"):WaitForChild("GildedGrimoire"))
+local TowerActionLock = require(Shared:WaitForChild("Util"):WaitForChild("TowerActionLock"))
+local HubPresence = require(script.Parent.Parent.Parent:WaitForChild("Rendering"):WaitForChild("HubPresence"))
 local Portrait = require(script.Parent:WaitForChild("Portrait"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Components = require(script.Parent:WaitForChild("Components"))
@@ -120,12 +123,12 @@ local ARTIFACT_CATEGORIES = {
 }
 
 local WIELDERS_BY_TYPE = {
-	SWORD_SHIELD = "Aaron (Uncommon), Morrigan (Superior), Ignis (Exalted)",
-	DAGGERS = "Han (Mythical), Velkist (Uncommon), Sovereign Archon (Exalted)",
-	AXE = "Gide (Common), Catio (Rare), Rhyman (Legendary)",
+	SWORD_SHIELD = "Aaron (Uncommon), Morrigan (Superior), Ignis (Legendary)",
+	DAGGERS = "Han (Mythical), Velkist (Uncommon), Sovereign Archon (Legendary)",
+	AXE = "Gide (Common), Catio (Rare), Rhyman (Exalted)",
 	BOW = "Jenna (Common), Astrea (Mythical)",
-	STAFF = "Shurn (Common), Eolka (Rare), Solaris (Legendary)",
-	TOME = "Valeria (Exalted), Diran (Exalted)",
+	STAFF = "Shurn (Common), Eolka (Rare), Solaris (Exalted)",
+	TOME = "Valeria (Legendary), Diran (Legendary)",
 }
 
 local ARTIFACT_BADGE: { [string]: string } = {
@@ -208,6 +211,31 @@ local function button(props: { [string]: any }, tone: string, label: string, siz
 	return Panel(inst, {
 		Label = Heavy({ Position = UDim2.fromOffset(4, 2), Size = UDim2.new(1, -8, 1, -4), MaxSize = size or 14, Outline = 2, Gold = false, Text = label, ZIndex = (props.ZIndex or 1) + 2 }),
 	})
+end
+
+-- True while the local Master is on a tower floor (TowerFloorId > 0); follows the attribute and respawns.
+-- Summons and the Forge are hub-only (TowerActionLock); the server refuses them anyway.
+local function useInTower(): boolean
+	local inTower, setInTower = React.useState(HubPresence.InTower())
+	React.useEffect(function()
+		local attrConn: RBXScriptConnection? = nil
+		local function watch(character: Model?)
+			if attrConn then attrConn:Disconnect(); attrConn = nil end
+			setInTower(HubPresence.InTower())
+			if character then
+				attrConn = character:GetAttributeChangedSignal("TowerFloorId"):Connect(function()
+					setInTower(HubPresence.InTower())
+				end)
+			end
+		end
+		watch(Players.LocalPlayer.Character)
+		local charConn = Players.LocalPlayer.CharacterAdded:Connect(watch)
+		return function()
+			charConn:Disconnect()
+			if attrConn then attrConn:Disconnect() end
+		end
+	end, {})
+	return inTower
 end
 
 -- Pill progress bar (ink track, shaded fill). `label` is drawn inside the bar, over the fill.
@@ -363,6 +391,7 @@ local function HeroIndex(props: { Profile: any, Width: number, OnClose: () -> ()
 
 	local step, setStep = React.useState("banners") -- narrow layout only
 	local firstButton = React.useRef(nil)
+	local inTower = useInTower()
 
 	-- ButtonB closes; the first banner gets gamepad focus.
 	React.useEffect(function()
@@ -554,15 +583,19 @@ local function HeroIndex(props: { Profile: any, Width: number, OnClose: () -> ()
 				Text = if mirrorBanner
 					then string.format("Every 10x: %s or better · Spark: pick any hero every %d pulls",
 						HeroCatalog.Seeds[heroEntry.Banner.HeroesByStar[heroEntry.Banner.TenPullMinTier]].DisplayName, heroEntry.Banner.SparkPulls)
-					else string.format("Exalted+ guaranteed within %d summons (pity)", heroEntry.Banner.MaxPity), ZIndex = 3 }) else nil,
+					else string.format("Legendary+ guaranteed within %d summons (pity)", heroEntry.Banner.MaxPity), ZIndex = 3 }) else nil,
 		})
-		heroDetail.Summon = button({ LayoutOrder = 8, Size = UDim2.new(1, 0, 0, 46), ZIndex = 3,
+		-- In the tower every summon route is shut (the Store's Mirror included): a muted button that says why.
+		heroDetail.Summon = button({ LayoutOrder = 8, Size = UDim2.new(1, 0, 0, 46), ZIndex = 3, Active = not inTower,
 			[React.Event.Activated] = function()
+				if HubPresence.InTower() then return end
 				props.OnClose()
 				if mirrorBanner then
 					if _G.OpenRobuxShop then _G.OpenRobuxShop() end
 				elseif _G.OpenFacilityHUD then _G.OpenFacilityHUD("Summoning") end
-			end }, "Action", if mirrorBanner then "SUMMON IN THE STORE" else "SUMMON ON " .. string.upper(heroEntry.Banner.Title), 15)
+			end }, if inTower then "Slate" else "Action",
+			if inTower then string.upper(TowerActionLock.ShortReason("SUMMON"))
+				elseif mirrorBanner then "SUMMON IN THE STORE" else "SUMMON ON " .. string.upper(heroEntry.Banner.Title), 15)
 	end
 
 	-- =========================================================================
@@ -691,15 +724,17 @@ local function HeroIndex(props: { Profile: any, Width: number, OnClose: () -> ()
 		artifactDetail.Wielders = section(4, "COMPATIBLE HEROES", WIELDERS_BY_TYPE[artifactSeed.Type] or "All heroes of this archetype", 40)
 		artifactDetail.Acquisition = section(5, "ACQUISITION", acquisitionText(artifactSeed, rollLuck), 66)
 
-		artifactDetail.Action = button({ LayoutOrder = 6, Size = UDim2.new(1, 0, 0, 46), ZIndex = 3,
+		artifactDetail.Action = button({ LayoutOrder = 6, Size = UDim2.new(1, 0, 0, 46), ZIndex = 3, Active = not inTower,
 			[React.Event.Activated] = function()
+				if HubPresence.InTower() then return end
 				props.OnClose()
 				if _G.OpenMasterModal then
 					_G.OpenMasterModal("BLACKSMITH")
 				elseif _G.OpenFacilityHUD then
 					_G.OpenFacilityHUD("Blacksmith")
 				end
-			end }, "Action", "OPEN FORGE SMELTER", 15)
+			end }, if inTower then "Slate" else "Action",
+			if inTower then string.upper(TowerActionLock.ShortReason("FORGE")) else "OPEN FORGE SMELTER", 15)
 	end
 
 	-- =========================================================================

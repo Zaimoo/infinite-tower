@@ -49,8 +49,8 @@ WeaponVfxConfig.RarityBands = table.freeze({
 	[2]  = 1, -- Uncommon (Tip glint sparkles, elemental swing trail)
 	[3]  = 2, -- Rare (PointLight, spark motes, swing trail)
 	[4]  = 3, -- Superior (PointLight, drifting motes, soft aura wisps, trail)
-	[5]  = 4, -- Exalted (Radiant PointLight, energetic motes, flame/solar aura, 2-layer trail)
-	[6]  = 5, -- Legendary (Brilliant PointLight, dense motes, celestial aura, wide trail)
+	[5]  = 4, -- Legendary (Radiant PointLight, energetic motes, flame/solar aura, 2-layer trail)
+	[6]  = 5, -- Exalted (Brilliant PointLight, dense motes, celestial aura, wide trail)
 	[7]  = 5, -- Mythical / Launch Origin (Cosmic aura, starburst motes, pinnacle radiance)
 	[8]  = 5, -- Transcendent
 	[9]  = 5, -- Ascendant
@@ -69,8 +69,8 @@ WeaponVfxConfig.RarityColors = table.freeze({
 	[2]  = Color3.fromHex("#4BB543"), -- Uncommon
 	[3]  = Color3.fromHex("#2980B9"), -- Rare
 	[4]  = Color3.fromHex("#8E44AD"), -- Superior
-	[5]  = Color3.fromHex("#D35400"), -- Exalted
-	[6]  = Color3.fromHex("#F1C40F"), -- Legendary
+	[5]  = Color3.fromHex("#D35400"), -- Legendary
+	[6]  = Color3.fromHex("#F1C40F"), -- Exalted
 	[7]  = Color3.fromHex("#E74C3C"), -- Mythical
 	[8]  = Color3.fromHex("#1ABC9C"), -- Transcendent
 	[9]  = Color3.fromHex("#E056FD"), -- Ascendant
@@ -414,7 +414,7 @@ WeaponVfxConfig.TierSignatures = table.freeze({
 		{ Name = "Vfx_SigGlyphTip", Anchor = "Tip", Texture = SPARKLE, Rate = 1.5, Lifetime = { 0.6, 0.9 }, Speed = { 0, 0.2 }, Spread = 180,
 			Size = { 0, 0.5, 0 }, Transparency = { 1, 0, 1 }, Color = "White", Color2 = "Tier", LightEmission = 1, RotSpeed = 60 },
 	} },
-	-- Exalted: the blade burns, flames licking upward with embers.
+	-- Legendary: the blade burns, flames licking upward with embers.
 	[5] = { Label = "Living flame", Emitters = {
 		{ Name = "Vfx_SigFlame", Anchor = "Span", Texture = FIRE, Rate = 9, Lifetime = { 0.35, 0.6 }, Speed = { 0.6, 1.2 }, Spread = 12,
 			Size = { 0.35, 0.28, 0 }, Transparency = { 0.4, 0.55, 1 }, Color = Color3.fromRGB(255, 200, 90), Color2 = "Tier", LightEmission = 1, Up = true, RotSpeed = 40 },
@@ -422,7 +422,7 @@ WeaponVfxConfig.TierSignatures = table.freeze({
 			Size = { 0.1, 0.07, 0 }, Transparency = { 0, 0.2, 1 }, Color = Color3.fromRGB(255, 220, 140), Color2 = "Tier", LightEmission = 1, Up = true,
 			Acceleration = Vector3.new(0, 1.2, 0) },
 	} },
-	-- Legendary: a radiant halo, golden light motes rising and a slow pulse of glory.
+	-- Exalted: a radiant halo, golden light motes rising and a slow pulse of glory.
 	[6] = { Label = "Radiant halo", Emitters = {
 		{ Name = "Vfx_SigHalo", Anchor = "Core", Texture = SPARKLE, Rate = 2, Lifetime = { 1.0, 1.4 }, Speed = { 0, 0 }, Spread = 0,
 			Size = { 1.2, 2.0, 1.6 }, Transparency = { 1, 0.78, 1 }, Color = "Tier", Color2 = "White", LightEmission = 1, Locked = true, RotSpeed = 20 },

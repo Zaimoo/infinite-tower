@@ -23,14 +23,14 @@ Theme.Colors = table.freeze({
 })
 
 -- Rarity tier frame colours, Common (1) to Immortal (11; 8-11 are the Gilded Mirror heroes). Same hues as ArtifactCatalog's rarities
--- and BillboardThemes.HeroByRarity: Legendary is gold, Mythical is red.
+-- and BillboardThemes.HeroByRarity: Exalted is gold, Mythical is red.
 Theme.Rarity = table.freeze({
 	Color3.fromRGB(170, 170, 182), -- Common
 	Color3.fromRGB(92, 205, 112), -- Uncommon
 	Color3.fromRGB(70, 150, 255), -- Rare
 	Color3.fromRGB(176, 104, 255), -- Superior
-	Color3.fromRGB(255, 160, 50), -- Exalted
-	Color3.fromRGB(255, 215, 90), -- Legendary
+	Color3.fromRGB(255, 160, 50), -- Legendary
+	Color3.fromRGB(255, 215, 90), -- Exalted
 	Color3.fromRGB(255, 92, 72), -- Mythical
 	Color3.fromRGB(40, 210, 175), -- Transcendent (Nyx)
 	Color3.fromRGB(224, 96, 253), -- Ascendant (Caspian)

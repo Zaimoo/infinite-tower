@@ -17,6 +17,7 @@ export type Dependencies = {
 	GetProfile: (Player) -> any,
 	SendToast: (Player, string, string?) -> (),
 	SyncProfile: (Player) -> (),
+	SyncLight: (Player) -> (),
 	SyncRemote: RemoteEvent,
 	PitLesson: (any, boolean, boolean) -> string?,
 }
@@ -27,6 +28,8 @@ local latest: { [Player]: any } = {}
 local lastRequest: { [Player]: number } = {}
 local sessionStarted: { [Player]: number } = {}
 local offered: { [Player]: { [string]: boolean } } = {}
+local clearedThisTrip: { [Player]: boolean } = {}
+local dispatchInvitation: { [Player]: number } = {} -- expiration of the optional prompt
 local armPending: { [Player]: boolean } = {}
 local ARM_LOOKUP_ATTEMPTS = 3
 
@@ -185,6 +188,7 @@ function OnboardingService.Init(dependencies: Dependencies)
 		if action == "Refresh" then
 			OnboardingService.Push(player, true)
 		elseif guide and guide.Enabled and action == "Skip" then
+			dispatchInvitation[player] = nil
 			-- Leave the tutorial: every core lesson counts as seen (no rewards) and nothing stays locked.
 			local chainId = OnboardingService.ChainOf(profile)
 			for _, lessonId in GuideConfig.Chains[chainId] do
@@ -203,6 +207,7 @@ function OnboardingService.Init(dependencies: Dependencies)
 		elseif guide and guide.Enabled and action == "Snooze" and type(id) == "string"
 			and latest[player] and latest[player].Step and latest[player].Step.Id == id
 			and not latest[player].Step.Core then -- the core chain cannot be put off
+			if id == "SendSquad" then dispatchInvitation[player] = nil end
 			guide.Snoozed[id] = os.time() + 900
 			telemetry(player, "GuideSnoozed", id, "v2")
 			OnboardingService.Push(player)
@@ -216,6 +221,8 @@ function OnboardingService.Init(dependencies: Dependencies)
 		lastRequest[player] = nil
 		sessionStarted[player] = nil
 		offered[player] = nil
+		clearedThisTrip[player] = nil
+		dispatchInvitation[player] = nil
 		armPending[player] = nil
 	end)
 	-- Ready heroes can recover and raids can open without a profile transaction.
@@ -432,6 +439,7 @@ function OnboardingService.Push(player: Player, force: boolean?)
 			BountyNearby = floor > 0 and floor <= 50 and bountyOnFloor(player, floor),
 			TravelSealed = carrying and floor > 0 and combat ~= nil and combat.IsBossLocked ~= nil and combat.IsBossLocked(player, floor),
 			Ready = ready,
+			DispatchInvitation = (dispatchInvitation[player] or 0) > now,
 			CanRaid = raid ~= nil and raid.CanGuide ~= nil and not guide.Facts.Raid and raid.CanGuide(player),
 			Now = now,
 			PitLesson = d.PitLesson,
@@ -455,6 +463,7 @@ function OnboardingService.Push(player: Player, force: boolean?)
 		and old.Description == step.Description and old.Control == step.Control and old.Progress == step.Progress
 	if previous and same and not force then return end
 	if step then
+		if step.Id == "SendSquad" then guide.Facts.DispatchInvited = true end
 		local seen = offered[player] or {}
 		offered[player] = seen
 		if not seen[step.Id] then
@@ -469,6 +478,7 @@ end
 
 local GUIDE_EVENTS: { [string]: string } = {
 	HeroSummoned = "Summon", LimitedSummoned = "Limited", SquadDeployed = "Squad",
+	OverdriveUsed = "Overdrive", RecallUsed = "Recall",
 	RelicStolen = "Steal", DuelWon = "Duel", DuelLesson = "Duel", ArtifactSummoned = "Roll", ArtifactUpgraded = "Upgrade",
 	ArtifactEquipped = "Equip", TreeNodeUnlocked = "Tree", RelicBanked = "Bank", RaidEntered = "Raid",
 	BountyChallenged = "Hunt", ArtifactsSold = "Sell", ArtifactReforged = "Reforge",
@@ -491,6 +501,27 @@ function OnboardingService.Report(player: Player, eventName: string, detail: (st
 	OnboardingService.EnsureState(profile)
 	for _, name in OnboardingFunnel.FromEvent(eventName, detail) do milestone(player, profile, name) end
 	local guide = profile.Onboarding.Guide
+	if eventName == "SquadStationed" then
+		dispatchInvitation[player] = nil
+		local version = OnboardingService.ChainOf(profile)
+		if not guide.Facts.SendSquad then
+			mark(player, guide.Facts, "SendSquad", version)
+		elseif not guide.Facts.DispatchedAgain then
+			mark(player, guide.Facts, "DispatchedAgain", version)
+		end
+		OnboardingService.Push(player)
+		return
+	elseif eventName == "FloorCleared" and not guide.Facts.DispatchInvited and not guide.Facts.SendSquad then
+		clearedThisTrip[player] = true
+	elseif eventName == "TowerReturned" then
+		if clearedThisTrip[player] and detail == nil and not guide.Facts.DispatchInvited and not guide.Facts.SendSquad
+			and Onboarding.HasReadySquad(profile, os.time()) then
+			dispatchInvitation[player] = os.time() + 30
+		end
+		clearedThisTrip[player] = nil
+	elseif eventName == "ArtifactSummoned" or eventName == "FloorVisited" or eventName == "RaidEntered" then
+		dispatchInvitation[player] = nil
+	end
 	local completed: any
 	local completedTitle: string?
 	local reward: { Gold: number?, Gems: number? }? = nil
@@ -519,6 +550,12 @@ function OnboardingService.Report(player: Player, eventName: string, detail: (st
 	end
 	if guide.Enabled then
 		if not id or not first then
+			OnboardingService.Push(player)
+			return
+		end
+		if id == "Overdrive" or id == "Recall" then
+			-- Only a guide fact changed. Keep the combat squad in its current whistle state.
+			d.SyncLight(player)
 			OnboardingService.Push(player)
 			return
 		end

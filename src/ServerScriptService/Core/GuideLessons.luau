@@ -27,6 +27,7 @@ export type Context = {
 	CarryingStolen: boolean?, -- true when carrying a stolen relic (nil defaults to Carrying for unit tests)
 	TravelSealed: boolean?,
 	Ready: boolean,
+	DispatchInvitation: boolean?,
 	CanRaid: boolean,
 	Chain: string?, -- "v3" (control), "v4" or "v5" (v4 with the Rival lesson); nil means v3
 	OwnRelic: boolean?, -- a relic this player owns lies on their floor, waiting to be carried
@@ -227,7 +228,11 @@ local function selectLesson(profile: any, context: Context): Lesson?
 		end
 	end
 	if open(Config.Clear) then
-		if context.Floor == 1 then return Config.Clear end
+		if context.Floor == 1 then
+			if available(Config.Overdrive) then return Config.Overdrive end
+			if available(Config.Recall) then return Config.Recall end
+			return Config.Clear
+		end
 		return if atHub then Config.Visit else nil
 	end
 	-- v4: the first relic is a core step. Carrying it is handled above; here it still lies on the
@@ -263,6 +268,9 @@ local function selectLesson(profile: any, context: Context): Lesson?
 	if open(Config.Return) and context.Floor > 0 and context.Floor <= 50 then return Config.Return end
 	if not atHub then return nil end
 
+	if context.DispatchInvitation and context.Ready and not context.Carrying and available(Config.SendSquad) then
+		return Config.SendSquad
+	end
 	if open(Config.Roll) then
 		if canRoll(profile) then
 			-- Pedestals start filled; when none holds a weapon the player can buy, a free reroll comes first.

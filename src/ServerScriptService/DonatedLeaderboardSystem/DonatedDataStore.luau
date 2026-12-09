@@ -278,43 +278,44 @@ function DataStoreModule.StartAutoSaveLoop()
 	end)
 end
 
+-- Last good top page from the OrderedDataStore (userId -> stored value). Only FetchTop touches the
+-- store, once per LeaderboardRules.REFRESH_INTERVAL; a failed read keeps this page.
+local storedTop: { [number]: number } = {}
+
+function DataStoreModule.FetchTop(count: number): boolean
+	if not available or not ORDERED then
+		return false
+	end
+	local orderedStore = ORDERED :: OrderedDataStore
+	local ok, page = pcall(function()
+		return orderedStore:GetSortedAsync(false, count):GetCurrentPage()
+	end)
+	if not ok or typeof(page) ~= "table" then
+		if tostring(page):find("Studio access to APIs is not allowed") then
+			available = false
+		end
+		warn("[DonatedDataStore] Top fetch failed, keeping last good page:", page)
+		return false
+	end
+	local fresh: { [number]: number } = {}
+	for _, e in ipairs(page) do
+		local uid = Utils.parseUserId(e.key)
+		if uid and uid > 0 and isFiniteNumber(e.value) and e.value > 0 then
+			fresh[uid] = math.max(fresh[uid] or 0, e.value)
+		end
+	end
+	storedTop = fresh
+	return true
+end
+
+-- Board rows: the last fetched page merged with live in-server values. Never touches the store.
 function DataStoreModule.GetSortedTop(count: number): { { UserId: number, Donated: number } }
-	local byUser: { [number]: number } = {}
-
-	if available and ORDERED then
-		local orderedStore = ORDERED :: OrderedDataStore
-		local ok, pages = pcall(function()
-			return orderedStore:GetSortedAsync(false, count)
-		end)
-		if ok and pages then
-			local raw = pages:GetCurrentPage()
-			for _, e in ipairs(raw) do
-				local uid = Utils.parseUserId(e.key)
-				if uid and uid > 0 then
-					local stored = if isFiniteNumber(e.value) then e.value else 0
-					local live = liveDonated[uid] or 0
-					local best = math.max(stored, live, byUser[uid] or 0)
-					if best > 0 then
-						byUser[uid] = best
-					end
-				end
-			end
-		end
+	local merged = LeaderboardRules.MergeTop(storedTop, liveDonated, count)
+	local result = table.create(#merged)
+	for i, e in ipairs(merged) do
+		result[i] = { UserId = e.UserId, Donated = e.Value }
 	end
-
-	for userId, amount in pairs(liveDonated) do
-		if userId > 0 and amount and amount > 0 then
-			byUser[userId] = math.max(byUser[userId] or 0, amount)
-		end
-	end
-
-	local result = {}
-	for uid, amount in pairs(byUser) do
-		table.insert(result, { UserId = uid, Donated = amount })
-	end
-
-	table.sort(result, function(a, b) return a.Donated > b.Donated end)
-	return LeaderboardRules.ClampSorted(result, count)
+	return result
 end
 
 return DataStoreModule

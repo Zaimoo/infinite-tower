@@ -74,7 +74,7 @@ local BASE_WALKSPEED = 16.0
 local BASE_JUMPPOWER = 50.0
 local FUMBLE_STUN_SECONDS = 1.0
 local FUMBLE_OWNER_LOCK_SECONDS = 5.0
-local HEART_ARCHON_CHANCE = 0.10 -- Hearts drop from Alphas now, so a free Exalted Archon stays a rare jackpot
+local HEART_ARCHON_CHANCE = 0.10 -- Hearts drop from Alphas now, so a free Legendary Archon stays a rare jackpot
 
 local Tower = require(script.Parent.Parent.Core.TowerFloorService)
 Tower.Init()
@@ -145,7 +145,10 @@ local function refreshSatchelVisuals(player: Player)
 		return
 	end
 
-	local totalGems = RelicSatchel.Value(satchel)
+	-- What this carrier would bank (their own progress caps the re-anchor Gem scale).
+	local dm = getDataManager()
+	local profile = dm and dm.GetProfile and dm.GetProfile(player)
+	local totalGems = RelicSatchel.Value(satchel, profile and profile.HighestClearedFloor or 0)
 	local cap = getCapacity(player)
 	local highest = RelicSatchel.HighestSpec(satchel)
 	local line = RelicSatchel.FormatValueLine(count, totalGems)
@@ -388,7 +391,7 @@ function RelicService.SpawnRelic(tierId: RelicTierId, worldPos: Vector3, initial
 	-- Base value at this floor, before Market and climb-streak bonuses.
 	local payout = RelicConfig.PayoutOf(spec) -- economy Step 9: the re-anchored table while GemReanchor is on
 	local stoneBonus = payout.PromotionStones or 0
-	local valueText = string.format("%d Gems · %d Gold%s", math.round(payout.Gems * gemMult), math.round(payout.Gold * goldMult),
+	local valueText = string.format("%d Gems · %d Gold%s", math.round(payout.Gems * gemMult * RelicConfig.GemScale(spec)), math.round(payout.Gold * goldMult),
 		if stoneBonus > 0 then string.format(" · +%d Stone%s", stoneBonus, if stoneBonus == 1 then "" else "s") else "")
 	local valueLbl = BillboardThemes.Text(bb, GildedGrimoire.Fonts.Number, valueText, 13, Color3.fromRGB(255, 226, 140))
 	valueLbl.Name = "ValueLabel"
@@ -812,7 +815,9 @@ local function bankSatchel(carrier: Player, event: string): boolean
 		local spec = RelicConfig[relic.TierId] or RelicConfig.MANA_GEODE
 		singleSpecName = spec.DisplayName
 		local payout = RelicConfig.PayoutOf(spec)
-		local gems, streakGems = TowerRun.RelicCredit(payout.Gems * (relic.GemMultiplier or 1) * gemPotion, streakMult)
+		-- GemScale: the biome's re-anchor Gem scale, capped at the banker's own progress (RelicConfig.GemScale).
+		local gemScale = RelicConfig.GemScale(spec, profile.HighestClearedFloor or 0)
+		local gems, streakGems = TowerRun.RelicCredit(payout.Gems * (relic.GemMultiplier or 1) * gemScale * gemPotion, streakMult)
 		local gold, streakGold = TowerRun.RelicCredit(payout.Gold * marketMult * (relic.RewardMultiplier or 1), streakMult)
 		local stones = payout.PromotionStones or 0
 		local stolen = relic.OriginalOwnerUserId ~= 0 and relic.OriginalOwnerUserId ~= carrier.UserId
@@ -831,7 +836,7 @@ local function bankSatchel(carrier: Player, event: string): boolean
 			table.insert(bankedReports, stolen)
 		end
 
-		-- Apex Cores / Calamity Heart: Heart news + small chance of a free Exalted Archon
+		-- Apex Cores / Calamity Heart: Heart news + small chance of a free Legendary Archon
 		if spec.BaseTierId == "CALAMITY_HEART" and dm.PostNews then
 			dm.PostNews({ Kind = "HEART_BANKED", ActorUserId = carrier.UserId, ActorName = carrier.DisplayName, ItemName = spec.DisplayName })
 		end

@@ -5,6 +5,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config.FortressTreeConfig)
+local FrontierIncome = require(ReplicatedStorage.Shared.Util.FrontierIncome)
 
 export type Tree = {
 	Nodes: { [string]: boolean },
@@ -54,18 +55,30 @@ function FortressTree.RollLuckRank(tree: Tree?): number
 	return 0
 end
 
+-- A node's price before repeat ranks: its fixed Gold, or for an income-priced node `IncomeMinutes` of frontier Gold
+-- income at its gate floor (never below the fixed Gold). Income is measured on the base relic payout table, so the
+-- price is the same whether GemReanchor is on or off, and the same on client and server.
+function FortressTree.BaseCost(node: any): number
+	local minutes = node.IncomeMinutes
+	if type(minutes) == "number" and minutes > 0 then
+		return math.max(node.Gold, roundSignificant(minutes * FrontierIncome.GoldPerMinute(node.FloorGate, true)))
+	end
+	return node.Gold
+end
+
 -- Dynamic Gold cost of `nodeId` (scales exponentially for REPEATABLE nodes like Eternal Stoking).
 function FortressTree.NodeCost(tree: Tree?, nodeId: string): number
 	local node = Config.ById[nodeId]
 	if not node then
 		return 0
 	end
+	local base = FortressTree.BaseCost(node)
 	if node.Kind == "REPEATABLE" then
 		local rank = FortressTree.RollLuckRank(tree)
 		local growth = node.Growth or 1.22
-		return roundSignificant(node.Gold * (growth ^ rank))
+		return roundSignificant(base * (growth ^ rank))
 	end
-	return node.Gold
+	return base
 end
 
 -- Level = consecutive LEVEL nodes owned from level 1, so a hole in a bad save can't skip levels.

@@ -134,9 +134,9 @@ end
 
 export type Tier = "None" | "Soft" | "Hard" | "Critical"
 
--- Artifact rarity tiers: 1 Common, 2 Uncommon, 3 Rare, 4 Superior, 5 Exalted, ... 16 Origin.
+-- Artifact rarity tiers: 1 Common, 2 Uncommon, 3 Rare, 4 Superior, 5 Legendary, ... 16 Origin.
 UiKitRules.RareTier = 3
-UiKitRules.ExaltedTier = 5
+UiKitRules.LegendaryTier = 5
 
 -- How strongly to confirm `action`. ctx fields by action:
 --   SELL: MaxRarity, MaxStars  ·  UPGRADE: MaxDonorRarity  ·  SYNTHESIS / PROMOTION: RequiresRareConfirmation
@@ -147,7 +147,7 @@ function UiKitRules.ConfirmTier(action: string, ctx: { [string]: any }?): Tier
 	if action == "SELL" then
 		local rarity, stars = c.MaxRarity or 1, c.MaxStars or 1
 		-- An Epic or better Weapon Reforge enchantment (GDD §7.6) is expensive to roll again.
-		if rarity >= UiKitRules.ExaltedTier or stars >= 2 or (c.MaxEnchantmentGrade or 0) >= 4 then return "Critical" end
+		if rarity >= UiKitRules.LegendaryTier or stars >= 2 or (c.MaxEnchantmentGrade or 0) >= 4 then return "Critical" end
 		if rarity >= UiKitRules.RareTier then return "Hard" end
 		return "None"
 	elseif action == "UPGRADE" then

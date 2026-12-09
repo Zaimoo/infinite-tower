@@ -177,7 +177,7 @@ end)
 test("Phase 4: hero banners use the lowered odds, raised pity and a Rare 10-pull floor", function()
 	local perm, lim = HeroCatalog.PermanentBanner, HeroCatalog.LimitedBanner
 	assert(perm.MaxPity == 120 and lim.MaxPity == 100)
-	assert(perm.PityMinTier == 5 and lim.PityMinTier == 5, "hard pity guarantees Exalted+ on both hero banners")
+	assert(perm.PityMinTier == 5 and lim.PityMinTier == 5, "hard pity guarantees Legendary+ on both hero banners")
 	assert(perm.TenPullMinTier == 3 and lim.TenPullMinTier == 3)
 	assert(near(perm.Rates[5], 0.0033) and near(lim.Rates[7], 0.0006))
 	assert(perm.Cost1X == 100 and perm.Cost10X == 900, "Call of the Rift costs 100 / 900")
@@ -292,6 +292,7 @@ test("Guide: recovery, cargo, and affordable actions drive the next cue", functi
 	context.Ready = true
 	assert(GuideLessons.Select(profile, context).Id == "Visit")
 	context.Floor = 1
+	guide.Snoozed.Overdrive, guide.Snoozed.Recall = 101, 101
 	assert(GuideLessons.Select(profile, context).Id == "Clear")
 	guide.Facts.Clear = true
 	context.Carrying = true
@@ -373,6 +374,8 @@ test("Guide: the core chain plays in order, skips what is not possible yet and e
 	assert(nextId() == "Squad"); done("Squad")
 	assert(nextId() == "Visit")
 	context.Floor = 1
+	assert(nextId() == "Overdrive"); done("Overdrive")
+	assert(nextId() == "Recall"); done("Recall")
 	assert(nextId() == "Clear")
 	profile.HighestClearedFloor, profile.MaxFloorReached = 1, 2
 	done("Clear")
@@ -461,6 +464,10 @@ test("Guide v4: limited banner, squad, and the first relic is a core step", func
 	facts.Limited, facts.Squad = true, true
 	assert(nextLesson().Id == "Visit")
 	context.Floor = 1
+	assert(nextLesson().Id == "Overdrive")
+	facts.Overdrive = true
+	assert(nextLesson().Id == "Recall")
+	facts.Recall = true
 	assert(nextLesson().Id == "Clear")
 	facts.Clear = true
 	profile.HighestClearedFloor, profile.MaxFloorReached = 1, 2

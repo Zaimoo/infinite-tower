@@ -2,11 +2,11 @@
 -- StarterPlayerScripts/UI/SummonReveal.luau
 -- Per-pull summon reveal (Gilded Grimoire). Plays one beat per summoned item:
 --   0. A 10x opens with a rift tease: the orb glows faintly in the batch's best colour, and a line
---      hints when something Legendary+ is inside ("A blinding light answers…").
+--      hints when something Exalted+ is inside ("A blinding light answers…").
 --   1. The charge, which differs by kind (set pieces in SummonRevealFx.luau):
 --        Heroes: a summoning circle spins up around the rift orb. Motes are pulled into it, and with
 --        each pulse the circle climbs one colour of the item's Ladder and spins faster, so a
---        Legendary+ pull visibly "upgrades" twice before it lands.
+--        Exalted+ pull visibly "upgrades" twice before it lands.
 --        Artifacts: a cold ingot sits on an anvil and a hammer strikes it once per Ladder colour;
 --        every strike throws sparks, bumps the anvil and heats the ingot towards its final colour.
 --      Superior (4) / 4★ and higher pulls get more steps and spin light rays on the last one.
@@ -21,13 +21,12 @@
 -- Ceremony pacing (docs/summon-ceremony-plan.md PR 2-3, GDD §4.1.1):
 --   * Each hero's arrival comes from SummonCutsceneRules.ResolveArrival (FULL / GLIMPSE / POSE / CARD) mapped by the
 --     Summons Ceremony level (CeremonyRules.ApplyLevel). A Quick or context-forced card offers "Watch arrival".
---   * A 10x tease never promises more than Superior; Legendary+ cracks the circle to gold on its last charge step.
+--   * A 10x tease never promises more than Superior; Exalted+ cracks the circle to gold on its last charge step.
 --   * After the tease every pull plays its own summoning beat, in slot order (SummonPacing.Order). Plain repeat
 --     cards move on by themselves after a moment; shiny or new ones wait for a tap.
---   * SKIP jumps past the repeat pulls to the next first discovery, which still plays its beat and its arrival
---     cutscene (SummonPacing.NextNew); with no first discovery left it goes to the results. The SKIP holds for the
---     rest of the batch (self.Skipping, SummonPacing.NextPos): after that pull it skips on to the next first
---     discovery instead of falling back to playing the repeats.
+--   * SKIP jumps past the repeat pulls to the next first discovery or Legendary+ arrival, which still plays its beat
+--     and its arrival cutscene (SummonPacing.NextNew); with none left it goes to the results. A Legendary+ arrival
+--     cutscene hides its own SKIP and ignores Escape (SummonPacing.IsUnskippable).
 --   * Quick: one burst, then the results with the best card first.
 -- A 10x ends on a results grid that pops in card by card, with SUMMON AGAIN buttons when the caller
 -- passes OnAgain. Heroes and artifacts both work. Sounds/images come from UIAssets (all optional).
@@ -121,7 +120,7 @@ type Item = {
 	Icon: string,
 	Kind: string,
 	Sub: string,
-	Emphasis: number, -- 0 common beat, 1 shiny (Superior+ / 4★ artifact), 2 jackpot (Legendary+ / 5★ artifact)
+	Emphasis: number, -- 0 common beat, 1 shiny (Superior+ / 4★ artifact), 2 jackpot (Exalted+ / 5★ artifact)
 	New: boolean,
 	Hero: any?,
 	ArtifactTemplateId: string?,
@@ -681,7 +680,7 @@ function SummonReveal.Tease(self: any, run: number, items: { Item }): boolean
 	for _, item in items do
 		if item.Emphasis > best.Emphasis then best = item end
 	end
-	-- Upgrade-only suspense: the hero tease never promises more than Superior (its colour and its line). A Legendary+
+	-- Upgrade-only suspense: the hero tease never promises more than Superior (its colour and its line). An Exalted+
 	-- reveals itself through the crack at the end of its own charge instead.
 	if not self.IsArtifact then
 		local capped = SummonPacing.TeaseEmphasis(best.Emphasis)
@@ -911,7 +910,7 @@ function SummonReveal.Beat(self: any, run: number, item: Item, index: number?): 
 		if not self:Wait(run, if reduced then 0.14 else 0.32) then return false end
 	end
 
-	-- Eligible Legendary/Mythical pulls & Premium Pack climaxes launch the 3D Portal Walk-Out & SummonPose.
+	-- Eligible Exalted/Mythical pulls & Premium Pack climaxes launch the 3D Portal Walk-Out & SummonPose.
 	if wantsWalkout then
 		local portalCutscene = getPortalCutscene()
 		if portalCutscene and portalCutscene.Play then
@@ -923,7 +922,7 @@ function SummonReveal.Beat(self: any, run: number, item: Item, index: number?): 
 				PackKind = self.Options.PackKind,
 				BannerId = self.Options.BannerId,
 				IsNew = item.New,
-				ShowSkip = self.Items ~= nil and #self.Items > 1,
+				ShowSkip = self.Items ~= nil and #self.Items > 1 and not SummonPacing.IsUnskippable(item),
 				Arrival = item.Arrival :: any,
 			})
 			if self.Run ~= run then return false end
@@ -1339,7 +1338,6 @@ function SummonReveal.Play(self: any, list: { any }, isArtifact: boolean?, opts:
 	end
 	self.PacingEntries = entries
 	self.Order = SummonPacing.Order(entries)
-	self.Skipping = false
 	self.BeatPos = 0
 	self.Watching = false
 
@@ -1397,8 +1395,7 @@ end
 function SummonReveal.RunBeats(self: any, run: number, fromPos: number)
 	local items: { Item } = self.Items
 	local order: { number } = self.Order
-	local pos = fromPos
-	while pos >= 1 and pos <= #order do
+	for pos = fromPos, #order do
 		if self.Run ~= run then return end
 		local index = order[pos]
 		local item = items[index]
@@ -1415,18 +1412,15 @@ function SummonReveal.RunBeats(self: any, run: number, fromPos: number)
 			local timeout = if item.Emphasis <= 0 and not item.New then 1.1 else nil
 			if not self:WaitTap(run, timeout) then return end
 		end
-		-- After a SKIP, go on to the next first discovery rather than back to the repeats.
-		pos = SummonPacing.NextPos(self.PacingEntries, order, pos, self.Skipping)
 	end
 	if self.Run == run then self:ShowResults(items) end
 end
 
--- SKIP: jumps past the repeat pulls to the next first discovery (its beat and cutscene still play), or to the
--- results when none is left (SummonPacing.NextNew). It holds for the rest of the batch (self.Skipping).
+-- SKIP: jumps past the repeat pulls to the next first discovery or Legendary+ arrival (its beat and cutscene still
+-- play), or to the results when none is left (SummonPacing.NextNew).
 function SummonReveal.Skip(self: any)
 	if not self.Items or self.Actions.Visible then return end
 	CeremonyClient.NoteSkip("Summons", true)
-	self.Skipping = true
 	self.Run += 1
 	self.Advance:Fire()
 	self.WaitingForTap = false

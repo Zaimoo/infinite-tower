@@ -489,7 +489,8 @@ local function SettingsApp()
 
 		pageContent = e("Frame", {
 			BackgroundTransparency = 1,
-			Size = UDim2.fromScale(1, 1),
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y, -- four sections: let the content area scroll
 		}, {
 			Layout = e("UIListLayout", {
 				FillDirection = Enum.FillDirection.Vertical,
@@ -569,11 +570,26 @@ local function SettingsApp()
 					}),
 				},
 			}),
+			Gameplay = e(Section, {
+				Title = "Gameplay",
+				Subtitle = "Combat presentation",
+				LayoutOrder = 3,
+				Children = {
+					CutsceneToggle = e(Toggle, {
+						Label = "Always Show Skill Cutscenes",
+						Description = "Off: only a hero's first Skill each session",
+						Value = settings.AlwaysSkillCutscenes,
+						AccentColor = accent,
+						LayoutOrder = 1,
+						OnToggle = function() updateSetting("AlwaysSkillCutscenes", not settings.AlwaysSkillCutscenes) end,
+					}),
+				},
+			}),
 			-- Forge roll cinematic (GDD §7.4.1): the camera close-up on an Exalted+ Open Forge roll.
 			Cinematics = e(Section, {
 				Title = "Cinematics",
 				Subtitle = "Camera moments for big pulls",
-				LayoutOrder = 3,
+				LayoutOrder = 4,
 				Children = {
 					ForgeCinematicToggle = e(Toggle, {
 						Label = "Forge Roll Cinematics",
@@ -589,7 +605,7 @@ local function SettingsApp()
 			Help = e(Section, {
 				Title = "Help",
 				Subtitle = "Something wrong? Tell us",
-				LayoutOrder = 4,
+				LayoutOrder = 5,
 				Children = {
 					Report = e(ActionButton, {
 						Text = "Report a Problem",
@@ -758,14 +774,6 @@ local function SettingsApp()
 						AccentColor = accent,
 						LayoutOrder = 5,
 						OnToggle = function() updateSetting("ShowNews", not settings.ShowNews) end,
-					}),
-					CutsceneToggle = e(Toggle, {
-						Label = "Always Show Skill Cutscenes",
-						Description = "Off: only a hero's first Skill each session",
-						Value = settings.AlwaysSkillCutscenes,
-						AccentColor = accent,
-						LayoutOrder = 6,
-						OnToggle = function() updateSetting("AlwaysSkillCutscenes", not settings.AlwaysSkillCutscenes) end,
 					}),
 				},
 			}),

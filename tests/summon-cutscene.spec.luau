@@ -26,7 +26,7 @@ do
 	local plan = SummonCutsceneRules.ComputeHeroWalkoutPlan(batch, { BannerId = "CALL_OF_THE_RIFT" })
 	check(plan[1] == false, "Normal Tier 4 skips 3D walkout")
 	check(plan[2] == false, "Normal Tier 5 skips 3D walkout")
-	check(plan[3] == true, "Normal Tier 6 Legendary gets 3D walkout")
+	check(plan[3] == true, "Normal Tier 6 Exalted gets 3D walkout")
 	check(plan[4] == true, "Normal Tier 7 Mythical gets 3D walkout")
 end
 
@@ -176,8 +176,8 @@ do
 	end
 end
 
--- Arrival tiers (summon-ceremony-plan PR 4): FULL for a first Legendary+, POSE for a repeat, GLIMPSE for a first
--- Superior/Exalted, CARD otherwise; packs keep their walk-out rule.
+-- Arrival tiers (summon-ceremony-plan PR 4): FULL for a first Exalted+, POSE for a repeat, GLIMPSE for a first
+-- Superior/Legendary, CARD otherwise; packs keep their walk-out rule.
 do
 	local R = SummonCutsceneRules
 	local ctx = { BannerId = "CALL_OF_THE_RIFT" }
@@ -185,9 +185,9 @@ do
 		return R.ResolveArrival({ UUID = "x", TemplateId = "hero_x", Rarity = rarity }, { BannerId = ctx.BannerId, IsNew = isNew })
 	end
 	check(arrival(7, true) == "FULL", "new Mythical is FULL")
-	check(arrival(6, true) == "FULL", "new Legendary is FULL")
-	check(arrival(6, false) == "POSE", "repeat Legendary is POSE")
-	check(arrival(5, true) == "GLIMPSE", "new Exalted is GLIMPSE")
+	check(arrival(6, true) == "FULL", "new Exalted is FULL")
+	check(arrival(6, false) == "POSE", "repeat Exalted is POSE")
+	check(arrival(5, true) == "GLIMPSE", "new Legendary is GLIMPSE")
 	check(arrival(4, true) == "GLIMPSE", "new Superior is GLIMPSE")
 	check(arrival(4, false) == "CARD", "repeat Superior is a card")
 	check(arrival(3, true) == "CARD", "new Rare is a card")

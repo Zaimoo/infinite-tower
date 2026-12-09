@@ -577,12 +577,13 @@ function Components.NextGoalCard(props: { Goal: any, Top: number?, GuideAction: 
 				TextXAlignment = Enum.TextXAlignment.Right, Text = if goal.Index and goal.Total then string.format("%d/%d", goal.Index, goal.Total) else "" }),
 		}),
 		Title = glassText({ Position = UDim2.fromOffset(10, 28), Size = UDim2.new(1, -20, 0, 18), FontFace = G.Fonts.Number, TextSize = 15, Text = tostring(goal.Title) }),
-		Hint = glassText({ Position = UDim2.fromOffset(10, 47), Size = UDim2.new(1, -20, 0, 15), TextTransparency = G.MutedTransparency,
+		Hint = glassText({ Position = UDim2.fromOffset(10, 47), Size = UDim2.new(1, -20, 0, if goal.Id == "SendSquad" then 34 else 15),
+			TextWrapped = goal.Id == "SendSquad", TextTransparency = G.MutedTransparency,
 			Text = tostring(goal.Description) }),
 		Reward = if reward then e("Frame", { Position = UDim2.fromOffset(10, 66), Size = UDim2.new(1, -20, 0, 16), BackgroundTransparency = 1 }, reward) else nil,
 		Later = if canDefer then e("TextButton", {
 			Name = "GuideLaterButton", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -8, 1, -8), Size = UDim2.fromOffset(84, 28),
-			Text = "Later", BackgroundColor3 = G.BaseRaised, TextColor3 = G.Royal, TextSize = 13, FontFace = G.Fonts.Number,
+			Text = if goal.Id == "SendSquad" then "Skip" else "Later", BackgroundColor3 = G.BaseRaised, TextColor3 = G.Royal, TextSize = 13, FontFace = G.Fonts.Number,
 			Selectable = true, [React.Event.Activated] = function() if props.GuideAction then props.GuideAction("Snooze") end end,
 		}, { Corner = corner(G.Radius) }) else nil,
 	})
@@ -1072,7 +1073,7 @@ function Components.SquadDrawer(props: {
 			AnchorPoint = Vector2.new(0, 1),
 			Position = UDim2.new(1, 8, 1, 2),
 			Icon = "Squad",
-			Label = if props.SquadAssignment ~= nil then ("Floor " .. tostring(props.SquadAssignment)) else "Send Squad",
+			Label = if props.SquadAssignment then `Fighting · F{props.SquadAssignment}` else "Send Squad",
 			Accent = Color3.fromRGB(56, 189, 248),
 			Order = 1,
 			Size = if props.Compact then 44 else 48,
@@ -1089,6 +1090,7 @@ end
 --------------------------------------------------------------------------------
 function Components.ViewSquadBar(props: {
 	SquadAssignment: number?,
+	Receipt: { Floor: number, Gold: number, Gems: number }?,
 	PlayerFloorId: number,
 	ViewingSquad: boolean,
 	Compact: boolean,
@@ -1100,7 +1102,15 @@ function Components.ViewSquadBar(props: {
 	local viewing = props.ViewingSquad
 	local stationed = props.SquadAssignment ~= nil
 	local floorLabel = if stationed then ("FLOOR " .. tostring(props.SquadAssignment)) else "SQUAD"
-	local statusText = if viewing then ("VIEWING " .. floorLabel) else ("SQUAD · " .. floorLabel)
+	local statusText = if viewing then ("VIEWING " .. floorLabel) else ("SQUAD FIGHTING · " .. floorLabel)
+	if props.Compact and not viewing and stationed then statusText = `FIGHTING · F{props.SquadAssignment}` end
+	local receipt = props.Receipt
+	if receipt and receipt.Floor == props.SquadAssignment then
+		statusText ..= `\n+{receipt.Gold} Gold`
+		if receipt.Gems > 0 then
+			statusText ..= ` · +{receipt.Gems} {if receipt.Gems == 1 then "Gem" else "Gems"}`
+		end
+	end
 	local showKey = (props.PreferredInput or UserInputService.PreferredInput) == Enum.PreferredInput.KeyboardAndMouse
 	local toggleText = if viewing
 		then (if showKey then "EXIT [V]" else "EXIT")
@@ -1333,8 +1343,10 @@ end
 --------------------------------------------------------------------------------
 -- Squad Power badge (bottom-right): a glass card with "SQUAD POWER ———", the value in Cinzel, a
 -- change floater and a per-hero breakdown on hover. Phones show the icon and number only.
+-- The breakdown opens to the LEFT of the badge, bottom-aligned, because the Tower Event badge
+-- (and its own hover popup) stack directly above it; TooltipMaxWidth keeps it on screen.
 --------------------------------------------------------------------------------
-function Components.SquadPowerBadge(props: { Power: number, Breakdown: { { Name: string, Power: number } }, Compact: boolean, Width: number?, Height: number?, Bottom: number? })
+function Components.SquadPowerBadge(props: { Power: number, Breakdown: { { Name: string, Power: number } }, Compact: boolean, Width: number?, Height: number?, Bottom: number?, TooltipMaxWidth: number? })
 	local shown, setShown = React.useState(props.Power)
 	local delta, setDelta = React.useState(0)
 	local serial, setSerial = React.useState(0)
@@ -1364,11 +1376,15 @@ function Components.SquadPowerBadge(props: { Power: number, Breakdown: { { Name:
 	local height = props.Height or (if props.Compact then 44 else L.PowerBadgeHeight)
 	local bottom = props.Bottom or L.Edge
 	local tight = props.Compact and width < 124
+	local tooltipWidth = math.clamp(props.TooltipMaxWidth or 230, 150, 230)
 	return e("TextButton", {
 		Name = "SquadPowerBadge",
 		AnchorPoint = Vector2.new(1, 1),
 		Position = UDim2.new(1, -L.Edge, 1, -bottom),
 		Size = UDim2.fromOffset(width, height),
+		-- Sibling ZIndex: lift the whole badge while the breakdown is open so it draws over the
+		-- currency bar, boost strip and squad drawer it may briefly cover.
+		ZIndex = if hover then 10 else 1,
 		BackgroundTransparency = 1,
 		Text = "",
 		AutoButtonColor = false,
@@ -1388,8 +1404,8 @@ function Components.SquadPowerBadge(props: { Power: number, Breakdown: { { Name:
 		["Floater" .. serial] = if delta ~= 0 then e(Floater, { Delta = delta, Position = UDim2.new(1, -6, 0, -2), Size = UDim2.fromOffset(130, 18), TextSize = 16 }) else nil,
 		Tooltip = if hover and #props.Breakdown > 0 then glass({
 			AnchorPoint = Vector2.new(1, 1),
-			Position = UDim2.new(1, 0, 0, -24),
-			Size = UDim2.fromOffset(230, 16 + #props.Breakdown * 18),
+			Position = UDim2.new(0, -8, 1, 0),
+			Size = UDim2.fromOffset(tooltipWidth, 16 + #props.Breakdown * 18),
 			BackgroundTransparency = 0.15,
 			ZIndex = 5,
 		}, rows) else nil,

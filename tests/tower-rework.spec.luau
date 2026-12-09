@@ -147,8 +147,13 @@ test("Kill gems scale by role and +2%/floor while gold and relic odds/value rise
    assert(reward.Gems==math.round(baseGems*(1+0.02*(floor-1))) and reward.RelicChance>0 and reward.RelicChance<1)
    if previous then assert(reward.Gems>=previous.Gems) end
    if previous then
-    assert(reward.Gold>previous.Gold and reward.RelicChance>previous.RelicChance)
-    assert(reward.RelicMultiplier>previous.RelicMultiplier and reward.GemMultiplier>previous.GemMultiplier)
+    assert(reward.Gold>previous.Gold)
+    -- Drop odds rise to Floor 11; past it, Regulars and Elites taper (fewer, richer late relics), Alphas and Bosses rise.
+    local tapers = floor > 11 and (role == "REGULAR" or role == "ELITE")
+    assert(if tapers then reward.RelicChance<previous.RelicChance else reward.RelicChance>previous.RelicChance)
+    assert(reward.GemMultiplier>previous.GemMultiplier)
+    -- Relic Gold scaling restarts at each biome's first floor (the biome table carries the climb between biomes).
+    if (floor-1)%Floors.FloorsPerBiome==0 then assert(reward.RelicMultiplier==1) else assert(reward.RelicMultiplier>previous.RelicMultiplier) end
    end
    local biome = RelicConfig.GetBiomeForFloor(floor)
    local expectedTop = biome and biome.DropTable[topTierIndex[role]] or "CURSED_URN"
@@ -188,8 +193,53 @@ test("Relic Gem payouts rise with depth and step up at each biome", function()
  end
  local gold1, gems1 = Floors.RelicFloorMultipliers(1)
  local gold50 = Floors.RelicFloorMultipliers(50)
- assert(gold1 == 1 and gems1 == 1 and math.abs(gold50 - 3.45) < 1e-9)
+ assert(gold1 == 1 and gems1 == 1 and math.abs(gold50 - 1.2) < 1e-9)
+ assert(Floors.RelicFloorMultipliers(6) == 1 and math.abs(Floors.RelicFloorMultipliers(30) - 1.2) < 1e-9, "Gold scaling restarts each biome")
  assert(previous[4] == 10430, "Floor 50 Tier 4 payout before streak")
  assert(select(2, Floors.RelicFloorMultipliers(0)) == 1, "hub relics are unscaled")
+end)
+test("Re-anchored relic Gems with the biome scale never fall from one floor to the next", function()
+ local Tuning = require(nodes["ReplicatedStorage.Shared.Config.EconomyTuning"])
+ Tuning.Override("GemReanchor", true)
+ local previous = {0, 0, 0, 0}
+ for floor = 1, Floors.FloorCount do
+  local _, gemMultiplier = Floors.RelicFloorMultipliers(floor)
+  local biome = RelicConfig.GetBiomeForFloor(floor)
+  for tier, relicId in ipairs(biome.DropTable) do
+   local spec = RelicConfig.GetItem(relicId)
+   local gems = RelicConfig.PayoutOf(spec).Gems * gemMultiplier * RelicConfig.GemScale(spec)
+   assert(gems > previous[tier], string.format("Tier %d Gems fell on Floor %d", tier, floor))
+   previous[tier] = gems
+  end
+ end
+ local heart = RelicConfig.GetItem(RelicConfig.Biomes[1].DropTable[4])
+ assert(RelicConfig.GemScale(heart) == 3.5 and RelicConfig.GemScale(heart, 0) == 3.5 and RelicConfig.GemScale(heart, 5) == 3.5)
+ assert(RelicConfig.GemScale(heart, 6) == 3.28 and RelicConfig.GemScale(heart, 45) == 1.72 and RelicConfig.GemScale(heart, 999) == 1.51,
+  "a Master past the relic's biome is paid their own biome's scale")
+ local throne = RelicConfig.GetItem(RelicConfig.Biomes[10].DropTable[1])
+ assert(RelicConfig.GemScale(throne, 0) == 1.51, "a newcomer never raises a deep relic's scale")
+ assert(RelicConfig.GemScale(RelicConfig.MANA_GEODE, 0) == 1, "base tiers are unscaled")
+ Tuning.Override("ReanchorGemScale", 2)
+ assert(RelicConfig.GemScale(heart) == 7, "the live multiplier scales the table")
+ Tuning.Override("ReanchorGemScale", nil)
+ Tuning.Override("GemReanchor", nil)
+ assert(RelicConfig.GemScale(heart, 50) == 1, "off without GemReanchor")
+end)
+test("Relic Gold still rises on every floor for every tier, with either payout table", function()
+ local Tuning = require(nodes["ReplicatedStorage.Shared.Config.EconomyTuning"])
+ for _, reanchor in { false, true } do
+  Tuning.Override("GemReanchor", reanchor)
+  local previous = {0, 0, 0, 0}
+  for floor = 1, Floors.FloorCount do
+   local goldMultiplier = Floors.RelicFloorMultipliers(floor)
+   local biome = RelicConfig.GetBiomeForFloor(floor)
+   for tier, relicId in ipairs(biome.DropTable) do
+    local gold = RelicConfig.PayoutOf(RelicConfig.GetItem(relicId)).Gold * goldMultiplier
+    assert(gold > previous[tier], string.format("Tier %d Gold fell on Floor %d (reanchor %s)", tier, floor, tostring(reanchor)))
+    previous[tier] = gold
+   end
+  end
+ end
+ Tuning.Override("GemReanchor", nil)
 end)
 print(string.format("Tower rework tests: %d passed",passed))
