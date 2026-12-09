@@ -182,21 +182,24 @@ local function grant(player: Player, offer: ShopConfig.Offer): (string, boolean?
 	assert(player.Parent == Players and dm.GetProfile(player) == profile, "player left during policy check")
 	local g = ShopConfig.SafeGrant(offer.Grant, restricted)
 	if g.Kind == "Gems" then
-		profile.Currencies.Gems += g.Amount
+		-- Gem packs scale with the buyer's frontier patrol income when the receipt is granted (ShopConfig.GrantAmount);
+		-- restricted summon packs convert at their fixed Gem rate.
+		local amount = if offer.Grant.Kind == "Gems" then ShopConfig.GrantAmount(offer, profile.HighestClearedFloor) else g.Amount
+		profile.Currencies.Gems += amount
 		dm.SyncProfile(player)
 		if dm.FirePremiumPackReveal then
 			dm.FirePremiumPackReveal(player, {
 				OfferId = offer.Id,
 				PackKind = "TREASURY",
 				CurrencyKind = "Gems",
-				CurrencyAmount = g.Amount,
+				CurrencyAmount = amount,
 				Label = offer.Label,
-				SubLabel = string.format("+%d Gems", g.Amount),
+				SubLabel = string.format("+%d Gems", amount),
 			})
 		end
-		return string.format("Purchase complete: +%d Gems!", g.Amount), false
+		return string.format("Purchase complete: +%d Gems!", amount), false
 	elseif g.Kind == "Gold" then
-		-- Gold packs scale with the buyer's frontier floor at the moment the receipt is granted.
+		-- Gold packs scale with the buyer's frontier patrol income at the moment the receipt is granted.
 		local amount = ShopConfig.GrantAmount(offer, profile.HighestClearedFloor)
 		profile.Currencies.Gold += amount
 		dm.SyncProfile(player)

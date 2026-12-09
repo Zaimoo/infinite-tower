@@ -144,7 +144,8 @@ test("Kill gems scale by role and +2%/floor while gold and relic odds/value rise
   for floor=1,50 do
    local reward=Floors.GetKillRewards(floor,role)
    local baseGems=({REGULAR=1,ELITE=5,ALPHA=10,BOSS=50})[role]
-   assert(reward.Gems==math.round(baseGems*(1+0.02*(floor-1))) and reward.RelicChance>0 and reward.RelicChance<1)
+   local tableGems=baseGems*(1+0.02*(floor-1))
+   assert(reward.BaseGems==math.round(tableGems) and reward.Gems==math.round(tableGems*Floors.KillGemMultiplier) and reward.RelicChance>0 and reward.RelicChance<1)
    if previous then assert(reward.Gems>=previous.Gems) end
    if previous then
     assert(reward.Gold>previous.Gold)
@@ -174,7 +175,8 @@ test("Relic tiers are role-exclusive: Cores from Elites, Hearts from Alphas and 
   assert(e.CoreChance>0 and r.CoreChance==0 and a.CoreChance==0 and b.CoreChance==0,"only Elites drop Cores")
   assert(a.HeartChance>0 and b.HeartChance>a.HeartChance and r.HeartChance==0 and e.HeartChance==0,"Hearts come from Alphas and Biome Bosses")
  end
- assert(Floors.GetKillRewards(50,"BOSS").Gems==99 and Floors.GetKillRewards(50,"REGULAR").Gems==2)
+ assert(Floors.GetKillRewards(50,"BOSS").Gems==297 and Floors.GetKillRewards(50,"REGULAR").Gems==6)
+ assert(Floors.GetKillRewards(50,"BOSS").BaseGems==99 and Floors.GetKillRewards(50,"REGULAR").BaseGems==2)
 end)
 
 test("Relic Gem payouts rise with depth and step up at each biome", function()
@@ -241,5 +243,38 @@ test("Relic Gold still rises on every floor for every tier, with either payout t
   end
  end
  Tuning.Override("GemReanchor", nil)
+end)
+test("Kills pay 3x Gold and Gems; income prices stay on the base table; Store packs follow patrol income", function()
+ local Frontier=require(nodes["ReplicatedStorage.Shared.Util.FrontierIncome"])
+ local Shop=require(nodes["ReplicatedStorage.Shared.Config.ShopConfig"])
+ assert(Floors.KillGoldMultiplier==3 and Floors.KillGemMultiplier==3)
+ for _,role in {"REGULAR","ELITE","ALPHA","BOSS"} do for _,f in {1,10,25,50} do
+  local r=Floors.GetKillRewards(f,role)
+  assert(math.abs(r.Gold-3*r.BaseGold)<=2,"kill Gold is 3x the table at F"..f.." "..role)
+  assert(math.abs(r.Gems-3*r.BaseGems)<=1,"kill Gems are 3x the table at F"..f.." "..role)
+ end end
+ -- Floor 1: 30 Regulars (80 Gold) and 3 Elites (210 Gold) a minute, plus the banked relic.
+ local relic=Frontier.PatrolGoldPerMinute(1)-3*(30*80+3*210)
+ assert(math.abs(Frontier.GoldPerMinute(1)-(30*80+3*210+relic))<1e-6,"income minutes price kills at the base table")
+ for _,f in {1,10,25,50} do
+  assert(Frontier.PatrolGoldPerMinute(f)>Frontier.GoldPerMinute(f)*1.1,"patrol Gold beats the base income at F"..f)
+  assert(Frontier.PatrolGemsPerMinute(f)>Frontier.PatrolGemsPerMinute(math.max(1,f-9))-1e-6)
+ end
+ for _,list in {Shop.Gems,Shop.Gold} do for _,offer in list do
+  assert(offer.IncomeMinutes,"every Gem and Gold pack scales: "..offer.Id)
+  local perMinute=if offer.Grant.Kind=="Gold" then Frontier.PatrolGoldPerMinute else Frontier.PatrolGemsPerMinute
+  local last=0
+  for _,f in {0,1,10,20,30,40,50} do
+   local amount=Shop.GrantAmount(offer,f)
+   assert(amount>=offer.Grant.Amount and amount>=last,"never below the listed Amount and never shrinks: "..offer.Id)
+   assert(amount==math.max(offer.Grant.Amount,Frontier.Round(offer.IncomeMinutes*perMinute(f))))
+   last=amount
+  end
+  assert(Shop.GrantAmount(offer,50)>offer.Grant.Amount,"a Floor 50 Master gets more than the floor amount: "..offer.Id)
+ end end
+ -- 1,000 Gems was about 7 minutes of Floor 1 patrol Gems before the boost; it stays 7 minutes after it.
+ assert(Shop.GrantAmount(Shop.ById("gems_1000") :: any,1)==Frontier.Round(7*Frontier.PatrolGemsPerMinute(1)))
+ local summon=Shop.ById("pack_summon_1") :: any
+ assert(Shop.GrantAmount(summon,50)==1,"summon packs never scale")
 end)
 print(string.format("Tower rework tests: %d passed",passed))

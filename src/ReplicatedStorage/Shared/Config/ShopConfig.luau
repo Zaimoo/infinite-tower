@@ -8,9 +8,10 @@
 -- Do not go live until player profiles are saved to a DataStore, or purchases are lost on leave.
 --
 -- Grants:
---   Gems / Gold: added to the profile's Currencies. A Gold offer with IncomeMinutes grants the larger of its
---                Amount and that many minutes of the buyer's frontier income (FrontierIncome, GDD §4.10), so a
---                pack keeps its value as the Master climbs. The Store shows the same number.
+--   Gems / Gold: added to the profile's Currencies. An offer with IncomeMinutes grants the larger of its Amount
+--                and that many minutes of what a patrol earns on the buyer's frontier floor (kills at their boosted
+--                rate plus a banked relic: FrontierIncome.PatrolGoldPerMinute / PatrolGemsPerMinute, GDD §4.10), so
+--                a pack keeps its value as the Master climbs. The Store shows the same number.
 --   Summons:     free pulls on a hero banner. These are paid random items, so players whose
 --                PolicyService marks paid random items as restricted never see them, and the
 --                server converts any such purchase into Gems (the banner's 1x price per summon).
@@ -27,7 +28,7 @@ export type Offer = {
 	Grant: Grant,
 	Tag: string?, -- e.g. "BEST VALUE", "+20%"
 	WasPrice: number?, -- struck-through reference price
-	IncomeMinutes: number?, -- Gold offers: minutes of frontier income granted when that beats Amount
+	IncomeMinutes: number?, -- Gem and Gold offers: minutes of frontier patrol income granted when that beats Amount
 }
 
 local ShopConfig = {}
@@ -84,11 +85,13 @@ ShopConfig.Anvil = table.freeze({
 	} :: { Offer }),
 })
 
+-- Gem IncomeMinutes keep each pack worth the minutes of Floor 1 patrol Gems it bought before kill rewards tripled
+-- (about 144 a minute): 1,000 Gems is 7 minutes.
 ShopConfig.Gems = table.freeze({
-	table.freeze({ Id = "gems_1000", ProductId = 3737978139, RobuxPrice = 19, Label = "Pouch of Gems", Grant = { Kind = "Gems", Amount = 1000 } }),
-	table.freeze({ Id = "gems_2840", ProductId = 3737978237, RobuxPrice = 49, Label = "Sack of Gems", Tag = "+10%", Grant = { Kind = "Gems", Amount = 2840 } }),
-	table.freeze({ Id = "gems_6250", ProductId = 3737978376, RobuxPrice = 99, Label = "Chest of Gems", Tag = "+20%", Grant = { Kind = "Gems", Amount = 6250 } }),
-	table.freeze({ Id = "gems_15700", ProductId = 3737978461, RobuxPrice = 199, Label = "Vault of Gems", Tag = "BEST VALUE", Grant = { Kind = "Gems", Amount = 15700 } }),
+	table.freeze({ Id = "gems_1000", ProductId = 3737978139, RobuxPrice = 19, Label = "Pouch of Gems", IncomeMinutes = 7, Grant = { Kind = "Gems", Amount = 1000 } }),
+	table.freeze({ Id = "gems_2840", ProductId = 3737978237, RobuxPrice = 49, Label = "Sack of Gems", IncomeMinutes = 20, Tag = "+10%", Grant = { Kind = "Gems", Amount = 2840 } }),
+	table.freeze({ Id = "gems_6250", ProductId = 3737978376, RobuxPrice = 99, Label = "Chest of Gems", IncomeMinutes = 43, Tag = "+20%", Grant = { Kind = "Gems", Amount = 6250 } }),
+	table.freeze({ Id = "gems_15700", ProductId = 3737978461, RobuxPrice = 199, Label = "Vault of Gems", IncomeMinutes = 109, Tag = "BEST VALUE", Grant = { Kind = "Gems", Amount = 15700 } }),
 } :: { Offer })
 
 ShopConfig.Gold = table.freeze({
@@ -153,12 +156,15 @@ function ShopConfig.ById(id: string): Offer?
 	return byId[id]
 end
 
--- How much an offer grants a Master whose highest cleared floor is `highestClearedFloor`. Only Gold offers with
--- IncomeMinutes scale; they never grant less than their listed Amount.
+-- How much an offer grants a Master whose highest cleared floor is `highestClearedFloor`. Only Gem and Gold offers
+-- with IncomeMinutes scale, with the frontier patrol income; they never grant less than their listed Amount.
 function ShopConfig.GrantAmount(offer: Offer, highestClearedFloor: number?): number
-	if offer.Grant.Kind ~= "Gold" or not offer.IncomeMinutes then return offer.Grant.Amount end
-	local scaled = FrontierIncome.Round(offer.IncomeMinutes * FrontierIncome.GoldPerMinute(highestClearedFloor))
-	return math.max(offer.Grant.Amount, scaled)
+	local kind = offer.Grant.Kind
+	if not offer.IncomeMinutes or (kind ~= "Gold" and kind ~= "Gems") then return offer.Grant.Amount end
+	local perMinute = if kind == "Gold"
+		then FrontierIncome.PatrolGoldPerMinute(highestClearedFloor)
+		else FrontierIncome.PatrolGemsPerMinute(highestClearedFloor)
+	return math.max(offer.Grant.Amount, FrontierIncome.Round(offer.IncomeMinutes * perMinute))
 end
 
 -- Summons granted to a player who may not buy paid random items become Gems instead.

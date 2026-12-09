@@ -31,6 +31,10 @@ BASE_ROLE_REWARDS = {
 # src/ReplicatedStorage/Shared/Config/TowerFloorConfig.luau:251-252
 KILL_GEMS_BY_ROLE_LIVE = {"REGULAR": 1.0, "ELITE": 5.0, "ALPHA": 10.0, "BOSS": 50.0}
 KILL_GEM_FLOOR_SCALING_LIVE = 0.02
+# TowerFloorConfig.KillGoldMultiplier / KillGemMultiplier: every kill pays 3x its table Gold and Gems. Prices set in
+# minutes of income (Fortress Tree, Guard Post, calendar and Battle Pass Gold) read the base table (IncomeGoldPerMin).
+KILL_GOLD_MULTIPLIER = 3.0
+KILL_GEM_MULTIPLIER = 3.0
 
 # src/ReplicatedStorage/Shared/Config/TowerFloorConfig.luau RelicFloorMultipliers
 RELIC_GOLD_FLOOR_SCALING = 0.05  # per floor inside the biome: x1.00 .. x1.20, restarting at each biome
@@ -409,10 +413,10 @@ BATTLE_PASS_LIVE = {
 
 # src/ReplicatedStorage/Shared/Config/ShopConfig.luau:50-124
 SHOP_OFFERS_LIVE = [
-    {"Id": "gems_1000", "Label": "Pouch of Gems", "Robux": 19, "Kind": "Gems", "Amount": 1000, "Category": "Gems"},
-    {"Id": "gems_2840", "Label": "Sack of Gems", "Robux": 49, "Kind": "Gems", "Amount": 2840, "Category": "Gems"},
-    {"Id": "gems_6250", "Label": "Chest of Gems", "Robux": 99, "Kind": "Gems", "Amount": 6250, "Category": "Gems"},
-    {"Id": "gems_15700", "Label": "Vault of Gems", "Robux": 199, "Kind": "Gems", "Amount": 15700, "Category": "Gems"},
+    {"Id": "gems_1000", "Label": "Pouch of Gems", "Robux": 19, "Kind": "Gems", "Amount": 1000, "IncomeMinutes": 7, "Category": "Gems"},
+    {"Id": "gems_2840", "Label": "Sack of Gems", "Robux": 49, "Kind": "Gems", "Amount": 2840, "IncomeMinutes": 20, "Category": "Gems"},
+    {"Id": "gems_6250", "Label": "Chest of Gems", "Robux": 99, "Kind": "Gems", "Amount": 6250, "IncomeMinutes": 43, "Category": "Gems"},
+    {"Id": "gems_15700", "Label": "Vault of Gems", "Robux": 199, "Kind": "Gems", "Amount": 15700, "IncomeMinutes": 109, "Category": "Gems"},
     {"Id": "gold_100k", "Label": "Coin Purse", "Robux": 19, "Kind": "Gold", "Amount": 100000, "IncomeMinutes": 10, "Category": "Gold"},
     {"Id": "gold_520k", "Label": "Gold Strongbox", "Robux": 79, "Kind": "Gold", "Amount": 520000, "IncomeMinutes": 52, "Category": "Gold"},
     {"Id": "gold_1680k", "Label": "Dragon's Hoard", "Robux": 199, "Kind": "Gold", "Amount": 1680000, "IncomeMinutes": 168, "Category": "Gold"},
@@ -788,8 +792,8 @@ def get_preset(name: str) -> ModelConfig:
             attunement_headroom=PROPOSED_ATTUNEMENT_HEADROOM,  # cap <= 2.5x an on-curve hero (economy Step 5)
             banner_seeds=proposed_seeds,
             biome_relic_payouts=proposed_relics,
-            kill_gems_by_role={"REGULAR": 0.15, "ELITE": 1.0, "ALPHA": 5.0, "BOSS": 30.0},
-            kill_gem_floor_scaling=0.02,
+            kill_gems_by_role=copy.deepcopy(KILL_GEMS_BY_ROLE_LIVE),  # GemReanchor leaves kill Gems alone (sent squads)
+            kill_gem_floor_scaling=KILL_GEM_FLOOR_SCALING_LIVE,
             first_clear_floor_gems_base=25,
             first_clear_floor_gems_per_floor=5,
             first_clear_biome_gems_per_tier=500,
