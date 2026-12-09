@@ -158,18 +158,20 @@ def verify_live_baseline(live: Dict, prop: Dict) -> None:
 
     # 1. Frontier income table (Floors 1, 10, 20, 30, 40, 50). Gold reflects the per-biome relic Gold scaling
     #    (TowerFloorConfig.RelicFloorMultipliers restarts each biome), which replaced the 474x-compounding curve.
+    #    Gold is the income anchor (kills at their base table, FrontierIncome.GoldPerMinute); Gems are what a patrol
+    #    earns (kills at 3x, FrontierIncome.PatrolGemsPerMinute).
     expected_income = {
-        1: (3391, 144, 0.12),
-        10: (6746, 167, 0.29),
-        20: (19684, 213, 1.34),
-        30: (54852, 306, 2.39),
-        40: (186566, 377, 3.44),
-        50: (585825, 457, 4.49),
+        1: (3391, 234, 0.12),
+        10: (6746, 293, 0.29),
+        20: (19684, 345, 1.34),
+        30: (54852, 444, 2.39),
+        40: (186566, 521, 3.44),
+        50: (585825, 637, 4.49),
     }
     for row in econ["StrictCheckTable"]:
         fl = row["Floor"]
         eg, egem, est = expected_income[fl]
-        assert round(row["GoldPerMin"]) == eg, f"F{fl} Gold/min mismatch: {row['GoldPerMin']} vs {eg}"
+        assert round(row["IncomeGoldPerMin"]) == eg, f"F{fl} income Gold/min mismatch: {row['IncomeGoldPerMin']} vs {eg}"
         assert round(row["GemsPerMin"]) == egem, f"F{fl} Gems/min mismatch: {row['GemsPerMin']} vs {egem}"
         assert round(row["StonesPerMin"], 2) == est, f"F{fl} Stones/min mismatch: {row['StonesPerMin']} vs {est}"
 

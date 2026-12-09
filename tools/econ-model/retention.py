@@ -18,7 +18,7 @@ def compute_return_hook_minutes(floor_id: int, gp_level: int, w_rarity: int, w_s
 
     # Average Daily Calendar day value
     avg_cal_gold = sum(
-        d.get("Gold", 0) + d.get("IncomeMinutes", 0) * fp["GoldPerMin"]
+        d.get("Gold", 0) + d.get("IncomeMinutes", 0) * fp["IncomeGoldPerMin"]
         for d in cfg.daily_calendar
     ) / 7.0
     avg_cal_gems = sum(d.get("Gems", 0) for d in cfg.daily_calendar) / 7.0 + cfg.daily_quest_completion_gems

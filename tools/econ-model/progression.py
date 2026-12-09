@@ -386,7 +386,7 @@ def simulate_persona_calendar(cfg: I.ModelConfig, persona_name: str, step_rows: 
         # Battle Pass rewards trickle in on every calendar day (season repeats every 28 days).
         for row in bp_rows:
             potion_pool += row.get("XpPotionMinutes", 0) * bp_frac / bp["SeasonDays"]
-            bank["Gold"] += (row.get("Gold", 0) + row.get("IncomeMinutes", 0) * fp["GoldPerMin"]) * bp_frac / bp["SeasonDays"]
+            bank["Gold"] += (row.get("Gold", 0) + row.get("IncomeMinutes", 0) * fp["IncomeGoldPerMin"]) * bp_frac / bp["SeasonDays"]
             bank["Gems"] += row.get("Gems", 0) * bp_frac / bp["SeasonDays"]
             bank["Stones"] += row.get("Stones", 0) * bp_frac / bp["SeasonDays"]
 
@@ -402,7 +402,7 @@ def simulate_persona_calendar(cfg: I.ModelConfig, persona_name: str, step_rows: 
                 cal_idx = 0
             cal = cfg.daily_calendar[cal_idx % 7]
             cal_idx += 1
-            bank["Gold"] += cal.get("Gold", 0) + cal.get("IncomeMinutes", 0) * fp["GoldPerMin"]
+            bank["Gold"] += cal.get("Gold", 0) + cal.get("IncomeMinutes", 0) * fp["IncomeGoldPerMin"]
             bank["Gems"] += cal.get("Gems", 0) + cfg.daily_quest_completion_gems * quest_share
             bank["Stones"] += cal.get("Stones", 0)
             for r in playtime:
@@ -416,7 +416,7 @@ def simulate_persona_calendar(cfg: I.ModelConfig, persona_name: str, step_rows: 
                 bank["Gems"] += cfg.starter_7day_track_gems / 7.0
             if extra and day == 0:
                 bank["Gems"] += extra["Gems"]
-                bank["Gold"] += extra["IncomeMinutes"] * fp["GoldPerMin"]
+                bank["Gold"] += extra["IncomeMinutes"] * fp["IncomeGoldPerMin"]
                 potion_pool += extra.get("XpPotionMinutes", 0)
             # Rested XP accrues per calendar day away and banks up to a cap (catch-up for short/irregular sessions);
             # Hero XP Potions from the Battle Pass rows join the same +100% pool.
@@ -460,7 +460,7 @@ def simulate_persona_calendar(cfg: I.ModelConfig, persona_name: str, step_rows: 
         if dow == 6 and played_this_week:
             fp = frontier_per_minute(step_rows[min(step_idx, len(step_rows) - 1)]["FarmFloor"], cfg)
             wk = cfg.weekly_chest
-            bank["Gold"] += wk.get("Gold", 0) + wk.get("IncomeMinutes", 0) * fp["GoldPerMin"]
+            bank["Gold"] += wk.get("Gold", 0) + wk.get("IncomeMinutes", 0) * fp["IncomeGoldPerMin"]
             bank["Gems"] += wk.get("Gems", 0)
             bank["Stones"] += wk.get("Stones", 0)
             played_this_week = False
@@ -548,7 +548,7 @@ def simulate_progression(cfg: I.ModelConfig, attempts: Dict[str, Dict[int, float
         batches = (copies_needed / max(1e-6, w_rate)) / pedestals
         sec_per_batch = 0.35 if cfg.forge_batch10_income_minutes > 0 else (pedestals * I.FORGE_MANUAL_SLOT_SEC + I.FORGE_MANUAL_SETTLE_SEC)
         forge_reroll_hours = (batches * sec_per_batch) / 3600.0
-        batch_reroll_gold = (batches / 10.0) * cfg.forge_batch10_income_minutes * fp["GoldPerMin"] if cfg.forge_batch10_income_minutes > 0 else 0.0
+        batch_reroll_gold = (batches / 10.0) * cfg.forge_batch10_income_minutes * fp["IncomeGoldPerMin"] if cfg.forge_batch10_income_minutes > 0 else 0.0
 
         # 3. Gems delta (P10, P50, P90) minus first-clear milestone Gems in this floor band
         fc_gems, fc_stones = _first_clear_totals_range(prev_floor + 1, fl, cfg)

@@ -690,7 +690,7 @@ local function ShopPanel(props: { Profile: any, Width: number, OnClose: () -> ()
 				Padding = UDim.new(0, 14), SortOrder = Enum.SortOrder.LayoutOrder, Wraps = true }),
 		}
 		for i, offer in list do
-			-- Gold packs follow the Master's frontier floor (ShopConfig.GrantAmount), the same number the server grants.
+			-- Gem and Gold packs follow the Master's frontier patrol income (ShopConfig.GrantAmount), the same number the server grants.
 			kids["C" .. i] = currencyCard(i, offer, ShopConfig.GrantAmount(offer, profile and profile.HighestClearedFloor), icon, tone, buy)
 		end
 		return e("Frame", { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, kids)

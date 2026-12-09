@@ -3769,7 +3769,7 @@ Encounters=EncounterRuntime.new({Tower=Tower,Heroes=ActiveHeroesByNetId,Mobs=Act
       local eventMods = (mob :: any).EventMods -- stamped at spawn by a timed tower event (Phase G)
       local killGold = math.round(reward.Gold * marketMult * AffixRules.GoldMultiplierFor(mob) * (eventMods and eventMods.GoldMult or 1))
       local rawGems = reward.Gems * (dm.GetPotionMultiplier and dm.GetPotionMultiplier(killer, "Gems") or 1.0) -- Gem Potion
-      local killGems = if reward.GemsFractional then TowerRewards.RoundGems(rawGems, math.random()) else math.round(rawGems)
+      local killGems = math.round(rawGems)
       profile.Currencies.Gold += killGold
       profile.Currencies.Gems += killGems
       Tower.RecordSquadEarnings(killer, mob.FloorId, killGold, killGems)
@@ -3839,7 +3839,7 @@ Encounters=EncounterRuntime.new({Tower=Tower,Heroes=ActiveHeroesByNetId,Mobs=Act
        local bossKill = TowerRewards.GetKillRewards(mob.FloorId, if bossTier > 0 then "BOSS" else "ALPHA")
        -- Gem Potion: the kill rate only; the first-clear bonuses below are fixed.
        local rawBossGems = bossKill.Gems * (dm.GetPotionMultiplier and dm.GetPotionMultiplier(p, "Gems") or 1.0)
-       local bossGems = if bossKill.GemsFractional then TowerRewards.RoundGems(rawBossGems, math.random()) else math.round(rawBossGems)
+       local bossGems = math.round(rawBossGems)
        -- Economy Step 9 (GemReanchor): first clears carry the Gems (25 + 5 x floor, 500 per Biome Boss tier).
        if firstClear then bossGems += TowerRewards.FirstClearGems(mob.FloorId) end
        if firstBiomeClear then bossGems += TowerRewards.BiomeBossFirstClearGems(bossTier) end
