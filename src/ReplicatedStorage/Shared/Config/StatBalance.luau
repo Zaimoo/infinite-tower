@@ -114,9 +114,12 @@ B.ExpectedSquads=table.freeze({
 })
 B.CurveStartFloor=10 -- the first floor set by ExpectedSquads
 -- Economy Step 2 (E1, docs/balance/ECONOMY_IMPLEMENTATION_PLAN.md), behind EconomyTuning UnifiedCurve: one anchor list
--- from Floor 1 (the econ model's `proposed` squads, tools/econ-model/inputs.py), so every biome grows the on-curve
--- squad by about 5.8x-6.3x and no floor steps up more than 1.73x (live: Floor 10 is 15.1x Floor 9). It comes with its
--- own role multipliers and tower difficulty, and drops the Floors 1-9 legacy scale.
+-- from Floor 1 (the econ model's `proposed` squads, tools/econ-model/inputs.py). Every floor is harder than the one
+-- below (no sawtooth, see UnifiedBossStep), and the climb accelerates: Floors 5-35 grow the on-curve squad about 5.8x-6.3x
+-- a biome (about x1.43 a floor), then x10.2, x15.2 and x21.5 (x1.59, x1.72, x1.85 a floor), so Floor 50 asks for about
+-- 24T squad power: two 7★ Mythicals and three 7★ Legendaries with 7★ Mythical weapons (a maxed free squad is ~57T).
+-- Live: Floor 10 is 15.1x Floor 9. It comes with its own role multipliers and tower difficulty, and drops the Floors 1-9
+-- legacy scale.
 B.UnifiedSquads=table.freeze({
 	{Floor=1,Heroes={{3,1,5},{2,1,6}},Weapon={1,1}},
 	{Floor=5,Heroes={{4,1,4},{3,1,6},{3,1,2}},Weapon={2,1}},
@@ -126,9 +129,9 @@ B.UnifiedSquads=table.freeze({
 	{Floor=25,Heroes={{5,2,9},{4,3,9},{4,3,7},{4,3,6},{4,3,6}},Weapon={4,5}},
 	{Floor=30,Heroes={{5,3,10},{5,3,9},{5,3,7},{4,4,7},{4,4,7}},Weapon={5,4}},
 	{Floor=35,Heroes={{6,3,4},{5,4,3},{5,4,2},{5,4,1},{5,4,1}},Weapon={5,6}},
-	{Floor=40,Heroes={{6,4,10},{6,4,10},{6,4,8},{5,5,8},{5,5,8}},Weapon={6,4}},
-	{Floor=45,Heroes={{7,5,2},{6,5,6},{6,5,5},{6,5,4},{6,5,4}},Weapon={6,5}},
-	{Floor=50,Heroes={{7,6,8},{7,6,6},{6,6,8},{6,6,6},{6,6,6}},Weapon={6,5}},
+	{Floor=40,Heroes={{6,4,5},{6,4,4},{6,4,4},{5,5,4},{5,5,4}},Weapon={6,6}},
+	{Floor=45,Heroes={{7,6,4},{6,6,3},{6,6,2},{6,6,1},{6,6,1}},Weapon={7,4}},
+	{Floor=50,Heroes={{7,7,5},{7,7,5},{6,7,10},{6,7,4},{6,7,4}},Weapon={7,7}},
 })
 -- Squad DPS is the sum of the heroes, HP the geometric mean, MinHP the weakest, SquadPower the sum of hero power
 -- (10 x DPS + HP, the units StatFormulas.GetHeroPower uses).
@@ -160,6 +163,9 @@ function B.UnifiedCurveOn(): boolean
 end
 -- Sawtooth inside each 5-floor biome: floor 1 is a breather after the previous boss, floor 4 and the boss floor are walls.
 B.BiomeStep=table.freeze({.85,.95,1.05,1.15,1.3})
+-- The unified curve has no sawtooth, so every floor is harder than the one below. Only the Biome Boss keeps the boss
+-- floor's x1.3, so it stays as tough against its floor as before.
+B.UnifiedBossStep=1.3
 -- Enemy HP = squad DPS x first number (seconds one enemy survives a full squad); ATK = one hero's HP x second number.
 B.RoleMultipliers=table.freeze({REGULAR=table.freeze({2,.085}),ELITE=table.freeze({8,.135}),ALPHA=table.freeze({15,.155}),BOSS=table.freeze({25,.165})})
 B.UnifiedRoleMultipliers=table.freeze({REGULAR=table.freeze({2,.075}),ELITE=table.freeze({7.5,.12}),ALPHA=table.freeze({14,.14}),BOSS=table.freeze({22,.155})})
@@ -196,7 +202,12 @@ function B.GetFloorStats(floor: number, role: string, live: boolean?): any?
 	local multipliers=(if live then B.RoleMultipliers else B.ActiveRoleMultipliers())[role]
 	if not multipliers then return nil end
 	local anchor=B.AnchorAt(floor,live)
-	local step=B.BiomeStep[(floor-1)%5+1]
+	local step: number
+	if not live and B.UnifiedCurveOn() then
+		step=if role=="BOSS" then B.UnifiedBossStep else 1
+	else
+		step=B.BiomeStep[(floor-1)%5+1]
+	end
 	return {MaxHP=math.round(anchor.DPS*multipliers[1]*step),ATK=math.round(anchor.HP*multipliers[2]*step)}
 end
 -- Step 7 (C3b, C3c) boss curve, docs/balance/COMBAT_IMPLEMENTATION_PLAN.md: a Biome Boss's fixed stats from the

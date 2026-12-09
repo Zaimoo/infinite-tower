@@ -164,6 +164,9 @@ EXPECTED_SQUADS_LIVE = [
     (50, [(7, 7, 10), (7, 7, 10), (6, 7, 10), (6, 7, 10), (6, 7, 10)], (6, 5)),
 ]
 BIOME_STEP = [0.85, 0.95, 1.05, 1.15, 1.30]
+# StatBalance.UnifiedBossStep: with the unified curve every floor follows the anchor curve (no sawtooth); only the Biome Boss
+# keeps the boss floor's x1.30, so the boss fight is as tough as before against its floor.
+UNIFIED_BOSS_STEP = 1.30
 ROLE_MULTIPLIERS_LIVE = {
     "REGULAR": (2.0, 0.085),
     "ELITE": (8.0, 0.135),
@@ -676,9 +679,11 @@ def get_preset(name: str) -> ModelConfig:
         )
 
     if name == "proposed":
-        # 1. Unified 50-floor expected squads (v3 refit): every biome grows on-curve squad DPS by ~5.8x-6.2x (the
-        #    geometric mean from F5 to F50), removing v2's 11.2x F35->F40 and 9.5x F45->F50 spikes. Weapon rarity
-        #    never steps backwards between anchors; the weakest member still survives >= 3.5 Boss basic hits.
+        # 1. Unified 50-floor expected squads (v3 refit, accelerating top): Floors 5-35 grow on-curve squad DPS by
+        #    ~5.8x-6.3x a biome (about x1.43 a floor); from Floor 35 the climb accelerates, x10.2 / x15.2 / x21.5 a
+        #    biome (x1.59 / x1.72 / x1.85 a floor), so Floor 50 asks for ~24T squad power: two 7* Mythicals and three
+        #    7* Legendaries with 7* Mythical weapons. With no sawtooth (UNIFIED_BOSS_STEP), every floor is harder
+        #    than the one below. Weapon rarity never steps backwards between anchors.
         proposed_squads = [
             (1, [(3, 1, 5), (2, 1, 6)], (1, 1)),
             (5, [(4, 1, 4), (3, 1, 6), (3, 1, 2)], (2, 1)),
@@ -688,9 +693,9 @@ def get_preset(name: str) -> ModelConfig:
             (25, [(5, 2, 9), (4, 3, 9), (4, 3, 7), (4, 3, 6), (4, 3, 6)], (4, 5)),
             (30, [(5, 3, 10), (5, 3, 9), (5, 3, 7), (4, 4, 7), (4, 4, 7)], (5, 4)),
             (35, [(6, 3, 4), (5, 4, 3), (5, 4, 2), (5, 4, 1), (5, 4, 1)], (5, 6)),
-            (40, [(6, 4, 10), (6, 4, 10), (6, 4, 8), (5, 5, 8), (5, 5, 8)], (6, 4)),
-            (45, [(7, 5, 2), (6, 5, 6), (6, 5, 5), (6, 5, 4), (6, 5, 4)], (6, 5)),
-            (50, [(7, 6, 8), (7, 6, 6), (6, 6, 8), (6, 6, 6), (6, 6, 6)], (6, 5)),
+            (40, [(6, 4, 5), (6, 4, 4), (6, 4, 4), (5, 5, 4), (5, 5, 4)], (6, 6)),
+            (45, [(7, 6, 4), (6, 6, 3), (6, 6, 2), (6, 6, 1), (6, 6, 1)], (7, 4)),
+            (50, [(7, 7, 5), (7, 7, 5), (6, 7, 10), (6, 7, 4), (6, 7, 4)], (7, 7)),
         ]
         # 2. Balanced Call of the Rift seeds so permanent-banner heroes aren't <0.5x DPS starved
         proposed_seeds = copy.deepcopy(BANNER_HERO_SEEDS_LIVE)

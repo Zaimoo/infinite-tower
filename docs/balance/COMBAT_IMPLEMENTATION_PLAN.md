@@ -412,7 +412,7 @@ Add the chosen one to `combat.py` and to `ArchetypeCombatSkills.luau` (or `HeroS
   - At `1.3x`, fights take `42 s` instead of `56 s` and clear `97%`.
   - At `2x`, they take `27 s` with nobody downed.
 - **Outside the tower:** power above the cap still shows in raids and the Power Leaderboard.
-- **As built (economy Step 5):** `EconomyTuning` `AttunementHeadroom` (global, live `1.25`). With the unified curve and the per-hero reference on, `1.13` holds the cap at `<= 2.5x` an on-curve hero on every floor (peak `2.48x` on F1), and the econ model's `--verify` asserts it. The Squad Deploy badge shows the cap (`ATTUNED TO N`) and Tower Power.
+- **As built (economy Step 5):** `EconomyTuning` `AttunementHeadroom` (global, live `1.25`). With the unified curve and the per-hero reference on, `1.13` holds the cap at `<= 2.5x` an on-curve hero on every floor (peak `2.48x` on F1), and the econ model's `--verify` asserts it. Since the accelerating unified curve (economy Step 2 refit) the top biomes climb up to `x1.85` a floor, so the cap (`1.13x` an on-curve hero two floors ahead) reaches `~3.9x` that floor's hero on Biome 10. The Squad Deploy badge shows the cap (`ATTUNED TO N`) and Tower Power.
 
 ---
 

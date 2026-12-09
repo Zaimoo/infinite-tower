@@ -106,7 +106,10 @@ def get_floor_stats(floor_id: int, role: str, cfg: I.ModelConfig, legacy: List[D
     """Matches StatBalance.GetFloorStats (unscaled by TowerDifficulty)."""
     mult_hp, mult_atk = cfg.role_multipliers[role]
     interp = _interp_anchor(floor_id, cfg, legacy, anchors)
-    step = I.BIOME_STEP[(floor_id - 1) % 5]
+    if cfg.unified_curve:
+        step = I.UNIFIED_BOSS_STEP if role == "BOSS" else 1.0
+    else:
+        step = I.BIOME_STEP[(floor_id - 1) % 5]
     return luau_round(interp["DPS"] * mult_hp * step), luau_round(interp["HP"] * mult_atk * step)
 
 
