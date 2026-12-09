@@ -102,7 +102,7 @@ end
 
 -- Potions for one participant, as { [potionId] = count } (RewardRules.Grant/Describe read the same shape).
 -- Only qualifiers get any: the boss's own potion, one more of it on a kill, and TopPotion for the top
--- PotionTopN damagers on a kill. Unknown ids are skipped, so a config typo never pays a ghost potion.
+-- PotionTopN damagers, kill or not. Unknown ids are skipped, so a config typo never pays a ghost potion.
 function Rules.Potions(boss: Config.Boss, rank: number, qualified: boolean, killed: boolean): { [string]: number }
 	local potions: { [string]: number } = {}
 	if not qualified then return potions end
@@ -110,7 +110,7 @@ function Rules.Potions(boss: Config.Boss, rank: number, qualified: boolean, kill
 		if count > 0 and PotionConfig.Potions[id] then potions[id] = (potions[id] or 0) + count end
 	end
 	add(boss.Potion, Config.PotionsPerQualifier + (if killed then Config.PotionsOnKill else 0))
-	if killed and rank >= 1 and rank <= Config.PotionTopN then add(Config.TopPotion, 1) end
+	if rank >= 1 and rank <= Config.PotionTopN then add(Config.TopPotion, 1) end
 	return potions
 end
 

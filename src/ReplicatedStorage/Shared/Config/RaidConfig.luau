@@ -64,10 +64,11 @@ Config.QualifyFractionOfMaxHP = 0.005
 Config.QualifyTopN = 10
 Config.GoldPerGem = 35
 -- Potions (RaidRules.Potions), on top of the Gems and Gold: every qualifier gets the boss's own potion
--- (Boss.Potion), one more of it on a kill, and the top PotionTopN damagers on a kill also get TopPotion.
+-- (Boss.Potion), one more of it on a kill, and the top PotionTopN damagers also get TopPotion (kill or not),
+-- so the top 2 get 3 potions on a kill and 2 on a timeout.
 Config.PotionsPerQualifier = 1
 Config.PotionsOnKill = 1
-Config.PotionTopN = 3
+Config.PotionTopN = 2
 Config.TopPotion = "LuckPotion"
 
 -- World

@@ -102,15 +102,24 @@ test("Potions: none for non-qualifiers, the boss's potion for qualifiers, more o
 	local king = assert(Config.Get("HOLLOW_KING"))
 	local eyed = assert(Config.Get("THOUSAND_EYED"))
 	assert(next(Rules.Potions(king, 1, false, true)) == nil, "no potions without qualifying")
-	local timeout = Rules.Potions(king, 1, true, false)
-	assert(timeout.GoldPotion == Config.PotionsPerQualifier and timeout[Config.TopPotion] == nil, "a timeout pays only the boss potion, even to #1")
-	local killMid = Rules.Potions(king, Config.PotionTopN + 1, true, true)
-	assert(killMid.GoldPotion == Config.PotionsPerQualifier + Config.PotionsOnKill and killMid[Config.TopPotion] == nil)
+	local function total(p: { [string]: number }): number
+		local n = 0
+		for _, c in p do n += c end
+		return n
+	end
+	assert(Config.PotionTopN == 2)
+	local timeoutTop = Rules.Potions(king, 1, true, false)
+	assert(timeoutTop.GoldPotion == 1 and timeoutTop.LuckPotion == 1 and total(timeoutTop) == 2, "the top 2 get 2 potions on a timeout")
+	local timeoutMid = Rules.Potions(king, 3, true, false)
+	assert(timeoutMid.GoldPotion == 1 and total(timeoutMid) == 1, "rank 3 gets only the boss potion on a timeout")
+	local killMid = Rules.Potions(king, 3, true, true)
+	assert(killMid.GoldPotion == 2 and total(killMid) == 2, "rank 3 gets 2 boss potions on a kill")
 	local killTop = Rules.Potions(king, 1, true, true)
-	assert(killTop.GoldPotion == 2 and killTop.LuckPotion == 1, "the top 3 on a kill also get a Luck Potion")
-	assert(Rules.Potions(king, Config.PotionTopN, true, true).LuckPotion == 1)
+	assert(killTop.GoldPotion == 2 and killTop.LuckPotion == 1 and total(killTop) == 3, "the top 2 get 3 potions on a kill")
+	assert(total(Rules.Potions(king, 2, true, true)) == 3)
 	local eyedTop = Rules.Potions(eyed, 1, true, true)
 	assert(eyedTop.LuckPotion == 3, "the bonus stacks with a boss that drops the same potion")
+	assert(next(Rules.Potions(king, 0, true, true)) ~= nil and Rules.Potions(king, 0, true, true).LuckPotion == nil, "rank 0 is not a top rank")
 	-- RewardRules reads the same shape
 	assert(RewardRules.Describe({ Potions = killTop }) == "+2 Gold Potions · +1 Luck Potion")
 end)
