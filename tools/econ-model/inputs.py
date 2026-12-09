@@ -788,8 +788,8 @@ def get_preset(name: str) -> ModelConfig:
             attunement_headroom=PROPOSED_ATTUNEMENT_HEADROOM,  # cap <= 2.5x an on-curve hero (economy Step 5)
             banner_seeds=proposed_seeds,
             biome_relic_payouts=proposed_relics,
-            kill_gems_by_role={"REGULAR": 0.15, "ELITE": 1.0, "ALPHA": 5.0, "BOSS": 30.0},
-            kill_gem_floor_scaling=0.02,
+            kill_gems_by_role=copy.deepcopy(KILL_GEMS_BY_ROLE_LIVE),  # GemReanchor leaves kill Gems alone (sent squads)
+            kill_gem_floor_scaling=KILL_GEM_FLOOR_SCALING_LIVE,
             first_clear_floor_gems_base=25,
             first_clear_floor_gems_per_floor=5,
             first_clear_biome_gems_per_tier=500,

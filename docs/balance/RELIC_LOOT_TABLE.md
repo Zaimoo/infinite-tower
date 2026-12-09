@@ -96,7 +96,64 @@ While `GemReanchor` is on, biome relics pay the re-anchored payout table, and th
 | Floors | 1–5 | 6–10 | 11–15 | 16–20 | 21–25 | 26–30 | 31–35 | 36–40 | 41–45 | 46–50 |
 | Gem scale | ×3.50 | ×3.28 | ×3.06 | ×2.83 | ×2.61 | ×2.39 | ×2.17 | ×1.94 | ×1.72 | ×1.51 |
 
-The scale is capped by the banking Master's progress: a Master whose highest cleared floor is in a later biome is paid that biome's scale (`RelicConfig.GemScale`). A Floor 45 Master banking a Floor 3 relic gets ×1.72, not ×3.50. Kill Gems are not scaled.
+The scale is capped by the banking Master's progress: a Master whose highest cleared floor is in a later biome is paid that biome's scale (`RelicConfig.GemScale`). A Floor 45 Master banking a Floor 3 relic gets ×1.72, not ×3.50. Kill Gems are not scaled or re-anchored (see Kill Gems per floor below).
+
+## Kill Gems per floor
+
+Every kill pays Gems straight to the killer (`TowerFloorConfig.KillGemsByRole`: Regular 1, Elite 5, Floor Alpha 10, Biome Boss 50, × `1 + 0.02 × (floor − 1)`, rounded). They pay the same whether `GemReanchor` is on or off, because a sent (idle) squad earns them too. A floor's boss pays the Floor Alpha rate, or the Biome Boss rate on every fifth floor, and first clears add their own bonus Gems on top. The per-minute columns use the econ model's frontier pace of 30 Regular and 3 Elite kills a minute, with no Gem Potion; a pull is 100 Gems.
+
+| Floor | Regular | Elite | Floor Alpha | Biome Boss | Gems/min (30 Regular + 3 Elite) | Gems/hr | Pulls/hr |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 | 5 | 10 | – | 45 | 2,700 | 27 |
+| 2 | 1 | 5 | 10 | – | 45 | 2,700 | 27 |
+| 3 | 1 | 5 | 10 | – | 45 | 2,700 | 27 |
+| 4 | 1 | 5 | 11 | – | 45 | 2,700 | 27 |
+| 5 | 1 | 5 | 11 | 54 | 45 | 2,700 | 27 |
+| 6 | 1 | 6 | 11 | – | 48 | 2,880 | 29 |
+| 7 | 1 | 6 | 11 | – | 48 | 2,880 | 29 |
+| 8 | 1 | 6 | 11 | – | 48 | 2,880 | 29 |
+| 9 | 1 | 6 | 12 | – | 48 | 2,880 | 29 |
+| 10 | 1 | 6 | 12 | 59 | 48 | 2,880 | 29 |
+| 11 | 1 | 6 | 12 | – | 48 | 2,880 | 29 |
+| 12 | 1 | 6 | 12 | – | 48 | 2,880 | 29 |
+| 13 | 1 | 6 | 12 | – | 48 | 2,880 | 29 |
+| 14 | 1 | 6 | 13 | – | 48 | 2,880 | 29 |
+| 15 | 1 | 6 | 13 | 64 | 48 | 2,880 | 29 |
+| 16 | 1 | 7 | 13 | – | 51 | 3,060 | 31 |
+| 17 | 1 | 7 | 13 | – | 51 | 3,060 | 31 |
+| 18 | 1 | 7 | 13 | – | 51 | 3,060 | 31 |
+| 19 | 1 | 7 | 14 | – | 51 | 3,060 | 31 |
+| 20 | 1 | 7 | 14 | 69 | 51 | 3,060 | 31 |
+| 21 | 1 | 7 | 14 | – | 51 | 3,060 | 31 |
+| 22 | 1 | 7 | 14 | – | 51 | 3,060 | 31 |
+| 23 | 1 | 7 | 14 | – | 51 | 3,060 | 31 |
+| 24 | 1 | 7 | 15 | – | 51 | 3,060 | 31 |
+| 25 | 1 | 7 | 15 | 74 | 51 | 3,060 | 31 |
+| 26 | 2 | 8 | 15 | – | 84 | 5,040 | 50 |
+| 27 | 2 | 8 | 15 | – | 84 | 5,040 | 50 |
+| 28 | 2 | 8 | 15 | – | 84 | 5,040 | 50 |
+| 29 | 2 | 8 | 16 | – | 84 | 5,040 | 50 |
+| 30 | 2 | 8 | 16 | 79 | 84 | 5,040 | 50 |
+| 31 | 2 | 8 | 16 | – | 84 | 5,040 | 50 |
+| 32 | 2 | 8 | 16 | – | 84 | 5,040 | 50 |
+| 33 | 2 | 8 | 16 | – | 84 | 5,040 | 50 |
+| 34 | 2 | 8 | 17 | – | 84 | 5,040 | 50 |
+| 35 | 2 | 8 | 17 | 84 | 84 | 5,040 | 50 |
+| 36 | 2 | 9 | 17 | – | 87 | 5,220 | 52 |
+| 37 | 2 | 9 | 17 | – | 87 | 5,220 | 52 |
+| 38 | 2 | 9 | 17 | – | 87 | 5,220 | 52 |
+| 39 | 2 | 9 | 18 | – | 87 | 5,220 | 52 |
+| 40 | 2 | 9 | 18 | 89 | 87 | 5,220 | 52 |
+| 41 | 2 | 9 | 18 | – | 87 | 5,220 | 52 |
+| 42 | 2 | 9 | 18 | – | 87 | 5,220 | 52 |
+| 43 | 2 | 9 | 18 | – | 87 | 5,220 | 52 |
+| 44 | 2 | 9 | 19 | – | 87 | 5,220 | 52 |
+| 45 | 2 | 9 | 19 | 94 | 87 | 5,220 | 52 |
+| 46 | 2 | 10 | 19 | – | 90 | 5,400 | 54 |
+| 47 | 2 | 10 | 19 | – | 90 | 5,400 | 54 |
+| 48 | 2 | 10 | 19 | – | 90 | 5,400 | 54 |
+| 49 | 2 | 10 | 20 | – | 90 | 5,400 | 54 |
+| 50 | 2 | 10 | 20 | 99 | 90 | 5,400 | 54 |
 
 ## Relic drop odds
 

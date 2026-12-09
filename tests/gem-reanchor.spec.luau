@@ -1,6 +1,6 @@
 -- tests/gem-reanchor.spec.luau
--- Economy Step 9 (E3, docs/balance/ECONOMY_IMPLEMENTATION_PLAN.md §12): with EconomyTuning GemReanchor on, kill Gems are
--- 0.15/1/5/30 with 2% floor scaling (paid by rolling the fraction), relics pay the model's `proposed_relics`, pedestal
+-- Economy Step 9 (E3, docs/balance/ECONOMY_IMPLEMENTATION_PLAN.md §12): with EconomyTuning GemReanchor on, kill Gems stay
+-- at today's rates (a sent squad earns them too), relics pay the model's `proposed_relics`, pedestal
 -- prices follow the re-anchored Urn Gold, first clears pay 25 + 5 x floor and 500 per Biome Boss tier, and finishing
 -- the daily quests pays 120 Gems. Values match the econ model's proposed preset. Off, today's numbers.
 local Tuning=require(nodes["ReplicatedStorage.Shared.Config.EconomyTuning"])
@@ -25,7 +25,7 @@ end
 test("Off: today's kill Gems, relic payouts, pedestal prices and first-clear Gems",function()
 	assert(Tuning.Default("GemReanchor")==false)
 	local r=Floors.GetKillRewards(10,"REGULAR")
-	assert(r.Gems==1 and not r.GemsFractional)
+	assert(r.Gems==1)
 	assert(Floors.GetKillRewards(50,"BOSS").Gems==math.round(50*1.98))
 	local urn=Relics.Items[Relics.Biomes[2].DropTable[2]]
 	assert(Relics.PayoutOf(urn).Gold==1950 and Relics.PayoutOf(urn).Gems==152)
@@ -33,21 +33,14 @@ test("Off: today's kill Gems, relic payouts, pedestal prices and first-clear Gem
 	assert(Floors.FirstClearGems(10)==30 and Floors.BiomeBossFirstClearGems(2)==600)
 end)
 
-test("On: kill Gems are the model's expected values",function()
+test("On: kill Gems stay at today's rates, so a sent squad earns the same",function()
+	local off={}
+	for _,f in {1,10,26,50} do for _,role in {"REGULAR","ELITE","ALPHA","BOSS"} do off[f..role]=Floors.GetKillRewards(f,role).Gems end end
 	Tuning.Override("GemReanchor",true)
-	local r=Floors.GetKillRewards(1,"REGULAR")
-	assert(r.GemsFractional and near(r.Gems,0.15))
-	assert(near(Floors.GetKillRewards(11,"ELITE").Gems,1.2) and near(Floors.GetKillRewards(50,"BOSS").Gems,30*1.98))
-	assert(near(Floors.GetKillRewards(26,"ALPHA").Gems,5*1.5))
-end)
-
-test("RoundGems pays the fraction by chance",function()
-	assert(Floors.RoundGems(0.15,0.10)==1 and Floors.RoundGems(0.15,0.20)==0)
-	assert(Floors.RoundGems(7.5,0.49)==8 and Floors.RoundGems(7.5,0.5)==7)
-	assert(Floors.RoundGems(0/0,0)==0 and Floors.RoundGems(-1,0)==0)
-	local total=0
-	for i=0,999 do total+=Floors.RoundGems(0.15,(i+0.5)/1000) end
-	assert(total==150,"the average is exact: "..total)
+	for _,f in {1,10,26,50} do for _,role in {"REGULAR","ELITE","ALPHA","BOSS"} do
+		assert(Floors.GetKillRewards(f,role).Gems==off[f..role],"kill Gems changed at F"..f.." "..role)
+	end end
+	assert(Floors.GetKillRewards(1,"REGULAR").Gems==1 and Floors.GetKillRewards(50,"BOSS").Gems==99)
 end)
 
 test("On: relics pay the re-anchored table; base tiers are unchanged",function()
