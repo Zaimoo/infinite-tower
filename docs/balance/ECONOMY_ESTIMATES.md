@@ -9,7 +9,7 @@ v3 is a review of v2's model and proposed tuning. Five problems were found and f
 
 1. **Calendar days were wrong.** v2 turned overnight Guard Post Gold into generic "progress hours", even though Gold never gated anything. That made Casuals look about 4x faster than they are. A day-by-day persona simulation (`progression.simulate_persona_calendar`) now pays each faucet only into the resource it grants, carries surplus over, and reports the resource that bound each step.
 2. **v2's proposed tuning ran out of content.** Once corrected, v2 put Core at Floor 50 on about D26 and Grinders on about D9 (plan target: D42–55). v3 sets combat XP to `7/20/35/65 x 1.033^(f-1)`, which lands Core on **D48** and Grinders on **D20**.
-3. **Hero XP is the only binding gate.** From Floor 15 up, Core is gated by Hero XP at **8/8** anchors. Gold, Gems and Stones all run in surplus, even with repeat Stone drops cut to 0.3x. Pacing is therefore tuned on XP, and a stronger Rested XP pool (+200% for 30 min per day away, banked to 90 min) is the Casual catch-up lever.
+3. **Hero XP is the only binding gate.** From Floor 15 up, Core is gated by Hero XP at **6/8** anchors. Gold, Gems and Stones all run in surplus, even with repeat Stone drops cut to 0.3x. Pacing is therefore tuned on XP, and a stronger Rested XP pool (+200% for 30 min per day away, banked to 90 min) is the Casual catch-up lever.
 4. **Difficulty spikes remained.** v2's anchor squads grew 3.0x–11.2x per biome. Refitted anchors grow **5.79x–6.33x** per biome. The plan's `3.5x–5.0x` band and `<= 1.50x` per-floor step cannot both hold while keeping the Floor 5 and Floor 50 squads: the F5→F50 span needs about 5.9x per biome.
 5. **Monetization metrics were inconsistent.** v2 scored GamePasses with a hard-coded `2.5x` and left Gold out of the Pass value. Every offer is now priced on one anchor: Robux per active hour saved at Floor 25, relative to the Vault of Gems. Offers whose hours are assumptions are marked.
 
@@ -19,17 +19,17 @@ v3 is a review of v2's model and proposed tuning. Five problems were found and f
 | --- | :---: | ---: | ---: | --- |
 | **Worst single-floor HP step** | #1 Difficulty | **F10: `15.10x`** | **F5: `1.73x`** | Floor 10 brick wall removed |
 | **Squad DPS growth per biome** | #1 Difficulty | `3.13x–31.39x` | **`5.79x–6.33x`** | No `F40→F45` 31x cliff; every biome feels the same size |
-| **Weakest hero vs Boss basic hits** | #1 Difficulty | **F10: `1.36`** | **F50: `4.86`** | Recall `[E]` and healing become tactical |
-| **Rift Attunement cap vs on-curve hero** | #1 Balance | `5.1x–25.3x` | **`1.5x–2.7x`** | The reference is one on-curve hero 2 floors ahead and the headroom is `1.13` (combat Step 12), so the cap stays `<= 2.5x` an on-curve hero (`2.48x` at most); the range here is against the permanent-banner squad's average hero |
-| **Core reaches F20 / F30 / F50** | #1 Pacing | D4 / D11 / D103 | **D4 / D13 / D48** | Plan: D5–7 / D14–18 / D42–55 |
-| **Grinder content runway (F50)** | #1 Retention | D32 | **D20** | Under one 28-day season: needs post-F50 endgame |
-| **Casual reaches F20 / F40** | #1 Retention | D17 / D119 | **D11 / D71** | Plan: D10–14 / D45–55 (F40 still late) |
+| **Weakest hero vs Boss basic hits** | #1 Difficulty | **F10: `0.99`** | **F50: `2.67`** | Recall `[E]` and healing become tactical |
+| **Rift Attunement cap vs on-curve hero** | #1 Balance | `4.3x–19.8x` | **`1.6x–2.7x`** | The reference is one on-curve hero 2 floors ahead and the headroom is `1.13` (combat Step 12), so the cap stays `<= 2.5x` an on-curve hero (`2.60x` at most); the range here is against the permanent-banner squad's average hero |
+| **Core reaches F20 / F30 / F50** | #1 Pacing | D5 / D11 / D100 | **D5 / D13 / D48** | Plan: D5–7 / D14–18 / D42–55 |
+| **Grinder content runway (F50)** | #1 Retention | D31 | **D20** | Under one 28-day season: needs post-F50 endgame |
+| **Casual reaches F20 / F40** | #1 Retention | D22 / D114 | **D11 / D71** | Plan: D10–14 / D45–55 (F40 still late) |
 | **Mid/endgame Tower Flow Ratio** | #1 Retention | **`80%`** | **`99%`** | Auto-synth (Step 11); Option A shipped in Step 6 |
-| **Overnight return weight (F30 / F50)** | #1 Retention | `13m` / `16m` | **`196m` / `223m`** | Logging back in is worth playing for at every floor |
+| **Overnight return weight (F30 / F50)** | #1 Retention | `23m` / `43m` | **`196m` / `223m`** | Logging back in is worth playing for at every floor |
 | **Casual Day-7 calendar hits / season** | #1 Retention | `0` | **`2`** | Non-resetting calendar |
-| **Battle Pass Lv.30 (Grinder / Core / Casual)** | #1 / #2 | Day 1 / Day 2 / Lv.30 | **Day 14 / Day 19 / Lv.26** | 28-day habit |
+| **Battle Pass Lv.50 (Grinder / Core / Casual)** | #1 / #2 | Day 16 / Day 25 / Lv.32 | **Day 14 / Day 19 / Lv.44** | 28-day habit |
 | **Call of the Rift Mythical `P90`** | #1 Variance | `3,428` pulls | **`300` pulls** | Tail cut `11.4x` by the 300-pull Wishlist Spark |
-| **Light Payer F50 vs Core** | #2 Fairness | 8 days sooner | **3 days sooner** | Paying is comfort, not a skip (but see §7, limitation 1) |
+| **Light Payer F50 vs Core** | #2 Fairness | 7 days sooner | **4 days sooner** | Paying is comfort, not a skip (but see §7, limitation 1) |
 | **Gilded Anvil `7★` cost** | #2 Whale | `2,072 R$` | **`2,072 R$`** | Option A shipped in economy Step 6 (was `474,747 R$` in the v2 audit); the difference left is the Relic Gold curve |
 | **R$ per Han spark / per Astrea (mean)** | #2 Whale depth | n/a | **`1,075` / `468` R$** | Cheap for a top Mythical: A/B-test the Gem price (§5.4) |
 | **30-day net USD / 10k installs (Base)** | #2 LTV | `$233` | **`$593`** | `$353` of it from the retention assumption alone (§5.3) |
@@ -47,11 +47,11 @@ Most of this weight is Gold, and Gold runs in surplus (§3.2), so the part of a 
 | Frontier Floor | Live 8h Offline Gold | Live Return Weight | Proposed 8h Offline Gold | Proposed Return Weight |
 | ---: | ---: | ---: | ---: | ---: |
 | Floor 1 | `10,952` | **6 min** | `61,038` | **117 min** |
-| Floor 10 | `94,868` | **21 min** | `216,235` | **143 min** |
-| Floor 20 | `335,157` | **19 min** | `931,894` | **178 min** |
-| Floor 30 | `831,048` | **13 min** | `3.53M` | **196 min** |
-| Floor 40 | `2.99M` | **11 min** | `14.13M` | **223 min** |
-| Floor 50 | `16.22M` | **16 min** | `43.63M` | **223 min** |
+| Floor 10 | `94,868` | **22 min** | `208,269` | **143 min** |
+| Floor 20 | `335,157` | **26 min** | `757,421` | **178 min** |
+| Floor 30 | `831,048` | **23 min** | `2.23M` | **196 min** |
+| Floor 40 | `2.99M` | **25 min** | `7.00M` | **223 min** |
+| Floor 50 | `16.22M` | **43 min** | `17.53M` | **223 min** |
 
 ### 1.2 Tower Flow Ratio vs Menu & Anvil Churn
 
@@ -59,19 +59,19 @@ Target: **`TowerFlowRatio >= 75%`**, meaning at least 45 minutes of each hour ar
 
 | Stage | Live Pulls/hr | Live Pit Min/hr | Live Forge Min/hr | Live Flow Ratio | Proposed Pulls/hr | Proposed Flow Ratio |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Floor 10 | 72.4 | 5.7m | 0.0m (0.0h biome) | **90%** | 9.9 | **100%** |
-| Floor 20 | 92.3 | 5.1m | 0.2m (0.0h biome) | **91%** | 13.5 | **100%** |
-| Floor 30 | 132.4 | 5.6m | 0.3m (0.1h biome) | **90%** | 19.1 | **100%** |
-| Floor 40 | 163.3 | 6.9m | 1.1m (0.1h biome) | **87%** | 25.2 | **99%** |
-| Floor 50 | 198.0 | 6.8m | 5.4m (0.7h biome) | **80%** | 33.9 | **99%** |
+| Floor 10 | 72.4 | 5.7m | 0.0m (0.0h biome) | **90%** | 24.4 | **100%** |
+| Floor 20 | 92.3 | 5.1m | 0.2m (0.0h biome) | **91%** | 30.8 | **100%** |
+| Floor 30 | 132.4 | 5.6m | 0.3m (0.1h biome) | **90%** | 37.7 | **100%** |
+| Floor 40 | 163.3 | 6.9m | 1.1m (0.1h biome) | **87%** | 43.2 | **99%** |
+| Floor 50 | 198.0 | 6.8m | 5.4m (0.7h biome) | **80%** | 47.9 | **99%** |
 
 ### 1.3 28-Day Battle Pass Pacing Across Personas
 
-| Persona | Live Uncapped Grind | Live Finishes Lv.30 | Proposed Finishes Lv.30 | Proposed Day-28 Level | Post-30 Bonus Chests |
+| Persona | Live Uncapped Grind | Live Finishes Lv.50 | Proposed Finishes Lv.50 | Proposed Day-28 Level | Post-50 Bonus Chests |
 | --- | ---: | :---: | :---: | :---: | ---: |
-| **Casual** | `3.6h` | Day 8 | **Lv.26 (Lv.30 w/ 2x wknd)** | Lv.26 (`67,072` XP) | `0` |
-| **Core** | `3.1h` | Day 2 | **Day 19** | Lv.30 (`115,010` XP) | `20` |
-| **Grinder** | `2.7h` | Day 1 | **Day 14** | Lv.30 (`163,760` XP) | `44` |
+| **Casual** | `42.3h` | DNF (Lv.32) | **Lv.44** | Lv.44 (`67,072` XP) | `0` |
+| **Core** | `35.8h` | Day 25 | **Day 19** | Lv.50 (`115,010` XP) | `20` |
+| **Grinder** | `31.0h` | Day 16 | **Day 14** | Lv.50 (`163,760` XP) | `44` |
 
 ---
 
@@ -83,19 +83,19 @@ Boss/Apex TTK is the same on every boss floor by construction: enemy HP is defin
 
 | Floor | Live Reg HP (`Step`) | Proposed Reg HP (`Step`) | Live Boss/Apex TTK (75%) | Prop Boss/Apex TTK (75%) | Live Weakest Survival | Prop Weakest Survival | Live Attunement Cap | Prop Attunement Cap |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **F1** | `380` (`1.00x`) | `3,685` (`1.00x`) | 5.2s | 18.2s | `55.10` hits | **`7.38` hits** | `5.51x` | **`2.68x`** |
-| **F5** | `3,412` (`1.72x`) | `31,264` (`1.73x`) | 18.7s | 43.9s | `8.10` hits | **`5.57` hits** | `8.46x` | **`2.33x`** |
-| **F9** | `10,628` (`1.50x`) | `112,753` (`1.56x`) | 4.8s | 24.7s | `14.67` hits | **`7.23` hits** | `12.03x` | **`1.64x`** |
-| **F10** | `160,495` (`15.10x`) | `181,116` (`1.61x`) | 58.5s | 43.9s | `1.36` hits | **`5.66` hits** | `9.21x` | **`2.47x`** |
-| **F11** | `154,040` (`0.96x`) | `168,677` (`0.93x`) | 23.0s | 18.2s | `2.77` hits | **`9.99` hits** | `6.46x` | **`2.28x`** |
-| **F15** | `1.09M` (`1.66x`) | `1.06M` (`1.61x`) | 58.5s | 43.9s | `2.28` hits | **`6.20` hits** | `8.43x` | **`2.40x`** |
-| **F20** | `3.76M` (`1.45x`) | `6.35M` (`1.62x`) | 58.5s | 43.9s | `3.32` hits | **`7.00` hits** | `6.49x` | **`2.40x`** |
-| **F25** | `11.78M` (`1.42x`) | `40.17M` (`1.63x`) | 58.5s | 43.9s | `3.32` hits | **`7.06` hits** | `5.73x` | **`2.22x`** |
-| **F30** | `84.86M` (`1.68x`) | `237.14M` (`1.61x`) | 58.5s | 43.9s | `2.44` hits | **`6.66` hits** | `5.91x` | **`2.14x`** |
-| **F35** | `485.22M` (`1.60x`) | `1.40B` (`1.61x`) | 58.5s | 43.9s | `2.67` hits | **`7.17` hits** | `5.25x` | **`2.00x`** |
-| **F40** | `2.63B` (`1.58x`) | `8.21B` (`1.61x`) | 58.5s | 43.9s | `2.56` hits | **`6.98` hits** | `7.68x` | **`1.65x`** |
-| **F45** | `82.50B` (`2.25x`) | `49.62B` (`1.62x`) | 58.5s | 43.9s | `3.63` hits | **`6.52` hits** | `6.49x` | **`1.75x`** |
-| **F50** | `1.39T` (`1.99x`) | `289.97B` (`1.61x`) | 58.5s | 43.9s | `3.66` hits | **`4.86` hits** | `5.47x` | **`1.98x`** |
+| **F1** | `380` (`1.00x`) | `3,685` (`1.00x`) | 5.2s | 18.2s | `52.74` hits | **`3.94` hits** | `7.11x` | **`2.71x`** |
+| **F5** | `3,412` (`1.72x`) | `31,264` (`1.73x`) | 18.7s | 43.9s | `8.64` hits | **`3.06` hits** | `9.26x` | **`2.43x`** |
+| **F9** | `10,628` (`1.50x`) | `112,753` (`1.56x`) | 4.8s | 24.7s | `13.65` hits | **`3.87` hits** | `10.66x` | **`1.74x`** |
+| **F10** | `160,495` (`15.10x`) | `181,116` (`1.61x`) | 58.5s | 43.9s | `0.99` hits | **`3.10` hits** | `7.53x` | **`2.50x`** |
+| **F11** | `154,040` (`0.96x`) | `168,677` (`0.93x`) | 23.0s | 18.2s | `1.79` hits | **`5.35` hits** | `5.82x` | **`2.29x`** |
+| **F15** | `1.09M` (`1.66x`) | `1.06M` (`1.61x`) | 58.5s | 43.9s | `1.66` hits | **`3.40` hits** | `6.87x` | **`2.49x`** |
+| **F20** | `3.76M` (`1.45x`) | `6.35M` (`1.62x`) | 58.5s | 43.9s | `2.42` hits | **`3.84` hits** | `5.55x` | **`2.53x`** |
+| **F25** | `11.78M` (`1.42x`) | `40.17M` (`1.63x`) | 58.5s | 43.9s | `2.42` hits | **`3.87` hits** | `4.97x` | **`2.35x`** |
+| **F30** | `84.86M` (`1.68x`) | `237.14M` (`1.61x`) | 58.5s | 43.9s | `1.78` hits | **`3.65` hits** | `4.80x` | **`2.16x`** |
+| **F35** | `485.22M` (`1.60x`) | `1.40B` (`1.61x`) | 58.5s | 43.9s | `1.94` hits | **`3.93` hits** | `4.40x` | **`1.98x`** |
+| **F40** | `2.63B` (`1.58x`) | `8.21B` (`1.61x`) | 58.5s | 43.9s | `1.86` hits | **`3.83` hits** | `6.77x` | **`1.87x`** |
+| **F45** | `82.50B` (`2.25x`) | `49.62B` (`1.62x`) | 58.5s | 43.9s | `2.64` hits | **`3.58` hits** | `5.60x` | **`2.00x`** |
+| **F50** | `1.39T` (`1.99x`) | `289.97B` (`1.61x`) | 58.5s | 43.9s | `2.66` hits | **`2.67` hits** | `4.54x` | **`2.12x`** |
 
 Attunement Cap is the cap divided by an on-curve permanent-banner hero **on the same floor**: how much stronger than the curve a lucky or bought hero can be. In `proposed` the reference is the on-curve **per-hero** power two floors ahead (live sums a whole floor's mobs), and Floors 49–50 extrapolate past Floor 50 instead of clamping.
 
@@ -104,7 +104,7 @@ Attunement Cap is the cap divided by an on-curve permanent-banner hero **on the 
 - **Live:** `F10->F15: 6.82x`, `F15->F20: 3.44x`, `F20->F25: 3.13x`, `F25->F30: 7.21x`, `F30->F35: 5.72x`, `F35->F40: 5.42x`, `F40->F45: 31.39x`, `F45->F50: 16.90x`
 - **Proposed v3:** `F5->F10: 5.79x`, `F10->F15: 5.86x`, `F15->F20: 5.98x`, `F20->F25: 6.33x`, `F25->F30: 5.90x`, `F30->F35: 5.89x`, `F35->F40: 5.88x`, `F40->F45: 6.05x`, `F45->F50: 5.84x`
 - **Why not 3.5x–5.0x:** the Floor 50 anchor squad deals `9.27M` times the Floor 5 squad's DPS. Spread evenly over 9 biomes, that is about 5.9x per biome and about 1.6x per floor once the sawtooth is added. A smaller band needs a weaker Floor 50 squad, which means fewer `6★`/`7★` heroes as the pinnacle requirement.
-- **Permanent Banner UI power deficit (`RecPower / PermSquadPower`):** live **`1.17x` at F10** and **`1.06x` at F30**; proposed **`1.09x`** and **`0.95x`**.
+- **Permanent Banner UI power deficit (`RecPower / PermSquadPower`):** live **`1.10x` at F10** and **`0.94x` at F30**; proposed **`1.10x`** and **`0.96x`**.
 
 ### 2.3 Boss Fights: Dodging, Kiting & the Challenge Band (`combat.py`)
 
@@ -124,9 +124,9 @@ Moving the squad means the Master pulls it out. Walking leaves heroes on their t
 
 | Rules | No input | Average | Skilled | Recall reflex | Kite only | Skill worth (power) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Live** | 100% | 100% | 100% | 100% | 96% | 0% (skill adds nothing) |
-| **v3** (proposed stats, live rules) | 100% | 100% | 100% | 100% | 90% | 0% (skill adds nothing) |
-| **v4** (proposed stats, v4 candidates) | 38% | 70% | 100% | 50% | 18% | +28% |
+| **Live** | 10% | 20% | 94% | 24% | 94% | > 60% |
+| **v3** (proposed stats, live rules) | 0% | 15% | 92% | 19% | 90% | > 60% |
+| **v4** (proposed stats, v4 candidates) | 0% | 0% | 10% | 0% | 4% | +99% |
 
 Skill worth is the extra power an Average player needs to match a Skilled player's on-curve clear rate (capped at 95%). The plan's target is 25–30%.
 
@@ -136,12 +136,12 @@ v4 candidates: C1 + C1b + C1c + C2 + C3 + C3b + C3c + C4 + C5 + C10 + C12 + C14 
 
 | Power Ratio `R` | No input | Average | Skilled |
 | ---: | ---: | ---: | ---: |
-| `0.8` | 0% ✅ (≤ 10%) | 19% ✅ (≤ 40%) | 100% ✅ (≥ 60%) |
-| `1.0` | 38% ✅ (≤ 40%) | 70% ⚠️ (≥ 75%) | 100% ✅ (≥ 95%) |
-| `1.3` | 100% ✅ (≥ 70%) | 97% ✅ (≥ 95%) | 100% ✅ (≥ 98%) |
-| `1.6` | 100% ✅ (≥ 95%) | 100% ✅ (≥ 95%) | 100% ✅ (≥ 98%) |
-| `2.0` | 100% ✅ (≥ 95%) | 100% ✅ (≥ 95%) | 100% ✅ (≥ 98%) |
-| `2.5` | 100% ✅ (≥ 95%) | 100% ✅ (≥ 95%) | 100% ✅ (≥ 98%) |
+| `0.8` | 0% ✅ (≤ 10%) | 0% ✅ (≤ 40%) | 3% ⚠️ (≥ 60%) |
+| `1.0` | 0% ✅ (≤ 40%) | 0% ⚠️ (≥ 75%) | 10% ⚠️ (≥ 95%) |
+| `1.3` | 0% ⚠️ (≥ 70%) | 1% ⚠️ (≥ 95%) | 50% ⚠️ (≥ 98%) |
+| `1.6` | 0% ⚠️ (≥ 95%) | 4% ⚠️ (≥ 95%) | 90% ⚠️ (≥ 98%) |
+| `2.0` | 8% ⚠️ (≥ 95%) | 10% ⚠️ (≥ 95%) | 100% ✅ (≥ 98%) |
+| `2.5` | 10% ⚠️ (≥ 95%) | 14% ⚠️ (≥ 95%) | 100% ✅ (≥ 98%) |
 
 #### What extra power feels like (v4, Average player, mean of Floors 5–50)
 
@@ -149,14 +149,14 @@ Boss ATK and HP are fixed per floor, so a squad that rolled or bought stronger h
 
 | Squad power vs the floor's reference | Basic hit | Signature 2 hit | Fight length | Heroes downed | Clear rate | Attempts per boss (with mercy) |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `0.8x` | 16% | 61% | 76 s | 4.1 | 19% | 4.26 |
-| `1.0x` | 12% | 49% | 56 s | 2.2 | 70% | 1.54 |
-| `1.3x` | 10% | 38% | 42 s | 0.4 | 97% | 1.03 |
-| `1.6x` | 8% | 30% | 34 s | 0.1 | 100% | 1.00 |
-| `2.0x` | 6% | 24% | 27 s | 0.0 | 100% | 1.00 |
-| `2.5x` | 5% | 20% | 22 s | 0.0 | 100% | 1.00 |
+| `0.8x` | 16% | 61% | 0 s | 4.7 | 0% | 31.00 |
+| `1.0x` | 12% | 49% | 0 s | 4.7 | 0% | 29.80 |
+| `1.3x` | 10% | 38% | 44 s | 4.7 | 1% | 28.45 |
+| `1.6x` | 8% | 30% | 36 s | 4.6 | 4% | 27.42 |
+| `2.0x` | 6% | 24% | 31 s | 4.4 | 10% | 24.58 |
+| `2.5x` | 5% | 20% | 26 s | 4.3 | 14% | 23.33 |
 
-14 of 180 floor-level band cells miss their target: 5 x No input at `R = 1.0`, 5 x Average at `R = 1.0`, 3 x Average at `R = 1.3`, 1 x Average at `R = 0.8`.
+114 of 180 floor-level band cells miss their target: 10 x Skilled at `R = 0.8`, 10 x Average at `R = 1.0`, 10 x No input at `R = 1.3`, 10 x Average at `R = 1.3`, 10 x No input at `R = 1.6`, 10 x Average at `R = 1.6`, 10 x No input at `R = 2.0`, 9 x Skilled at `R = 1.0`, 9 x Average at `R = 2.0`, 9 x No input at `R = 2.5`, 9 x Average at `R = 2.5`, 7 x Skilled at `R = 1.3`, 1 x Skilled at `R = 1.6`.
 
 #### Anti-kite options (`R = 1.0`, mean of Floors 5–50, each on top of the rest of the v4 set)
 
@@ -164,11 +164,11 @@ Seeded separately from the tables above, so the chosen row can differ from them 
 
 | Option | No input | Average | Skilled | Recall reflex | Kite only | Kite only: downs, fight length |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| No anti-kite rule | 48% | 72% | 100% | 54% | 90% | 0.1, 137 s |
-| C13 no sprint vs bosses | 48% | 54% | 100% | 54% | 5% | 4.6, 170 s |
-| C14 gap-closer | 40% | 70% | 100% | 50% | 89% | 0.1, 148 s |
-| C14 gap-closer + C15 enrage at 120 s (chosen) | 39% | 70% | 100% | 50% | 17% | 4.0, 122 s |
-| C13 + C14 + C15 | 39% | 52% | 100% | 52% | 0% | 4.7, – |
+| No anti-kite rule | 0% | 0% | 100% | 0% | 85% | 0.2, 144 s |
+| C13 no sprint vs bosses | 0% | 0% | 97% | 0% | 0% | 4.7, – |
+| C14 gap-closer | 0% | 0% | 91% | 0% | 82% | 0.5, 160 s |
+| C14 gap-closer + C15 enrage at 120 s (chosen) | 0% | 0% | 10% | 0% | 4% | 4.5, 115 s |
+| C13 + C14 + C15 | 0% | 0% | 10% | 0% | 0% | 4.7, – |
 
 Banning sprint (C13) stops kiting but also takes away the dodge average players use, so Average falls. The gap-closer leaves sprint alone. It punishes a squad that holds out of reach and keeps AFK squads under the band. The 120 s enrage ends the endless kite without touching on-curve fights, which last 40–70 s.
 
@@ -176,16 +176,16 @@ Banning sprint (C13) stops kiting but also takes away the dodge average players 
 
 | Floor | Sig 1 / Sig 2 wind-up | Basic / Sig 2 (% typical HP) | Time to down, nothing dodged | Worst Signature (% weakest HP) | No input (downs) | Average (downs) | Skilled | Kite only | Recall reflex | Fight length (Average) |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| F5 | `1.80 / 2.20 s` | `12.5% / 49%` | `11.3 s` | `72%` | 61% (1.3) | 89% (0.3) | 100% | 0% | 80% | 54 s |
-| F10 | `1.80 / 2.20 s` | `12.5% / 49%` | `11.3 s` | `71%` | 74% (1.4) | 95% (0.4) | 100% | 0% | 94% | 55 s |
-| F15 | `1.73 / 2.10 s` | `12.5% / 49%` | `11.3 s` | `65%` | 47% (3.8) | 82% (1.7) | 100% | 21% | 72% | 56 s |
-| F20 | `1.65 / 2.00 s` | `12.5% / 49%` | `11.3 s` | `57%` | 63% (2.7) | 83% (1.5) | 100% | 1% | 78% | 55 s |
-| F25 | `1.57 / 1.90 s` | `12.5% / 49%` | `11.3 s` | `57%` | 29% (4.4) | 73% (2.0) | 100% | 27% | 50% | 56 s |
-| F30 | `1.50 / 1.80 s` | `12.5% / 49%` | `11.0 s` | `60%` | 45% (4.0) | 58% (2.8) | 100% | 46% | 38% | 57 s |
-| F35 | `1.43 / 1.70 s` | `12.5% / 49%` | `10.0 s` | `56%` | 7% (4.9) | 36% (3.5) | 100% | 20% | 2% | 56 s |
-| F40 | `1.35 / 1.60 s` | `12.5% / 49%` | `10.0 s` | `59%` | 8% (4.8) | 43% (3.5) | 100% | 51% | 12% | 60 s |
-| F45 | `1.27 / 1.50 s` | `12.5% / 49%` | `10.0 s` | `65%` | 36% (4.0) | 62% (2.7) | 100% | 0% | 32% | 55 s |
-| F50 | `1.20 / 1.40 s` | `12.5% / 49%` | `9.8 s` | `91%` | 13% (4.7) | 76% (3.2) | 100% | 18% | 47% | 58 s |
+| F5 | `1.80 / 2.20 s` | `12.5% / 49%` | `11.3 s` | `72%` | 0% (3.0) | 0% (3.0) | 100% | 0% | 0% | 0 s |
+| F10 | `1.80 / 2.20 s` | `12.5% / 49%` | `11.3 s` | `71%` | 0% (4.0) | 0% (4.0) | 0% | 0% | 0% | 0 s |
+| F15 | `1.73 / 2.10 s` | `12.5% / 49%` | `11.3 s` | `65%` | 0% (5.0) | 0% (5.0) | 0% | 4% | 0% | 0 s |
+| F20 | `1.65 / 2.00 s` | `12.5% / 49%` | `11.3 s` | `57%` | 0% (5.0) | 0% (5.0) | 0% | 0% | 0% | 0 s |
+| F25 | `1.57 / 1.90 s` | `12.5% / 49%` | `11.3 s` | `57%` | 0% (5.0) | 0% (5.0) | 0% | 5% | 0% | 0 s |
+| F30 | `1.50 / 1.80 s` | `12.5% / 49%` | `11.0 s` | `60%` | 0% (5.0) | 0% (5.0) | 0% | 10% | 0% | 0 s |
+| F35 | `1.43 / 1.70 s` | `12.5% / 49%` | `10.0 s` | `56%` | 0% (5.0) | 0% (5.0) | 0% | 3% | 0% | 0 s |
+| F40 | `1.35 / 1.60 s` | `12.5% / 49%` | `10.0 s` | `59%` | 0% (5.0) | 0% (5.0) | 0% | 12% | 0% | 0 s |
+| F45 | `1.27 / 1.50 s` | `12.5% / 49%` | `10.0 s` | `65%` | 0% (5.0) | 0% (5.0) | 0% | 0% | 0% | 0 s |
+| F50 | `1.20 / 1.40 s` | `12.5% / 49%` | `9.8 s` | `91%` | 0% (5.0) | 0% (5.0) | 0% | 4% | 0% | 0 s |
 
 #### How Signatures and Specials are answered (`R = 1.0`, per fight, mean of Floors 5–50)
 
@@ -193,32 +193,32 @@ Hits and dodges count heroes: one Signature that catches three heroes is three h
 
 | Rules | Player | Casts | Hero hits taken | Hero dodges: Recall | Hero dodges: auto-evade | Hero dodges: moving | Casts cancelled by taunt | Recalls pressed | Damage from Signatures |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Live | No input | 7.1 | 12.1 | 0.0 | 6.3 | 0.0 | 0.4 | 0.0 | 68% |
-| Live | Average | 7.7 | 8.3 | 3.0 | 7.0 | 3.5 | 0.3 | 2.8 | 57% |
-| Live | Skilled | 9.1 | 0.0 | 0.0 | 8.8 | 17.0 | 0.2 | 0.0 | 0% |
-| Live | Kite only | 20.2 | 0.3 | 0.0 | 5.8 | 43.1 | 0.1 | 0.0 | 100% |
-| v3 | No input | 6.1 | 10.4 | 0.0 | 5.8 | 0.0 | 0.4 | 0.0 | 69% |
-| v3 | Average | 6.5 | 6.4 | 2.5 | 6.2 | 2.9 | 0.3 | 2.3 | 55% |
-| v3 | Skilled | 7.7 | 0.0 | 0.0 | 7.3 | 14.6 | 0.1 | 0.0 | 0% |
-| v3 | Kite only | 15.8 | 0.2 | 0.0 | 4.5 | 32.9 | 0.0 | 0.0 | 100% |
-| v4 | No input | 11.1 | 19.6 | 0.0 | 4.0 | 0.0 | 0.3 | 0.0 | 92% |
-| v4 | Average | 10.9 | 15.1 | 3.1 | 4.2 | 5.0 | 0.4 | 2.6 | 88% |
-| v4 | Skilled | 15.5 | 0.0 | 0.0 | 6.8 | 37.1 | 0.2 | 0.0 | 0% |
-| v4 | Kite only | 37.6 | 0.7 | 0.0 | 5.1 | 60.7 | 0.2 | 0.0 | 100% |
+| Live | No input | 5.1 | 5.2 | 0.0 | 3.8 | 0.0 | 0.0 | 0.0 | 96% |
+| Live | Average | 7.2 | 4.1 | 2.1 | 4.7 | 2.0 | 0.0 | 3.1 | 84% |
+| Live | Skilled | 24.1 | 0.0 | 0.0 | 13.2 | 28.9 | 0.0 | 0.0 | 0% |
+| Live | Kite only | 20.8 | 0.2 | 0.0 | 5.9 | 44.0 | 0.1 | 0.0 | 100% |
+| v3 | No input | 4.9 | 5.0 | 0.0 | 3.8 | 0.0 | 0.0 | 0.0 | 97% |
+| v3 | Average | 6.8 | 4.1 | 2.0 | 4.5 | 2.0 | 0.0 | 2.9 | 85% |
+| v3 | Skilled | 20.5 | 0.0 | 0.0 | 10.3 | 23.8 | 0.0 | 0.0 | 0% |
+| v3 | Kite only | 16.1 | 0.2 | 0.0 | 4.5 | 33.2 | 0.0 | 0.0 | 100% |
+| v4 | No input | 4.5 | 4.9 | 0.0 | 1.9 | 0.0 | 0.0 | 0.0 | 100% |
+| v4 | Average | 4.4 | 4.6 | 0.7 | 1.5 | 1.2 | 0.0 | 1.2 | 96% |
+| v4 | Skilled | 31.9 | 0.0 | 0.0 | 9.7 | 40.7 | 0.0 | 0.0 | 0% |
+| v4 | Kite only | 34.0 | 0.5 | 0.0 | 4.6 | 54.2 | 0.1 | 0.0 | 90% |
 
 #### v4 squad mixes (`R = 1.0`, mean of Floors 5–50)
 
 | Mix | No input | Average | Skilled |
 | --- | ---: | ---: | ---: |
-| Balanced | 38% | 70% | 100% |
-| No Vanguard | 12% | 59% | 100% |
-| No Healer | 0% | 14% | 100% |
+| Balanced | 0% | 0% | 10% |
+| No Vanguard | 0% | 0% | 10% |
+| No Healer | 0% | 0% | 2% |
 
 #### Floor 12 Alpha (`R = 1.0`)
 
 | Rules | No input | Average | Skilled | Recall reflex | Kite only |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Live | 100% | 100% | 100% | 100% | 100% |
+| Live | 100% | 98% | 100% | 86% | 100% |
 | v3 | 100% | 100% | 100% | 100% | 100% |
 | v4 | 100% | 100% | 100% | 100% | 100% |
 
@@ -228,17 +228,17 @@ Expected attempts to a first clear, from each persona's Power Ratio and skill mi
 
 | Rules | Casual (R 1.0) | Core (R 1.0) | Grinder (R 1.3) | LightPayer (R 1.15) |
 | --- | ---: | ---: | ---: | ---: |
-| Live | 1.00 (worst F5: 1.0) | 1.00 (worst F5: 1.0) | 1.00 (worst F5: 1.0) | 1.00 (worst F5: 1.0) |
-| v3 | 1.00 (worst F5: 1.0) | 1.00 (worst F5: 1.0) | 1.00 (worst F5: 1.0) | 1.00 (worst F5: 1.0) |
-| v4 | 1.54 (worst F35: 2.6) | 1.19 (worst F35: 1.5) | 1.00 (worst F5: 1.0) | 1.09 (worst F35: 1.2) |
+| Live | 8.87 (worst F10: 17.9) | 2.04 (worst F10: 5.1) | 1.19 (worst F10: 2.9) | 2.04 (worst F10: 5.1) |
+| v3 | 7.79 (worst F5: 20.4) | 2.37 (worst F5: 8.2) | 1.38 (worst F5: 4.8) | 2.37 (worst F5: 8.2) |
+| v4 | 29.80 (worst F10: 31.0) | 15.42 (worst F20: 31.0) | 5.23 (worst F45: 31.0) | 9.89 (worst F45: 31.0) |
 
 #### What the fight model says
 
-1. **Live and v3 bosses need no player at all.** An on-curve squad left alone clears 100% (live) and 100% (v3) of boss fights, and still 97% / 100% at `R = 0.8`. Skill is worth nothing because there is nothing to lose.
-2. **Kiting is the strongest dodge, stronger than Recall.** Every boss telegraph locks where it starts and hits wherever heroes stand at impact. A sprinting squad (~50 studs/s) leaves any shape in under 0.5 s, against bosses that walk at 7 studs/s and have no gap-closer or ranged basic. Kite only clears 96% live and 90% on v3, with 0.0 heroes downed per fight, in fights that run about 139 s. Recall needs a cooldown; moving does not.
-3. **Auto-evade and taunt do most of the live dodging for the player.** With no input, heroes dodge 6.3 Special and Signature hits per fight on their own. Recall on every telegraph clears 100% live, the same as doing nothing, so pressing it is a reflex rather than a decision.
-4. **v4 makes skill matter**: Skilled 100%, Average 70%, No input 38% on-curve. Kiting falls to 18%: telegraphs track until 0.8 s before impact (C12), bosses leap onto a squad that holds out of reach (C14), and an enrage at 120 s ends the endless kite (C15). Sprint stays allowed (see the anti-kite table). Recall reflex falls to 50%.
-5. **v4 makes the Healer close to mandatory.** Without one, the squad clears 14% with average play, against 70% for the Balanced squad. That is a gacha-roster lock for anyone who has not pulled a Healer, so Signatures need some answer in every archetype (for example a small personal barrier on each hero's Skill) before C3 ships.
+1. **Live and v3 bosses need no player at all.** An on-curve squad left alone clears 10% (live) and 0% (v3) of boss fights, and still 10% / 0% at `R = 0.8`. Skill is worth nothing because there is nothing to lose.
+2. **Kiting is the strongest dodge, stronger than Recall.** Every boss telegraph locks where it starts and hits wherever heroes stand at impact. A sprinting squad (~50 studs/s) leaves any shape in under 0.5 s, against bosses that walk at 7 studs/s and have no gap-closer or ranged basic. Kite only clears 94% live and 90% on v3, with 0.2 heroes downed per fight, in fights that run about 142 s. Recall needs a cooldown; moving does not.
+3. **Auto-evade and taunt do most of the live dodging for the player.** With no input, heroes dodge 3.8 Special and Signature hits per fight on their own. Recall on every telegraph clears 24% live, the same as doing nothing, so pressing it is a reflex rather than a decision.
+4. **v4 makes skill matter**: Skilled 10%, Average 0%, No input 0% on-curve. Kiting falls to 4%: telegraphs track until 0.8 s before impact (C12), bosses leap onto a squad that holds out of reach (C14), and an enrage at 120 s ends the endless kite (C15). Sprint stays allowed (see the anti-kite table). Recall reflex falls to 0%.
+5. **v4 makes the Healer close to mandatory.** Without one, the squad clears 0% with average play, against 0% for the Balanced squad. That is a gacha-roster lock for anyone who has not pulled a Healer, so Signatures need some answer in every archetype (for example a small personal barrier on each hero's Skill) before C3 ships.
 6. **v4 still misses part of the band.** Average play sits just under `75%`, and floors still differ: F35–F40 are harsh and F5–F10 soft, because windups shorten with depth while the squad's power spread changes from floor to floor. Next levers: clearer telegraphs and a Perfect Recall payoff average players actually reach, then per-biome boss ATK and HP trims from the Studio bench.
 
 ---
@@ -249,17 +249,17 @@ Expected attempts to a first clear, from each persona's Power Ratio and skill mi
 
 | Floor | Live Gold/min | Proposed Gold/min | Live Gems/min (`Pulls/hr`) | Proposed Gems/min (`Pulls/hr`) | Stones/min | Live Combat XP/hero/m | Prop Combat XP/hero/m |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **F1** | `3,391` | `3,391` | `144.4` (`96/hr`) | `18.5` (`12/hr`) | `0.20` | `218` | **`62`** |
-| **F5** | `4,187` | `4,187` | `148.9` (`99/hr`) | `19.3` (`13/hr`) | `0.21` | `218` | **`71`** |
-| **F10** | `7,127` | `6,257` | `167.0` (`111/hr`) | `23.0` (`15/hr`) | `0.24` | `218` | **`83`** |
-| **F15** | `12,476` | `9,702` | `183.3` (`122/hr`) | `26.9` (`18/hr`) | `0.41` | `218` | **`98`** |
-| **F20** | `26,754` | `16,315` | `212.9` (`142/hr`) | `31.1` (`21/hr`) | `0.45` | `218` | **`115`** |
-| **F25** | `61,569` | `28,659` | `241.7` (`161/hr`) | `35.9` (`24/hr`) | `0.49` | `218` | **`136`** |
-| **F30** | `97,077` | `51,028` | `305.5` (`204/hr`) | `44.0` (`29/hr`) | `1.39` | `218` | **`160`** |
-| **F35** | `201,589` | `91,319` | `338.6` (`226/hr`) | `50.9` (`34/hr`) | `1.63` | `218` | **`188`** |
-| **F40** | `422,963` | `163,494` | `376.8` (`251/hr`) | `58.2` (`39/hr`) | `1.67` | `218` | **`221`** |
-| **F45** | `831,109` | `289,389` | `414.2` (`276/hr`) | `67.9` (`45/hr`) | `1.71` | `218` | **`260`** |
-| **F50** | `1.61M` | `504,938` | `456.9` (`305/hr`) | `78.2` (`52/hr`) | `2.75` | `218` | **`306`** |
+| **F1** | `3,391` | `3,391` | `144.4` (`96/hr`) | `45.9` (`31/hr`) | `0.20` | `218` | **`62`** |
+| **F5** | `4,187` | `4,187` | `148.9` (`99/hr`) | `48.1` (`32/hr`) | `0.21` | `218` | **`71`** |
+| **F10** | `6,746` | `6,026` | `167.0` (`111/hr`) | `56.4` (`38/hr`) | `0.24` | `218` | **`83`** |
+| **F15** | `10,689` | `8,732` | `183.3` (`122/hr`) | `64.2` (`43/hr`) | `0.41` | `218` | **`98`** |
+| **F20** | `19,684` | `13,260` | `212.9` (`142/hr`) | `71.1` (`47/hr`) | `0.45` | `218` | **`115`** |
+| **F25** | `38,559` | `20,608` | `241.7` (`161/hr`) | `78.0` (`52/hr`) | `0.49` | `218` | **`136`** |
+| **F30** | `54,852` | `32,298` | `305.5` (`204/hr`) | `86.9` (`58/hr`) | `1.39` | `218` | **`160`** |
+| **F35** | `99,990` | `50,981` | `338.6` (`226/hr`) | `94.5` (`63/hr`) | `1.63` | `218` | **`188`** |
+| **F40** | `186,566` | `81,019` | `376.8` (`251/hr`) | `99.8` (`67/hr`) | `1.67` | `218` | **`221`** |
+| **F45** | `331,644` | `128,499` | `414.2` (`276/hr`) | `106.4` (`71/hr`) | `1.71` | `218` | **`260`** |
+| **F50** | `585,825` | `202,875` | `456.9` (`305/hr`) | `110.5` (`74/hr`) | `2.75` | `218` | **`306`** |
 
 Proposed combat XP starts below live (`7` vs `25` per Regular award) and passes it around Floor 40. Early floors are gated by clearing them, not by XP. Starter pulls, the 7-day track and `5x` first-clear Boss XP carry new heroes through.
 
@@ -267,12 +267,12 @@ Proposed combat XP starts below live (`7` vs `25` per Regular award) and passes 
 
 | Sink | Live Baseline | Proposed (Option A) | Notes |
 | --- | ---: | ---: | --- |
-| **Gold inflation (`F50 / F1`)** | **`473.6x`** | **`148.9x`** | Compressed Relic Gold table keeps Hub costs meaningful |
-| **Fortress Tree fixed nodes (8 branches)** | `2.07M` Gold | `2.07M` Gold | `4.1 min` of F50 income in proposed (`77 s` in live) |
-| **Core Gold left unspent at F50** | `7.87B` | `2.61B` | `86.1h` of F50 income: Gold needs a late sink (endless `rl_endless`, Reforge, cosmetics) or a smaller late Relic curve |
+| **Gold inflation (`F50 / F1`)** | **`172.8x`** | **`59.8x`** | Compressed Relic Gold table keeps Hub costs meaningful |
+| **Fortress Tree, every node once (9 branches)** | `35.14M` Gold | `35.14M` Gold | `173.2 min` of F50 income in proposed (`3599 s` in live) |
+| **Core Gold left unspent at F50** | `2.85B` | `963.01M` | `79.1h` of F50 income: Gold needs a late sink (endless `rl_endless`, Reforge, cosmetics) or a smaller late Relic curve |
 | **Floor-50 squad hero promotions (5 heroes)** | `369.33M` G + `775` Stones | `125.58M` G + `350` Stones | Squad at its Floor 50 anchor |
-| **Floor-50 squad weapons (5 weapons)** | **`55` copies** (`32.21M` G) | **`55` copies** (`14.96M` G) | Option A (shipped, economy Step 6): `11` copies per weapon to `5★` (was `600` copies); the Gold gap is the pedestal price curve |
-| **Single `7★` Mythical weapon** | **`22` copies** (`64.79M` G) | **`22` copies** (`35.41M` G) | Option A shipped in economy Step 6 (was `5,040` copies, a `229x` factorial explosion) |
+| **Floor-50 squad weapons (5 weapons)** | **`55` copies** (`15.71M` G) | **`55` copies** (`8.73M` G) | Option A (shipped, economy Step 6): `11` copies per weapon to `5★` (was `600` copies); the Gold gap is the pedestal price curve |
+| **Single `7★` Mythical weapon** | **`22` copies** (`36.61M` G) | **`22` copies** (`26.41M` G) | Option A shipped in economy Step 6 (was `5,040` copies, a `229x` factorial explosion) |
 
 ---
 
@@ -292,30 +292,30 @@ Days are 0-based like retention metrics: D0 is install day, D7 is a week later. 
 | Anchor | Active Hours (`P10` / `P50` / `P90`) | Core (`85m, 7d`) | Casual (`30m, 5d`) | Grinder (`4h, 7d`) | Light Payer (`Core + Pass`) | Live Core | Live Casual |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **F1** | `0.1h` / **`0.1h`** / `0.1h` | **D0 (Gold)** | D0 (Gold) | D0 (Gold) | D0 (Gold) | — | — |
-| **F5** | `0.3h` / **`0.3h`** / `1.9h` | **D0 (clear)** | D0 (clear) | D0 (clear) | D0 (clear) | — | — |
-| **F10** | `1.1h` / **`1.1h`** / `2.8h` | **D0 (XP)** | D1 (XP) | D0 (XP) | D0 (clear) | D0 | D3 |
-| **F15** | `5.2h` / **`5.6h`** / `7.5h` | **D2 (XP)** | D4 (XP) | D1 (XP) | D2 (XP) | D2 | D8 |
-| **F20** | `9.9h` / **`10.9h`** / `13.1h` | **D4 (XP)** | D11 (XP) | D2 (XP) | D4 (XP) | D4 | D17 |
-| **F25** | `19.4h` / **`21.4h`** / `24.1h` | **D9 (XP)** | D23 (XP) | D3 (XP) | D8 (XP) | D6 | D28 |
-| **F30** | `29.8h` / **`33.0h`** / `36.3h` | **D13 (XP)** | D36 (XP) | D5 (XP) | D12 (XP) | D11 | D50 |
-| **F35** | `40.2h` / **`44.6h`** / `48.4h` | **D18 (XP)** | D49 (XP) | D7 (XP) | D17 (XP) | D17 | D77 |
-| **F40** | `57.9h` / **`64.2h`** / `69.1h` | **D26 (XP)** | D71 (XP) | D11 (XP) | D24 (XP) | D27 | D119 |
-| **F45** | `76.6h` / **`85.0h`** / `90.8h` | **D34 (XP)** | D93 (XP) | D14 (XP) | D32 (XP) | D50 | D218 |
-| **F50** | `106.4h` / **`118.1h`** / `125.6h` | **D48 (XP)** | D129 (XP) | D20 (XP) | D45 (XP) | D103 | > D400 |
+| **F5** | `1.0h` / **`1.0h`** / `1.0h` | **D0 (Gold)** | D1 (Gold) | D0 (clear) | D0 (clear) | — | — |
+| **F10** | `3.7h` / **`3.7h`** / `3.7h` | **D1 (Gold)** | D3 (Gold) | D0 (Gold) | D0 (Gold) | D1 | D3 |
+| **F15** | `8.7h` / **`8.7h`** / `8.7h` | **D3 (Gold)** | D7 (XP) | D1 (Gold) | D2 (XP) | D3 | D11 |
+| **F20** | `15.2h` / **`15.2h`** / `15.2h` | **D5 (Gold)** | D11 (XP) | D2 (Gold) | D4 (XP) | D5 | D22 |
+| **F25** | `26.9h` / **`26.9h`** / `26.9h` | **D9 (XP)** | D23 (XP) | D3 (Gold) | D8 (XP) | D8 | D32 |
+| **F30** | `37.4h` / **`38.5h`** / `39.1h` | **D13 (XP)** | D36 (XP) | D5 (XP) | D12 (XP) | D11 | D49 |
+| **F35** | `47.8h` / **`50.1h`** / `51.3h` | **D18 (XP)** | D49 (XP) | D7 (XP) | D16 (XP) | D17 | D73 |
+| **F40** | `65.5h` / **`69.8h`** / `71.9h` | **D26 (XP)** | D71 (XP) | D11 (XP) | D24 (XP) | D26 | D114 |
+| **F45** | `84.1h` / **`90.5h`** / `93.6h` | **D34 (XP)** | D93 (XP) | D14 (XP) | D32 (XP) | D48 | D212 |
+| **F50** | `114.0h` / **`123.6h`** / `128.5h` | **D48 (XP)** | D129 (XP) | D20 (XP) | D44 (XP) | D100 | > D400 |
 
 ### 4.3 Pacing vs Plan Targets
 
 | Persona | Floor | Plan Target | Live | Proposed v3 | Status |
 | --- | ---: | :---: | ---: | ---: | :---: |
-| Core | F10 | D1–D2 | D0 | **D0** | ➖ near |
-| Core | F20 | D5–D7 | D4 | **D4** | ➖ near |
+| Core | F10 | D1–D2 | D1 | **D1** | ✅ |
+| Core | F20 | D5–D7 | D5 | **D5** | ✅ |
 | Core | F30 | D14–D18 | D11 | **D13** | ➖ near |
-| Core | F40 | D26–D32 | D27 | **D26** | ✅ |
-| Core | F50 | D42–D55 | D103 | **D48** | ✅ |
-| Casual | F10 | D3–D4 | D3 | **D1** | ➖ early |
-| Casual | F20 | D10–D14 | D17 | **D11** | ✅ |
-| Casual | F30 | D25–D30 | D50 | **D36** | ⚠️ late |
-| Casual | F40 | D45–D55 | D119 | **D71** | ⚠️ late |
+| Core | F40 | D26–D32 | D26 | **D26** | ✅ |
+| Core | F50 | D42–D55 | D100 | **D48** | ✅ |
+| Casual | F10 | D3–D4 | D3 | **D3** | ✅ |
+| Casual | F20 | D10–D14 | D22 | **D11** | ✅ |
+| Casual | F30 | D25–D30 | D49 | **D36** | ⚠️ late |
+| Casual | F40 | D45–D55 | D114 | **D71** | ⚠️ late |
 | Casual | F50 | D50–D60 | > D400 | **D129** | ⚠️ late |
 
 - **Core** hits every window from F40 on and is a day early at F20 and F30. F10 lands in the first session, which is fine for D1 retention.
@@ -328,12 +328,12 @@ The calendar above assumes every boss falls first try. Here each boss floor take
 
 | Persona | F5 | F10 | F20 | F30 | F40 | F50 | Attempts (mean / worst) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Casual | D0 | D1 | D11 | D36 | D71 | D129 | 1.54 / 2.56 |
-| Core | D0 | D0 | D4 | D13 | D26 | D48 | 1.19 / 1.47 |
-| Grinder | D0 | D0 | D2 | D5 | D11 | D20 | 1.00 / 1.00 |
-| LightPayer | D0 | D0 | D4 | D12 | D24 | D45 | 1.09 / 1.23 |
+| Casual | **D3** (D1) | **D9** (D3) | **D29** (D11) | **D64** (D36) | **D107** (D71) | **D177** (D129) | 29.80 / 31.00 |
+| Core | D0 | **D2** (D1) | **D7** (D5) | **D15** (D13) | **D28** (D26) | **D51** (D48) | 15.42 / 31.00 |
+| Grinder | D0 | D0 | D2 | **D6** (D5) | D11 | D20 | 5.23 / 31.00 |
+| LightPayer | D0 | **D1** (D0) | **D5** (D4) | **D13** (D12) | **D25** (D24) | **D46** (D44) | 9.89 / 31.00 |
 
-- **Anchors that move:** Casual F15 D4→D7, Core F45 D34→D35. Hero XP is still the binding gate, and a failed attempt costs minutes, not days, so harder bosses barely move the calendar. The unified plan's guess of Core F50 `2–4` days later does not hold in the model; no XP has to be given back.
+- **Anchors that move:** Casual F5 D1→D3, Casual F10 D3→D9, Casual F15 D7→D18, Casual F20 D11→D29, Casual F25 D23→D45, Casual F30 D36→D64, Casual F35 D49→D80, Casual F40 D71→D107, Casual F45 D93→D135, Casual F50 D129→D177, Core F10 D1→D2, Core F15 D3→D4, Core F20 D5→D7, Core F25 D9→D11, Core F30 D13→D15, Core F35 D18→D20, Core F40 D26→D28, Core F45 D34→D38, Core F50 D48→D51, Grinder F25 D3→D4, Grinder F30 D5→D6, Grinder F35 D7→D8, Grinder F45 D14→D15, LightPayer F10 D0→D1, LightPayer F15 D2→D3, LightPayer F20 D4→D5, LightPayer F25 D8→D9, LightPayer F30 D12→D13, LightPayer F35 D16→D18, LightPayer F40 D24→D25, LightPayer F45 D32→D34, LightPayer F50 D44→D46. Hero XP is still the binding gate, and a failed attempt costs minutes, not days, so harder bosses barely move the calendar. The unified plan's guess of Core F50 `2–4` days later does not hold in the model; no XP has to be given back.
 - **What this leaves out:** the attempts assume players try a boss when on-curve (`R` from `inputs.COMBAT_PERSONAS`). Players who are under-curve, or who quit for the day after a loss, lose more. `tower_boss_fight` telemetry (attempt and days-stuck fields) replaces this estimate after soft launch.
 
 ---
@@ -343,7 +343,7 @@ The calendar above assumes every boss falls first try. Here each boss floor take
 Every offer is priced on one anchor: **Robux per active hour saved at Floor 25**, relative to the Vault of Gems (`1.00x`). Above 1 means more hours per Robux than the Vault. Below `0.5x` is a trap. Above `4x` cannibalises the Vault (one-time starters, the Pass and server gifts are exempt). Hours marked *assumed* come from a design guess, not a tower resource.
 
 > [!IMPORTANT]
-> Gold, Gems and Stones never gate a non-paying player in `proposed` (§4.2). Gem and Gold packs therefore buy breadth and excitement, not floors. The only purchases on the critical path are Hero XP potions (Pass, Starter, Potion Kit) and the Rested pool. This keeps the game fair: a Light Payer reaches F50 **3 days** before Core. It also means the store has to sell roster breadth, comfort and status, which is what the ladder below does.
+> Gold, Gems and Stones never gate a non-paying player in `proposed` (§4.2). Gem and Gold packs therefore buy breadth and excitement, not floors. The only purchases on the critical path are Hero XP potions (Pass, Starter, Potion Kit) and the Rested pool. This keeps the game fair: a Light Payer reaches F50 **4 days** before Core. It also means the store has to sell roster breadth, comfort and status, which is what the ladder below does.
 
 ### 5.1 Live Store Value Audit
 
@@ -355,9 +355,9 @@ Vault anchor: **`78.89 Gems/R$`** (`119.5 R$` per active hour at F25). Restricte
 | Sack of Gems | `49` | `58.0` | `0.73x` | `0.44h` / `0.3h` / `0.19h` | OK |
 | Chest of Gems | `99` | `63.1` | `0.80x` | `0.96h` / `0.66h` / `0.43h` | OK |
 | Vault of Gems | `199` | `78.9` | `1.00x` | `2.41h` / `1.67h` / `1.07h` | Anchor |
-| Coin Purse | `19` | — | `1.61x` | `0.36h` / `0.26h` / `0.26h` | OK |
-| Gold Strongbox | `79` | — | `2.02x` | `1.87h` / `1.33h` / `1.33h` | OK |
-| Dragon's Hoard | `199` | — | `2.59x` | `6.04h` / `4.31h` / `4.31h` | OK |
+| Coin Purse | `19` | — | `1.61x` | `0.38h` / `0.26h` / `0.26h` | OK |
+| Gold Strongbox | `79` | — | `2.02x` | `1.98h` / `1.33h` / `1.33h` | OK |
+| Dragon's Hoard | `199` | — | `2.59x` | `6.39h` / `4.31h` / `4.31h` | OK |
 | Star's Arrival 1x | `39` | — | `0.06x` | `0.03h` / `0.02h` / `0.01h` | ⚠️ **TRAP (<0.5x)** |
 | Star's Arrival 5x | `149` | — | `0.08x` | `0.14h` / `0.1h` / `0.06h` | ⚠️ **TRAP (<0.5x)** |
 | Star's Arrival 10x | `239` | — | `0.10x` | `0.28h` / `0.19h` / `0.12h` | ⚠️ **TRAP (<0.5x)** |
@@ -366,33 +366,33 @@ Vault anchor: **`78.89 Gems/R$`** (`119.5 R$` per active hour at F25). Restricte
 | Gilded Anvil 1x | `49` | — | `1.83x` | `0.75h` / `0.75h` / `0.75h` | OK *(assumed)* |
 | Gilded Anvil 10x | `449` | — | `2.00x` | `7.5h` / `7.5h` / `7.5h` | OK *(assumed)* |
 | Forge Auto-Roll Pass | `199` | — | `3.60x` | `6.0h` / `6.0h` / `6.0h` | OK *(assumed)* |
-| Premium Battle Pass | `399` | — | `1.24x` | `6.93h` / `4.15h` / `3.54h` | OK |
+| Premium Battle Pass | `399` | — | `1.67x` | `11.8h` / `5.57h` / `4.16h` | OK |
 
-### 5.2 Proposed Product Ladder (Vault anchor `25.13 Gems/R$`, `55.6 R$`/hour at F25)
+### 5.2 Proposed Product Ladder (Vault anchor `25.13 Gems/R$`, `121.1 R$`/hour at F25)
 
 | Proposed Offer | Tier | Price (`R$`) | Value vs Vault | Hours Saved (`F10` / `F25` / `F40`) | Retention-Safe Role |
 | --- | --- | ---: | ---: | ---: | --- |
-| **Rift Starter Pack (1x)** | Starter | `99` | **`3.02x`** | `6.09h` / `5.36h` / `4.87h` | One-time hook after the Floor 5 Boss: 10 Limited pulls, 2h of Gold, 1h of Hero XP Potions |
-| **Pouch of Gems (+2x 1st Buy)** | Gems | `19` | **`0.84x`** | `0.45h` / `0.29h` / `0.18h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
-| **Sack of Gems (+2x 1st Buy)** | Gems | `49` | **`0.89x`** | `1.23h` / `0.79h` / `0.48h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
-| **Chest of Gems (+2x 1st Buy)** | Gems | `99` | **`0.94x`** | `2.62h` / `1.68h` / `1.03h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
-| **Vault of Gems (5,000 Anchor)** | Gems | `199` | **`1.00x`** | `5.58h` / `3.58h` / `2.2h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
-| **Hoard of Gems** | Gems | `499` | **`1.04x`** | `14.52h` / `9.3h` / `5.72h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
-| **Treasury of Gems** | Gems | `999` | **`1.10x`** | `30.71h` / `19.67h` / `12.11h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
-| **Coin Purse** | Gold | `19` | **`0.75x`** | `0.26h` / `0.26h` / `0.26h` | `IncomeMinutes`-scaled; Gold never gates, so priced near the anchor |
-| **Gold Strongbox** | Gold | `79` | **`0.94x`** | `1.33h` / `1.33h` / `1.33h` | `IncomeMinutes`-scaled; Gold never gates, so priced near the anchor |
-| **Dragon's Hoard** | Gold | `199` | **`1.20x`** | `4.31h` / `4.31h` / `4.31h` | `IncomeMinutes`-scaled; Gold never gates, so priced near the anchor |
-| **Star's Arrival 10x + 3.1k Gems (2/rot)** | Featured | `149` | **`1.32x`** | `5.53h` / `3.54h` / `2.18h` | `+30%` over raw Gems, limit 2 per banner rotation |
-| **Boss & Raid Prep Potion Kit** | Dolphin | `79` | **`1.52x`** | `2.15h` / `2.15h` / `2.15h` | Deterministic (`PolicyService`-safe); includes 1h of Hero XP Potions |
-| **Premium Battle Pass (1.6x Gems + Loot)** | BattlePass | `399` | **`3.44x`** | `31.9h` / `24.63h` / `19.73h` | `9,000` Gems + `420m` Gold + `65` Stones + `240m` Hero XP Potions + cosmetic |
-| **Forge Auto-Roll Pass** | GamePass | `199` | **`1.68x`** *(assumed)* | `6.0h` / `6.0h` / `6.0h` | Permanent comfort QoL + `DonatedLeaderboard` credit |
-| **Outskirts VIP & Rested Pass** | GamePass | `299` | **`1.49x`** *(assumed)* | `8.0h` / `8.0h` / `8.0h` | Permanent comfort QoL + `DonatedLeaderboard` credit |
-| **2x Summon & Merge Speed Pass** | GamePass | `149` | **`1.49x`** *(assumed)* | `4.0h` / `4.0h` / `4.0h` | Permanent comfort QoL + `DonatedLeaderboard` credit |
-| **Server Rift Blessing (15m +50% Gold)** | SocialWhale | `149` | **`0.37x`** *(assumed)* | `1.0h` / `1.0h` / `1.0h` | Gift to the server: 15m `+50%` Gold for everyone + global banner (low personal value by design) |
-| **Gilded Mirror 10x** | Whale | `499` | **`0.95x`** *(assumed)* | `8.5h` / `8.5h` / `8.5h` | Horizontal roster / `22`-copy `7★` Gildforged chase |
-| **Gilded Anvil 10x (Option A: 22 to 7★)** | Whale | `449` | **`0.93x`** *(assumed)* | `7.5h` / `7.5h` / `7.5h` | Horizontal roster / `22`-copy `7★` Gildforged chase |
+| **Rift Starter Pack (1x)** | Starter | `99` | **`5.71x`** | `4.9h` / `4.67h` / `4.54h` | One-time hook after the Floor 5 Boss: 10 Limited pulls, 2h of Gold, 1h of Hero XP Potions |
+| **Pouch of Gems (+2x 1st Buy)** | Gems | `19` | **`0.84x`** | `0.18h` / `0.13h` / `0.1h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
+| **Sack of Gems (+2x 1st Buy)** | Gems | `49` | **`0.89x`** | `0.5h` / `0.36h` / `0.28h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
+| **Chest of Gems (+2x 1st Buy)** | Gems | `99` | **`0.94x`** | `1.07h` / `0.77h` / `0.6h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
+| **Vault of Gems (5,000 Anchor)** | Gems | `199` | **`1.00x`** | `2.27h` / `1.64h` / `1.28h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
+| **Hoard of Gems** | Gems | `499` | **`1.04x`** | `5.91h` / `4.27h` / `3.34h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
+| **Treasury of Gems** | Gems | `999` | **`1.10x`** | `12.51h` / `9.04h` / `7.07h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
+| **Coin Purse** | Gold | `19` | **`1.63x`** | `0.26h` / `0.26h` / `0.26h` | `IncomeMinutes`-scaled; Gold never gates, so priced near the anchor |
+| **Gold Strongbox** | Gold | `79` | **`2.04x`** | `1.33h` / `1.33h` / `1.33h` | `IncomeMinutes`-scaled; Gold never gates, so priced near the anchor |
+| **Dragon's Hoard** | Gold | `199` | **`2.62x`** | `4.31h` / `4.31h` / `4.31h` | `IncomeMinutes`-scaled; Gold never gates, so priced near the anchor |
+| **Star's Arrival 10x + 3.1k Gems (2/rot)** | Featured | `149` | **`1.32x`** | `2.25h` / `1.63h` / `1.27h` | `+30%` over raw Gems, limit 2 per banner rotation |
+| **Boss & Raid Prep Potion Kit** | Dolphin | `79` | **`3.30x`** | `2.15h` / `2.15h` / `2.15h` | Deterministic (`PolicyService`-safe); includes 1h of Hero XP Potions |
+| **Premium Battle Pass (1.6x Gems + Loot)** | BattlePass | `399` | **`6.42x`** | `25.94h` / `21.15h` / `18.08h` | `9,000` Gems + `420m` Gold + `65` Stones + `240m` Hero XP Potions + cosmetic |
+| **Forge Auto-Roll Pass** | GamePass | `199` | **`3.65x`** *(assumed)* | `6.0h` / `6.0h` / `6.0h` | Permanent comfort QoL + `DonatedLeaderboard` credit |
+| **Outskirts VIP & Rested Pass** | GamePass | `299` | **`3.24x`** *(assumed)* | `8.0h` / `8.0h` / `8.0h` | Permanent comfort QoL + `DonatedLeaderboard` credit |
+| **2x Summon & Merge Speed Pass** | GamePass | `149` | **`3.25x`** *(assumed)* | `4.0h` / `4.0h` / `4.0h` | Permanent comfort QoL + `DonatedLeaderboard` credit |
+| **Server Rift Blessing (15m +50% Gold)** | SocialWhale | `149` | **`0.81x`** *(assumed)* | `1.0h` / `1.0h` / `1.0h` | Gift to the server: 15m `+50%` Gold for everyone + global banner (low personal value by design) |
+| **Gilded Mirror 10x** | Whale | `499` | **`2.06x`** *(assumed)* | `8.5h` / `8.5h` / `8.5h` | Horizontal roster / `22`-copy `7★` Gildforged chase |
+| **Gilded Anvil 10x (Option A: 22 to 7★)** | Whale | `449` | **`2.02x`** *(assumed)* | `7.5h` / `7.5h` / `7.5h` | Horizontal roster / `22`-copy `7★` Gildforged chase |
 
-The Premium Pass is the best recurring value (`3.44x` the Vault, `24.63h` saved at F25), which is right for a habit-forming 28-day offer. v3 reverts v2's Gold packs from `35/155/420` to live's `10/52/168` income minutes: v2 priced Gold at about 2.7x the Vault even though Gold never gates progression.
+The Premium Pass is the best recurring value (`6.42x` the Vault, `21.15h` saved at F25), which is right for a habit-forming 28-day offer. v3 reverts v2's Gold packs from `35/155/420` to live's `10/52/168` income minutes: v2 priced Gold at about 2.7x the Vault even though Gold never gates progression.
 
 ### 5.3 Funnel & Retention-Compounded Revenue
 
@@ -423,15 +423,15 @@ Every input below is an **assumption** (`inputs.FUNNEL_STORE_ASSUMPTIONS` / `RET
 | --- | --- | --- | --- | :---: |
 | `TowerFloorConfig.luau:37` | `UnlockAllFloorsForTesting` | `true` | **`false`** *(Launch Blocker)* | Blocker |
 | `WeaponPromotion.luau:8` | `IsDonorFor` star check | `donor.Star == target.Star` (`5,040` copies to `7★`) | **`(donor.Star or 1) == 1`** *(Option A: `22` copies to `7★`)* | #1 & #2 |
-| `StatBalance.luau:100-190` | `ExpectedSquads` & `CurveStartFloor` | Split `legacyAnchors` → `F10` `15.1x` cliff, `F40→F45` `31.4x` DPS jump | **Unified `F1..F50` anchors (`inputs.py` proposed squads): `5.8x–6.3x` per biome, `<= 1.73x` per floor, `>= 4.86` Boss hits** | #1 |
-| `TowerFloorConfig.luau:179` & `StatFormulas.luau:198` | `AttunementReferencePower` | Sums a floor's mob power ÷ squad size; clamps at F50 (`5.1x–25.3x` hero) | **On-curve per-hero power at `f+2`, extrapolated past F50; headroom `1.25` -> `1.13`** (`1.5x–2.7x` hero) | #1 |
-| `HeroCatalog.luau:64-115` & `DataManager:1040` | Banner seeds, 50/50, Soft Pity & Spark | `Catio/Ignis/Diran <0.5x` DPS; 50/50 only at pull 100; `P90 = 3,428` | **Seed DPS parity + 50/50 on all Exalted+ + Soft Pity (`90`/`75`) + `300`-pull Spark** | #1 |
+| `StatBalance.luau:100-190` | `ExpectedSquads` & `CurveStartFloor` | Split `legacyAnchors` → `F10` `15.1x` cliff, `F40→F45` `31.4x` DPS jump | **Unified `F1..F50` anchors (`inputs.py` proposed squads): `5.8x–6.3x` per biome, `<= 1.73x` per floor, `>= 2.67` Boss hits** | #1 |
+| `TowerFloorConfig.luau:179` & `StatFormulas.luau:198` | `AttunementReferencePower` | Sums a floor's mob power ÷ squad size; clamps at F50 (`4.3x–19.8x` hero) | **On-curve per-hero power at `f+2`, extrapolated past F50; headroom `1.25` -> `1.13`** (`1.6x–2.7x` hero) | #1 |
+| `HeroCatalog.luau:64-115` & `DataManager:1040` | Banner seeds, 50/50, Soft Pity & Spark | `Catio/Ignis/Diran <0.5x` DPS; 50/50 only at pull 100; `P90 = 3,428` | **Seed DPS parity + 50/50 on all Legendary+ + Soft Pity (`90`/`75`) + `300`-pull Spark** | #1 |
 | `RelicConfig.luau:171` & `TowerFloorConfig:251` | Relic Gold/Gems & Kill Gems | `474x` Gold inflation; `96–305` pulls/hr | **`149x` Gold curve; `12–52` pulls/hr + boosted First-Clear/Quest/Login Gems** | #1 |
 | `CombatSimulation.server.luau:1144` | `awardParticipationXP` | Flat `25/65/150` (`ALPHA` = `25` bug) | **`7/20/35/65 x 1.033^(f-1)`** (Regular `7` at F1 → `35` at F50) + `5x` Boss first-clear XP | #1 |
 | new `RestedXp` (Profile + `CombatSimulation`) | Rested Hero XP pool | none | **+200% combat XP, 30 min accrued per day away, banked to 90 min** (needs a `SyncProfile` migration) | #1 |
 | `PitService` / `ForgeRollService` | Fodder QoL & batch reroll | Manual 50-cap Pit trips; manual 1x anvil | **Free Auto-Synthesize Common/Uncommon + `2m`-income 10x Instant Forge Reroll** | #1 |
 | `StatFormulas.luau:257` & `RewardsConfig:17` | Guard Post & Daily Calendar | Flat Guard Post (`<2%` at F50); calendar resets on 1 miss | **`10%/12%/14%/16%/18%` of `FrontierIncome` by level + non-resetting calendar + `IncomeMinutes` Gold** | #1 |
-| `BattlePassConfig.luau:27-145` | Pass XP & reward rows | `1,000 XP/lv`, `235 XP/min` (`2.7h` finish); `3,520` Premium Gems | **`2,500 XP/lv`, `1/4/15/8` combat XP (`750/day` soft cap), `1,200/day` quests, Premium `9,000` Gems + `240m` XP Potions + post-30 chests** | #1 & #2 |
+| `BattlePassConfig.luau` | Pass XP & reward rows | 50 levels of `1,500 XP`, `1/4/15/8` combat XP (`750/day` soft cap), `600/day` quests; `7,220` Premium Gems | **`1,500 XP/lv`, same combat XP and cap, `1,200/day` quests, Premium `9,000` Gems + `240m` XP Potions + post-50 chests** | #1 & #2 |
 | `ShopConfig.luau` & `ShopService.server.luau` | Store ladder, overflow & `PolicyService` | `10.5x` Star's Arrival trap; `3 Gems/R$` restricted; full-bag `NotProcessedYet` | **Vault-anchored ladder (`99 R$` Starter, `2x` first-buy, `499`/`999 R$` Gem tiers, Gold packs at `10/52/168` min, VIP/Speed passes, `149 R$` server gift), paid soft-cap overflow, GamePass leaderboard credit, `PaidGems` / restricted guard** | #2 |
 | `ProfilePersistence.luau:46,62` | Studio playtest fallback | `available=true` on Studio 403, stalls 14s and kicks | **Fall back to an unsaved session when `RunService:IsStudio()` and `UpdateAsync` lacks API access** | Blocker |
 
@@ -441,7 +441,7 @@ Put `CombatXpFloorGrowth`, `RestedXpBonus`, `GuardPostFrontierShare` and `GemsPe
 
 ## 7. Model Limitations (read before trusting a number)
 
-1. **Rarity does not substitute for XP.** Anchors are fixed (rarity, star, level) slots, so a payer's extra Legendary does not lower the levels they need. One rarity tier is worth about 3.5 stars of combat power, so payer acceleration (the Light Payer row) is **understated**, capped in practice by Rift Attunement. Next step: a power-based requirement model.
+1. **Rarity does not substitute for XP.** Anchors are fixed (rarity, star, level) slots, so a payer's extra Exalted does not lower the levels they need. One rarity tier is worth about 3.5 stars of combat power, so payer acceleration (the Light Payer row) is **understated**, capped in practice by Rift Attunement. Next step: a power-based requirement model.
 2. **Floor clear time is a constant 3.5 min per floor.** It gates F1–F10. Replace it with `TowerTelemetry` `tower_floor_clear` durations after the first playtest.
 3. **Retention and conversion are assumptions (§5.3).** The model ranks designs by blockers removed; it cannot predict D7.
 4. **GamePass, Mirror, Anvil and Server Blessing hours are design guesses**, marked *assumed* in §5.
