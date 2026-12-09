@@ -410,7 +410,9 @@ function RelicService.SpawnRelic(tierId: RelicTierId, worldPos: Vector3, initial
 	prompt.HoldDuration = 0.35
 	prompt.MaxActivationDistance = 9.5
 	prompt.RequiresLineOfSight = false
-	prompt.Enabled = initialOwnerUserId == nil -- a fresh kill drop is sealed first
+	-- A fresh kill drop of a sealed tier (Core, Heart) is sealed first; Geodes and Urns have no seal.
+	local sealed = initialOwnerUserId ~= nil and spec.InitialLockSeconds > 0
+	prompt.Enabled = not sealed
 	prompt.Parent = part
 
 	local now = os.clock()
@@ -427,9 +429,9 @@ function RelicService.SpawnRelic(tierId: RelicTierId, worldPos: Vector3, initial
 		Weld = nil,
 		StackIndex = nil,
 		Carrier = nil,
-		LockedUserId = initialOwnerUserId,
-		LockExpiresAt = initialOwnerUserId and (now + spec.InitialLockSeconds) or 0,
-		LockKind = initialOwnerUserId and "SPAWN" or nil,
+		LockedUserId = if sealed then initialOwnerUserId else nil,
+		LockExpiresAt = if sealed then now + spec.InitialLockSeconds else 0,
+		LockKind = if sealed then "SPAWN" else nil,
 		Prompt = prompt,
 		DespawnAt = now + spec.DespawnSeconds,
 		RemainingDespawn = nil,
