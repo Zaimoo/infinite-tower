@@ -450,16 +450,29 @@ local function isModalOpen(): boolean
 end
 
 local lastModal: boolean? = nil
+-- Nameplates this controller hid for the modal. Only these come back when it closes, so a plate its
+-- owner had disabled (a dead unit, a hidden label) is not switched back on.
+local hiddenPlates: { [BillboardGui]: true } = {}
 local function syncModalVisibility()
 	local modalOpen = isModalOpen()
 	if modalOpen == lastModal then
 		return
 	end
 	lastModal = modalOpen
-	for _, plate in CollectionService:GetTagged("UnitNameplate") do
-		if plate:IsA("BillboardGui") then
-			plate.Enabled = not modalOpen
+	if modalOpen then
+		for _, plate in CollectionService:GetTagged("UnitNameplate") do
+			if plate:IsA("BillboardGui") and plate.Enabled then
+				plate.Enabled = false
+				hiddenPlates[plate] = true
+			end
 		end
+	else
+		for plate in hiddenPlates do
+			if plate.Parent then
+				plate.Enabled = true
+			end
+		end
+		table.clear(hiddenPlates)
 	end
 	for _, label in labels do
 		label.Billboard.Enabled = not modalOpen

@@ -1,8 +1,9 @@
 --!strict
 debug.setmemorycategory("ForgePedestals")
 -- StarterPlayerScripts/Rendering/ForgePedestalController.client.luau
--- Renders 3D rolled weapons and world-space stud-sized Rarity + Name + Cost labels above Open Forge
--- pedestals (Pedestal_1..6) across Workspace.WaitingRoomPlots.
+-- Renders 3D rolled weapons and plated labels above Open Forge pedestals: a compact rarity pill, and a full
+-- Rarity + Name + Cost card on the pedestal nearest the local character (Pedestal_1..6 across
+-- Workspace.WaitingRoomPlots).
 -- Driven by Building_Blacksmith's RollBatchSeq for a strict sequential 1-pedestal-at-a-time rolling
 -- animation (Pedestal 1 rolls -> reveals -> Pedestal 2 rolls -> reveals -> ... -> Pedestal N),
 -- setting LocalPlayer:SetAttribute("ForgeRollAnimating", true) until the final pedestal finishes.
@@ -11,7 +12,6 @@ debug.setmemorycategory("ForgePedestals")
 -- each weapon type has its own reveal motion, Legendary+ keeps a resting aura, and Enhanced /
 -- Gildforged variants add a rune ring / gold filigree.
 
-local CollectionService = game:GetService("CollectionService")
 local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -37,6 +37,12 @@ local New = Tokens.New
 local MAX_RENDER_DISTANCE = 140
 local VFX_CULL_DISTANCE = 65
 local LABEL_MAX_DISTANCE = 68
+-- Only the pedestal nearest the local character (within this many studs, flat) shows its full card;
+-- the rest show a compact rarity pill, so a 3 x 2 gallery seen at an angle never stacks six cards.
+local LABEL_FOCUS_RADIUS = 9
+local LABEL_COMPACT_SIZE = UDim2.fromScale(4.6, 1) -- studs: shrinks with distance like the pedestal
+local LABEL_FOCUS_SIZE = UDim2.fromOffset(250, 78) -- pixels: always readable up close
+local LABEL_FOCUS_SIZE_UNPRICED = UDim2.fromOffset(250, 56)
 local SPIN_SPEED = 0.85
 local BOB_HEIGHT = 0.20
 local BOB_SPEED = 2.0
@@ -109,6 +115,11 @@ type PedestalVisual = {
 	RarityLabel: TextLabel,
 	NameLabel: TextLabel,
 	PriceLabel: TextLabel,
+	PlateStroke: UIStroke,
+	RarityShort: string, -- compact pill text (rarity only)
+	RarityFull: string, -- focused card text (rarity + variant)
+	Priced: boolean, -- the price line shows (owner's plot)
+	LabelMode: number, -- -1 unknown, 0 compact, 1 focused
 	TemplateId: string,
 	LoadingTemplateId: string,
 	LoadToken: number,
@@ -1186,6 +1197,30 @@ local function revealPedestalWeapon(state: PedestalVisual, playVfx: boolean)
 	end
 end
 
+-- Compact: a rarity-only pill sized in studs. Focused: rarity + variant, name and (owner) price, sized
+-- in pixels and drawn on top so neighbouring pills never cover it.
+local function applyLabelMode(state: PedestalVisual, focused: boolean)
+	local mode = if focused then 1 else 0
+	if state.LabelMode == mode then
+		return
+	end
+	state.LabelMode = mode
+	local priced = focused and state.Priced
+	state.NameLabel.Visible = focused
+	state.PriceLabel.Visible = priced
+	state.RarityLabel.Text = if focused then state.RarityFull else state.RarityShort
+	state.Billboard.AlwaysOnTop = focused
+	if focused then
+		state.Billboard.Size = if priced then LABEL_FOCUS_SIZE else LABEL_FOCUS_SIZE_UNPRICED
+		state.RarityLabel.Size = UDim2.fromScale(1, if priced then 0.27 else 0.38)
+		state.NameLabel.Size = UDim2.fromScale(1, if priced then 0.43 else 0.62)
+		state.PriceLabel.Size = UDim2.fromScale(1, 0.3)
+	else
+		state.Billboard.Size = LABEL_COMPACT_SIZE
+		state.RarityLabel.Size = UDim2.fromScale(1, 1)
+	end
+end
+
 local function updatePedestalMetadata(state: PedestalVisual): (boolean, ArtifactCatalog.ArtifactSeed?, string)
 	local pedestal = state.Pedestal
 	local unlocked = pedestal:GetAttribute("Unlocked") == true
@@ -1236,23 +1271,26 @@ local function updatePedestalMetadata(state: PedestalVisual): (boolean, Artifact
 
 	clearGradient(state.RarityLabel)
 	local rarityText = string.upper(rarityInfo.Name)
+	state.RarityShort = rarityText
 	if state.Profile.Variant == "Gildforged" then
 		rarityText ..= " · GILDFORGED"
 	elseif state.Profile.Variant == "Enhanced" then
 		rarityText ..= " · ENHANCED"
 	end
-	state.RarityLabel.Text = rarityText
+	state.RarityFull = rarityText
 	BillboardThemes.PaintTitle(state.RarityLabel, theme)
 	if tier < 5 then
 		state.RarityLabel.TextColor3 = rarityInfo.Color:Lerp(Color3.new(1, 1, 1), 0.28)
 	end
+	state.PlateStroke.Color = rarityInfo.Color
 
 	state.NameLabel.Text = seed.DisplayName
 	local owned = isOwnedByLocalPlayer(state.Plot)
-	state.PriceLabel.Visible = owned
+	state.Priced = owned
 	if owned then
 		state.PriceLabel.Text = string.format("%s Gold · %s PWR", StatBalance.Format(cost), StatBalance.Format(power))
 	end
+	state.LabelMode = -1 -- the frame loop re-applies compact/focused with the new text
 
 	return true, seed, templateId
 end
@@ -1518,11 +1556,14 @@ local function attachPedestal(pedestal: Model)
 	targetBeam.Enabled = false
 	targetBeam.Parent = burstPart
 
-	-- World-space stud-sized BillboardGui (6.2 x 1.85 studs): constant physical size in 3D space!
+	-- Plated label. Compact (rarity only, sized in studs) by default; the pedestal nearest the local
+	-- character opens into a full card sized in pixels (see applyLabelMode). SizeOffset keeps the bottom
+	-- edge on the same baseline in both modes so the card grows upward.
+	-- Not tagged UnitNameplate: this controller already hides pedestal labels while a modal is open.
 	local billboard: BillboardGui = New("BillboardGui", {
 		Name = "PedestalLabel_" .. pedestal.Name,
 		Adornee = anchor,
-		Size = UDim2.fromScale(6.2, 1.85),
+		Size = LABEL_COMPACT_SIZE,
 		SizeOffset = Vector2.new(0, 0.5),
 		StudsOffsetWorldSpace = Vector3.new(0, 2.35, 0),
 		MaxDistance = LABEL_MAX_DISTANCE,
@@ -1532,32 +1573,54 @@ local function attachPedestal(pedestal: Model)
 		ResetOnSpawn = false,
 		Enabled = false,
 	}, billboardFolder)
-	CollectionService:AddTag(billboard, "UnitNameplate")
 
+	local plate: Frame = New("Frame", {
+		Name = "Plate",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = BillboardThemes.Ink,
+		BackgroundTransparency = 0.18,
+		BorderSizePixel = 0,
+	}, billboard)
+	New("UICorner", { CornerRadius = UDim.new(0, 8) }, plate)
+	local plateStroke: UIStroke = New("UIStroke", {
+		Color = BRONZE_DEFAULT,
+		Thickness = 1.5,
+		Transparency = 0.1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	}, plate)
+	New("UIPadding", {
+		PaddingLeft = UDim.new(0.05, 0),
+		PaddingRight = UDim.new(0.05, 0),
+		PaddingTop = UDim.new(0.1, 0),
+		PaddingBottom = UDim.new(0.1, 0),
+	}, plate)
 	New("UIListLayout", {
 		FillDirection = Enum.FillDirection.Vertical,
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		VerticalAlignment = Enum.VerticalAlignment.Bottom,
-		Padding = UDim.new(0.02, 0),
-	}, billboard)
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+	}, plate)
 
-	local function makeWorldLabel(name: string, order: number, heightScale: number, font: Font, color: Color3, maxSize: number): TextLabel
-		local lbl = BillboardThemes.Text(billboard, font, "", maxSize, color)
+	-- Text scales down to fit instead of truncating ("COMMO..."). TextScaled must be set last and
+	-- TextWrapped left alone: TextScaled forces TextWrapped on, and setting TextWrapped = false
+	-- afterwards silently turns TextScaled back off (the old labels' truncation bug).
+	local function makeWorldLabel(name: string, order: number, font: Font, color: Color3, maxSize: number): TextLabel
+		local lbl = BillboardThemes.Text(plate, font, "", maxSize, color)
 		lbl.Name = name
 		lbl.LayoutOrder = order
 		lbl.AutomaticSize = Enum.AutomaticSize.None
-		lbl.Size = UDim2.fromScale(1, heightScale)
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.TextTruncate = Enum.TextTruncate.None
 		lbl.TextScaled = true
-		lbl.TextWrapped = false
-		lbl.TextTruncate = Enum.TextTruncate.AtEnd
-		New("UITextSizeConstraint", { MaxTextSize = maxSize, MinTextSize = 8 }, lbl)
+		New("UITextSizeConstraint", { MaxTextSize = maxSize }, lbl)
 		return lbl
 	end
 
-	local rarityLabel = makeWorldLabel("Rarity", 1, 0.27, Tokens.Fonts.Number, Tokens.Text.Gold, 16)
-	local nameLabel = makeWorldLabel("ArtifactName", 2, 0.42, Tokens.Fonts.Title, Tokens.Text.White, 22)
-	local priceLabel = makeWorldLabel("Price", 3, 0.27, Tokens.Fonts.Number, Tokens.Text.Gold, 16)
+	local rarityLabel = makeWorldLabel("Rarity", 1, Tokens.Fonts.Number, Tokens.Text.Gold, 18)
+	local nameLabel = makeWorldLabel("ArtifactName", 2, Tokens.Fonts.Title, Tokens.Text.White, 24)
+	local priceLabel = makeWorldLabel("Price", 3, Tokens.Fonts.Number, Tokens.Text.Gold, 16)
+	nameLabel.Visible = false
+	priceLabel.Visible = false
 
 	local plot = getPlotAncestor(pedestal)
 	local forge = getForgeAncestor(pedestal)
@@ -1589,6 +1652,11 @@ local function attachPedestal(pedestal: Model)
 		RarityLabel = rarityLabel,
 		NameLabel = nameLabel,
 		PriceLabel = priceLabel,
+		PlateStroke = plateStroke,
+		RarityShort = "",
+		RarityFull = "",
+		Priced = false,
+		LabelMode = -1,
 		TemplateId = "",
 		LoadingTemplateId = "",
 		LoadToken = 0,
@@ -1726,6 +1794,24 @@ RunService.RenderStepped:Connect(function()
 	local modalOpen = (_G :: any).IsAnyMasterModalOpen ~= nil and (_G :: any).IsAnyMasterModalOpen()
 	local anyLocalRolling = false
 
+	-- The one pedestal whose label opens into a full card: nearest the character, flat distance.
+	local focusState: PedestalVisual? = nil
+	local character = LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then
+		local best = LABEL_FOCUS_RADIUS
+		for _, state in activePedestals do
+			if state.TemplateId ~= "" and (state.AnimPhase == "IDLE" or state.AnimPhase == "REVEALING") then
+				local offset = state.Anchor.WorldPosition - root.Position
+				local flat = Vector2.new(offset.X, offset.Z).Magnitude
+				if flat <= best then
+					best = flat
+					focusState = state
+				end
+			end
+		end
+	end
+
 	for pedestal, state in activePedestals do
 		if not pedestal.Parent then
 			detachPedestal(pedestal)
@@ -1857,8 +1943,9 @@ RunService.RenderStepped:Connect(function()
 			continue
 		end
 
+		state.Billboard.Enabled = state.TemplateId ~= "" and not modalOpen
 		if state.TemplateId ~= "" then
-			state.Billboard.Enabled = not modalOpen
+			applyLabelMode(state, state == focusState)
 		end
 
 		local model = state.WeaponModel
