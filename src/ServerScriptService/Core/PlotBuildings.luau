@@ -17,6 +17,8 @@ local StaticGeometry = require(script.Parent:WaitForChild("StaticGeometry"))
 local EnvironmentSpawner = require(script.Parent.Parent:WaitForChild("BaseOverhaul"):WaitForChild("EnvironmentSpawner"))
 local FacilityConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("FacilityConfig"))
 
+-- Don't bump for small additions: live plots come from the place file (a runtime rebuild cannot
+-- write SurfaceAppearance maps), so add new pieces in place instead (see ensureOpenForge).
 local VERSION = 61 -- 61: Even 3x2 pedestal spacing (7.75 x 10.0 studs) + 5.8-stud BuyArtifactPrompt radius
 
 local function attachPrompt(
@@ -47,6 +49,31 @@ local function attachPrompt(
 	prompt.Parent = parent
 	return prompt
 end
+
+-- Open Forge interactions that newer builds have (idempotent; ForgeRollService also runs it on every
+-- forge it binds, which covers plots saved in the place file):
+-- the Forge Lever and its prompt (free reroll), and the Master Anvil's Auto-Roll prompt, which
+-- replaces the old AnvilRollPrompt (the Anvil used to reroll).
+local function ensureOpenForge(forgeModel: Instance)
+	Architecture.UpgradeOpenForge(forgeModel)
+	local anvilInteract = forgeModel:FindFirstChild("AnvilInteraction")
+	if anvilInteract then
+		local legacy = anvilInteract:FindFirstChild("AnvilRollPrompt")
+		if legacy then
+			legacy:Destroy()
+		end
+		if not anvilInteract:FindFirstChild("AnvilAutoRollPrompt") then
+			-- Opens the Auto-Roll panel (ForgeAutoRollController); rolling itself is the lever's job.
+			attachPrompt(anvilInteract, "AnvilAutoRollPrompt", "", "Master Anvil", "Auto-Roll", Enum.KeyCode.F, 9.5)
+		end
+	end
+	local leverInteract = forgeModel:FindFirstChild("LeverInteraction", true)
+	if leverInteract and not leverInteract:FindFirstChild("LeverRollPrompt") then
+		attachPrompt(leverInteract, "LeverRollPrompt", "", "Forge Lever", "Pull · Reroll (Free)", Enum.KeyCode.F, 7)
+	end
+end
+
+Buildings.EnsureOpenForge = ensureOpenForge
 
 local function syncPlotFacilityAnchor(plot: Instance, name: string, cf: CFrame)
 	local existing = plot:FindFirstChild("Facility_" .. name)
@@ -123,6 +150,10 @@ function Buildings.Build(plot: Instance)
 		and existingTGFloor.Position.Y >= origin.Position.Y - 0.05
 		and existingGP ~= nil
 		and existingGP:FindFirstChildWhichIsA("MeshPart", true) ~= nil then
+		local forge = existing:FindFirstChild("Building_Blacksmith")
+		if forge then
+			ensureOpenForge(forge)
+		end
 		return existing
 	end
 
@@ -205,7 +236,7 @@ function Buildings.Build(plot: Instance)
 	-- Strip the old Promotion Altar anchor's bare prompt as well.
 	syncPlotFacilityAnchor(plot, "Promotion", pitInteract.CFrame)
 
-	-- 6. Open Forge (Smelter for Artifacts & Upgrade, Anvil for Free Rerolls, 6 3D Artifact Pedestals)
+	-- 6. Open Forge (Smelter for Artifacts & Upgrade, Lever for Free Rerolls, Anvil for Auto-Roll, 6 Pedestals)
 	local forgeCfg = layout.BlacksmithForge
 	local forgeCF = origin * CFrame.new(forgeCfg.Offset) * CFrame.Angles(0, forgeCfg.RotationY or math.rad(-90), 0)
 	local forgeInteract = Architecture.BuildBlacksmith(folder, forgeCF)
@@ -223,18 +254,7 @@ function Buildings.Build(plot: Instance)
 		9.5
 	)
 	if forgeModel then
-		local anvilInteract = forgeModel:FindFirstChild("AnvilInteraction")
-		if anvilInteract then
-			attachPrompt(
-				anvilInteract,
-				"AnvilRollPrompt",
-				"",
-				"Forge Anvil",
-				"Reroll (Free)",
-				Enum.KeyCode.F,
-				9.5
-			)
-		end
+		ensureOpenForge(forgeModel)
 		local pedestalsFolder = forgeModel:FindFirstChild("Pedestals")
 		if pedestalsFolder then
 			for idx = 1, 6 do

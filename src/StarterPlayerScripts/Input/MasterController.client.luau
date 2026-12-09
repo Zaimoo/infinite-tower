@@ -258,7 +258,8 @@ local OWNED_PLOT_PROMPTS: { [string]: boolean } = {
 	FacilityHUDPrompt = true,
 	BlacksmithPrompt = true,
 	SummonAltarPrompt = true,
-	AnvilRollPrompt = true,
+	AnvilAutoRollPrompt = true,
+	LeverRollPrompt = true,
 	BuyArtifactPrompt = true,
 }
 
@@ -281,7 +282,7 @@ task.spawn(function()
 				distances[inst] = inst.MaxActivationDistance
 				inst.MaxActivationDistance = 0
 			end
-		elseif inst:IsA("ClickDetector") and inst.Name == "AnvilClickDetector" then
+		elseif inst:IsA("ClickDetector") and (inst.Name == "AnvilClickDetector" or inst.Name == "LeverClickDetector") then
 			if isPromptOnOwnedPlot(inst) then
 				local distance = distances[inst]
 				if distance then

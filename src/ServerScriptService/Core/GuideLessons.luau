@@ -275,7 +275,7 @@ local function selectLesson(profile: any, context: Context): Lesson?
 		if canRoll(profile) then
 			-- Pedestals start filled; when none holds a weapon the player can buy, a free reroll comes first.
 			if canBuyPedestal(profile) then return Config.Roll end
-			return with(Config.Roll, { Description = "Reroll free at the Anvil, then buy." })
+			return with(Config.Roll, { Description = "Pull the Forge Lever to reroll free, then buy." })
 		end
 		-- Not possible yet. Facilities, the Fortress Tree and The Pit open with this step, so passing it
 		-- over in silence left a Master with no goal at all: say what makes it possible.

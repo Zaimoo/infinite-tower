@@ -284,7 +284,7 @@ function ForgeRevealRules.SlotDurations(tiers: { any }, isAuto: boolean): { numb
 end
 
 -- Start offsets, end offsets and the batch total (including the settle) for a sequential roll.
--- A pedestal's Buy prompt unlocks at its end offset; the Anvil and auto-roll stay locked for the total.
+-- A pedestal's Buy prompt unlocks at its end offset; the Forge Lever and auto-roll stay locked for the total.
 function ForgeRevealRules.Schedule(durations: { number }, isAuto: boolean): ({ number }, { number }, number)
 	local starts, ends = {}, {}
 	local t = 0

@@ -1737,7 +1737,7 @@ end
 
 -- Legacy Gold banner summon is retired in favor of the Open Forge Anvil & 3D Pedestals (ForgeRollService).
 function DataManager.SummonArtifact(player: Player, _pullCount: any): (boolean, string?, { any }?, number?)
-	DataManager.SendToast(player, "Visit the Open Forge|Roll at the Anvil & buy from Pedestals", "INFO")
+	DataManager.SendToast(player, "Visit the Open Forge|Pull the Forge Lever & buy from Pedestals", "INFO")
 	return false, "Visit the Open Forge Anvil & Pedestals on your plot.", nil, 0
 end
 

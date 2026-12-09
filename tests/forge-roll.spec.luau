@@ -276,4 +276,93 @@ test("ShopConfig exposes ForgeAutoRoll GamePass and ProfileMigrations upgrades t
 	assert(legacyProfile.FortressTree.RollLuckRank == 0, "FortressTree.RollLuckRank initialized by ToV12")
 end)
 
+-- 7. Master Anvil Auto-Roll panel filter: multi-type, variant, jackpot guard, roll limit, odds
+test("EnsureState repairs legacy single-type saves and damaged Auto-Roll fields without a migration", function()
+	local legacy: any = { ForgeRoll = { Slots = {}, MinRarity = 5, WeaponType = "BOW" } }
+	local state = ForgeRollRules.EnsureState(legacy)
+	assert(#(state.WeaponTypes :: any) == 1 and (state.WeaponTypes :: any)[1] == "BOW", "legacy WeaponType becomes WeaponTypes")
+	assert(state.Variant == "ANY" and state.AlwaysStopTier == 0 and state.RollLimit == 0, "new fields default")
+
+	local damaged: any = {
+		ForgeRoll = { Slots = {}, MinRarity = 3, WeaponType = "ANY", WeaponTypes = { "LASER" }, Variant = "GOLD", AlwaysStopTier = 3, RollLimit = 7 },
+	}
+	local repaired = ForgeRollRules.EnsureState(damaged)
+	assert(#(repaired.WeaponTypes :: any) == 0 and repaired.WeaponType == "ANY", "bad type list falls back to the legacy field")
+	assert(repaired.Variant == "ANY" and repaired.AlwaysStopTier == 0 and repaired.RollLimit == 0, "bad values reset")
+end)
+
+test("ApplyConfig validates every field and applies nothing when one is bad", function()
+	local state = ForgeRollRules.NewState()
+	local ok = ForgeRollRules.ApplyConfig(state, { MinRarity = 6, WeaponTypes = { "TOME", "BOW", "BOW" }, Variant = "ENHANCED", AlwaysStopTier = 7, RollLimit = 100 })
+	assert(ok, "valid payload accepted")
+	local types = state.WeaponTypes :: { string }
+	assert(#types == 2 and types[1] == "BOW" and types[2] == "TOME", "types de-duplicated in catalog order")
+	assert(state.WeaponType == "ANY", "legacy field reads ANY for a multi-type filter")
+	assert(state.MinRarity == 6 and state.Variant == "ENHANCED" and state.AlwaysStopTier == 7 and state.RollLimit == 100)
+
+	local before = table.clone(state)
+	for _, bad in { { MinRarity = 9 }, { WeaponTypes = { "BOW", "LASER" } }, { WeaponTypes = "BOW" }, { Variant = "STANDARD" }, { AlwaysStopTier = 4 }, { RollLimit = 33 }, { MinRarity = 2, RollLimit = -1 } } do
+		local okBad, err = ForgeRollRules.ApplyConfig(state, bad)
+		assert(not okBad and err ~= nil, "bad payload rejected")
+	end
+	assert(state.MinRarity == before.MinRarity and state.RollLimit == before.RollLimit and state.WeaponTypes == before.WeaponTypes, "no partial change")
+	assert(not ForgeRollRules.ApplyConfig(state, nil), "non-table payload rejected")
+
+	assert(ForgeRollRules.ApplyConfig(state, { WeaponTypes = ArtifactCatalog.ArchetypeTypes }), "all six types accepted")
+	assert(#(state.WeaponTypes :: any) == 0, "all six types is Any")
+	assert(ForgeRollRules.ApplyConfig(state, { WeaponType = "AXE" }), "legacy single-type payload still works")
+	assert(#(state.WeaponTypes :: any) == 1 and state.WeaponType == "AXE")
+end)
+
+test("MatchesFilter honours multi-type, Enhanced-only and the jackpot guard", function()
+	local bow5, bow5Enh = ArtifactCatalog.GetTierPair(5, "BOW")
+	local axe5 = ArtifactCatalog.GetTierPair(5, "AXE")
+	local axe7 = ArtifactCatalog.GetTierPair(7, "AXE")
+	local staff4 = ArtifactCatalog.GetTierPair(4, "STAFF")
+	assert(bow5 and bow5Enh and axe5 and axe7 and staff4)
+	local state = ForgeRollRules.NewState()
+	ForgeRollRules.ApplyConfig(state, { MinRarity = 5, WeaponTypes = { "BOW", "STAFF" }, Variant = "ENHANCED" })
+	assert(ForgeRollRules.MatchesFilter(state, bow5Enh.TemplateId), "Enhanced Legendary Bow matches")
+	assert(not ForgeRollRules.MatchesFilter(state, bow5.TemplateId), "Standard Bow misses Enhanced-only")
+	assert(not ForgeRollRules.MatchesFilter(state, axe5.TemplateId), "Axe misses Bow/Staff")
+	assert(not ForgeRollRules.MatchesFilter(state, staff4.TemplateId), "Superior misses Legendary+")
+	assert(not ForgeRollRules.MatchesFilter(state, axe7.TemplateId), "Mythical Axe misses without the guard")
+	ForgeRollRules.ApplyConfig(state, { AlwaysStopTier = 7 })
+	assert(ForgeRollRules.MatchesFilter(state, axe7.TemplateId), "jackpot guard stops on a Mythical of any type")
+end)
+
+test("SlotMatchChance matches the roll rates and RollAll's real distribution", function()
+	local rates = ArtifactCatalog.RollRates
+	local state = ForgeRollRules.NewState()
+	ForgeRollRules.ApplyConfig(state, { MinRarity = 1 })
+	assertNear(ForgeRollRules.SlotMatchChance(state, 0), 1, 1e-9, "everything matches Common+ Any")
+	ForgeRollRules.ApplyConfig(state, { MinRarity = 6, WeaponTypes = { "BOW", "AXE" }, Variant = "ENHANCED" })
+	assertNear(ForgeRollRules.SlotMatchChance(state, 0), (rates[6] + rates[7]) * (2 / 6) * 0.4, 1e-12, "tier x type x variant")
+	ForgeRollRules.ApplyConfig(state, { AlwaysStopTier = 7 })
+	assertNear(ForgeRollRules.SlotMatchChance(state, 0), rates[6] * (2 / 6) * 0.4 + rates[7], 1e-12, "guard adds the whole Mythical tier")
+	assert(ForgeRollRules.SlotMatchChance(state, 2) > ForgeRollRules.SlotMatchChance(state, 0), "Roll Luck raises the chance")
+	assertNear(ForgeRollRules.BatchMatchChance(0.5, 3), 0.875, 1e-12, "1 - (1 - p)^n")
+	assert(ForgeRollRules.EstimatedAutoRollSeconds(1) >= ForgeRollRules.AUTO_ROLL_MIN_INTERVAL)
+	assert(ForgeRollRules.EstimatedAutoRollSeconds(6) > ForgeRollRules.EstimatedAutoRollSeconds(1))
+
+	-- Empirical: 20,000 one-pedestal rolls through RollAll land on the predicted rate.
+	local s = 7
+	local function rng(): number
+		s = (s * 1103515245 + 12345) % 2147483648
+		return s / 2147483648
+	end
+	local profile: any = { FortressTree = FortressTree.DefaultTree() }
+	local filter = ForgeRollRules.NewState()
+	ForgeRollRules.ApplyConfig(filter, { MinRarity = 3, WeaponTypes = { "BOW", "AXE", "TOME" }, Variant = "ENHANCED" })
+	local hits, n = 0, 20000
+	for _ = 1, n do
+		local rolled = ForgeRollRules.RollAll(profile, rng)
+		if ForgeRollRules.MatchesFilter(filter, rolled[1]) then
+			hits += 1
+		end
+	end
+	local expected = ForgeRollRules.SlotMatchChance(filter, 0)
+	assertNear(hits / n, expected, 0.012, "observed match rate")
+end)
+
 print(string.format("forge-roll: %d tests passed", passed))

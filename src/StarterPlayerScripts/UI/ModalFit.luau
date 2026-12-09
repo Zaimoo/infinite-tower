@@ -69,7 +69,7 @@ function ModalFit.Bind(root: GuiObject, scale: UIScale, width: number, height: n
 		return fittedScale
 	end
 	local function apply()
-		scale.Scale = fit()
+		UIFeel.SetWindowScale(scale, fit())
 	end
 	local gui = root:FindFirstAncestorOfClass("ScreenGui")
 	if gui then
