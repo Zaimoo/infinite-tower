@@ -48,6 +48,17 @@ function Card.Create(parent: Instance, entry: any, order: number, z: number, onS
 	icon.Position = UDim2.fromScale(0.5, 0.5)
 	local image = HeroCard.Portrait(portrait, hero, "CloseUp")
 	image.ZIndex = z + 2
+	-- Squad slot ribbon (entry.SquadSlot, set by the drawer); the Pit's material cards say "SQUAD n" too.
+	if entry.SquadSlot then
+		local ribbon = new("TextLabel", {
+			Name = "SquadRibbon", Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(74, 22),
+			BackgroundColor3 = GOLD, BorderSizePixel = 0, Text = string.format("SQUAD %d", entry.SquadSlot),
+			TextSize = 13, TextColor3 = Color3.new(1, 1, 1), ZIndex = z + 4,
+		}, portrait)
+		new("UICorner", { CornerRadius = UDim.new(0, 6) }, ribbon)
+		ribbon:SetAttribute("Grimoire", true)
+		Grimoire.StyleText(ribbon, "Title")
+	end
 	local function text(name: string, value: string, role: string, y: number, height: number, size: number, color: Color3): TextLabel
 		local label = new("TextLabel", {
 			Name = name, Text = value, Position = UDim2.fromOffset(8, y), Size = UDim2.new(1, -16, 0, height),

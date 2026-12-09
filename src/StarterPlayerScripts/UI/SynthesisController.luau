@@ -4,9 +4,11 @@
 -- Layout:
 --   * Left column: a big card for the recipient (the hero being levelled), with SELECT / REMOVE HERO,
 --     its name, level preview and live animated XP bar.
---   * Right column: the material heroes to synthesize with, sortable (Power/Stars/Level),
---     "READY ONLY" filter, and cards displaying power, archetype, stars, and facility chips.
---   * Multi-select materials with no 5-hero limit.
+--   * Right column: the material heroes to synthesize with, sortable (Power/Stars/Level), with a
+--     "HIDE PROTECTED" filter (on by default), and cards displaying power, archetype, stars and chips.
+--   * Multi-select materials (up to PitBalanceConfig.MaxDonors). Quick select (FodderSelectRules): the
+--     Common / Uncommon / Rare chips and FILL TO CAP add safe fodder weakest first, stopping at the level cap.
+--   * Each material card has a lock toggle (PitRequest LOCK); locked heroes are never used.
 --   * Deployed, facility-assigned, locked, coma, and recipient heroes are protected. A material hero
 --     that carries a weapon can be used: the weapon returns to the backpack (the confirm says so).
 -- Authoritative PitRequest remote: STATE -> PREVIEW -> COMMIT.
@@ -29,6 +31,8 @@ local PitBalanceConfig = require(Shared:WaitForChild("Config"):WaitForChild("Pit
 local PitMath = require(Shared:WaitForChild("Util"):WaitForChild("PitMath"))
 local EconomyTuning = require(Shared:WaitForChild("Config"):WaitForChild("EconomyTuning"))
 local AutoSynthRules = require(Shared:WaitForChild("Util"):WaitForChild("AutoSynthRules"))
+local FodderSelectRules = require(Shared:WaitForChild("Util"):WaitForChild("FodderSelectRules"))
+local HeroPickerFilter = require(Shared:WaitForChild("Util"):WaitForChild("HeroPickerFilter"))
 local Kit = require(script.Parent:WaitForChild("Kit"))
 local PitTabs = require(script.Parent:WaitForChild("PitTabs"))
 local UIFeel = require(script.Parent:WaitForChild("UIFeel"))
@@ -354,7 +358,8 @@ function Synth.new(gui: ScreenGui, remote: RemoteFunction)
 	self.LastTotalRatio = 0 :: number
 	self.ActivePreviewTween = nil :: Tween?
 	self.Sort = "Power" :: Sort
-	self.ReadyOnly = false
+	self.HideProtected = true -- squad, facility, Coma and other unusable heroes stay out of the grid (locked ones show)
+	self.LockBusy = {} :: { [string]: boolean }
 	self.RosterCards = {}
 
 	self.Scrim = new("TextButton", {
@@ -548,14 +553,14 @@ function Synth.new(gui: ScreenGui, remote: RemoteFunction)
 	self.NoRecipientPrompt = empty
 
 	self.RosterHeader = label(rosterPanel, "Title", {
-		Position = UDim2.fromOffset(14, 8), Size = UDim2.fromOffset(250, 20), TextSize = 16,
+		Position = UDim2.fromOffset(14, 8), Size = UDim2.fromOffset(236, 20), TextSize = 16,
 		TextXAlignment = Enum.TextXAlignment.Left, Text = "MATERIALS", ZIndex = Z + 2,
 	})
 	gold(self.RosterHeader)
 
-	-- Sort and filter chips (Power, Stars, Level, Ready Only)
+	-- Sort and filter chips (Power, Stars, Level, Hide Protected)
 	local controls = new("Frame", {
-		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 6), Size = UDim2.fromOffset(290, 24),
+		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 6), Size = UDim2.fromOffset(296, 24),
 		BackgroundTransparency = 1, ZIndex = Z + 2,
 	}, rosterPanel)
 	self.RosterControls = controls
@@ -566,7 +571,7 @@ function Synth.new(gui: ScreenGui, remote: RemoteFunction)
 
 	self.SortButtons = {}
 	for order, key in { "Power", "Stars", "Level" } do
-		local b, l = button(controls, "Slate", string.upper(key), { LayoutOrder = order, Size = UDim2.fromOffset(58, 24), ZIndex = Z + 3 })
+		local b, l = button(controls, "Slate", string.upper(key), { LayoutOrder = order, Size = UDim2.fromOffset(54, 24), ZIndex = Z + 3 })
 		l.TextSize = 11
 		b.Activated:Connect(function()
 			if self.Busy or self.Picker.Visible or not self.Recipient then return end
@@ -576,17 +581,44 @@ function Synth.new(gui: ScreenGui, remote: RemoteFunction)
 		self.SortButtons[key] = { Button = b, Label = l }
 	end
 
-	local fb, fl = button(controls, "Slate", "READY ONLY", { LayoutOrder = 4, Size = UDim2.fromOffset(92, 24), ZIndex = Z + 3 })
+	local fb, fl = button(controls, "Slate", "HIDE PROTECTED", { LayoutOrder = 4, Size = UDim2.fromOffset(119, 24), ZIndex = Z + 3 })
 	fl.TextSize = 11
 	fb.Activated:Connect(function()
 		if self.Busy or self.Picker.Visible or not self.Recipient then return end
-		self.ReadyOnly = not self.ReadyOnly
+		self.HideProtected = not self.HideProtected
 		self:Render()
 	end)
 	self.FilterButton = { Button = fb, Label = fl }
 
+	-- Quick select (FodderSelectRules): one chip per rarity adds (or, when lit, removes) its safe fodder;
+	-- FILL TO CAP takes any of them, weakest first, until the recipient reaches its level cap.
+	local quick = new("Frame", {
+		Name = "QuickSelect", Position = UDim2.fromOffset(12, 36), Size = UDim2.new(1, -24, 0, 26),
+		BackgroundTransparency = 1, ZIndex = Z + 2,
+	}, rosterPanel)
+	self.QuickRow = quick
+	new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+	}, quick)
+	self.QuickButtons = {}
+	for order, bucket in FodderSelectRules.Buckets do
+		local b, l = button(quick, "Slate", string.upper(FodderSelectRules.BucketNames[bucket]), {
+			Name = "Quick" .. bucket, LayoutOrder = order, Size = UDim2.fromOffset(122, 26), ZIndex = Z + 3,
+		})
+		l.TextSize = 12
+		b.Activated:Connect(function() self:QuickSelect(bucket) end)
+		self.QuickButtons[bucket] = { Button = b, Label = l }
+	end
+	local fillBtn, fillLabel = button(quick, "Violet", "FILL TO CAP", {
+		Name = "QuickFillToCap", LayoutOrder = 10, Size = UDim2.fromOffset(122, 26), ZIndex = Z + 3,
+	})
+	fillLabel.TextSize = 12
+	fillBtn.Activated:Connect(function() self:QuickSelect(nil) end)
+	self.FillButton = { Button = fillBtn, Label = fillLabel }
+
 	self.RosterScroll = new("ScrollingFrame", {
-		Name = "RosterScroll", Position = UDim2.fromOffset(8, 36), Size = UDim2.new(1, -16, 1, -42),
+		Name = "RosterScroll", Position = UDim2.fromOffset(8, 66), Size = UDim2.new(1, -16, 1, -72),
 		BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 5,
 		ScrollBarImageColor3 = Color3.fromRGB(240, 196, 110), ScrollingDirection = Enum.ScrollingDirection.Y,
 		AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), ZIndex = Z + 2,
@@ -598,7 +630,7 @@ function Synth.new(gui: ScreenGui, remote: RemoteFunction)
 	}, self.RosterScroll)
 
 	self.EmptyLabel = label(rosterPanel, "Body", {
-		Position = UDim2.fromOffset(16, 60), Size = UDim2.new(1, -32, 1, -68), TextSize = 14, TextWrapped = true, TextColor3 = TEXT.Muted,
+		Position = UDim2.fromOffset(16, 90), Size = UDim2.new(1, -32, 1, -98), TextSize = 14, TextWrapped = true, TextColor3 = TEXT.Muted,
 		Text = "No material heroes available.", Visible = false, ZIndex = Z + 3,
 	})
 
@@ -823,6 +855,25 @@ function Synth.BuildRosterCard(self: any, hero: any): any
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, 8), Size = UDim2.fromOffset(84, 18), Visible = false,
 	})
 
+	-- Lock toggle, mirroring the archetype badge: a locked hero is never used as material (PitRequest LOCK).
+	-- It sits above the shade, so a locked card can be unlocked right here.
+	local lockBtn = new("TextButton", {
+		Name = "LockToggle", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0.5, -46, 0, 90), Size = UDim2.fromOffset(24, 24),
+		Text = "", AutoButtonColor = false, BackgroundColor3 = Color3.fromRGB(9, 14, 23), BorderSizePixel = 0, ZIndex = Z + 11,
+	}, card)
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, lockBtn)
+	local lockRing = stroke(lockBtn, INK, 1.5, 0)
+	local lockIcon = GrimoireIcons.Create("Lock", 18, lockBtn, Z + 12)
+	lockIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+	lockIcon.Position = UDim2.fromScale(0.5, 0.5)
+	-- Dims the padlock while the hero is unlocked.
+	local lockDim = new("Frame", {
+		Name = "Dim", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(9, 14, 23), BackgroundTransparency = 0.35,
+		BorderSizePixel = 0, ZIndex = Z + 18,
+	}, lockBtn)
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, lockDim)
+	lockBtn.Activated:Connect(function() self:ToggleLock(uuid) end)
+
 	local name = label(card, "Title", {
 		Position = UDim2.fromOffset(4, 88), Size = UDim2.new(1, -8, 0, 17), TextScaled = true, Text = "", ZIndex = Z + 5,
 	})
@@ -906,6 +957,7 @@ function Synth.BuildRosterCard(self: any, hero: any): any
 		Chip = chipFrame, ChipLabel = chipLabel, Name = name, Info = info, Power = power,
 		EquippedPill = equippedPill, EquippedLabel = equippedLabel,
 		Shade = shade, SelectedTint = selectedTint, SelectedBadge = selectedBadge,
+		Lock = lockBtn, LockRing = lockRing, LockDim = lockDim,
 	}
 end
 
@@ -999,6 +1051,102 @@ function Synth.PressRosterHero(self: any, uuid: string)
 	table.insert(self.Donors, uuid)
 	self.Message = ""
 	self:QueuePreview()
+end
+
+local function isArmed(hero: any): boolean
+	local profile: any = _G.CurrentProfile
+	local live = profile and profile.Heroes and profile.Heroes[hero.UUID] or hero
+	return live.EquippedArtifactUUID ~= nil and live.EquippedArtifactUUID ~= ""
+end
+
+-- Safe fodder for quick select, weakest first (FodderSelectRules.Pool).
+function Synth.QuickPool(self: any): { any }
+	local list = {}
+	for uuid, hero in self.State.Heroes or {} do
+		if uuid ~= self.Recipient and not isStationed(hero) then table.insert(list, hero) end
+	end
+	return FodderSelectRules.Pool(list, function(hero)
+		return (checkDonorEligibility(hero, self.Recipient))
+	end, isArmed)
+end
+
+-- A rarity chip (bucket) or FILL TO CAP (nil). A lit chip removes that rarity's materials instead.
+function Synth.QuickSelect(self: any, bucket: string?)
+	if self.Busy or self.Popup.Visible or self.Picker.Visible or not self.Recipient then return end
+	local heroes = self.State.Heroes or {}
+	local recipient = heroes[self.Recipient]
+	if not recipient then return end
+	local pool = self:QuickPool()
+	local name = if bucket then FodderSelectRules.BucketNames[bucket] else nil
+	if bucket then
+		local counts = FodderSelectRules.Counts(pool, self.Donors, heroes)
+		if counts[bucket].Selected > 0 then
+			local left, removed = FodderSelectRules.Remove(self.Donors, heroes, bucket :: any)
+			self.Donors = left
+			self.Message = ""
+			Kit.Notify.Push("info", string.format("%s cleared|%d removed", name :: string, removed))
+			self:QueuePreview()
+			return
+		end
+	end
+	local profile: any = _G.CurrentProfile
+	local donors, added, stop = FodderSelectRules.Add(recipient, pool, self.Donors, heroes, {
+		Bucket = bucket :: any, MaxDonors = PitBalanceConfig.MaxDonors, Research = profile and profile.UnlockedResearch or {},
+	})
+	if added == 0 then
+		UIFeel.Deny(if bucket then self.QuickButtons[bucket].Button else self.FillButton.Button)
+		if stop == "CAP" then
+			Kit.Notify.Push("warn", "Level cap reached|Promote this hero to feed more")
+		elseif stop == "LIMIT" then
+			Kit.Notify.Push("warn", string.format("Material limit|%d heroes at most", PitBalanceConfig.MaxDonors))
+		else
+			Kit.Notify.Push("warn", string.format("No spare %s|Locked and armed heroes are skipped",
+				if name then name .. "s" else "fodder"))
+		end
+		return
+	end
+	self.Donors = donors
+	self.Message = ""
+	local headline = string.format("%d %s added", added, if name then name .. (if added == 1 then "" else "s") else (if added == 1 then "hero" else "heroes"))
+	local detail = if stop == "CAP" then "Level cap reached" elseif stop == "LIMIT" then "Material limit reached" else "Weakest first"
+	Kit.Notify.Push("success", headline .. "|" .. detail)
+	self:QueuePreview()
+end
+
+-- Locks or unlocks a hero from its material card (PitRequest LOCK). A locked hero leaves the selection.
+function Synth.ToggleLock(self: any, uuid: string)
+	if self.Busy or self.Popup.Visible or self.Picker.Visible or self.LockBusy[uuid] then return end
+	local hero = self.State.Heroes[uuid]
+	if not hero then return end
+	local locked = not (hero.Locked or hero.Favorite or hero.Favorited)
+	self.LockBusy[uuid] = true
+	local session = self.SessionSerial
+	task.spawn(function()
+		local response = self:Request("LOCK", { Hero = uuid, Locked = locked })
+		if not response.Success and tostring(response.Message):find("wait") then
+			task.wait(0.3)
+			response = self:Request("LOCK", { Hero = uuid, Locked = locked })
+		end
+		self.LockBusy[uuid] = nil
+		if session ~= self.SessionSerial or not self.Root.Visible then return end
+		if not response.Success then
+			Kit.Notify.Push("warn", "Can't change lock|" .. tostring(response.Message or "Try again."))
+			return
+		end
+		local delta = response.Delta
+		local updated = delta and delta.Heroes and delta.Heroes[uuid]
+		if updated then
+			self.State.Heroes[uuid] = updated
+		else
+			hero.Locked = locked
+			if not locked then hero.Favorite, hero.Favorited = false, nil end
+		end
+		if locked then
+			local index = table.find(self.Donors, uuid)
+			if index then table.remove(self.Donors, index) end
+		end
+		self:QueuePreview()
+	end)
 end
 
 --============================================================================
@@ -1551,6 +1699,7 @@ function Synth.Render(self: any)
 	self.NoRecipientPrompt.Visible = not hasRecipient
 	self.RosterHeader.Visible = hasRecipient
 	self.RosterControls.Visible = hasRecipient
+	self.QuickRow.Visible = hasRecipient
 	self.RosterScroll.Visible = hasRecipient
 	self.RecipientSlot.Button.Interactable = not self.Busy and not self.Picker.Visible
 	self.RecipientSlot.Card.Interactable = not self.Busy and not self.Picker.Visible
@@ -1558,15 +1707,33 @@ function Synth.Render(self: any)
 	self.ClearButton.Button.Interactable = materialEnabled
 	self.FilterButton.Button.Interactable = materialEnabled
 	for _, item in self.SortButtons do item.Button.Interactable = materialEnabled end
+	for _, item in self.QuickButtons do item.Button.Interactable = materialEnabled end
+	self.FillButton.Button.Interactable = materialEnabled
 
 	-- 2. Sort / filter buttons
 	for key, b in self.SortButtons do
 		retone(b.Button, b.Label, if self.Sort == key then "Gold" else "Slate", string.upper(key))
 	end
-	retone(self.FilterButton.Button, self.FilterButton.Label, if self.ReadyOnly then "Gold" else "Slate", "READY ONLY")
+	retone(self.FilterButton.Button, self.FilterButton.Label, if self.HideProtected then "Gold" else "Slate", "HIDE PROTECTED")
+
+	-- Quick select chips: "COMMON ×11" when off; lit as "COMMON 4/11" (selected / safe) when some are picked.
+	if hasRecipient then
+		local counts = FodderSelectRules.Counts(self:QuickPool(), self.Donors, heroes)
+		for bucket, item in self.QuickButtons do
+			local count = counts[bucket]
+			local name = string.upper(FodderSelectRules.BucketNames[bucket])
+			if count.Selected > 0 then
+				retone(item.Button, item.Label, "Gold", string.format("%s %d/%d", name, count.Selected, math.max(count.Total, count.Selected)))
+			else
+				retone(item.Button, item.Label, "Slate", string.format("%s ×%d", name, count.Total))
+				if count.Total == 0 then item.Label.TextColor3 = TEXT.Muted end
+			end
+		end
+	end
 
 	-- 3. Right column: material hero cards
 	local heroList = {}
+	local hiddenCount = 0
 	local heroPower: { [string]: number } = {}
 	local materialHeroes = if hasRecipient then heroes else {}
 	for _, h in pairs(materialHeroes) do
@@ -1579,9 +1746,11 @@ function Synth.Render(self: any)
 			continue
 		end
 		heroPower[h.UUID] = powerOf(profile, h, mult)
-		if self.ReadyOnly then
-			local eligible = checkDonorEligibility(h, self.Recipient)
-			if not eligible then
+		if self.HideProtected then
+			-- Locked heroes stay visible so their lock can be undone from the card.
+			local eligible, _, tag = checkDonorEligibility(h, self.Recipient)
+			if not eligible and tag ~= "Locked" then
+				hiddenCount += 1
 				continue
 			end
 		end
@@ -1609,7 +1778,9 @@ function Synth.Render(self: any)
 	end
 
 	self.EmptyLabel.Visible = hasRecipient and #heroList == 0
-	self.EmptyLabel.Text = if self.ReadyOnly then "No ready heroes. Bench, unassign or unlock some." else "No spare heroes yet."
+	self.EmptyLabel.Text = if self.HideProtected and hiddenCount > 0
+		then string.format("%d protected hero%s hidden (squad, facility or recovering). Tap HIDE PROTECTED to show them.", hiddenCount, if hiddenCount == 1 then "" else "es")
+		else "No spare heroes yet."
 
 	local seen: { [string]: boolean } = {}
 	for order, hero in ipairs(heroList) do
@@ -1633,8 +1804,20 @@ function Synth.Render(self: any)
 		entry.Ring.Color = rarity
 		entry.ArchRendered = setArchetype(entry.Arch, entry.ArchRendered, hero.Archetype)
 
-		-- "EQUIPPED" indicator at the bottom of the hero card just below the power level
+		-- Squad indicator at the bottom of the hero card, with the slot number (same as the picker's ribbon)
 		entry.EquippedPill.Visible = inSquad
+		if inSquad then
+			local _, slot = HeroPickerFilter.Classify(profile and profile.Heroes and profile.Heroes[hero.UUID] or hero, profile)
+			entry.EquippedLabel.Text = if slot then string.format("SQUAD %d", slot) else "IN SQUAD"
+		end
+
+		-- Lock toggle: gold padlock when locked, dimmed when not; unique heroes are always protected.
+		local isLocked = hero.Locked == true or hero.Favorite == true or hero.Favorited == true
+		local unique = hero.TemplateId == "hero_archon" or hero.Unique or hero.IsUnique or hero.Protected
+		entry.Lock.Visible = not unique
+		entry.Lock.Interactable = not self.Busy and not self.Picker.Visible and not self.LockBusy[hero.UUID]
+		entry.LockDim.Visible = not isLocked
+		entry.LockRing.Color = if isLocked then TEXT.Gold else INK
 
 		-- Status chip badge at the top
 		local chipText, chipColor = "", TEXT.Parchment
@@ -1679,7 +1862,8 @@ function Synth.Render(self: any)
 			entry.Rail.Transparency = 0.6
 		else
 			local canUse = eligible and not inSquad and not isRecipient
-			entry.Card.Interactable = materialEnabled and canUse
+			-- A locked card stays pressable: its padlock must be reachable, and a tap says how to unlock it.
+			entry.Card.Interactable = materialEnabled and (canUse or isLocked)
 			entry.Shade.Visible = not materialEnabled or isRecipient or inSquad or not eligible
 			entry.Rail.Color = if canUse then Color3.fromRGB(200, 160, 96) else Color3.fromRGB(51, 65, 85)
 			entry.Rail.Thickness = 1.4
