@@ -33,6 +33,7 @@ export type Boss = {
 	Signatures: { Attack },
 	Enrage: Attack,
 	Adds: { Count: number, Template: string }?, -- Broodmother spiderlings on enrage (enemy id)
+	Potion: string, -- PotionConfig id this boss drops to every qualifier
 }
 
 local Config = {}
@@ -56,14 +57,18 @@ Config.PunishSeconds = 4
 Config.PunishDamageTaken = 1.25
 
 -- Rewards
-Config.MaxGems = 2000
+Config.MaxGems = 3000
 Config.MinShareCurve = 0.10 -- every qualifier gets at least this fraction
 Config.ShareExponent = 0.6
 Config.QualifyFractionOfMaxHP = 0.005
 Config.QualifyTopN = 10
-Config.GoldPerGem = 25
-Config.KillUrnTopN = 3
-Config.KillHeartChance = 0.10
+Config.GoldPerGem = 35
+-- Potions (RaidRules.Potions), on top of the Gems and Gold: every qualifier gets the boss's own potion
+-- (Boss.Potion), one more of it on a kill, and the top PotionTopN damagers on a kill also get TopPotion.
+Config.PotionsPerQualifier = 1
+Config.PotionsOnKill = 1
+Config.PotionTopN = 3
+Config.TopPotion = "LuckPotion"
 
 -- World
 -- The raid arena is its own location, not a tower floor. It borrows the tower's room transport (room-local
@@ -83,7 +88,7 @@ Config.LeaveCooldown = 2
 -- Bosses. Rotation order is this list's order (RaidRules.BossFor).
 Config.Bosses = table.freeze({
 	table.freeze({
-		Id = "HOLLOW_KING", DisplayName = "Vorthak", Title = "the Hollow King", Model = "HollowKing", Root = "Hips",
+		Id = "HOLLOW_KING", DisplayName = "Vorthak", Title = "the Hollow King", Model = "HollowKing", Root = "Hips", Potion = "GoldPotion",
 		Accent = Color3.fromRGB(255, 46, 58),
 		Arena = { Floor = Color3.fromRGB(34, 30, 38), Trim = Color3.fromRGB(150, 110, 52), Fog = Color3.fromRGB(70, 12, 18) },
 		Height = 34, HitRadius = 7, MoveSpeed = 10, AttackInterval = 2.4,
@@ -95,7 +100,7 @@ Config.Bosses = table.freeze({
 		Enrage = { Id = "CRIMSON_EXECUTION", DisplayName = "Crimson Execution", Shape = "ARC", Radius = 20, Windup = 1.6, DamageMult = 3.5, ArcDegrees = 270, Signature = true },
 	}),
 	table.freeze({
-		Id = "THOUSAND_EYED", DisplayName = "Ozrith", Title = "the Thousand-Eyed", Model = "ThousandEyed", Root = "Body",
+		Id = "THOUSAND_EYED", DisplayName = "Ozrith", Title = "the Thousand-Eyed", Model = "ThousandEyed", Root = "Body", Potion = "LuckPotion",
 		Accent = Color3.fromRGB(186, 96, 255),
 		Arena = { Floor = Color3.fromRGB(28, 22, 40), Trim = Color3.fromRGB(60, 200, 180), Fog = Color3.fromRGB(40, 16, 70) },
 		Height = 27, HitRadius = 8, HoverHeight = 4, MoveSpeed = 8, AttackInterval = 2.0,
@@ -107,7 +112,7 @@ Config.Bosses = table.freeze({
 		Enrage = { Id = "UNBLINKING_RAY", DisplayName = "Unblinking Ray", Shape = "PROJECTILE", Radius = 60, Windup = 1.4, DamageMult = 4, Signature = true },
 	}),
 	table.freeze({
-		Id = "BROODMOTHER", DisplayName = "Xal'Zhara", Title = "the Rift Broodmother", Model = "Broodmother", Root = "Thorax",
+		Id = "BROODMOTHER", DisplayName = "Xal'Zhara", Title = "the Rift Broodmother", Model = "Broodmother", Root = "Thorax", Potion = "XpPotion",
 		Accent = Color3.fromRGB(126, 255, 74),
 		Arena = { Floor = Color3.fromRGB(26, 32, 24), Trim = Color3.fromRGB(184, 192, 152), Fog = Color3.fromRGB(24, 50, 18) },
 		Height = 20, HitRadius = 10, MoveSpeed = 12, AttackInterval = 1.8,
@@ -120,7 +125,7 @@ Config.Bosses = table.freeze({
 		Adds = { Count = 6, Template = "mob_moss_crawler" }, -- FirstBiomeCombat enemy id
 	}),
 	table.freeze({
-		Id = "SHARDBOUND", DisplayName = "Aurelith", Title = "the Shardbound Colossus", Model = "Shardbound", Root = "Pelvis",
+		Id = "SHARDBOUND", DisplayName = "Aurelith", Title = "the Shardbound Colossus", Model = "Shardbound", Root = "Pelvis", Potion = "GemPotion",
 		Accent = Color3.fromRGB(84, 226, 255),
 		Arena = { Floor = Color3.fromRGB(30, 36, 46), Trim = Color3.fromRGB(222, 180, 86), Fog = Color3.fromRGB(18, 52, 70) },
 		Height = 30, HitRadius = 9, MoveSpeed = 9, AttackInterval = 2.6,

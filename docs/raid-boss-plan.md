@@ -4,7 +4,8 @@ Status: **implemented** on `feat/raid-boss-system` (2026-11-08), pending a Studi
 
 **Changes from the original plan, made while building it:**
 - The portal sits on the centre island at hub-local `(100, −160)`, east of the Reflecting Pool, facing diagonally toward the island centre (moved there from the north band on 2026-11-08). §6 below still describes the original north-band slot.
-- **No relic extras on a kill.** Urns and Hearts pay Gems, which would break the 2,000 Gem cap, so they were dropped. Rewards are Gems and Gold only.
+- **No relic extras on a kill.** Urns and Hearts pay Gems, which would break the Gem cap, so they were dropped.
+- **Rewards buffed and potions added (2026-12-09):** the cap is now **3,000 Gems** (`MaxGems`) and Gold is `Gems × 35` (was 2,000 and × 25). Qualifiers also get the boss's own potion (1, or 2 on a kill) and the top 3 on a kill a Luck Potion (`RaidRules.Potions`, GDD §5.6). At 3,000 per raid the best raider makes at most 6,000 Gems an hour, still inside the 2,900–12,700 farming target. The figures in §5 below are the original 2,000-cap plan.
 - Raid bosses reuse the tower combat runtime: they are entries in `FirstBiomeCombat` (`raid_hollow_king`, …) with kits built from `RaidConfig`. Until the Blender meshes are uploaded, they render with a matching colossus rig (`RAID_LOOK`), so `RaidBossRigs` (§11) waits for step 7.
 - Multi-target signatures (`Count`) fire at one target for now, because `AttackTimeline` has one target per action.
 - The whistle chip strip under the leaderboard was not built. Q/E still work from the keyboard, but touch players have no whistles inside the raid.

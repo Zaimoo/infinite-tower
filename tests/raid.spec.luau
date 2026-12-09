@@ -1,6 +1,8 @@
 -- Raid boss rules (docs/raid-boss-plan.md). Bundled by run.ps1; `nodes` and `require` come from the shim.
 local Config = require(nodes["ReplicatedStorage.Shared.Config.RaidConfig"])
 local Rules = require(nodes["ReplicatedStorage.Shared.Util.RaidRules"])
+local PotionConfig = require(nodes["ReplicatedStorage.Shared.Config.PotionConfig"])
+local RewardRules = require(nodes["ReplicatedStorage.Shared.Util.RewardRules"])
 local passed = 0
 local function test(name: string, fn: () -> ())
 	fn()
@@ -51,22 +53,22 @@ test("Ranking sorts by damage, then by who got there first", function()
 	assert(ranked[1].UserId == 2 and ranked[2].UserId == 3 and ranked[3].UserId == 1)
 end)
 
-test("Rewards rise with damage, top out at exactly 2,000 Gems on a kill, and match the plan table", function()
+test("Rewards rise with damage, top out at exactly 3,000 Gems on a kill, and match the plan table", function()
 	local maxHP = 1e6
 	local top = Rules.Reward(1000, 1000, 1, maxHP, 1)
-	assert(top.Gems == 2000 and Config.MaxGems == 2000)
-	assert(Rules.Reward(500, 1000, 2, maxHP, 1).Gems == 1388)
-	assert(Rules.Reward(250, 1000, 3, maxHP, 1).Gems == 983)
-	assert(Rules.Reward(50, 1000, 4, maxHP, 1).Gems == 498)
-	assert(Rules.Reward(1000, 1000, 1, maxHP, 0.6).Gems == 1600)
+	assert(top.Gems == 3000 and Config.MaxGems == 3000)
+	assert(Rules.Reward(500, 1000, 2, maxHP, 1).Gems == 2081)
+	assert(Rules.Reward(250, 1000, 3, maxHP, 1).Gems == 1475)
+	assert(Rules.Reward(50, 1000, 4, maxHP, 1).Gems == 747)
+	assert(Rules.Reward(1000, 1000, 1, maxHP, 0.6).Gems == 2400)
 	local last = -1
 	for d = 1, 1000, 7 do
 		local g = Rules.Reward(d, 1000, 1, maxHP, 1).Gems
-		assert(g >= last and g <= 2000, "Rewards must be monotonic and capped")
+		assert(g >= last and g <= 3000, "Rewards must be monotonic and capped")
 		last = g
 	end
 	-- the cap holds even for bad inputs
-	assert(Rules.Reward(5000, 1000, 1, maxHP, 3).Gems == 2000)
+	assert(Rules.Reward(5000, 1000, 1, maxHP, 3).Gems == 3000)
 end)
 
 test("Only qualifiers are paid; every qualifier gets the participation floor", function()
@@ -75,15 +77,42 @@ test("Only qualifiers are paid; every qualifier gets the participation floor", f
 	local tiny = Rules.Reward(1, 1e6, 11, maxHP, 1)
 	assert(not tiny.Qualified and tiny.Gems == 0, "rank 11 below 0.5% of max HP")
 	local topTen = Rules.Reward(1, 1e6, 10, maxHP, 1)
-	assert(topTen.Qualified and topTen.Gems >= 200)
+	assert(topTen.Qualified and topTen.Gems >= 300)
 	assert(Rules.Reward(5000, 1e6, 40, maxHP, 1).Qualified, "0.5% of max HP qualifies at any rank")
-	assert(Rules.Reward(1, 1e6, 10, maxHP, 0).Gems >= 100)
+	assert(Rules.Reward(1, 1e6, 10, maxHP, 0).Gems >= 150)
 end)
 
 test("Gold follows Gems and floor scaling", function()
 	local r = Rules.Reward(1000, 1000, 1, 1e6, 1, Rules.FloorScale(21))
-	assert(r.Gold == math.round(2000 * Config.GoldPerGem * 2))
+	assert(r.Gold == math.round(3000 * Config.GoldPerGem * 2) and r.Gold == 210000)
 	assert(Rules.FloorScale(1) == 1 and Rules.FloorScale(99) == Rules.FloorScale(50))
+end)
+
+test("Every raid boss drops its own real potion, and the bonus potion is real", function()
+	local seen = {}
+	for _, boss in Config.Bosses do
+		assert(PotionConfig.Potions[boss.Potion], boss.Id .. " drops an unknown potion " .. tostring(boss.Potion))
+		assert(not seen[boss.Potion], "each boss drops a different potion")
+		seen[boss.Potion] = true
+	end
+	assert(PotionConfig.Potions[Config.TopPotion], "TopPotion is a real potion")
+end)
+
+test("Potions: none for non-qualifiers, the boss's potion for qualifiers, more on a kill and for the top damagers", function()
+	local king = assert(Config.Get("HOLLOW_KING"))
+	local eyed = assert(Config.Get("THOUSAND_EYED"))
+	assert(next(Rules.Potions(king, 1, false, true)) == nil, "no potions without qualifying")
+	local timeout = Rules.Potions(king, 1, true, false)
+	assert(timeout.GoldPotion == Config.PotionsPerQualifier and timeout[Config.TopPotion] == nil, "a timeout pays only the boss potion, even to #1")
+	local killMid = Rules.Potions(king, Config.PotionTopN + 1, true, true)
+	assert(killMid.GoldPotion == Config.PotionsPerQualifier + Config.PotionsOnKill and killMid[Config.TopPotion] == nil)
+	local killTop = Rules.Potions(king, 1, true, true)
+	assert(killTop.GoldPotion == 2 and killTop.LuckPotion == 1, "the top 3 on a kill also get a Luck Potion")
+	assert(Rules.Potions(king, Config.PotionTopN, true, true).LuckPotion == 1)
+	local eyedTop = Rules.Potions(eyed, 1, true, true)
+	assert(eyedTop.LuckPotion == 3, "the bonus stacks with a boss that drops the same potion")
+	-- RewardRules reads the same shape
+	assert(RewardRules.Describe({ Potions = killTop }) == "+2 Gold Potions · +1 Luck Potion")
 end)
 
 test("The leaderboard buffer round-trips and rejects bad lengths", function()
