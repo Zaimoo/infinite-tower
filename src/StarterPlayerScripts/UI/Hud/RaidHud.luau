@@ -4,7 +4,7 @@
 --   Leaderboard  replaces the Right Rail inside the raid arena: rank, name, damage, share bar; your row is
 --                highlighted, and pinned under a divider when you are outside the top rows.
 --   LeaveButton  bottom centre, just above the Squad Status card (HudApp passes the drawer's top).
---   ResultsCard  centred card when the raid ends: rank, damage, share, Gems and Gold, return countdown.
+--   ResultsCard  centred card when the raid ends: rank, damage, share, Gems, Gold and potions, return countdown.
 --   HubChip      bottom right above the event badge while the Raid Portal is open, outside the arena.
 -- Phase and timers come from ReplicatedStorage attributes (RaidService); the board, roster and result
 -- come from RaidRemotes. The server stays authoritative: this only draws what it sends.
@@ -17,6 +17,7 @@ local React = require(ReplicatedStorage:WaitForChild("Packages"):WaitForChild("R
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local RaidConfig = require(Shared:WaitForChild("Config"):WaitForChild("RaidConfig"))
 local RaidRules = require(Shared:WaitForChild("Util"):WaitForChild("RaidRules"))
+local RewardRules = require(Shared:WaitForChild("Util"):WaitForChild("RewardRules"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Store = require(script.Parent:WaitForChild("Store"))
 local Components = require(script.Parent:WaitForChild("Components"))
@@ -306,7 +307,10 @@ function RaidHud.ResultsCard(props: { Blocked: boolean })
 		Reward = title({ LayoutOrder = 5, Size = UDim2.new(1, 0, 0, 26), TextSize = 20, TextXAlignment = Enum.TextXAlignment.Center,
 			Text = if r.Qualified then string.format("+%d Gems   +%s Gold", r.Gems, RaidRules.Abbrev(r.Gold)) else "Deal more damage to earn rewards",
 			TextColor3 = if r.Qualified then G.Text else G.Danger }),
-		Return = Components.GlassText({ LayoutOrder = 6, Size = UDim2.new(1, 0, 0, 14), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 11,
+		Potions = if r.Qualified and type(r.Potions) == "table" and next(r.Potions) then Components.GlassText({ LayoutOrder = 6,
+			Size = UDim2.new(1, 0, 0, 16), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 13, TextWrapped = true, TextTruncate = Enum.TextTruncate.None,
+			AutomaticSize = Enum.AutomaticSize.Y, Text = RewardRules.Describe({ Potions = r.Potions }), TextColor3 = boss.Accent:Lerp(Color3.new(1, 1, 1), 0.4) }) else nil,
+		Return = Components.GlassText({ LayoutOrder = 7, Size = UDim2.new(1, 0, 0, 14), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 11,
 			TextTransparency = G.MutedTransparency,
 			Text = if raid.InRaid then "Returning to the Commons in " .. math.max(0, math.ceil((r.ReturnAt or 0) - raid.Now)) .. "..." else "Rewards added to your Fortress" }),
 	}

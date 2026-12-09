@@ -5,7 +5,7 @@
 --   RaidPhase "CALM" | "WARNING" | "ACTIVE" | "RESULTS", RaidBossId, RaidStartsAt, RaidEndsAt (server time),
 --   RaidNumber (reward idempotency key).
 -- Damage is recorded by CombatSimulation (hero impacts on the raid boss, overkill excluded) and paid at the
--- end by damage share, capped at RaidConfig.MaxGems.
+-- end by damage share, capped at RaidConfig.MaxGems, plus the boss's potions (RaidRules.Potions).
 -- Studio: workspace attribute RaidForce = "<BossId>" starts that boss's warning now; RaidFast = true shortens
 -- every timer (RaidConfig.Fast).
 local Players = game:GetService("Players")
@@ -16,6 +16,8 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config.RaidConfig)
 local Rules = require(Shared.Util.RaidRules)
+local PotionRules = require(Shared.Util.PotionRules)
+local RewardRules = require(Shared.Util.RewardRules)
 local HubLayout = require(Shared.Config.HubLayout)
 local StatBalance = require(Shared.Config.StatBalance)
 local Combat = require(Shared.Config.FirstBiomeCombat)
@@ -344,16 +346,22 @@ local function payout()
 		if killed and reward.Qualified then raid.Kills += 1 end
 		profile.Currencies.Gems += gems
 		profile.Currencies.Gold += reward.Gold
+		-- Potions go to the Backpack; past PotionConfig.MaxOwned they are dropped, so report what landed.
+		local potions: { [string]: number } = {}
+		for id, count in Rules.Potions(boss, rank, reward.Qualified, killed) do
+			local added = PotionRules.Add(profile, id, count)
+			if added > 0 then potions[id] = added end
+		end
 		if reward.Qualified and dm.AddPassXp then dm.AddPassXp(player, "Raid") end -- Battle Pass XP (GDD §4.9)
 		dm.SyncProfile(player)
 		if dm.SaveProfile then task.spawn(dm.SaveProfile, player) end
 		ResultRemote:FireClient(player, {
 			RaidNumber = raidNumber, BossId = boss.Id, Killed = killed, Rank = if reward.Qualified then rank else 0,
 			Participants = #ranked, Damage = part.Damage, Share = if maxDamage > 0 then part.Damage / maxDamage else 0,
-			Gems = gems, Gold = reward.Gold, Qualified = reward.Qualified, ReturnAt = now() + timings.Results,
+			Gems = gems, Gold = reward.Gold, Potions = potions, Qualified = reward.Qualified, ReturnAt = now() + timings.Results,
 		})
 		if reward.Qualified then
-			dm.SendToast(player, `Raid {if killed then "won" else "over"} · #{rank}|+{gems} Gems · +{reward.Gold} Gold`, "SUCCESS")
+			dm.SendToast(player, `Raid {if killed then "won" else "over"} · #{rank}|{RewardRules.Describe({ Gems = gems, Gold = reward.Gold, Potions = potions })}`, "SUCCESS")
 		end
 	end
 end

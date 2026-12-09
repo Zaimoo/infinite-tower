@@ -2,6 +2,7 @@
 -- Pure raid rules (docs/raid-boss-plan.md §2, §4, §5): schedule, boss rotation, HP budget,
 -- leaderboard ranking and the damage reward curve. No Roblox services, so the specs can run it.
 local Config = require(script.Parent.Parent.Config.RaidConfig)
+local PotionConfig = require(script.Parent.Parent.Config.PotionConfig)
 
 local Rules = {}
 
@@ -97,6 +98,20 @@ function Rules.Reward(damage: number, maxDamage: number, rank: number, maxHP: nu
 	local gems = math.clamp(math.round(Config.MaxGems * kill * curve), 0, Config.MaxGems)
 	local gold = math.round(gems * Config.GoldPerGem * (floorScale or 1))
 	return { Gems = gems, Gold = gold, Share = share, Qualified = true }
+end
+
+-- Potions for one participant, as { [potionId] = count } (RewardRules.Grant/Describe read the same shape).
+-- Only qualifiers get any: the boss's own potion, one more of it on a kill, and TopPotion for the top
+-- PotionTopN damagers, kill or not. Unknown ids are skipped, so a config typo never pays a ghost potion.
+function Rules.Potions(boss: Config.Boss, rank: number, qualified: boolean, killed: boolean): { [string]: number }
+	local potions: { [string]: number } = {}
+	if not qualified then return potions end
+	local function add(id: string, count: number)
+		if count > 0 and PotionConfig.Potions[id] then potions[id] = (potions[id] or 0) + count end
+	end
+	add(boss.Potion, Config.PotionsPerQualifier + (if killed then Config.PotionsOnKill else 0))
+	if rank >= 1 and rank <= Config.PotionTopN then add(Config.TopPotion, 1) end
+	return potions
 end
 
 -- Gold floor scaling matches relic Gold (1 + 0.05 per floor above 1).
