@@ -1,12 +1,13 @@
 --!strict
 -- ReplicatedStorage/Shared/Util/TowerCameraMath.luau
--- Pure math for the two dynamic tower cameras. Plain numbers in and out, so the CLI test suite can
--- run it with no DataModel. Both cameras only react to what is happening; there are no scripted
--- shots (no intro cranes, idle sway, drift or dutch angles).
+-- Pure math for the two tower cameras. Plain numbers in and out, so the CLI test suite can run it
+-- with no DataModel. The navigation cam only reacts to play (no scripted shots); the squad command
+-- cam is semi-cinematic.
 --   * Navigation cam (TowerNavigationCamera): the Master walking a floor. Opens the lens and backs
 --     off with speed and with nearby enemies, and kicks briefly when the Master is hit.
 --   * Squad command cam (SquadCommandCamera): the bird's-eye view while the squad fights. Fits the
---     squad's spread, leans toward the threat and drops to a wider angle in a fight.
+--     squad's spread, leans toward the threat and drops to a wider angle in a fight, cranes in on
+--     entry, drifts in a slow orbit when the player stops steering and banks on sideways pans.
 
 local TowerCameraMath = {}
 
@@ -23,6 +24,15 @@ function TowerCameraMath.SmoothStep(x: number, lo: number, hi: number): number
 	end
 	local t = math.clamp((x - lo) / (hi - lo), 0, 1)
 	return t * t * (3 - 2 * t)
+end
+
+-- 1 at the start of an intro, easing to 0 at `duration`: the share of the establishing shot left.
+function TowerCameraMath.IntroRemaining(elapsed: number, duration: number): number
+	if duration <= 0 then
+		return 0
+	end
+	local t = math.clamp(elapsed / duration, 0, 1)
+	return (1 - t) ^ 3
 end
 
 -- ===== Navigation cam ========================================================
@@ -85,6 +95,8 @@ end
 
 TowerCameraMath.SQUAD_ZOOM_MIN = 10
 TowerCameraMath.SQUAD_ZOOM_MAX = 36
+TowerCameraMath.SQUAD_INTRO_DURATION = 1.5
+TowerCameraMath.SQUAD_IDLE_BEFORE_DRIFT = 2.5 -- seconds of no manual input before the slow drift fades in
 TowerCameraMath.SQUAD_THREAT_REACH = { Near = 45, Far = 70 }
 TowerCameraMath.SQUAD_MAX_SHIFT = 14 -- studs the framing may lean toward the threat
 
@@ -129,6 +141,28 @@ end
 function TowerCameraMath.SquadOffset(distance: number, fight: number): (number, number)
 	local f = math.clamp(fight, 0, 1)
 	return distance * (0.65 + 0.13 * f), distance * (0.72 - 0.14 * f)
+end
+
+-- Slow orbit drift in radians, fading in after `idleSeconds` without manual input.
+function TowerCameraMath.SquadDrift(idleSeconds: number, time: number): number
+	local ramp = TowerCameraMath.SmoothStep(
+		idleSeconds,
+		TowerCameraMath.SQUAD_IDLE_BEFORE_DRIFT,
+		TowerCameraMath.SQUAD_IDLE_BEFORE_DRIFT + 2.5
+	)
+	return ramp * 0.12 * math.sin(time * 0.4)
+end
+
+-- Banking roll radians from the focus' sideways speed (studs/s along the camera's right).
+function TowerCameraMath.SquadRoll(lateralSpeed: number): number
+	return math.clamp(lateralSpeed / 20, -1, 1) * math.rad(1.6)
+end
+
+-- Establishing crane on entering the view: (azimuthRadians, distanceMultiplier, fovDegrees) for
+-- `remaining` from IntroRemaining; neutral (0, 1, 0) at remaining = 0.
+function TowerCameraMath.SquadIntro(remaining: number): (number, number, number)
+	local r = math.clamp(remaining, 0, 1)
+	return math.rad(55) * r, 1 + 0.75 * r, -8 * r
 end
 
 return TowerCameraMath
