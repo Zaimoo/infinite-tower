@@ -63,6 +63,7 @@ local HeroTargeting=require(script.Parent.HeroTargeting)
 local HeroSkillEffects=require(script.Parent.HeroSkillEffects)
 local SquadMovement=require(script.Parent.SquadMovement)
 local HeroCombatMovement=require(script.Parent.HeroCombatMovement)
+local StuckWatchdog=require(script.Parent.StuckWatchdog)
 local HeroImpacts=HeroImpactQueue.new()
 local TowerProgress=require(Shared.Util.TowerProgress)
 local TowerRoomBuilder=require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("TowerRoomBuilder"))
@@ -3005,6 +3006,31 @@ local function stepHeroAuras(simHero: SimHero, now: number)
 	end
 end
 
+-- A walking hero that has made no progress for several seconds is moved back beside its Master (or its assigned
+-- squad's regroup point) with a dust burst on the client. Never during a boss fight (StuckWatchdog).
+local function unstickHero(simHero: SimHero, outcome: any, routeLag: number?, feetAnchor: Vector3, now: number, isPacified: boolean)
+	local hero = simHero :: any
+	if not StuckWatchdog.ShouldUnstick({
+		Now = now,
+		NoProgressSeconds = outcome and outcome.NoProgressSeconds,
+		Status = outcome and outcome.Status,
+		RouteLag = routeLag,
+		LastUnstickAt = hero.LastUnstickAt,
+		Busy = isPacified or simHero.State == "COMA" or (BossFights ~= nil and BossFights.Fights[simHero.Owner] ~= nil),
+	}) then
+		return
+	end
+	hero.LastUnstickAt = now
+	local from = simHero.Position
+	simHero.Position = HeroNavigation.PlaceNear(feetAnchor + Vector3.new(0, 3, 0), getFormationOffset(simHero.SlotIndex))
+	HeroNavigation.Clear(simHero)
+	Tower.BroadcastAt(CombatVFXRemote, simHero, "HERO_UNSTICK", simHero.Position, simHero.NetId)
+	if RunService:IsStudio() then
+		print(("[StuckWatchdog] %s moved %.1f studs (status %s, lag %.1f)"):format(simHero.DisplayName or "hero",
+			(simHero.Position - from).Magnitude, tostring(outcome and outcome.Status), routeLag or 0))
+	end
+end
+
 local function stepHeroSimulation(simHero: SimHero, dt: number, now: number)
 	local movementHero: any = simHero
 	-- Halcyon's The Last Lighthouse: the barrier's rest heals the squad once it ends (even mid-cast or in a duel).
@@ -3224,6 +3250,7 @@ local function stepHeroSimulation(simHero: SimHero, dt: number, now: number)
 			if distToTerminal > .5 then
 				local outcome = HeroNavigation.Step(simHero, plan.Goal, plan.FollowSpeed * dt, now, dt)
 				movementHero.NavigationStatus = outcome.Status
+				unstickHero(simHero, outcome, plan.RouteLag, masterPos, now, isPacified)
 			else
 				HeroNavigation.Pause(simHero)
 			end
@@ -3244,6 +3271,7 @@ local function stepHeroSimulation(simHero: SimHero, dt: number, now: number)
 			if distToGoal > .5 then
 				local outcome = HeroNavigation.Step(simHero, plan.Goal, plan.FollowSpeed * dt, now, dt)
 				movementHero.NavigationStatus = outcome.Status
+				unstickHero(simHero, outcome, plan.RouteLag, regroupAnchor, now, isPacified)
 			else
 				HeroNavigation.Pause(simHero)
 			end

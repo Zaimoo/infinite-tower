@@ -6,8 +6,15 @@ local function point(x: number,y: number,z: number): Point return {X=x,Y=y,Z=z} 
 function Graph.Distance(a: Point,b: Point): number
 	return math.sqrt((a.X-b.X)^2+(a.Y-b.Y)^2+(a.Z-b.Z)^2)
 end
+-- How far (in height) a point may sit from a terrace, connector deck or landing pad and still be on it. Built floors
+-- are exact; on a DirectTerrain floor the actor walks on sculpted ground that rises and dips around the authored
+-- heights, and a strict test made its location flicker between terrace and connector on every bump (each flicker
+-- threw its path away).
+Graph.BUILT_TOLERANCE={Flat=.25,Connector=2,Landing=.25}
+Graph.TERRAIN_TOLERANCE={Flat=2.5,Connector=3.5,Landing=2.5}
 function Graph.new(layout: any): any
-	local g: any={Platforms=table.clone(layout.Platforms),Links=table.clone(layout.Links),Edges={},LinkById={}}
+	local g: any={Platforms=table.clone(layout.Platforms),Links=table.clone(layout.Links),Edges={},LinkById={},
+		Tolerance=if layout.DirectTerrain==true then Graph.TERRAIN_TOLERANCE else Graph.BUILT_TOLERANCE}
 	for _,link in layout.ReturnLinks or {} do
 		table.insert(g.Links,link)
 		local pad=link.LandingA
@@ -92,13 +99,15 @@ local function nodeLocation(id: string,p: Point): any
 	return {Key="P:"..id,Node=id,Seeds={{Node=id,Point=p,Cost=0}}}
 end
 function Graph.Locate(g: any,p: Point): any
-	local nearest,score,flatNode=nil,math.huge,nil
+	local tolerance=g.Tolerance or Graph.BUILT_TOLERANCE
+	local nearest,score,flatNode,flatGap=nil,math.huge,nil,math.huge
 	for id,v in g.Platforms do
 		local dx=math.max(0,math.abs(p.X-v.X)-v.Width/2)
 		local dz=math.max(0,math.abs(p.Z-v.Z)-v.Depth/2)
 		local d=dx*dx+dz*dz+(p.Y-v.Y)^2
 		if d<score or (d==score and (not nearest or id<nearest)) then nearest,score=id,d end
-		if not flatNode and dx==0 and dz==0 and math.abs(p.Y-v.Y)<.25 then flatNode=id end
+		local gap=math.abs(p.Y-v.Y)
+		if dx==0 and dz==0 and gap<tolerance.Flat and (gap<flatGap or (gap==flatGap and id<(flatNode :: string))) then flatNode,flatGap=id,gap end
 	end
 	local match,best=nil,math.huge
 	local landingNode=nil
@@ -108,7 +117,7 @@ function Graph.Locate(g: any,p: Point): any
 		local t=((p.X-link.AX)*dx+(p.Z-link.AZ)*dz)/length2
 		local cross=math.abs((p.X-link.AX)*dz-(p.Z-link.AZ)*dx)/math.sqrt(length2)
 		local height=link.AY+(link.BY-link.AY)*math.clamp(t,0,1)
-		if t>=0 and t<=1 and cross<=link.Width/2 and math.abs(p.Y-height)<=2 then
+		if t>=0 and t<=1 and cross<=link.Width/2 and math.abs(p.Y-height)<=tolerance.Connector then
 			local d=cross*cross+(p.Y-height)^2
 			if d<best then
 				local a,b=point(link.AX,link.AY,link.AZ),point(link.BX,link.BY,link.BZ)
@@ -125,7 +134,7 @@ function Graph.Locate(g: any,p: Point): any
 				local ll=lx*lx+lz*lz
 				local u=((p.X-pad.AX)*lx+(p.Z-pad.AZ)*lz)/ll
 				local lateral=math.abs((p.X-pad.AX)*lz-(p.Z-pad.AZ)*lx)/math.sqrt(ll)
-				if u>=0 and u<=1 and lateral<=pad.Width/2 and math.abs(p.Y-pad.AY)<.25 then
+				if u>=0 and u<=1 and lateral<=pad.Width/2 and math.abs(p.Y-pad.AY)<tolerance.Landing then
 					landingNode=if name=="LandingA" then link.From else link.To
 					break
 				end

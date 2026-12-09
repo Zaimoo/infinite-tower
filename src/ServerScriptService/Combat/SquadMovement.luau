@@ -17,6 +17,7 @@ SquadMovement.SPRINT_FOLLOW_BUFFER = 1.05
 SquadMovement.SPRINT_VELOCITY_THRESHOLD = 22.0
 SquadMovement.MAX_TRAIL_POINTS = 48
 SquadMovement.TRAIL_SAMPLE_DISTANCE = 2.5
+SquadMovement.TRAIL_STEP_UP = 2.2 -- a rise above this between two trail samples must be walkable (HeroNavigation STEP_UP)
 SquadMovement.TRAIL_SAMPLE_INTERVAL = 0.35
 SquadMovement.TELEPORT_RESET_DISTANCE = 36.0
 SquadMovement.TELEPORT_SPEED_THRESHOLD = 120.0
@@ -455,7 +456,8 @@ function SquadMovement.UpdateMaster(ownerKey: any, input: {
 		local walkable = not teleported and dy <= math.max(3.5, dist * 0.40 + 1.5)
 		if walkable and state.GapPending and (dist > 6.0 or dy > 2.2) then
 			walkable = if input.CanWalk then input.CanWalk(last.Position, supported) else false
-		elseif walkable and input.CanWalk and dist > 12.0 then
+		elseif walkable and input.CanWalk and (dist > 12.0 or supported.Y - last.Position.Y > SquadMovement.TRAIL_STEP_UP) then
+			-- A rise heroes can't step (the Master climbed or jumped onto something) is a gap unless a walk joins it.
 			walkable = input.CanWalk(last.Position, supported)
 		end
 		state.GapPending = false
