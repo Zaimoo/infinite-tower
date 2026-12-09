@@ -32,11 +32,32 @@ test("smoothstep clamps and handles a degenerate range", function()
 	assert(TowerCameraMath.SmoothStep(1, 3, 3) == 0)
 end)
 
-test("no scripted cinematic shots remain", function()
+test("the navigation cam has no scripted shots", function()
 	local m = TowerCameraMath :: any
-	for _, name in { "IntroRemaining", "NavIntro", "SquadIntro", "Sway", "SquadDrift", "SquadRoll" } do
-		assert(m[name] == nil, `{name} should be gone: the cameras only react to play`)
+	for _, name in { "NavIntro", "Sway" } do
+		assert(m[name] == nil, `{name} should be gone: the navigation cam only reacts to play`)
 	end
+end)
+
+test("squad intro starts fully offset and lands exactly neutral", function()
+	assert(TowerCameraMath.IntroRemaining(0, 1.5) == 1)
+	assert(TowerCameraMath.IntroRemaining(1.5, 1.5) == 0)
+	assert(TowerCameraMath.IntroRemaining(9, 1.5) == 0)
+	assert(TowerCameraMath.IntroRemaining(1, 0) == 0, "a zero-length intro must not divide by zero")
+	local prev = 1
+	for i = 1, 15 do
+		local r = TowerCameraMath.IntroRemaining(i * 0.1, 1.5)
+		assert(r <= prev, "the intro must only ever move toward neutral")
+		prev = r
+	end
+	local sAz, sMul, sFov = TowerCameraMath.SquadIntro(0)
+	assert(sAz == 0 and sMul == 1 and sFov == 0, "squad intro must be neutral at 0")
+	local _, squadMul = TowerCameraMath.SquadIntro(1)
+	assert(squadMul > 1, "squad intro must start wide")
+	local _, mulA = TowerCameraMath.SquadIntro(5)
+	assert(mulA == squadMul, "intro inputs above 1 are clamped")
+	local _, mulB = TowerCameraMath.SquadIntro(-3)
+	assert(mulB == 1, "intro inputs below 0 are clamped")
 end)
 
 test("navigation speed ratio is capped and never negative", function()
@@ -126,6 +147,22 @@ test("squad angle drops and widens in a fight and stays above the squad", functi
 	assert(fightV > 0, "the camera must stay above the squad")
 	local overH, overV = TowerCameraMath.SquadOffset(24, 7)
 	assert(overH == fightH and overV == fightV, "fight level is clamped")
+end)
+
+test("squad drift waits for the player to stop steering", function()
+	assert(TowerCameraMath.SquadDrift(0, 12.7) == 0)
+	assert(TowerCameraMath.SquadDrift(TowerCameraMath.SQUAD_IDLE_BEFORE_DRIFT, 12.7) == 0)
+	local early = math.abs(TowerCameraMath.SquadDrift(3.2, 12.7))
+	local settled = math.abs(TowerCameraMath.SquadDrift(30, 12.7))
+	assert(settled >= early)
+	assert(settled <= 0.12 + 1e-9, "drift amplitude is capped")
+end)
+
+test("squad roll is signed, bounded and zero when the shot is still", function()
+	assert(TowerCameraMath.SquadRoll(0) == 0)
+	assert(TowerCameraMath.SquadRoll(8) > 0 and TowerCameraMath.SquadRoll(-8) < 0)
+	assert(near(TowerCameraMath.SquadRoll(1e6), math.rad(1.6)))
+	assert(near(TowerCameraMath.SquadRoll(-1e6), -math.rad(1.6)))
 end)
 
 print(string.format("tower-camera.spec: %d tests passed", passed))
