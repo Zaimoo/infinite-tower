@@ -33,7 +33,8 @@ def _offer_hours(o: Dict, fp: Dict[str, float], cfg: I.ModelConfig, eta: float) 
     gold_min = o.get("IncomeMinutes", 0) * fp["GoldPerMin"]
     xp_hours = o.get("XpPotionMinutes", 0) / 60.0  # +100% combat XP for N min saves N min of the binding XP gate
     if kind == "Gems":
-        return o["Amount"] / gem_pm / 60.0, False
+        # Gem packs with IncomeMinutes grant that many minutes of patrol Gems when it beats Amount (ShopConfig.GrantAmount).
+        return max(o["Amount"], o.get("IncomeMinutes", 0) * fp["GemsPerMin"]) / gem_pm / 60.0, False
     if kind == "Gold":
         return max(o["Amount"], gold_min) / gpm / 60.0, False
     if kind == "LimitedPulls":
@@ -46,7 +47,7 @@ def _offer_hours(o: Dict, fp: Dict[str, float], cfg: I.ModelConfig, eta: float) 
         return gold_min / gpm / 60.0 + xp_hours, False
     if kind == "BattlePass":
         prem = cfg.battle_pass["PremiumTotals"]
-        gold = prem.get("Gold", 0) + prem.get("IncomeMinutes", 0) * fp["GoldPerMin"]
+        gold = prem.get("Gold", 0) + prem.get("IncomeMinutes", 0) * fp["IncomeGoldPerMin"]
         return (prem["Gems"] / gem_pm + gold / gpm + prem["Stones"] / stone_pm) / 60.0 + prem.get("XpPotionMinutes", 0) / 60.0, False
     if kind == "MirrorPulls":
         return o["Amount"] * ASSUMED_HOURS_PER_MIRROR_PULL, True

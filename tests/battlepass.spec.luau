@@ -413,7 +413,7 @@ test("quests: every quest metric has a source", function()
 	end
 end)
 
-test("Robux Gold packs grant minutes of frontier income and never less than their listed amount", function()
+test("Robux Gold and Gem packs grant minutes of frontier patrol income and never less than their listed amount", function()
 	local Income = require(nodes["ReplicatedStorage.Shared.Util.FrontierIncome"])
 	local purse, hoard = ShopConfig.ById("gold_100k"), ShopConfig.ById("gold_1680k")
 	assert(purse and hoard and purse.IncomeMinutes == 10 and hoard.IncomeMinutes == 168)
@@ -421,14 +421,15 @@ test("Robux Gold packs grant minutes of frontier income and never less than thei
 	assert(ShopConfig.GrantAmount(purse, nil) == 100000 and ShopConfig.GrantAmount(purse, 0 / 0) == 100000)
 	local last = 0
 	for floor = 1, 50 do
-		local rate = Income.GoldPerMinute(floor)
-		assert(rate >= last, "frontier income never falls as the Master climbs")
+		local rate = Income.PatrolGoldPerMinute(floor)
+		assert(rate >= last, "frontier patrol income never falls as the Master climbs")
 		last = rate
 	end
 	local late = ShopConfig.GrantAmount(purse, 50)
-	assert(late == Income.Round(10 * Income.GoldPerMinute(50)) and late > 5000000, "a Floor 50 purse is ten minutes of Floor 50 income")
+	assert(late == Income.Round(10 * Income.PatrolGoldPerMinute(50)) and late > 6000000, "a Floor 50 purse is ten minutes of Floor 50 patrol income")
 	assert(ShopConfig.GrantAmount(hoard, 50) > 16 * late, "the bigger packs keep their bonus")
-	assert(ShopConfig.GrantAmount(ShopConfig.ById("gems_15700") :: any, 50) == 15700, "Gem packs never scale")
+	local vault = ShopConfig.ById("gems_15700") :: any
+	assert(ShopConfig.GrantAmount(vault, 0) >= 15700 and ShopConfig.GrantAmount(vault, 50) == Income.Round(109 * Income.PatrolGemsPerMinute(50)), "Gem packs scale too")
 end)
 
 print(string.format("battlepass.spec: %d passed", passed))

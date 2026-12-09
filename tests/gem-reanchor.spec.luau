@@ -25,8 +25,8 @@ end
 test("Off: today's kill Gems, relic payouts, pedestal prices and first-clear Gems",function()
 	assert(Tuning.Default("GemReanchor")==false)
 	local r=Floors.GetKillRewards(10,"REGULAR")
-	assert(r.Gems==1)
-	assert(Floors.GetKillRewards(50,"BOSS").Gems==math.round(50*1.98))
+	assert(r.BaseGems==1 and r.Gems==4) -- round(1.18 x 3)
+	assert(Floors.GetKillRewards(50,"BOSS").Gems==math.round(50*1.98*3))
 	local urn=Relics.Items[Relics.Biomes[2].DropTable[2]]
 	assert(Relics.PayoutOf(urn).Gold==1950 and Relics.PayoutOf(urn).Gems==152)
 	assert(Catalog.GetPedestalCost(seedOf(2,false))==2150 and Catalog.GetPedestalCost(seedOf(7,true))==790000)
@@ -40,7 +40,7 @@ test("On: kill Gems stay at today's rates, so a sent squad earns the same",funct
 	for _,f in {1,10,26,50} do for _,role in {"REGULAR","ELITE","ALPHA","BOSS"} do
 		assert(Floors.GetKillRewards(f,role).Gems==off[f..role],"kill Gems changed at F"..f.." "..role)
 	end end
-	assert(Floors.GetKillRewards(1,"REGULAR").Gems==1 and Floors.GetKillRewards(50,"BOSS").Gems==99)
+	assert(Floors.GetKillRewards(1,"REGULAR").Gems==3 and Floors.GetKillRewards(50,"BOSS").Gems==297)
 end)
 
 test("On: relics pay the re-anchored table; base tiers are unchanged",function()

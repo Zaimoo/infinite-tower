@@ -44,12 +44,13 @@ def frontier_per_minute(floor_id: int, cfg: I.ModelConfig, include_alpha_stones:
 
     reg_gold = luau_round(I.BASE_ROLE_REWARDS["REGULAR"][0] * (I.REWARD_GOLD_PER_FLOOR ** (floor_id - 1)))
     eli_gold = luau_round(I.BASE_ROLE_REWARDS["ELITE"][0] * (I.REWARD_GOLD_PER_FLOOR ** (floor_id - 1)))
-    kill_gold = 30.0 * reg_gold + 3.0 * eli_gold
+    base_kill_gold = 30.0 * reg_gold + 3.0 * eli_gold
+    kill_gold = base_kill_gold * I.KILL_GOLD_MULTIPLIER
 
     # Kill Gems: integer round in live where base >= 1; fractional EV supported in proposed
     def _kill_gem(role: str) -> float:
         base = cfg.kill_gems_by_role[role]
-        scaled = base * (1.0 + cfg.kill_gem_floor_scaling * (floor_id - 1))
+        scaled = base * (1.0 + cfg.kill_gem_floor_scaling * (floor_id - 1)) * I.KILL_GEM_MULTIPLIER
         return float(luau_round(scaled)) if base >= 1.0 else scaled
 
     kill_gems = 30.0 * _kill_gem("REGULAR") + 3.0 * _kill_gem("ELITE")
@@ -79,6 +80,8 @@ def frontier_per_minute(floor_id: int, cfg: I.ModelConfig, include_alpha_stones:
     return {
         "Floor": floor_id,
         "GoldPerMin": kill_gold + relic_gold,
+        # FrontierIncome.GoldPerMinute: kills at their base table Gold. Prices and rewards in minutes of income use it.
+        "IncomeGoldPerMin": base_kill_gold + relic_gold,
         "GemsPerMin": kill_gems + relic_gems,
         "StonesPerMin": stones,
         "CombatXpPerHeroMin": combat_xp_per_hero_min,
@@ -93,7 +96,7 @@ def fortress_tree_node_cost(gold: int, gate: int, minutes, cfg: I.ModelConfig) -
     if not minutes:
         return gold
     base = dataclasses.replace(cfg, biome_relic_payouts=I.BIOME_RELIC_PAYOUTS_LIVE)
-    rate = frontier_per_minute(max(1, gate), base)["GoldPerMin"]
+    rate = frontier_per_minute(max(1, gate), base)["IncomeGoldPerMin"]
     return max(gold, round_significant(minutes * rate))
 
 
@@ -200,7 +203,7 @@ def guard_post_rates(floor_id: int, gp_level: int, worker_rarity: int, worker_st
     formula_rate = (base_gpm * perk_rate + I.GUARD_POST_LABOR_MULT * sum_labor) * (1.0 + I.GUARD_POST_BOSS_TIER_MULT * boss_tier)
 
     if cfg.guard_post_frontier_share_by_level:
-        fp_gpm = frontier_per_minute(max(1, floor_id), cfg)["GoldPerMin"]
+        fp_gpm = frontier_per_minute(max(1, floor_id), cfg)["IncomeGoldPerMin"]
         share = cfg.guard_post_frontier_share_by_level[gp_level]
         rate = max(formula_rate, fp_gpm * share)
     else:

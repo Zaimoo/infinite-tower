@@ -327,6 +327,12 @@ end
 Config.KillGemsByRole = table.freeze({ REGULAR = 1, ELITE = 5, ALPHA = 10, BOSS = 50 })
 Config.KillGemFloorScaling = 0.02
 
+-- Every kill (Regular, Elite, Alpha and Boss, a sent squad's too) pays this many times its table Gold and Gems.
+-- Prices set in minutes of income (FrontierIncome.GoldPerMinute: the Fortress Tree, Guard Post, rewards) read the
+-- base table, so the boost does not raise them; the Robux Store's Gold and Gem packs follow the boosted patrol income.
+Config.KillGoldMultiplier = 3
+Config.KillGemMultiplier = 3
+
 -- Economy Step 9 (E3, EconomyTuning GemReanchor): Gems move from relics to first clears (FirstClearGems) and the
 -- daily quests (BattlePassConfig).
 function Config.GemReanchorOn(): boolean
@@ -342,7 +348,8 @@ function Config.BiomeBossFirstClearGems(tier: number): number
 end
 
 -- Kill Gold grows with RewardPerFloor ^ (floor - 1), kill Gems linearly by KillGemFloorScaling; relic odds and value grow too.
--- `role` is REGULAR, ELITE, ALPHA or BOSS (Biome Boss).
+-- Gold and Gems are what a kill pays (KillGoldMultiplier and KillGemMultiplier applied); BaseGold and BaseGems are the
+-- table values before them. `role` is REGULAR, ELITE, ALPHA or BOSS (Biome Boss).
 function Config.GetKillRewards(floorId: number, role: string): any
 	assert(Config.IsFloorId(floorId), "Invalid reward floor")
 	local drops = assert(Config.RelicDrops[role], "Invalid enemy role")
@@ -355,9 +362,12 @@ function Config.GetKillRewards(floorId: number, role: string): any
 		else math.lerp(drop[2], drop[3], (floorId - RELIC_DROP_STEP) / (Config.FloorCount - RELIC_DROP_STEP))
 	local goldMult, gemMult = Config.RelicFloorMultipliers(floorId)
 	local gems = assert(Config.KillGemsByRole[role], "Invalid enemy role") * (1 + Config.KillGemFloorScaling * (floorId - 1))
+	local gold = base.GoldReward * Config.Scaling.RewardPerFloor ^ (floorId - 1)
 	return {
-		Gold = math.round(base.GoldReward * Config.Scaling.RewardPerFloor ^ (floorId - 1)),
-		Gems = math.round(gems),
+		Gold = math.round(gold * Config.KillGoldMultiplier),
+		Gems = math.round(gems * Config.KillGemMultiplier),
+		BaseGold = math.round(gold),
+		BaseGems = math.round(gems),
 		RelicChance = relicChance,
 		RelicMultiplier = goldMult,
 		GemMultiplier = gemMult,

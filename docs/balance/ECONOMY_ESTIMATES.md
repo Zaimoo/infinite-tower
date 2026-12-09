@@ -8,8 +8,8 @@
 v3 is a review of v2's model and proposed tuning. Five problems were found and fixed:
 
 1. **Calendar days were wrong.** v2 turned overnight Guard Post Gold into generic "progress hours", even though Gold never gated anything. That made Casuals look about 4x faster than they are. A day-by-day persona simulation (`progression.simulate_persona_calendar`) now pays each faucet only into the resource it grants, carries surplus over, and reports the resource that bound each step.
-2. **v2's proposed tuning ran out of content.** Once corrected, v2 put Core at Floor 50 on about D26 and Grinders on about D9 (plan target: D42–55). v3 sets combat XP to `7/20/35/65 x 1.033^(f-1)`, which lands Core on **D48** and Grinders on **D20**.
-3. **Hero XP is the only binding gate.** From Floor 15 up, Core is gated by Hero XP at **6/8** anchors. Gold, Gems and Stones all run in surplus, even with repeat Stone drops cut to 0.3x. Pacing is therefore tuned on XP, and a stronger Rested XP pool (+200% for 30 min per day away, banked to 90 min) is the Casual catch-up lever.
+2. **v2's proposed tuning ran out of content.** Once corrected, v2 put Core at Floor 50 on about D26 and Grinders on about D9 (plan target: D42–55). v3 sets combat XP to `7/20/35/65 x 1.033^(f-1)`, which lands Core on **D47** and Grinders on **D20**.
+3. **Hero XP is the only binding gate.** From Floor 15 up, Core is gated by Hero XP at **8/8** anchors. Gold, Gems and Stones all run in surplus, even with repeat Stone drops cut to 0.3x. Pacing is therefore tuned on XP, and a stronger Rested XP pool (+200% for 30 min per day away, banked to 90 min) is the Casual catch-up lever.
 4. **Difficulty spikes remained.** v2's anchor squads grew 3.0x–11.2x per biome. Refitted anchors grow **5.79x–6.33x** per biome. The plan's `3.5x–5.0x` band and `<= 1.50x` per-floor step cannot both hold while keeping the Floor 5 and Floor 50 squads: the F5→F50 span needs about 5.9x per biome.
 5. **Monetization metrics were inconsistent.** v2 scored GamePasses with a hard-coded `2.5x` and left Gold out of the Pass value. Every offer is now priced on one anchor: Robux per active hour saved at Floor 25, relative to the Vault of Gems. Offers whose hours are assumptions are marked.
 
@@ -21,15 +21,15 @@ v3 is a review of v2's model and proposed tuning. Five problems were found and f
 | **Squad DPS growth per biome** | #1 Difficulty | `3.13x–31.39x` | **`5.79x–6.33x`** | No `F40→F45` 31x cliff; every biome feels the same size |
 | **Weakest hero vs Boss basic hits** | #1 Difficulty | **F10: `0.99`** | **F50: `2.67`** | Recall `[E]` and healing become tactical |
 | **Rift Attunement cap vs on-curve hero** | #1 Balance | `4.3x–19.8x` | **`1.6x–2.7x`** | The reference is one on-curve hero 2 floors ahead and the headroom is `1.13` (combat Step 12), so the cap stays `<= 2.5x` an on-curve hero (`2.60x` at most); the range here is against the permanent-banner squad's average hero |
-| **Core reaches F20 / F30 / F50** | #1 Pacing | D5 / D11 / D100 | **D5 / D13 / D48** | Plan: D5–7 / D14–18 / D42–55 |
+| **Core reaches F20 / F30 / F50** | #1 Pacing | D4 / D11 / D100 | **D4 / D13 / D47** | Plan: D5–7 / D14–18 / D42–55 |
 | **Grinder content runway (F50)** | #1 Retention | D31 | **D20** | Under one 28-day season: needs post-F50 endgame |
-| **Casual reaches F20 / F40** | #1 Retention | D22 / D114 | **D11 / D71** | Plan: D10–14 / D45–55 (F40 still late) |
-| **Mid/endgame Tower Flow Ratio** | #1 Retention | **`80%`** | **`99%`** | Auto-synth (Step 11); Option A shipped in Step 6 |
-| **Overnight return weight (F30 / F50)** | #1 Retention | `23m` / `43m` | **`196m` / `223m`** | Logging back in is worth playing for at every floor |
+| **Casual reaches F20 / F40** | #1 Retention | D17 / D114 | **D11 / D71** | Plan: D10–14 / D45–55 (F40 still late) |
+| **Mid/endgame Tower Flow Ratio** | #1 Retention | **`75%`** | **`99%`** | Auto-synth (Step 11); Option A shipped in Step 6 |
+| **Overnight return weight (F30 / F50)** | #1 Retention | `15m` / `37m` | **`132m` / `175m`** | Logging back in is worth playing for at every floor |
 | **Casual Day-7 calendar hits / season** | #1 Retention | `0` | **`2`** | Non-resetting calendar |
 | **Battle Pass Lv.50 (Grinder / Core / Casual)** | #1 / #2 | Day 16 / Day 25 / Lv.32 | **Day 14 / Day 19 / Lv.44** | 28-day habit |
 | **Call of the Rift Mythical `P90`** | #1 Variance | `3,428` pulls | **`300` pulls** | Tail cut `11.4x` by the 300-pull Wishlist Spark |
-| **Light Payer F50 vs Core** | #2 Fairness | 7 days sooner | **4 days sooner** | Paying is comfort, not a skip (but see §7, limitation 1) |
+| **Light Payer F50 vs Core** | #2 Fairness | 7 days sooner | **3 days sooner** | Paying is comfort, not a skip (but see §7, limitation 1) |
 | **Gilded Anvil `7★` cost** | #2 Whale | `2,072 R$` | **`2,072 R$`** | Option A shipped in economy Step 6 (was `474,747 R$` in the v2 audit); the difference left is the Relic Gold curve |
 | **R$ per Han spark / per Astrea (mean)** | #2 Whale depth | n/a | **`1,075` / `468` R$** | Cheap for a top Mythical: A/B-test the Gem price (§5.4) |
 | **30-day net USD / 10k installs (Base)** | #2 LTV | `$233` | **`$593`** | `$353` of it from the retention assumption alone (§5.3) |
@@ -46,12 +46,12 @@ Most of this weight is Gold, and Gold runs in surplus (§3.2), so the part of a 
 
 | Frontier Floor | Live 8h Offline Gold | Live Return Weight | Proposed 8h Offline Gold | Proposed Return Weight |
 | ---: | ---: | ---: | ---: | ---: |
-| Floor 1 | `10,952` | **6 min** | `61,038` | **117 min** |
-| Floor 10 | `94,868` | **22 min** | `208,269` | **143 min** |
-| Floor 20 | `335,157` | **26 min** | `757,421` | **178 min** |
-| Floor 30 | `831,048` | **23 min** | `2.23M` | **196 min** |
-| Floor 40 | `2.99M` | **25 min** | `7.00M` | **223 min** |
-| Floor 50 | `16.22M` | **43 min** | `17.53M` | **223 min** |
+| Floor 1 | `10,952` | **2 min** | `61,038` | **81 min** |
+| Floor 10 | `94,868` | **9 min** | `208,269` | **91 min** |
+| Floor 20 | `335,157` | **14 min** | `757,421` | **112 min** |
+| Floor 30 | `831,048` | **15 min** | `2.23M` | **132 min** |
+| Floor 40 | `2.99M` | **20 min** | `7.00M` | **161 min** |
+| Floor 50 | `16.22M` | **37 min** | `17.53M` | **175 min** |
 
 ### 1.2 Tower Flow Ratio vs Menu & Anvil Churn
 
@@ -59,11 +59,11 @@ Target: **`TowerFlowRatio >= 75%`**, meaning at least 45 minutes of each hour ar
 
 | Stage | Live Pulls/hr | Live Pit Min/hr | Live Forge Min/hr | Live Flow Ratio | Proposed Pulls/hr | Proposed Flow Ratio |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Floor 10 | 72.4 | 5.7m | 0.0m (0.0h biome) | **90%** | 41.6 | **100%** |
-| Floor 20 | 92.3 | 5.1m | 0.2m (0.0h biome) | **91%** | 48.9 | **100%** |
-| Floor 30 | 132.4 | 5.6m | 0.3m (0.1h biome) | **90%** | 68.4 | **100%** |
-| Floor 40 | 163.3 | 6.9m | 1.1m (0.1h biome) | **87%** | 74.9 | **99%** |
-| Floor 50 | 198.0 | 6.8m | 5.4m (0.7h biome) | **80%** | 80.4 | **99%** |
+| Floor 10 | 127.0 | 10.0m | 0.0m (0.0h biome) | **83%** | 96.2 | **100%** |
+| Floor 20 | 149.5 | 8.2m | 0.2m (0.0h biome) | **86%** | 106.1 | **100%** |
+| Floor 30 | 192.2 | 8.1m | 0.3m (0.1h biome) | **86%** | 128.2 | **100%** |
+| Floor 40 | 225.7 | 9.5m | 1.1m (0.1h biome) | **82%** | 137.3 | **99%** |
+| Floor 50 | 276.0 | 9.5m | 5.4m (0.7h biome) | **75%** | 158.4 | **99%** |
 
 ### 1.3 28-Day Battle Pass Pacing Across Personas
 
@@ -249,17 +249,17 @@ Expected attempts to a first clear, from each persona's Power Ratio and skill mi
 
 | Floor | Live Gold/min | Proposed Gold/min | Live Gems/min (`Pulls/hr`) | Proposed Gems/min (`Pulls/hr`) | Stones/min | Live Combat XP/hero/m | Prop Combat XP/hero/m |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **F1** | `3,391` | `3,391` | `144.4` (`96/hr`) | `83.4` (`56/hr`) | `0.20` | `218` | **`62`** |
-| **F5** | `4,187` | `4,187` | `148.9` (`99/hr`) | `85.2` (`57/hr`) | `0.21` | `218` | **`71`** |
-| **F10** | `6,746` | `6,026` | `167.0` (`111/hr`) | `96.0` (`64/hr`) | `0.24` | `218` | **`83`** |
-| **F15** | `10,689` | `8,732` | `183.3` (`122/hr`) | `103.4` (`69/hr`) | `0.41` | `218` | **`98`** |
-| **F20** | `19,684` | `13,260` | `212.9` (`142/hr`) | `112.9` (`75/hr`) | `0.45` | `218` | **`115`** |
-| **F25** | `38,559` | `20,608` | `241.7` (`161/hr`) | `119.4` (`80/hr`) | `0.49` | `218` | **`136`** |
-| **F30** | `54,852` | `32,298` | `305.5` (`204/hr`) | `157.8` (`105/hr`) | `1.39` | `218` | **`160`** |
-| **F35** | `99,990` | `50,981` | `338.6` (`226/hr`) | `164.9` (`110/hr`) | `1.63` | `218` | **`188`** |
-| **F40** | `186,566` | `81,019` | `376.8` (`251/hr`) | `172.8` (`115/hr`) | `1.67` | `218` | **`221`** |
-| **F45** | `331,644` | `128,499` | `414.2` (`276/hr`) | `178.9` (`119/hr`) | `1.71` | `218` | **`260`** |
-| **F50** | `585,825` | `202,875` | `456.9` (`305/hr`) | `185.6` (`124/hr`) | `2.75` | `218` | **`306`** |
+| **F1** | `9,451` | `9,451` | `234.4` (`156/hr`) | `173.4` (`116/hr`) | `0.20` | `218` | **`62`** |
+| **F5** | `11,687` | `11,687` | `241.9` (`161/hr`) | `178.2` (`119/hr`) | `0.21` | `218` | **`71`** |
+| **F10** | `16,586` | `15,866` | `293.0` (`195/hr`) | `222.0` (`148/hr`) | `0.24` | `218` | **`83`** |
+| **F15** | `23,493` | `21,536` | `312.3` (`208/hr`) | `232.4` (`155/hr`) | `0.41` | `218` | **`98`** |
+| **F20** | `36,430` | `30,006` | `344.9` (`230/hr`) | `244.9` (`163/hr`) | `0.45` | `218` | **`115`** |
+| **F25** | `60,453` | `42,502` | `376.7` (`251/hr`) | `254.4` (`170/hr`) | `0.49` | `218` | **`136`** |
+| **F30** | `83,484` | `60,930` | `443.5` (`296/hr`) | `295.8` (`197/hr`) | `1.39` | `218` | **`160`** |
+| **F35** | `137,412` | `88,403` | `479.6` (`320/hr`) | `305.9` (`204/hr`) | `1.63` | `218` | **`188`** |
+| **F40** | `235,496` | `129,949` | `520.8` (`347/hr`) | `316.8` (`211/hr`) | `1.67` | `218` | **`221`** |
+| **F45** | `395,574` | `192,429` | `591.2` (`394/hr`) | `355.9` (`237/hr`) | `1.71` | `218` | **`260`** |
+| **F50** | `669,375` | `286,425` | `636.9` (`425/hr`) | `365.6` (`244/hr`) | `2.75` | `218` | **`306`** |
 
 Proposed combat XP starts below live (`7` vs `25` per Regular award) and passes it around Floor 40. Early floors are gated by clearing them, not by XP. Starter pulls, the 7-day track and `5x` first-clear Boss XP carry new heroes through.
 
@@ -267,9 +267,9 @@ Proposed combat XP starts below live (`7` vs `25` per Regular award) and passes 
 
 | Sink | Live Baseline | Proposed (Option A) | Notes |
 | --- | ---: | ---: | --- |
-| **Gold inflation (`F50 / F1`)** | **`172.8x`** | **`59.8x`** | Compressed Relic Gold table keeps Hub costs meaningful |
-| **Fortress Tree, every node once (9 branches)** | `35.14M` Gold | `35.14M` Gold | `173.2 min` of F50 income in proposed (`3599 s` in live) |
-| **Core Gold left unspent at F50** | `2.85B` | `963.01M` | `79.1h` of F50 income: Gold needs a late sink (endless `rl_endless`, Reforge, cosmetics) or a smaller late Relic curve |
+| **Gold inflation (`F50 / F1`)** | **`70.8x`** | **`30.3x`** | Compressed Relic Gold table keeps Hub costs meaningful |
+| **Fortress Tree, every node once (9 branches)** | `35.14M` Gold | `35.14M` Gold | `122.7 min` of F50 income in proposed (`3150 s` in live) |
+| **Core Gold left unspent at F50** | `3.29B` | `1.07B` | `62.1h` of F50 income: Gold needs a late sink (endless `rl_endless`, Reforge, cosmetics) or a smaller late Relic curve |
 | **Floor-50 squad hero promotions (5 heroes)** | `369.33M` G + `775` Stones | `125.58M` G + `350` Stones | Squad at its Floor 50 anchor |
 | **Floor-50 squad weapons (5 weapons)** | **`55` copies** (`15.71M` G) | **`55` copies** (`8.73M` G) | Option A (shipped, economy Step 6): `11` copies per weapon to `5★` (was `600` copies); the Gold gap is the pedestal price curve |
 | **Single `7★` Mythical weapon** | **`22` copies** (`36.61M` G) | **`22` copies** (`26.41M` G) | Option A shipped in economy Step 6 (was `5,040` copies, a `229x` factorial explosion) |
@@ -292,28 +292,28 @@ Days are 0-based like retention metrics: D0 is install day, D7 is a week later. 
 | Anchor | Active Hours (`P10` / `P50` / `P90`) | Core (`85m, 7d`) | Casual (`30m, 5d`) | Grinder (`4h, 7d`) | Light Payer (`Core + Pass`) | Live Core | Live Casual |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **F1** | `0.1h` / **`0.1h`** / `0.1h` | **D0 (Gold)** | D0 (Gold) | D0 (Gold) | D0 (Gold) | — | — |
-| **F5** | `1.0h` / **`1.0h`** / `1.0h` | **D0 (Gold)** | D1 (Gold) | D0 (clear) | D0 (clear) | — | — |
-| **F10** | `3.7h` / **`3.7h`** / `3.7h` | **D1 (Gold)** | D3 (Gold) | D0 (Gold) | D0 (Gold) | D1 | D3 |
-| **F15** | `8.7h` / **`8.7h`** / `8.7h` | **D3 (Gold)** | D7 (XP) | D1 (Gold) | D2 (XP) | D3 | D11 |
-| **F20** | `15.2h` / **`15.2h`** / `15.2h` | **D5 (Gold)** | D11 (XP) | D2 (Gold) | D4 (XP) | D5 | D22 |
-| **F25** | `26.9h` / **`26.9h`** / `26.9h` | **D9 (XP)** | D23 (XP) | D3 (Gold) | D8 (XP) | D8 | D32 |
-| **F30** | `37.4h` / **`38.5h`** / `39.1h` | **D13 (XP)** | D36 (XP) | D5 (XP) | D12 (XP) | D11 | D49 |
-| **F35** | `47.8h` / **`50.1h`** / `51.3h` | **D18 (XP)** | D49 (XP) | D7 (XP) | D16 (XP) | D17 | D73 |
-| **F40** | `65.5h` / **`69.8h`** / `71.9h` | **D26 (XP)** | D71 (XP) | D11 (XP) | D24 (XP) | D26 | D114 |
-| **F45** | `84.1h` / **`90.5h`** / `93.6h` | **D34 (XP)** | D93 (XP) | D14 (XP) | D32 (XP) | D48 | D212 |
-| **F50** | `114.0h` / **`123.6h`** / `128.5h` | **D48 (XP)** | D129 (XP) | D20 (XP) | D44 (XP) | D100 | > D400 |
+| **F5** | `0.4h` / **`0.4h`** / `0.4h` | **D0 (clear)** | D0 (clear) | D0 (clear) | D0 (clear) | — | — |
+| **F10** | `1.4h` / **`1.4h`** / `1.4h` | **D0 (Gold)** | D2 (Gold) | D0 (Gold) | D0 (clear) | D0 | D3 |
+| **F15** | `5.5h` / **`6.0h`** / `6.2h` | **D2 (XP)** | D4 (XP) | D1 (XP) | D2 (XP) | D2 | D8 |
+| **F20** | `10.3h` / **`11.3h`** / `11.7h` | **D4 (XP)** | D11 (XP) | D2 (XP) | D4 (XP) | D4 | D17 |
+| **F25** | `19.7h` / **`21.7h`** / `22.7h` | **D8 (XP)** | D23 (XP) | D3 (XP) | D8 (XP) | D6 | D28 |
+| **F30** | `30.2h` / **`33.4h`** / `35.0h` | **D13 (XP)** | D36 (XP) | D5 (XP) | D12 (XP) | D11 | D49 |
+| **F35** | `40.6h` / **`44.9h`** / `47.1h` | **D18 (XP)** | D49 (XP) | D7 (XP) | D16 (XP) | D17 | D73 |
+| **F40** | `58.3h` / **`64.6h`** / `67.7h` | **D26 (XP)** | D71 (XP) | D11 (XP) | D24 (XP) | D26 | D114 |
+| **F45** | `76.9h` / **`85.3h`** / `89.5h` | **D34 (XP)** | D93 (XP) | D14 (XP) | D32 (XP) | D48 | D212 |
+| **F50** | `106.8h` / **`118.5h`** / `124.3h` | **D47 (XP)** | D129 (XP) | D20 (XP) | D44 (XP) | D100 | > D400 |
 
 ### 4.3 Pacing vs Plan Targets
 
 | Persona | Floor | Plan Target | Live | Proposed v3 | Status |
 | --- | ---: | :---: | ---: | ---: | :---: |
-| Core | F10 | D1–D2 | D1 | **D1** | ✅ |
-| Core | F20 | D5–D7 | D5 | **D5** | ✅ |
+| Core | F10 | D1–D2 | D0 | **D0** | ➖ near |
+| Core | F20 | D5–D7 | D4 | **D4** | ➖ near |
 | Core | F30 | D14–D18 | D11 | **D13** | ➖ near |
 | Core | F40 | D26–D32 | D26 | **D26** | ✅ |
-| Core | F50 | D42–D55 | D100 | **D48** | ✅ |
-| Casual | F10 | D3–D4 | D3 | **D3** | ✅ |
-| Casual | F20 | D10–D14 | D22 | **D11** | ✅ |
+| Core | F50 | D42–D55 | D100 | **D47** | ✅ |
+| Casual | F10 | D3–D4 | D3 | **D2** | ➖ near |
+| Casual | F20 | D10–D14 | D17 | **D11** | ✅ |
 | Casual | F30 | D25–D30 | D49 | **D36** | ⚠️ late |
 | Casual | F40 | D45–D55 | D114 | **D71** | ⚠️ late |
 | Casual | F50 | D50–D60 | > D400 | **D129** | ⚠️ late |
@@ -328,12 +328,12 @@ The calendar above assumes every boss falls first try. Here each boss floor take
 
 | Persona | F5 | F10 | F20 | F30 | F40 | F50 | Attempts (mean / worst) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Casual | **D3** (D1) | **D9** (D3) | **D29** (D11) | **D64** (D36) | **D107** (D71) | **D177** (D129) | 29.80 / 31.00 |
-| Core | D0 | **D2** (D1) | **D7** (D5) | **D15** (D13) | **D28** (D26) | **D51** (D48) | 15.42 / 31.00 |
-| Grinder | D0 | D0 | D2 | **D6** (D5) | D11 | D20 | 5.23 / 31.00 |
-| LightPayer | D0 | **D1** (D0) | **D5** (D4) | **D13** (D12) | **D25** (D24) | **D46** (D44) | 9.89 / 31.00 |
+| Casual | **D2** (D0) | **D9** (D2) | **D29** (D11) | **D63** (D36) | **D107** (D71) | **D177** (D129) | 29.80 / 31.00 |
+| Core | D0 | **D1** (D0) | **D6** (D4) | **D15** (D13) | **D28** (D26) | **D51** (D47) | 15.42 / 31.00 |
+| Grinder | D0 | D0 | D2 | D5 | D11 | D20 | 5.23 / 31.00 |
+| LightPayer | D0 | D0 | **D5** (D4) | **D13** (D12) | **D25** (D24) | **D46** (D44) | 9.89 / 31.00 |
 
-- **Anchors that move:** Casual F5 D1→D3, Casual F10 D3→D9, Casual F15 D7→D18, Casual F20 D11→D29, Casual F25 D23→D45, Casual F30 D36→D64, Casual F35 D49→D80, Casual F40 D71→D107, Casual F45 D93→D135, Casual F50 D129→D177, Core F10 D1→D2, Core F15 D3→D4, Core F20 D5→D7, Core F25 D9→D11, Core F30 D13→D15, Core F35 D18→D20, Core F40 D26→D28, Core F45 D34→D38, Core F50 D48→D51, Grinder F25 D3→D4, Grinder F30 D5→D6, Grinder F35 D7→D8, Grinder F45 D14→D15, LightPayer F10 D0→D1, LightPayer F15 D2→D3, LightPayer F20 D4→D5, LightPayer F25 D8→D9, LightPayer F30 D12→D13, LightPayer F35 D16→D18, LightPayer F40 D24→D25, LightPayer F45 D32→D34, LightPayer F50 D44→D46. Hero XP is still the binding gate, and a failed attempt costs minutes, not days, so harder bosses barely move the calendar. The unified plan's guess of Core F50 `2–4` days later does not hold in the model; no XP has to be given back.
+- **Anchors that move:** Casual F5 D0→D2, Casual F10 D2→D9, Casual F15 D4→D17, Casual F20 D11→D29, Casual F25 D23→D45, Casual F30 D36→D63, Casual F35 D49→D80, Casual F40 D71→D107, Casual F45 D93→D135, Casual F50 D129→D177, Core F10 D0→D1, Core F15 D2→D3, Core F20 D4→D6, Core F25 D8→D10, Core F30 D13→D15, Core F35 D18→D20, Core F40 D26→D28, Core F45 D34→D37, Core F50 D47→D51, Grinder F45 D14→D15, LightPayer F20 D4→D5, LightPayer F30 D12→D13, LightPayer F35 D16→D17, LightPayer F40 D24→D25, LightPayer F45 D32→D34, LightPayer F50 D44→D46. Hero XP is still the binding gate, and a failed attempt costs minutes, not days, so harder bosses barely move the calendar. The unified plan's guess of Core F50 `2–4` days later does not hold in the model; no XP has to be given back.
 - **What this leaves out:** the attempts assume players try a boss when on-curve (`R` from `inputs.COMBAT_PERSONAS`). Players who are under-curve, or who quit for the day after a loss, lose more. `tower_boss_fight` telemetry (attempt and days-stuck fields) replaces this estimate after soft launch.
 
 ---
@@ -343,56 +343,56 @@ The calendar above assumes every boss falls first try. Here each boss floor take
 Every offer is priced on one anchor: **Robux per active hour saved at Floor 25**, relative to the Vault of Gems (`1.00x`). Above 1 means more hours per Robux than the Vault. Below `0.5x` is a trap. Above `4x` cannibalises the Vault (one-time starters, the Pass and server gifts are exempt). Hours marked *assumed* come from a design guess, not a tower resource.
 
 > [!IMPORTANT]
-> Gold, Gems and Stones never gate a non-paying player in `proposed` (§4.2). Gem and Gold packs therefore buy breadth and excitement, not floors. The only purchases on the critical path are Hero XP potions (Pass, Starter, Potion Kit) and the Rested pool. This keeps the game fair: a Light Payer reaches F50 **4 days** before Core. It also means the store has to sell roster breadth, comfort and status, which is what the ladder below does.
+> Gold, Gems and Stones never gate a non-paying player in `proposed` (§4.2). Gem and Gold packs therefore buy breadth and excitement, not floors. The only purchases on the critical path are Hero XP potions (Pass, Starter, Potion Kit) and the Rested pool. This keeps the game fair: a Light Payer reaches F50 **3 days** before Core. It also means the store has to sell roster breadth, comfort and status, which is what the ladder below does.
 
 ### 5.1 Live Store Value Audit
 
-Vault anchor: **`78.89 Gems/R$`** (`119.5 R$` per active hour at F25). Restricted-region fallback in `live`: **`3.06 Gems/R$`**.
+Vault anchor: **`78.89 Gems/R$`** (`71.2 R$` per active hour at F25). Restricted-region fallback in `live`: **`3.06 Gems/R$`**.
 
 | Live Offer | Price (`R$`) | Gems/R$ | Value vs Vault (F25 hours) | Hours Saved (`F10` / `F25` / `F40`) | Status |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Pouch of Gems | `19` | `52.6` | `0.67x` | `0.15h` / `0.11h` / `0.07h` | OK |
-| Sack of Gems | `49` | `58.0` | `0.73x` | `0.44h` / `0.3h` / `0.19h` | OK |
-| Chest of Gems | `99` | `63.1` | `0.80x` | `0.96h` / `0.66h` / `0.43h` | OK |
-| Vault of Gems | `199` | `78.9` | `1.00x` | `2.41h` / `1.67h` / `1.07h` | Anchor |
-| Coin Purse | `19` | — | `1.61x` | `0.38h` / `0.26h` / `0.26h` | OK |
-| Gold Strongbox | `79` | — | `2.02x` | `1.98h` / `1.33h` / `1.33h` | OK |
-| Dragon's Hoard | `199` | — | `2.59x` | `6.39h` / `4.31h` / `4.31h` | OK |
-| Star's Arrival 1x | `39` | — | `0.06x` | `0.03h` / `0.02h` / `0.01h` | ⚠️ **TRAP (<0.5x)** |
-| Star's Arrival 5x | `149` | — | `0.08x` | `0.14h` / `0.1h` / `0.06h` | ⚠️ **TRAP (<0.5x)** |
-| Star's Arrival 10x | `239` | — | `0.10x` | `0.28h` / `0.19h` / `0.12h` | ⚠️ **TRAP (<0.5x)** |
-| Gilded Mirror 1x | `49` | — | `2.07x` | `0.85h` / `0.85h` / `0.85h` | OK *(assumed)* |
-| Gilded Mirror 10x | `499` | — | `2.04x` | `8.5h` / `8.5h` / `8.5h` | OK *(assumed)* |
-| Gilded Anvil 1x | `49` | — | `1.83x` | `0.75h` / `0.75h` / `0.75h` | OK *(assumed)* |
-| Gilded Anvil 10x | `449` | — | `2.00x` | `7.5h` / `7.5h` / `7.5h` | OK *(assumed)* |
-| Forge Auto-Roll Pass | `199` | — | `3.60x` | `6.0h` / `6.0h` / `6.0h` | OK *(assumed)* |
-| Premium Battle Pass | `399` | — | `1.67x` | `11.8h` / `5.57h` / `4.16h` | OK |
+| Pouch of Gems | `19` | `52.6` | `0.67x` | `0.18h` / `0.18h` / `0.18h` | OK |
+| Sack of Gems | `49` | `58.0` | `0.75x` | `0.51h` / `0.51h` / `0.51h` | OK |
+| Chest of Gems | `99` | `63.1` | `0.79x` | `1.1h` / `1.1h` / `1.1h` | OK |
+| Vault of Gems | `199` | `78.9` | `1.00x` | `2.79h` / `2.79h` / `2.79h` | Anchor |
+| Coin Purse | `19` | — | `0.96x` | `0.26h` / `0.26h` / `0.26h` | OK |
+| Gold Strongbox | `79` | — | `1.20x` | `1.33h` / `1.33h` / `1.33h` | OK |
+| Dragon's Hoard | `199` | — | `1.54x` | `4.31h` / `4.31h` / `4.31h` | OK |
+| Star's Arrival 1x | `39` | — | `0.02x` | `0.02h` / `0.01h` / `0.01h` | ⚠️ **TRAP (<0.5x)** |
+| Star's Arrival 5x | `149` | — | `0.03x` | `0.08h` / `0.06h` / `0.04h` | ⚠️ **TRAP (<0.5x)** |
+| Star's Arrival 10x | `239` | — | `0.04x` | `0.16h` / `0.12h` / `0.09h` | ⚠️ **TRAP (<0.5x)** |
+| Gilded Mirror 1x | `49` | — | `1.24x` | `0.85h` / `0.85h` / `0.85h` | OK *(assumed)* |
+| Gilded Mirror 10x | `499` | — | `1.21x` | `8.5h` / `8.5h` / `8.5h` | OK *(assumed)* |
+| Gilded Anvil 1x | `49` | — | `1.09x` | `0.75h` / `0.75h` / `0.75h` | OK *(assumed)* |
+| Gilded Anvil 10x | `449` | — | `1.19x` | `7.5h` / `7.5h` / `7.5h` | OK *(assumed)* |
+| Forge Auto-Roll Pass | `199` | — | `2.15x` | `6.0h` / `6.0h` / `6.0h` | OK *(assumed)* |
+| Premium Battle Pass | `399` | — | `0.92x` | `10.17h` / `5.18h` / `4.01h` | OK |
 
-### 5.2 Proposed Product Ladder (Vault anchor `25.13 Gems/R$`, `185.3 R$`/hour at F25)
+### 5.2 Proposed Product Ladder (Vault anchor `25.13 Gems/R$`, `394.8 R$`/hour at F25)
 
 | Proposed Offer | Tier | Price (`R$`) | Value vs Vault | Hours Saved (`F10` / `F25` / `F40`) | Retention-Safe Role |
 | --- | --- | ---: | ---: | ---: | --- |
-| **Rift Starter Pack (1x)** | Starter | `99` | **`8.35x`** | `4.56h` / `4.46h` / `4.34h` | One-time hook after the Floor 5 Boss: 10 Limited pulls, 2h of Gold, 1h of Hero XP Potions |
-| **Pouch of Gems (+2x 1st Buy)** | Gems | `19` | **`0.84x`** | `0.11h` / `0.09h` / `0.06h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
-| **Sack of Gems (+2x 1st Buy)** | Gems | `49` | **`0.89x`** | `0.29h` / `0.24h` / `0.16h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
-| **Chest of Gems (+2x 1st Buy)** | Gems | `99` | **`0.94x`** | `0.63h` / `0.5h` / `0.35h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
-| **Vault of Gems (5,000 Anchor)** | Gems | `199` | **`1.00x`** | `1.33h` / `1.07h` / `0.74h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
-| **Hoard of Gems** | Gems | `499` | **`1.04x`** | `3.47h` / `2.79h` / `1.93h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
-| **Treasury of Gems** | Gems | `999` | **`1.10x`** | `7.34h` / `5.91h` / `4.08h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
-| **Coin Purse** | Gold | `19` | **`2.50x`** | `0.26h` / `0.26h` / `0.26h` | `IncomeMinutes`-scaled; Gold never gates, so priced near the anchor |
-| **Gold Strongbox** | Gold | `79` | **`3.13x`** | `1.33h` / `1.33h` / `1.33h` | `IncomeMinutes`-scaled; Gold never gates, so priced near the anchor |
-| **Dragon's Hoard** | Gold | `199` | **`4.01x`** | `4.31h` / `4.31h` / `4.31h` | `IncomeMinutes`-scaled; Gold never gates, so priced near the anchor |
-| **Star's Arrival 10x + 3.1k Gems (2/rot)** | Featured | `149` | **`1.32x`** | `1.32h` / `1.06h` / `0.73h` | `+30%` over raw Gems, limit 2 per banner rotation |
-| **Boss & Raid Prep Potion Kit** | Dolphin | `79` | **`5.05x`** | `2.15h` / `2.15h` / `2.15h` | Deterministic (`PolicyService`-safe); includes 1h of Hero XP Potions |
-| **Premium Battle Pass (1.6x Gems + Loot)** | BattlePass | `399` | **`9.35x`** | `24.25h` / `20.13h` / `17.1h` | `9,000` Gems + `420m` Gold + `65` Stones + `240m` Hero XP Potions + cosmetic |
-| **Forge Auto-Roll Pass** | GamePass | `199` | **`5.59x`** *(assumed)* | `6.0h` / `6.0h` / `6.0h` | Permanent comfort QoL + `DonatedLeaderboard` credit |
-| **Outskirts VIP & Rested Pass** | GamePass | `299` | **`4.96x`** *(assumed)* | `8.0h` / `8.0h` / `8.0h` | Permanent comfort QoL + `DonatedLeaderboard` credit |
-| **2x Summon & Merge Speed Pass** | GamePass | `149` | **`4.97x`** *(assumed)* | `4.0h` / `4.0h` / `4.0h` | Permanent comfort QoL + `DonatedLeaderboard` credit |
-| **Server Rift Blessing (15m +50% Gold)** | SocialWhale | `149` | **`1.24x`** *(assumed)* | `1.0h` / `1.0h` / `1.0h` | Gift to the server: 15m `+50%` Gold for everyone + global banner (low personal value by design) |
-| **Gilded Mirror 10x** | Whale | `499` | **`3.16x`** *(assumed)* | `8.5h` / `8.5h` / `8.5h` | Horizontal roster / `22`-copy `7★` Gildforged chase |
-| **Gilded Anvil 10x (Option A: 22 to 7★)** | Whale | `449` | **`3.09x`** *(assumed)* | `7.5h` / `7.5h` / `7.5h` | Horizontal roster / `22`-copy `7★` Gildforged chase |
+| **Rift Starter Pack (1x)** | Starter | `99` | **`16.98x`** | `4.28h` / `4.26h` / `4.22h` | One-time hook after the Floor 5 Boss: 10 Limited pulls, 2h of Gold, 1h of Hero XP Potions |
+| **Pouch of Gems (+2x 1st Buy)** | Gems | `19` | **`0.84x`** | `0.05h` / `0.04h` / `0.03h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
+| **Sack of Gems (+2x 1st Buy)** | Gems | `49` | **`0.89x`** | `0.13h` / `0.11h` / `0.09h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
+| **Chest of Gems (+2x 1st Buy)** | Gems | `99` | **`0.94x`** | `0.27h` / `0.24h` / `0.19h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
+| **Vault of Gems (5,000 Anchor)** | Gems | `199` | **`1.00x`** | `0.58h` / `0.5h` / `0.4h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
+| **Hoard of Gems** | Gems | `499` | **`1.04x`** | `1.5h` / `1.31h` / `1.05h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
+| **Treasury of Gems** | Gems | `999` | **`1.10x`** | `3.18h` / `2.77h` / `2.23h` | `2x` first-buy bonus on the four small tiers; 499/999 tiers give a small volume bonus |
+| **Coin Purse** | Gold | `19` | **`5.33x`** | `0.26h` / `0.26h` / `0.26h` | `IncomeMinutes`-scaled; Gold never gates, so priced near the anchor |
+| **Gold Strongbox** | Gold | `79` | **`6.66x`** | `1.33h` / `1.33h` / `1.33h` | `IncomeMinutes`-scaled; Gold never gates, so priced near the anchor |
+| **Dragon's Hoard** | Gold | `199` | **`8.55x`** | `4.31h` / `4.31h` / `4.31h` | `IncomeMinutes`-scaled; Gold never gates, so priced near the anchor |
+| **Star's Arrival 10x + 3.1k Gems (2/rot)** | Featured | `149` | **`1.32x`** | `0.57h` / `0.5h` / `0.4h` | `+30%` over raw Gems, limit 2 per banner rotation |
+| **Boss & Raid Prep Potion Kit** | Dolphin | `79` | **`10.76x`** | `2.15h` / `2.15h` / `2.15h` | Deterministic (`PolicyService`-safe); includes 1h of Hero XP Potions |
+| **Premium Battle Pass (1.6x Gems + Loot)** | BattlePass | `399` | **`13.41x`** | `16.21h` / `13.56h` / `12.44h` | `9,000` Gems + `420m` Gold + `65` Stones + `240m` Hero XP Potions + cosmetic |
+| **Forge Auto-Roll Pass** | GamePass | `199` | **`11.90x`** *(assumed)* | `6.0h` / `6.0h` / `6.0h` | Permanent comfort QoL + `DonatedLeaderboard` credit |
+| **Outskirts VIP & Rested Pass** | GamePass | `299` | **`10.56x`** *(assumed)* | `8.0h` / `8.0h` / `8.0h` | Permanent comfort QoL + `DonatedLeaderboard` credit |
+| **2x Summon & Merge Speed Pass** | GamePass | `149` | **`10.60x`** *(assumed)* | `4.0h` / `4.0h` / `4.0h` | Permanent comfort QoL + `DonatedLeaderboard` credit |
+| **Server Rift Blessing (15m +50% Gold)** | SocialWhale | `149` | **`2.65x`** *(assumed)* | `1.0h` / `1.0h` / `1.0h` | Gift to the server: 15m `+50%` Gold for everyone + global banner (low personal value by design) |
+| **Gilded Mirror 10x** | Whale | `499` | **`6.73x`** *(assumed)* | `8.5h` / `8.5h` / `8.5h` | Horizontal roster / `22`-copy `7★` Gildforged chase |
+| **Gilded Anvil 10x (Option A: 22 to 7★)** | Whale | `449` | **`6.59x`** *(assumed)* | `7.5h` / `7.5h` / `7.5h` | Horizontal roster / `22`-copy `7★` Gildforged chase |
 
-The Premium Pass is the best recurring value (`9.35x` the Vault, `20.13h` saved at F25), which is right for a habit-forming 28-day offer. v3 reverts v2's Gold packs from `35/155/420` to live's `10/52/168` income minutes: v2 priced Gold at about 2.7x the Vault even though Gold never gates progression.
+The Premium Pass is the best recurring value (`13.41x` the Vault, `13.56h` saved at F25), which is right for a habit-forming 28-day offer. v3 reverts v2's Gold packs from `35/155/420` to live's `10/52/168` income minutes: v2 priced Gold at about 2.7x the Vault even though Gold never gates progression.
 
 ### 5.3 Funnel & Retention-Compounded Revenue
 
@@ -452,7 +452,7 @@ Put `CombatXpFloorGrowth`, `RestedXpBonus`, `GuardPostFrontierShare` and `GemsPe
 
 - [x] **Weapon donor rule:** Option A (`1..6` of `1★` same-rarity duplicates = `22` copies to `7★`).
 - [ ] **Difficulty & Attunement:** unified `F1..F50` anchors (about 5.9x per biome) and per-hero Attunement reference (headroom unchanged at `1.25`). Accept that the plan's `3.5x–5.0x` band is not reachable with the current F50 squad.
-- [ ] **Pacing (XP is the binding gate):** combat XP `7/20/35/65 x 1.033^(f-1)` and the +200% Rested pool. Core F50 ≈ D48; Casual F40 ≈ D71, replacing the plan's D45–55 target with the 14-day biome cadence rule.
+- [ ] **Pacing (XP is the binding gate):** combat XP `7/20/35/65 x 1.033^(f-1)` and the +200% Rested pool. Core F50 ≈ D47; Casual F40 ≈ D71, replacing the plan's D45–55 target with the 14-day biome cadence rule.
 - [ ] **Post-F50 endgame before launch:** Grinders run out on D20.
 - [ ] **Gem re-anchoring + `300`-pull Spark:** move Gems from per-minute spam into first-clears, quests, the non-resetting calendar and the Spark.
 - [ ] **Store:** `99 R$` Starter Pack, `2x` first-buy bonus, `499`/`999 R$` Gem tiers, Gold packs back at live income minutes, Outskirts VIP (`299 R$`), Server Rift Blessing (`149 R$`), a `GemsPerVault` A/B test, and the `R15 Only` Avatar Settings check for the `$0.0054` U.S. 18+ DevEx rate.
