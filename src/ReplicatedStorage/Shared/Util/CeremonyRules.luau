@@ -18,7 +18,9 @@ export type Context = {
 }
 
 CeremonyRules.DEFAULT_LEVEL = "NEW" :: Level
-CeremonyRules.SKIP_STREAK_HINT = 5 -- consecutive skips of one system's cinematic before the "switch to Quick?" toast
+CeremonyRules.SKIP_STREAK_HINT = 5
+-- Legendary (rarity 5) and higher arrivals play at every level; only a forced context (D6) turns them into cards.
+CeremonyRules.ALWAYS_PLAY_MIN_RARITY = 5 -- consecutive skips of one system's cinematic before the "switch to Quick?" toast
 
 function CeremonyRules.NormalizeLevel(level: any): Level
 	if level == "FULL" or level == "NEW" or level == "QUICK" then
@@ -39,12 +41,16 @@ end
 --   Full:     FULL, GLIMPSE, POSE, CARD as given
 --   New only: a repeat's POSE becomes a CARD
 --   Quick:    everything is a CARD; FULL and GLIMPSE (first discoveries) offer "Watch arrival"
+-- A Legendary+ hero (`rarity`) keeps its arrival under New only and Quick.
 -- A context override turns anything into a CARD, still offering the replay of a cinematic it cut.
-function CeremonyRules.ApplyLevel(arrival: Arrival, level: any, forcedQuick: boolean?): (Arrival, boolean)
+function CeremonyRules.ApplyLevel(arrival: Arrival, level: any, forcedQuick: boolean?, rarity: number?): (Arrival, boolean)
 	local lvl = CeremonyRules.NormalizeLevel(level)
 	local cinematic = arrival == "FULL" or arrival == "GLIMPSE"
 	if forcedQuick then
 		return "CARD", arrival ~= "CARD"
+	end
+	if arrival ~= "CARD" and type(rarity) == "number" and rarity >= CeremonyRules.ALWAYS_PLAY_MIN_RARITY then
+		return arrival, false
 	end
 	if lvl == "QUICK" then
 		return "CARD", cinematic
