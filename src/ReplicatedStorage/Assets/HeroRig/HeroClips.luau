@@ -1785,17 +1785,52 @@ do
 	}
 end
 
--- Edis (DAGGERS): Umbral Crosscut raises both blades crossed, then rips them down and apart in
--- an X. Midnight Requiem coils low with the blades crossed at her chest, then spins them out wide
--- through the crowd and settles into a low follow-through. Idle is her aloof guard from the art:
--- weight on the back leg with the front knee turned in, waist turned a little away, head turned
--- back towards the enemy, both daggers held low and out at her sides with the blades angled down.
+-- Edis (DAGGERS): every strike is built for impact. A slow wind-up, a short creep that holds the
+-- tension, a Linear snap into the hit (no easing into contact), an overshoot past it, and a held
+-- follow-through before she eases back. Her legs commit: each hit lands in a lunge or a deep
+-- crouch with the root driven down and forward.
+-- Ravenclaw Cut (Basic): the right blade cocked high across her body, weight back, then raked
+-- down and out to the right like a talon while she lunges in and the left blade guards her chest.
+-- Umbral Crosscut (Special): blades gathered low, thrown up crossed overhead as she rises, then
+-- ripped down and apart in an X as she drops into a deep crouch. Midnight Requiem (Skill): she
+-- coils low with the blades crossed at her chest, unwinds into one full-body spin with both
+-- blades flung wide (the whirl), and lands the Release as the spin closes, then sinks into a low
+-- follow-through. Idle is her aloof guard from the art: weight on the back leg with the front
+-- knee turned in, waist turned a little away, head turned back towards the enemy, both daggers
+-- held low and out at her sides with the blades angled down.
 do
 	local p = WeaponPoses.DAGGERS
-	local crossed = merge(STANCE, { Waist = { 8, 0, 0 }, LeftShoulder = { 150, 0, 25 }, RightShoulder = { 150, 0, -25 }, LeftElbow = { 30, 0, 0 }, RightElbow = { 30, 0, 0 }, RootOffset = { 0, 0.1, 0 } })
-	local rip = merge(p.Crouched, { Waist = { -22, 0, 0 }, LeftShoulder = { 40, 0, -60 }, RightShoulder = { 40, 0, 60 }, LeftElbow = { 10, 0, 0 }, RightElbow = { 10, 0, 0 }, RootOffset = { 0, -0.35, 0 } })
-	local coil = merge(p.Crouched, { Waist = { -10, 50, 0 }, LeftShoulder = { 80, 0, 40 }, RightShoulder = { 80, 0, -40 }, LeftElbow = { 70, 0, 0 }, RightElbow = { 70, 0, 0 }, RootOffset = { 0, -0.4, 0 } })
-	local fling = merge(p.Crouched, { Waist = { -14, -60, 0 }, LeftShoulder = { 90, 0, -85 }, RightShoulder = { 90, 0, 85 }, LeftElbow = { 5, 0, 0 }, RightElbow = { 5, 0, 0 }, RootOffset = { 0, -0.3, 0 } })
+	-- Legs: feet stay flat while hip + knee + ankle pitch sums to about 0.
+	local lungeLegs: Pose = {
+		LeftHip = { 48, 0, -6 }, LeftKnee = { -58, 0, 0 }, LeftAnkle = { 10, 0, 0 },
+		RightHip = { -26, 0, 6 }, RightKnee = { -22, 0, 0 }, RightAnkle = { 44, 0, 0 },
+	}
+	local deepLegs: Pose = {
+		LeftHip = { 42, 0, -8 }, LeftKnee = { -66, 0, 0 }, LeftAnkle = { 24, 0, 0 },
+		RightHip = { 2, 0, 8 }, RightKnee = { -52, 0, 0 }, RightAnkle = { 44, 0, 0 },
+	}
+	-- Basic
+	local cock = merge(p.Crouched, { Waist = { 8, 34, 0 }, Neck = { 0, -26, 0 }, RightShoulder = { 120, 0, -30 }, RightElbow = { 95, 0, 0 }, RightWrist = { -20, 0, 0 }, LeftShoulder = { 35, 0, -24 }, LeftElbow = { 80, 0, 0 }, RootOffset = { 0, -0.08, 0.12 } })
+	local cockCreep = merge(cock, { Waist = { 10, 40, 0 }, Neck = { 0, -30, 0 }, RightShoulder = { 126, 0, -34 } })
+	local rake = merge(merge(p.Crouched, lungeLegs), { Waist = { -24, -32, 0 }, Neck = { 6, 26, 0 }, RightShoulder = { 55, 0, 58 }, RightElbow = { 6, 0, 0 }, RightWrist = { -60, 0, 0 }, LeftShoulder = { 50, 0, -20 }, LeftElbow = { 90, 0, 0 }, RootOffset = { 0, -0.38, -0.42 } })
+	local rakeOver = merge(rake, { Waist = { -28, -42, 0 }, Neck = { 8, 32, 0 }, RightShoulder = { 35, 0, 72 }, RootOffset = { 0, -0.42, -0.48 } })
+	local rakeHold = merge(rakeOver, { Waist = { -25, -38, 0 }, RootOffset = { 0, -0.4, -0.46 } })
+	-- Special
+	local gather = merge(merge(p.Crouched, deepLegs), { Waist = { -6, 0, 0 }, Neck = { 6, 0, 0 }, LeftShoulder = { 60, 0, 30 }, RightShoulder = { 60, 0, -30 }, LeftElbow = { 110, 0, 0 }, RightElbow = { 110, 0, 0 }, RootOffset = { 0, -0.36, 0 } })
+	local crossed = merge(STANCE, { Waist = { 14, 0, 0 }, Neck = { 10, 0, 0 }, LeftShoulder = { 158, 0, 25 }, RightShoulder = { 158, 0, -25 }, LeftElbow = { 26, 0, 0 }, RightElbow = { 26, 0, 0 }, RootOffset = { 0, 0.12, 0.04 } })
+	local crossedCreep = merge(crossed, { Waist = { 18, 0, 0 }, LeftShoulder = { 165, 0, 22 }, RightShoulder = { 165, 0, -22 }, RootOffset = { 0, 0.16, 0.06 } })
+	local rip = merge(merge(p.Crouched, deepLegs), { Waist = { -32, 0, 0 }, Neck = { 14, 0, 0 }, LeftShoulder = { 34, 0, -56 }, RightShoulder = { 34, 0, 56 }, LeftElbow = { 8, 0, 0 }, RightElbow = { 8, 0, 0 }, RootOffset = { 0, -0.5, -0.25 } })
+	local ripOver = merge(rip, { Waist = { -36, 0, 0 }, LeftShoulder = { 20, 0, -64 }, RightShoulder = { 20, 0, 64 }, RootOffset = { 0, -0.55, -0.3 } })
+	local ripHold = merge(ripOver, { Waist = { -33, 0, 0 }, LeftShoulder = { 24, 0, -60 }, RightShoulder = { 24, 0, 60 }, RootOffset = { 0, -0.52, -0.28 } })
+	-- Skill
+	local coil = merge(merge(p.Crouched, deepLegs), { Waist = { -12, 55, 0 }, Neck = { 4, -40, 0 }, LeftShoulder = { 80, 0, 40 }, RightShoulder = { 80, 0, -40 }, LeftElbow = { 75, 0, 0 }, RightElbow = { 75, 0, 0 }, RootOffset = { 0, -0.42, 0 } })
+	local coilCreep = merge(coil, { Waist = { -14, 62, 0 }, Neck = { 4, -46, 0 }, RootOffset = { 0, -0.46, 0 } })
+	local fling = merge(merge(p.Crouched, deepLegs), { Waist = { -14, -20, 0 }, Neck = { 2, 16, 0 }, LeftShoulder = { 90, 0, -85 }, RightShoulder = { 90, 0, 85 }, LeftElbow = { 5, 0, 0 }, RightElbow = { 5, 0, 0 }, RootOffset = { 0, -0.42, 0 } })
+	local flingOver = merge(fling, { Root = { 0, 0, 0 }, Waist = { -22, -60, 0 }, Neck = { 6, 40, 0 }, LeftShoulder = { 78, 0, -95 }, RightShoulder = { 78, 0, 95 }, RootOffset = { 0, -0.5, -0.1 } })
+	-- SummonPose keeps its own crossed and rip poses.
+	local summonCrossed = merge(STANCE, { Waist = { 8, 0, 0 }, LeftShoulder = { 150, 0, 25 }, RightShoulder = { 150, 0, -25 }, LeftElbow = { 30, 0, 0 }, RightElbow = { 30, 0, 0 }, RootOffset = { 0, 0.1, 0 } })
+	local summonRip = merge(p.Crouched, { Waist = { -22, 0, 0 }, LeftShoulder = { 40, 0, -60 }, RightShoulder = { 40, 0, 60 }, LeftElbow = { 10, 0, 0 }, RightElbow = { 10, 0, 0 }, RootOffset = { 0, -0.35, 0 } })
+	local flingHold = merge(flingOver, { Waist = { -24, -45, 0 }, Neck = { 6, 32, 0 }, LeftShoulder = { 70, 0, -88 }, RightShoulder = { 70, 0, 88 }, RootOffset = { 0, -0.52, -0.1 } })
 	local aloof: Pose = {
 		Waist = { -4, -12, 0 }, Neck = { -3, 14, 2 },
 		LeftShoulder = { 18, 0, -30 }, LeftElbow = { 45, 0, 0 }, LeftWrist = { -60, 0, 0 },
@@ -1806,25 +1841,43 @@ do
 	}
 	Overrides.hero_edis = {
 		Idle = breathe(aloof, 3.4),
+		-- Release matches the shared dagger Basic (0.3), so the hit lands on the same beat.
+		AttackBasic = signature(0.6, {
+			{ 0, p.Crouched },
+			{ 0.16, cock },
+			{ 0.25, cockCreep },
+			{ 0.3, rake, true },
+			{ 0.37, rakeOver },
+			{ 0.58, rakeHold },
+			{ 1, p.Crouched },
+		}, { Release = 0.3 }),
 		AttackSpecial = signature(0.75, {
 			{ 0, p.Crouched },
-			{ 0.3, crossed },
-			{ 0.55, rip },
-			{ 0.8, merge(rip, { Waist = { -16, 0, 0 } }) },
+			{ 0.14, gather },
+			{ 0.38, crossed },
+			{ 0.49, crossedCreep },
+			{ 0.55, rip, true },
+			{ 0.61, ripOver },
+			{ 0.78, ripHold },
 			{ 1, p.Crouched },
-		}, { Release = 0.55 }),
+		}, { Charge = 0.14, Release = 0.55 }),
+		-- The spin is three Linear Root keys (-120, +120, 0): CFrame lerps take the short way, so
+		-- -120 to +120 passes through 180 and the three make one full turn, closing on Release.
 		AttackSkill = signature(1.0, {
 			{ 0, p.Crouched },
-			{ 0.3, coil },
-			{ 0.55, merge(fling, { Waist = { -12, 0, 0 } }) },
-			{ 0.7, fling },
-			{ 0.85, merge(fling, { Waist = { -20, -30, 0 }, RootOffset = { 0, -0.45, 0 } }) },
+			{ 0.2, coil },
+			{ 0.4, coilCreep },
+			{ 0.45, merge(fling, { Root = { 0, -120, 0 }, RootOffset = { 0, -0.4, 0 } }), true },
+			{ 0.5, merge(fling, { Root = { 0, 120, 0 }, RootOffset = { 0, -0.36, 0 } }), true },
+			{ 0.55, merge(fling, { Root = { 0, 0, 0 }, RootOffset = { 0, -0.44, -0.06 } }), true },
+			{ 0.62, flingOver },
+			{ 0.82, flingHold },
 			{ 1, p.Crouched },
-		}, { Release = 0.55 }),
+		}, { Charge = 0.2, Release = 0.55 }),
 		SummonPose = signature(2.30, {
 			{ 0, aloof },
-			{ 0.20, merge(crossed, { Waist = { 6, 14, 0 }, RootOffset = { 0, 0.04, 0 } }) },
-			{ 0.44, merge(rip, { Waist = { -14, -26, 0 }, Neck = { 6, 24, 2 }, LeftShoulder = { 34, 0, -64 }, RightShoulder = { 34, 0, 64 }, LeftElbow = { 16, 0, 0 }, RightElbow = { 16, 0, 0 }, LeftKnee = { -54, 0, 0 }, RightKnee = { -44, 0, 0 }, RootOffset = { 0, -0.44, 0 } }) },
+			{ 0.20, merge(summonCrossed, { Waist = { 6, 14, 0 }, RootOffset = { 0, 0.04, 0 } }) },
+			{ 0.44, merge(summonRip, { Waist = { -14, -26, 0 }, Neck = { 6, 24, 2 }, LeftShoulder = { 34, 0, -64 }, RightShoulder = { 34, 0, 64 }, LeftElbow = { 16, 0, 0 }, RightElbow = { 16, 0, 0 }, LeftKnee = { -54, 0, 0 }, RightKnee = { -44, 0, 0 }, RootOffset = { 0, -0.44, 0 } }) },
 			{ 0.88, merge(aloof, { Waist = { -10, -20, 0 }, Neck = { 4, 20, 2 }, LeftShoulder = { 28, 0, -48 }, RightShoulder = { 26, 0, 44 }, LeftKnee = { -42, 0, 0 }, RightKnee = { -34, 0, 0 }, RootOffset = { 0, -0.32, 0 } }) },
 			{ 1, aloof },
 		}, { PoseHit = 0.44 }),

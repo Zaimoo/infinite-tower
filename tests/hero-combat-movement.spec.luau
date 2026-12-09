@@ -103,6 +103,12 @@ test("Dodge cooldowns start at the Striker's 14 s floor and grow for the other a
 	end
 	assert(M.Profile("Unknown").EvadeCooldown>=M.EVADE_COOLDOWN_MIN,"the default profile stays above the floor")
 end)
+test("Strikers close on their target faster than every other archetype",function()
+	assert(M.Profile("Striker").ApproachSpeed==M.STRIKER_APPROACH_SPEED and M.STRIKER_APPROACH_SPEED>1)
+	for _,archetype in {"Vanguard","Berserker","Marksman","Scholar","Healer","Unknown"} do
+		assert(M.Profile(archetype).ApproachSpeed==1,archetype.." approaches at base speed")
+	end
+end)
 test("A hero never dodges out of one telegraph into another",function()
 	local a=arc()
 	local goal=M.EscapePoint(a,v(0,5),2)

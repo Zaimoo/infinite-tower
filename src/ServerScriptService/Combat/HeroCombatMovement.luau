@@ -76,6 +76,7 @@ export type Profile = {
 	Evades: boolean,
 	Ring: RingStyle,
 	EvadeCooldown: number, -- seconds from the start of one dodge until the next may start
+	ApproachSpeed: number, -- multiplier on the hero's base speed while it closes on its target (MOVE_TO_TARGET)
 }
 
 -- Heroes with at least this much reach fight from range: they kite and spread instead of flanking.
@@ -116,15 +117,18 @@ HeroCombatMovement.MAX_HEIGHT_GAP = 11.0 -- AttackTimeline.Contains ignores targ
 -- hero whose dodge is spent takes the next one: with the Vanguard down, camps and bosses can kill the squad.
 -- The Striker, the most agile, sets the floor; every other archetype waits longer between dodges.
 HeroCombatMovement.EVADE_COOLDOWN_MIN = 14
+-- Strikers are the assassins: they close on their target faster than anyone (20 -> 27 studs/s),
+-- so they reach the back line first. Every other archetype approaches at its base speed.
+HeroCombatMovement.STRIKER_APPROACH_SPEED = 1.35
 local PROFILES: { [string]: Profile } = {
-	Vanguard = { Evades = false, Ring = "GUARD", EvadeCooldown = 0 },
-	Berserker = { Evades = false, Ring = "NEAREST", EvadeCooldown = 0 },
-	Striker = { Evades = true, Ring = "BACK", EvadeCooldown = 14 },
-	Marksman = { Evades = true, Ring = "NEAREST", EvadeCooldown = 18 },
-	Scholar = { Evades = true, Ring = "NEAREST", EvadeCooldown = 20 },
-	Healer = { Evades = true, Ring = "NEAREST", EvadeCooldown = 22 },
+	Vanguard = { Evades = false, Ring = "GUARD", EvadeCooldown = 0, ApproachSpeed = 1 },
+	Berserker = { Evades = false, Ring = "NEAREST", EvadeCooldown = 0, ApproachSpeed = 1 },
+	Striker = { Evades = true, Ring = "BACK", EvadeCooldown = 14, ApproachSpeed = HeroCombatMovement.STRIKER_APPROACH_SPEED },
+	Marksman = { Evades = true, Ring = "NEAREST", EvadeCooldown = 18, ApproachSpeed = 1 },
+	Scholar = { Evades = true, Ring = "NEAREST", EvadeCooldown = 20, ApproachSpeed = 1 },
+	Healer = { Evades = true, Ring = "NEAREST", EvadeCooldown = 22, ApproachSpeed = 1 },
 }
-local DEFAULT_PROFILE: Profile = { Evades = true, Ring = "NEAREST", EvadeCooldown = 18 }
+local DEFAULT_PROFILE: Profile = { Evades = true, Ring = "NEAREST", EvadeCooldown = 18, ApproachSpeed = 1 }
 
 function HeroCombatMovement.Profile(archetype: string?): Profile
 	return (archetype and PROFILES[archetype]) or DEFAULT_PROFILE
