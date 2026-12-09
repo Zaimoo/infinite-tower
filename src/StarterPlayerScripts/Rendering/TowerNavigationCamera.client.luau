@@ -1,22 +1,19 @@
 --!strict
 -- StarterPlayerScripts/Rendering/TowerNavigationCamera.client.luau
--- Semi-cinematic layer over the default player camera while the Master walks a tower floor. The
--- camera stays Custom, so mouse/touch/gamepad orbit and zoom keep working; after the camera module
--- runs each frame this adds:
---   * a floor-arrival crane: the shot starts high and wide, rotated off the Master, and settles behind
---     them in ~1.7 s (any manual camera input skips to the end);
---   * a run kick: the lens opens and the camera backs off a little as the Master speeds up;
---   * banking: a small roll into sideways movement;
---   * fight framing: the lens opens and the camera backs off further with enemies close (more for a boss);
---   * a slow handheld sway while standing still.
--- Lens changes go through SettingsGraphicsEngine.setCinematicFov so they sit on the player's FOV setting.
--- Nothing runs in the hub, in first person, in the squad view, in a duel or under another script's
--- Scriptable camera, and Reduce Motion turns the whole layer off. The maths is in TowerCameraMath.
+-- Dynamic layer over the default player camera while the Master walks a tower floor. The camera
+-- stays Custom, so mouse/touch/gamepad orbit and zoom keep working; after the camera module runs
+-- each frame this reacts to what the Master is doing:
+--   * movement: the lens opens and the camera backs off a little as the Master speeds up;
+--   * fights: the lens opens and the camera backs off further with enemies close (more for a boss);
+--   * hits: a short jolt when the Master takes damage, scaled by how hard the hit was.
+-- There are no scripted shots. Lens changes go through SettingsGraphicsEngine.setCinematicFov so they
+-- sit on the player's FOV setting. Nothing runs in the hub, in first person, in the squad view, in a
+-- duel or under another script's Scriptable camera, and Reduce Motion turns the layer off. The maths
+-- is in TowerCameraMath.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local TowerCameraMath = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("TowerCameraMath"))
@@ -28,16 +25,13 @@ local SettingsGraphicsEngine = require(UI:WaitForChild("Settings"):WaitForChild(
 local player = Players.LocalPlayer
 
 local BIND_NAME = "TowerNavigationCamera"
-local FOV_RATE, PULL_RATE, ROLL_RATE, THREAT_RATE, SWAY_RATE = 5, 4, 6, 2.2, 2
+local FOV_RATE, PULL_RATE, THREAT_RATE = 5, 4, 2.2
 local THREAT_SCAN_INTERVAL = 0.1 -- enemy search runs at 10 Hz; the smoothing hides the steps
 local THREAT_SCAN_RANGE = 90
 local FIRST_PERSON_DISTANCE = 2.5 -- camera closer than this to the Master counts as first person
-local SWAY_AMPLITUDE = math.rad(0.16)
-local INTRO_SKIP_FRACTION = 0.6 -- manual input jumps the intro to this share of its length
 
 local engaged = false
-local fovOffset, pullBack, roll, threat, swayWeight = 0, 0, 0, 0, 1
-local introStart: number? = nil
+local fovOffset, pullBack, threat, impact = 0, 0, 0, 0
 local lastScan = 0
 local nearestEnemy: number? = nil
 local bossNearby = false
@@ -51,7 +45,7 @@ local function disengage()
 		return
 	end
 	engaged = false
-	fovOffset, pullBack, roll, threat, swayWeight = 0, 0, 0, 0, 1
+	fovOffset, pullBack, threat, impact = 0, 0, 0, 0
 	nearestEnemy, bossNearby = nil, false
 	SettingsGraphicsEngine.setCinematicFov(0)
 end
@@ -95,17 +89,6 @@ local function scanEnemies(origin: Vector3, now: number)
 	end
 end
 
-local function skipIntro()
-	local started = introStart
-	if started == nil then
-		return
-	end
-	local latest = os.clock() - TowerCameraMath.NAV_INTRO_DURATION * INTRO_SKIP_FRACTION
-	if started > latest then
-		introStart = latest
-	end
-end
-
 local function step(dt: number)
 	local camera = Workspace.CurrentCamera
 	local character = player.Character
@@ -133,41 +116,18 @@ local function step(dt: number)
 	local now = os.clock()
 	local subject = subjectPosition(character, rootPart)
 	local cf = camera.CFrame
-	local distance = (cf.Position - subject).Magnitude
 	-- Effects fade out as the player zooms toward first person.
-	local weight = math.clamp((distance - FIRST_PERSON_DISTANCE) / 4, 0, 1)
+	local weight = math.clamp(((cf.Position - subject).Magnitude - FIRST_PERSON_DISTANCE) / 4, 0, 1)
 
 	scanEnemies(rootPart.Position, now)
 	local velocity = rootPart.AssemblyLinearVelocity
-	local planar = Vector3.new(velocity.X, 0, velocity.Z)
-	local speedRatio = TowerCameraMath.NavSpeedRatio(planar.Magnitude)
-	local lateral = planar:Dot(cf.RightVector) / TowerCameraMath.NAV_REFERENCE_SPEED
+	local speedRatio = TowerCameraMath.NavSpeedRatio(Vector3.new(velocity.X, 0, velocity.Z).Magnitude)
 	threat += (TowerCameraMath.NavThreat(nearestEnemy, bossNearby) - threat) * TowerCameraMath.DampAlpha(THREAT_RATE, dt)
 
-	local fovTarget, pullTarget, rollTarget = TowerCameraMath.NavTargets(speedRatio, lateral, threat)
+	local fovTarget, pullTarget = TowerCameraMath.NavTargets(speedRatio, threat)
 	fovOffset += (fovTarget - fovOffset) * TowerCameraMath.DampAlpha(FOV_RATE, dt)
 	pullBack += (pullTarget - pullBack) * TowerCameraMath.DampAlpha(PULL_RATE, dt)
-	roll += (rollTarget - roll) * TowerCameraMath.DampAlpha(ROLL_RATE, dt)
-	-- Sway only while the Master stands still.
-	swayWeight += ((if speedRatio < 0.1 then 1 else 0) - swayWeight) * TowerCameraMath.DampAlpha(SWAY_RATE, dt)
-
-	-- Floor-arrival crane, blended over the camera module's normal pose.
-	local introRemaining = 0
-	if introStart then
-		introRemaining = TowerCameraMath.IntroRemaining(now - introStart, TowerCameraMath.NAV_INTRO_DURATION)
-		if introRemaining <= 0.001 then
-			introStart = nil
-			introRemaining = 0
-		end
-	end
-	local introFov = 0
-	if introRemaining > 0 then
-		local azimuth, distanceMul, lift, fovDelta = TowerCameraMath.NavIntro(introRemaining)
-		introFov = fovDelta
-		local offset = CFrame.Angles(0, azimuth, 0):VectorToWorldSpace(cf.Position - subject) * distanceMul
-		local craneCF = CFrame.lookAt(subject + offset + Vector3.new(0, lift, 0), subject + Vector3.new(0, 1.5, 0))
-		cf = cf:Lerp(craneCF, introRemaining)
-	end
+	impact = TowerCameraMath.ImpactDecay(impact, dt)
 
 	-- Back off along the view axis, stopping short of any solid wall behind the camera.
 	local extra = pullBack * weight
@@ -180,49 +140,35 @@ local function step(dt: number)
 		cf = cf * CFrame.new(0, 0, extra)
 	end
 
-	local swayYaw, swayPitch, swayRoll = TowerCameraMath.Sway(now, SWAY_AMPLITUDE * swayWeight * weight)
-	-- Negative roll leans the camera into a move to its right.
-	camera.CFrame = cf * CFrame.Angles(swayPitch, swayYaw, swayRoll - roll * weight)
-	SettingsGraphicsEngine.setCinematicFov((fovOffset * weight) + introFov)
+	if impact > 0.01 then
+		local shakeX, shakeY = TowerCameraMath.ImpactShake(now, impact * weight)
+		cf = cf * CFrame.new(shakeX, shakeY, 0)
+	end
+
+	camera.CFrame = cf
+	SettingsGraphicsEngine.setCinematicFov(fovOffset * weight)
 end
 
 RunService:BindToRenderStep(BIND_NAME, Enum.RenderPriority.Camera.Value + 3, step)
 
--- Arriving on a floor (or respawning into one) plays the crane.
+-- A hit on the Master kicks the camera in proportion to the damage.
 local function watchCharacter(character: Model)
-	local function onFloorChanged()
-		local floorId = character:GetAttribute("TowerFloorId")
-		if type(floorId) == "number" and floorId > 0 and not UIFeel.ReducedMotion() then
-			introStart = os.clock()
-		else
-			introStart = nil
-		end
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	if not humanoid or not humanoid:IsA("Humanoid") then
+		return
 	end
-	character:GetAttributeChangedSignal("TowerFloorId"):Connect(onFloorChanged)
+	local lastHealth = humanoid.Health
+	humanoid.HealthChanged:Connect(function(health: number)
+		local drop = lastHealth - health
+		lastHealth = health
+		if drop > 0 and humanoid.MaxHealth > 0 and HubPresence.InTower() then
+			impact = math.max(impact, TowerCameraMath.ImpactStrength(drop / humanoid.MaxHealth))
+		end
+	end)
 end
 
 if player.Character then
-	watchCharacter(player.Character)
+	task.spawn(watchCharacter, player.Character)
 end
 player.CharacterAdded:Connect(watchCharacter)
-player.CharacterRemoving:Connect(function()
-	introStart = nil
-	disengage()
-end)
-
--- Taking the camera yourself ends the crane early.
-UserInputService.InputBegan:Connect(function(input: InputObject)
-	if input.UserInputType == Enum.UserInputType.MouseButton2 then
-		skipIntro()
-	end
-end)
-UserInputService.InputChanged:Connect(function(input: InputObject)
-	local kind = input.UserInputType
-	if kind == Enum.UserInputType.MouseWheel then
-		skipIntro()
-	elseif kind == Enum.UserInputType.Touch and input.Delta.Magnitude > 2 then
-		skipIntro()
-	elseif input.KeyCode == Enum.KeyCode.Thumbstick2 and input.Position.Magnitude > 0.15 then
-		skipIntro()
-	end
-end)
+player.CharacterRemoving:Connect(disengage)
