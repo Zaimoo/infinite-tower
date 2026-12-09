@@ -60,6 +60,7 @@ On standard natural floors (GDD §3.3) the voxel terrain (`TowerTerrain`) never 
 1. **Bounded Supported Player Trail (`SquadMovement.UpdateMaster`):**
    - Samples supported Master positions into a bounded ring buffer (`MAX_TRAIL_POINTS = 48`), annotating each sample with `LocationKey`, `ConnectorId`, `UsableWidth`, forward tangent, and `WalkableFromPrev`.
    - Airborne jump frames are not recorded as unsupported mid-air points; when the Master lands across a chasm that fails `CanWalk`, the landing sample is marked `WalkableFromPrev = false`.
+   - The squad's hop when the Master jumps is cosmetic: `EntityRenderer` lifts the owner's following heroes (`StateEnum` FOLLOW_MASTER, within 30 studs) along `SquadHop.Offset`. Server hero positions never leave the ground, and `HeroNavigation.Pause` settles a stopped hero onto the ground below it (one ray, only ever down).
    - Teleports (`> 36` studs in one tick) and lifecycle changes (`FloorId`, `RoomGeneration`, `Assigned`, Recall, Respawn) reset the trail cleanly.
 2. **Forward Lookahead & Graph Fallback (`SquadMovement.PlanActiveFollow`):**
    - Each hero maintains a monotonic `CursorSeq` along the Master's trail, advancing past reached samples and skipping obsolete U-turn loops on the same surface.

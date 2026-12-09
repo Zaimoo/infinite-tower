@@ -3083,17 +3083,6 @@ local function stepHeroSimulation(simHero: SimHero, dt: number, now: number)
 		return
 	end
 
-	-- Jump imitation: when the player jumps, squadmates perform a coordinated jump arc
-	if not assignedRoom and isPlayerJumping(simHero.Owner) and simHero.State ~= "COMA" then
-		if not simHero.JumpEnd or now >= simHero.JumpEnd then
-			simHero.JumpStart = now + (simHero.SlotIndex - 1) * 0.05
-			simHero.JumpDuration = 0.65
-			simHero.JumpHeight = 4.8
-			simHero.JumpEnd = simHero.JumpStart + simHero.JumpDuration
-			simHero.GroundBaseY = simHero.Position.Y
-		end
-	end
-
 	if now >= (simHero.StatsRefreshAt or 0) then
 		simHero.StatsRefreshAt = now + STAT_REFRESH_SECONDS
 		local profile = getDataManager().GetProfile(simHero.Owner)
@@ -3260,16 +3249,6 @@ local function stepHeroSimulation(simHero: SimHero, dt: number, now: number)
 			end
 		end
 
-		-- Apply jump arc if jumping
-		if simHero.JumpStart and now >= simHero.JumpStart and now < simHero.JumpEnd then
-			local jumpP = (now - simHero.JumpStart) / simHero.JumpDuration
-			local jumpArc = 4 * (simHero.JumpHeight or 4.8) * jumpP * (1 - jumpP)
-			simHero.Position = Vector3.new(simHero.Position.X, (simHero.GroundBaseY or simHero.Position.Y) + jumpArc, simHero.Position.Z)
-		else
-			simHero.GroundBaseY = simHero.Position.Y
-			simHero.JumpStart = nil
-			simHero.JumpEnd = nil
-		end
 		return
 	end
 
@@ -3297,9 +3276,6 @@ local function stepHeroSimulation(simHero: SimHero, dt: number, now: number)
 				simHero.Yaw = math.atan2(-toTarget.X, -toTarget.Z)
 			end
 		end
-		simHero.GroundBaseY = simHero.Position.Y
-		simHero.JumpStart = nil
-		simHero.JumpEnd = nil
 		return
 	end
 
@@ -3341,17 +3317,6 @@ local function stepHeroSimulation(simHero: SimHero, dt: number, now: number)
 			})
 		elseif outcome.Status == "ARRIVED" then
 			movementHero.AlternativeAttackGoal = nil
-		end
-
-		-- Apply jump arc if jumping while moving
-		if simHero.JumpStart and now >= simHero.JumpStart and now < simHero.JumpEnd then
-			local jumpP = (now - simHero.JumpStart) / simHero.JumpDuration
-			local jumpArc = 4 * (simHero.JumpHeight or 4.8) * jumpP * (1 - jumpP)
-			simHero.Position = Vector3.new(simHero.Position.X, (simHero.GroundBaseY or simHero.Position.Y) + jumpArc, simHero.Position.Z)
-		else
-			simHero.GroundBaseY = simHero.Position.Y
-			simHero.JumpStart = nil
-			simHero.JumpEnd = nil
 		end
 	else
 		if not maneuverKind or maneuverKind == "HOLD" then
