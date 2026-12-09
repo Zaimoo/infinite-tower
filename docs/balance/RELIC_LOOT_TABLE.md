@@ -109,6 +109,6 @@ These are the baseline chances that a kill drops a relic of any tier. The game i
 | Floor Alpha | 32% | 40% | 45% |
 | Biome Boss | 38% | 44% | 49% |
 
-Regular enemies normally roll Tier 1–2. Elites can also roll Tier 3. Floor Alphas and Biome Bosses normally roll Tier 1, 2, or 4. A qualifying first clear forces the killer's relic drop, and a first Biome Boss clear upgrades a Tier 1 roll to Tier 2. Affixes and tower events can change these odds.
+Regular enemies normally roll Tier 1–2. Elites can also roll Tier 3. Floor Alphas and Biome Bosses normally roll Tier 1, 2, or 4. A qualifying first clear forces the killer's relic drop, and the first clear of any floor's boss (Alpha or Biome Boss) upgrades a Tier 1 roll to Tier 2. Affixes and tower events can change these odds.
 
 [Relic base values](../../src/ReplicatedStorage/Shared/Config/RelicConfig.luau) · [Floor scaling and drop odds](../../src/ReplicatedStorage/Shared/Config/TowerFloorConfig.luau) · [Bank payout calculation](../../src/ServerScriptService/ExtractionAndSocial/RelicService.server.luau) · [Streak multiplier](../../src/ReplicatedStorage/Shared/Util/TowerRun.luau)

@@ -3900,8 +3900,8 @@ Encounters=EncounterRuntime.new({Tower=Tower,Heroes=ActiveHeroesByNetId,Mobs=Act
        end
 
        -- One contested relic roll per boss kill, tagged to the killer: guaranteed on a first clear, the boss's drop
-       -- chance afterwards. Alphas (floors 1-4 of a biome) and Biome Bosses drop the Calamity Heart; a first
-       -- Biome Boss clear pays at least a Cursed Urn.
+       -- chance afterwards. Alphas (floors 1-4 of a biome) and Biome Bosses drop the Calamity Heart; the first
+       -- clear of every floor's boss pays at least a Cursed Urn (a Geode roll is upgraded).
        -- A new Master's first Floor 1 clear always pays them a relic, even when someone else landed
        -- the kill, and nobody else can carry it (first-session-and-social-plan.md A4).
        local firstRelic = firstClear and mob.FloorId == 1
@@ -3909,7 +3909,7 @@ Encounters=EncounterRuntime.new({Tower=Tower,Heroes=ActiveHeroesByNetId,Mobs=Act
         local relicRole = if bossTier > 0 then "BOSS" else "ALPHA"
         local relicTier = TowerRewards.RollRelic(mob.FloorId, relicRole, if firstClear then 0 else math.random(), math.random(),
          bossEventMods) -- Stamped at spawn (Alpha Hunt raises the Heart share; Calamity Hour raises tiers)
-        if relicTier and firstBiomeClear then
+        if relicTier and firstClear then
          local biome = RelicConfig.GetBiomeForFloor(mob.FloorId)
          if biome and relicTier == biome.DropTable[1] then
           relicTier = biome.DropTable[2]

@@ -56,7 +56,7 @@ RelicConfig.MANA_GEODE = baseTier({
 	WalkSpeedPenalty = 0.15,
 	DisableJump = false,
 	DespawnSeconds = 90,
-	InitialLockSeconds = 5.0,
+	InitialLockSeconds = 0, -- no spawn seal: anyone may carry it at once
 	Payout = { Gems = 100, Gold = 250, PromotionStones = 0 },
 })
 
@@ -70,7 +70,7 @@ RelicConfig.CURSED_URN = baseTier({
 	WalkSpeedPenalty = 0.25,
 	DisableJump = false,
 	DespawnSeconds = 120,
-	InitialLockSeconds = 5.0,
+	InitialLockSeconds = 0, -- no spawn seal: anyone may carry it at once
 	Payout = { Gems = 300, Gold = 1200, PromotionStones = 1 },
 })
 
