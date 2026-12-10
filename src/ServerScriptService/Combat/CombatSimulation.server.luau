@@ -3545,12 +3545,8 @@ local function spawnFloorAscensionPortal(floorId: number, _position: Vector3?)
 			if isMaxFloor then
 				Tower.ReturnToHub(player, travelRequest(state), true)
 			else
-				local carrying = if _G.RelicService and _G.RelicService.GetSatchel then #_G.RelicService.GetSatchel(player) else 0
-				if carrying > 0 then
-					getDataManager().SendToast(player, string.format("Ascending to Floor %d|Carrying %d %s · Bank at Sanctuary", nextFloorId, carrying, if carrying == 1 then "relic" else "relics"), "INFO")
-				end
-				-- Land on the next floor's boss platform (TowerFloorService.ApexArrival) so carried relics stay in the satchel instead of auto-banking.
-				Tower.VisitFloor(player, nextFloorId, travelRequest(state), true, "APEX")
+				-- Land at the next floor's Sanctuary (its normal arrival), where carried relics bank on arrival.
+				Tower.VisitFloor(player, nextFloorId, travelRequest(state), true)
 			end
 		end)
 
