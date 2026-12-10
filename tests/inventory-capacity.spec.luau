@@ -112,4 +112,17 @@ test("deep tree nodes cost minutes of frontier income at their gate; early nodes
 	assert(reanchoredIncome < liveIncome, "GemReanchor still re-anchors frontier income for other prices")
 end)
 
+test("Denser floors: from Floor 21 frontier income counts 20% more Regular kills and relics, Elites unchanged", function()
+	local FrontierIncome = require(nodes["ReplicatedStorage.Shared.Util.FrontierIncome"])
+	local Floors = require(nodes["ReplicatedStorage.Shared.Config.TowerFloorConfig"])
+	assert(FrontierIncome.KillRate(20, "REGULAR") == 30 and FrontierIncome.KillRate(21, "REGULAR") == 36)
+	assert(FrontierIncome.KillRate(20, "ELITE") == 3 and FrontierIncome.KillRate(50, "ELITE") == 3)
+	assert(FrontierIncome.RelicRate(20) == 1 and FrontierIncome.RelicRate(21) == 1.2)
+	-- Floor 21's income counts 36 Regular and 3 Elite kills a minute, plus 1.2 banked relics.
+	local regular = Floors.GetKillRewards(21, "REGULAR")
+	local elite = Floors.GetKillRewards(21, "ELITE")
+	assert(FrontierIncome.GoldPerMinute(21) > regular.BaseGold * 36 + elite.BaseGold * 3, "kills plus a banked relic")
+	assert(FrontierIncome.PatrolGemsPerMinute(21) > regular.Gems * 36 + elite.Gems * 3, "patrol Gems count the dense kill rate plus relics")
+end)
+
 print(string.format("inventory-capacity: %d passed", passed))

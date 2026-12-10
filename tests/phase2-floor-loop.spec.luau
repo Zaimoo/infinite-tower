@@ -16,7 +16,8 @@ end
 test("Phase 2: Floor kill progress tracks and scales across all 50 floors", function()
 	for floorId = 1, 50 do
 		local req = TowerProgress.GetRequiredKills(floorId)
-		local expected = math.round(20 + 1.2 * floorId)
+		-- Denser floors (GDD §2.5): from Floor 21 the threshold is x1.2 to match the extra camps.
+		local expected = math.round((20 + 1.2 * floorId) * (if floorId >= 21 then 1.2 else 1))
 		assert(req == expected, string.format("Floor %d expected %d required kills, got %d", floorId, expected, req))
 		assert(req >= 21, "Required kills must be at least 21")
 
@@ -29,7 +30,8 @@ test("Phase 2: Floor kill progress tracks and scales across all 50 floors", func
 		assert(progress.BossDefeated == false, "BossDefeated must start false")
 		assert(progress.SurgeSpawned == false, "SurgeSpawned must start false")
 	end
-	assert(TowerProgress.GetRequiredKills(1) == 21 and TowerProgress.GetRequiredKills(25) == 50 and TowerProgress.GetRequiredKills(50) == 80)
+	assert(TowerProgress.GetRequiredKills(1) == 21 and TowerProgress.GetRequiredKills(20) == 44)
+	assert(TowerProgress.GetRequiredKills(21) == 54 and TowerProgress.GetRequiredKills(25) == 60 and TowerProgress.GetRequiredKills(50) == 96)
 end)
 
 test("Phase 2: Regular (+1) and Elite (+3) kills advance progress and trigger boss gate", function()

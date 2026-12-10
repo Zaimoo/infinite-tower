@@ -20,6 +20,19 @@ local function same(a: any, b: any): boolean
 	return true
 end
 
+-- The floor's core camps (Basin, Crossing, Galleries, Bastions, Apex). The per-floor tests below pin those; the
+-- denser-floor extra camps (TowerLayout EXTRA_CAMPS) are checked on their own at the end of this file.
+local function isExtraCamp(camp: any): boolean
+	return string.find(camp.Id, "^EXTRA_") ~= nil or string.find(camp.Id, "^BASIN_FAR_") ~= nil
+end
+local function coreCamps(room: any): { any }
+	local list = {}
+	for _, camp in room.Camps do
+		if not isExtraCamp(camp) then table.insert(list, camp) end
+	end
+	return list
+end
+
 test("Floor 1 is the hand-authored Overgrown Threshold: fixed, and shaped differently from the canonical layout", function()
 	local room = Layout.ForFloor(1)
 	assert(room.Authored == "verdant:1" and room.Name == "Overgrown Threshold")
@@ -116,7 +129,7 @@ test("Floor 11 is the hand-authored Cinder Gate: Varrash dune crest lookout, Tol
 	assert(room.Platforms.WestGallery.Name == "Toll House" and room.Platforms.EastGallery.Name == "Watch Kiln")
 	assert(room.Platforms.Apex.Name == "Cinder Gate" and room.EliteCount == 1)
 	local totalMobs = 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		assert(camp.Platform ~= "Crossing", "Dune Crest carries no camp")
 		if camp.Platform ~= "Apex" then totalMobs += camp.Size end
 	end
@@ -139,7 +152,7 @@ test("Floor 12 is the hand-authored Buried Caravan: switchback trail, Caravanser
 	assert(room.Platforms.Apex.Name == "Caravan Master's Tomb" and room.Platforms.Apex.X == 40)
 	assert(room.EliteCount == 2)
 	local totalMobs = 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		if camp.Platform ~= "Apex" then totalMobs += camp.Size end
 	end
 	assert(totalMobs == 22, "Floor 12 keeps 22 live camp mobs (got " .. totalMobs .. ")")
@@ -166,7 +179,7 @@ test("Floor 13 is the hand-authored Glasswind Ravine: chasm ledges, suspended Gl
 	assert(routes.BASIN_LOOP and routes.WEST_LEDGE and routes.ARCH_CROSSING)
 	assert(routes.GALLERY_WEST == nil and routes.GALLERY_EAST == nil, "authored patrols replace generic gallery routes on Floor 13")
 	local totalMobs = 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		if camp.Platform ~= "Apex" then totalMobs += camp.Size end
 	end
 	assert(totalMobs == 25, "Floor 13 keeps 25 live camp mobs (got " .. totalMobs .. ")")
@@ -196,7 +209,7 @@ test("Floor 14 is the hand-authored Sunscar Fortress: Kiln Gate chokepoint, Scar
 	assert(routes.BASIN_LOOP and routes.GALLERY_WEST and routes.GALLERY_EAST and routes.BASTION_RING and routes.SCAR_BRIDGE,
 		"Floor 14 includes all generic routes plus SCAR_BRIDGE")
 	local totalMobs = 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		if camp.Platform ~= "Apex" then totalMobs += camp.Size end
 	end
 	assert(totalMobs == 35, "Floor 14 keeps 35 live camp mobs (got " .. totalMobs .. ")")
@@ -225,7 +238,7 @@ test("Floor 15 is the hand-authored Colossus Dais: Elder Colossus body route, Sh
 	assert(routes.BASIN_LOOP and routes.FOREARM and routes.SHIELD_CLIMB and routes.CROWN_RING)
 	assert(routes.GALLERY_WEST == nil and routes.GALLERY_EAST == nil, "authored patrols replace generic gallery routes on Floor 15")
 	local totalMobs = 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		if camp.Platform == "Apex" then
 			assert(camp.Boss == true, "Floor 15 Apex holds the Biome Boss")
 		else
@@ -246,7 +259,7 @@ test("Floor 6 is the hand-authored Sporelit Entry: a horseshoe round the glowpoo
 	assert(paths.EastGallery_Crossing == "STAIRS", "the Mason's Stair is not stairs")
 	-- The bridge steps down onto the dais (every Crossing -> Apex path is a grand stair); the rest are ramps.
 	assert(paths.Crossing_Apex == "STAIRS" and paths.WestGallery_Apex == "RAMP" and paths.Basin_WestGallery == "RAMP" and paths.Basin_EastGallery == "RAMP")
-	assert(room.EliteCount == 1 and #room.Camps == 5)
+	assert(room.EliteCount == 1 and #coreCamps(room) == 5)
 	assert(room.Platforms.Crossing.Name == "Veinspan" and room.Platforms.Apex.Name == "Skylight Dais")
 	local td = room.Terrain
 	assert(td and td.Direct and td.Decks.Crossing and td.Decks.Sanctuary and room.Skylight)
@@ -265,7 +278,7 @@ test("Floor 6 is the hand-authored Sporelit Entry: a horseshoe round the glowpoo
 		end
 	end
 	-- No camp in the glowpool, and the arrival area stays clear.
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		assert(((camp.X - pool.X) / pool.RX) ^ 2 + ((camp.Z - pool.Z) / pool.RZ) ^ 2 > 1.4, camp.Id .. " is in the glowpool")
 		assert(math.abs(camp.X) > 60 or camp.Z < room.Platforms.Basin.Z - 30, camp.Id .. " is in the arrival area")
 	end
@@ -325,7 +338,7 @@ test("Floor 7 is the hand-authored Mycelium Galleries: a switchback up the lamp-
 	assert(paths.Basin_WestGallery == nil and paths.Crossing_Apex == nil and paths.Basin_Apex == nil)
 	assert(room.EliteCount == 2)
 	local mobs = 0
-	for _, camp in room.Camps do if camp.Id ~= "APEX_SANCTUM" then mobs += camp.Size end end
+	for _, camp in coreCamps(room) do if camp.Id ~= "APEX_SANCTUM" then mobs += camp.Size end end
 	assert(mobs == 22, "floor 7 has " .. mobs .. " live mobs")
 	local p = room.Platforms
 	assert(p.EastGallery.Y < p.Crossing.Y and p.Crossing.Y < p.WestGallery.Y and p.WestGallery.Y < p.Apex.Y, "the switchback does not climb")
@@ -379,7 +392,7 @@ test("Floor 8 is the hand-authored Blooming Chasm: rope walkways over the chasm 
 	assert(paths.WestGallery_Apex == nil and paths.Basin_Crossing == nil, "the aqueduct is reached only from the islands")
 	assert(room.EliteCount == 3)
 	local mobs = 0
-	for _, camp in room.Camps do if camp.Id ~= "APEX_SANCTUM" then mobs += camp.Size end end
+	for _, camp in coreCamps(room) do if camp.Id ~= "APEX_SANCTUM" then mobs += camp.Size end end
 	assert(mobs == 25, "floor 8 has " .. mobs .. " live mobs")
 	local td = room.Terrain
 	assert(td.Decks.WestGallery and td.RoundDecks.WestGallery and td.Decks.Crossing, "the cap top and the aqueduct are decks")
@@ -427,7 +440,7 @@ test("Floor 9 is the hand-authored Rotcap Keep: an H with a high keystone over t
 		"floor 9 breaks the H shape")
 	assert(room.EliteCount == 4)
 	local mobs = 0
-	for _, camp in room.Camps do if camp.Id ~= "APEX_SANCTUM" then mobs += camp.Size end end
+	for _, camp in coreCamps(room) do if camp.Id ~= "APEX_SANCTUM" then mobs += camp.Size end end
 	assert(mobs == 35, "floor 9 has " .. mobs .. " live mobs")
 	-- Both wings clear the chasm return ramps.
 	for _, side in { "West", "East" } do
@@ -582,7 +595,7 @@ test("Floor 16 is the hand-authored Rimefall Approach: shoreline route and ice-f
 	local routes = Layout.PatrolRoutes(1, 16)
 	assert(routes.BASIN_LOOP ~= nil and routes.GALLERY_WEST == nil and routes.GALLERY_EAST == nil)
 	local totalMobs = 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		assert(camp.Platform ~= "FloeSouth" and camp.Platform ~= "FloeNorth", "ExtraPlatforms hold no camps")
 		if camp.Platform ~= "Apex" then totalMobs += camp.Size end
 	end
@@ -609,7 +622,7 @@ test("Floor 17 is the hand-authored Frozen Barracks: street lattice converging o
 	local routes = Layout.PatrolRoutes(2, 17)
 	assert(routes.BASIN_LOOP ~= nil and routes.GALLERY_WEST == nil and routes.GALLERY_EAST == nil)
 	local totalMobs = 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		assert(camp.Platform ~= "Armory", "Armory holds no camp")
 		if camp.Platform ~= "Apex" then totalMobs += camp.Size end
 	end
@@ -638,7 +651,7 @@ test("Floor 18 is the hand-authored Shattered Iceway: glacier spine, twin crevas
 	assert(routes.BASIN_LOOP and routes.WEST_MORAINE and routes.ICEWAY_CROSS and routes.EAST_CLIMB)
 	assert(routes.GALLERY_WEST == nil and routes.GALLERY_EAST == nil, "authored patrols replace generic gallery routes on Floor 18")
 	local totalMobs, upperElites = 0, 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		assert(camp.Platform ~= "UpperIceway", "UpperIceway holds no camp")
 		if camp.Platform ~= "Apex" then
 			totalMobs += camp.Size
@@ -673,7 +686,7 @@ test("Floor 19 is the hand-authored Whiteguard Keep: separated cave and battleme
 	assert(routes.BASIN_LOOP and routes.GALLERY_WEST and routes.GALLERY_EAST and routes.BASTION_RING and routes.VIADUCT,
 		"Floor 19 includes all generic routes plus VIADUCT")
 	local totalMobs = 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		if camp.Platform ~= "Apex" then totalMobs += camp.Size end
 	end
 	assert(totalMobs == 35, "Floor 19 keeps 35 live camp mobs (got " .. totalMobs .. ")")
@@ -704,7 +717,7 @@ test("Floor 20 is the hand-authored Frostbound Throne: symmetric cathedral nave,
 	assert(routes.BASIN_LOOP and routes.GALLERY_WEST and routes.GALLERY_EAST and routes.BASTION_RING and routes.TRANSEPT,
 		"Floor 20 includes generic routes plus TRANSEPT")
 	local totalMobs = 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		if camp.Platform ~= "Apex" then totalMobs += camp.Size end
 	end
 	assert(totalMobs == 35, "Floor 20 keeps 35 live camp mobs (got " .. totalMobs .. ")")
@@ -785,7 +798,7 @@ test("Floor 21 is the hand-authored Slagworks Entry: a bigger room round a hub e
 		end
 	end
 	local totalMobs = 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		assert(camp.Platform ~= "Weighbridge" and camp.Platform ~= "OreCrusher" and camp.Platform ~= "CoalBunker", "ExtraPlatforms hold no camps")
 		if camp.Platform ~= "Apex" then totalMobs += camp.Size end
 	end
@@ -929,7 +942,7 @@ test("Floors 21-25's landmarks stand clear of every walkway and camp", function(
 				assert(not overlaps(lm, lane), lm.Id .. " stands on walkway " .. lane.Id)
 			end
 		end
-		for _, camp in room.Camps do
+		for _, camp in coreCamps(room) do
 			if y1 > camp.Y - 2 and y0 < camp.Y + 22 then
 				local nx = math.clamp(camp.X, lm.X - lm.HalfX, lm.X + lm.HalfX)
 				local nz = math.clamp(camp.Z, lm.Z - lm.HalfZ, lm.Z + lm.HalfZ)
@@ -983,7 +996,7 @@ test("Floor 22 is the hand-authored Molten Assembly: a walkable crane girder bet
 		end
 	end
 	local totalMobs = 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		local extra = { WestHoist = true, EastHoist = true, Inspection = true, PatternLoft = true, ControlCab = true }
 		assert(not extra[camp.Platform], "ExtraPlatforms hold no camps")
 		if camp.Platform ~= "Apex" then totalMobs += camp.Size end
@@ -1047,7 +1060,7 @@ test("Floor 23 is the hand-authored Furnace Causeway: a three-span causeway over
 	end
 	-- 25 mobs, 3 Elites, one Elite camp above the entry level; extra platforms hold none.
 	local totalMobs, raisedElite = 0, false
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		assert(ribs[camp.Platform] == nil or camp.Platform == "WestGallery" or camp.Platform == "EastGallery", "ExtraPlatforms hold no camps")
 		assert(camp.Platform ~= "MidCauseway" and camp.Platform ~= "NorthCauseway")
 		if camp.Platform ~= "Apex" then
@@ -1118,7 +1131,7 @@ test("Floor 24 is the hand-authored Ironflame Bulwark: three strips split by lav
 	-- 35 live camp mobs, 4 Elites (all above entry level); ExtraPlatforms hold no camps.
 	local extras = { PowderStore = true, SignalBastion = true, WestSluice = true, IronflameForge = true, EastSluice = true, HammerHall = true }
 	local totalMobs, raisedElites = 0, 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		assert(not extras[camp.Platform], "ExtraPlatform " .. camp.Platform .. " must hold no camp")
 		if camp.Platform ~= "Apex" then
 			totalMobs += camp.Size
@@ -1195,7 +1208,7 @@ test("Floor 25 is the hand-authored Titan's Crucible: an hourglass pinch with si
 	-- 35 live camp mobs + Boss, 4 Elites; ExtraPlatforms hold no camps.
 	local extras = { PatternShop = true, IngotStore = true, PourSpout = true, WestDuct = true, EastDuct = true, WestChainGallery = true, EastChainGallery = true }
 	local totalMobs, hasBoss = 0, false
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		assert(not extras[camp.Platform], "ExtraPlatform " .. camp.Platform .. " must hold no camp")
 		if camp.Platform == "Apex" then
 			hasBoss = camp.Boss == true
@@ -1273,7 +1286,7 @@ test("Floor 31 is the hand-authored Blighted Verge: a blight-brook forded four t
 	assert(apex.X > 0 and apex.Z < -150 and apex.Y == 28, "the Heartrot Spring is not in the north-east corner")
 	-- Camps: 16 mobs, 1 Elite, none on an extra platform.
 	local mobs = 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		if camp.Id ~= "APEX_SANCTUM" then mobs += camp.Size end
 		assert(({ Basin = true, WestGallery = true, EastGallery = true, Crossing = true, Apex = true })[camp.Platform], camp.Id .. " stands on an extra platform")
 	end
@@ -1398,7 +1411,7 @@ test("Floor 31's landmarks stand clear of every walkway and camp", function()
 				assert(not overlaps(lm, lane), lm.Id .. " stands on walkway " .. lane.Id)
 			end
 		end
-		for _, camp in room.Camps do
+		for _, camp in coreCamps(room) do
 			if y1 > camp.Y - 2 and y0 < camp.Y + 22 then
 				local nx = math.clamp(camp.X, lm.X - lm.HalfX, lm.X + lm.HalfX)
 				local nz = math.clamp(camp.Z, lm.Z - lm.HalfZ, lm.Z + lm.HalfZ)
@@ -1448,7 +1461,7 @@ test("Floor 32 is the hand-authored Twisted Orchard: up and over the Graft Ridge
 	assert(intoApex == 3, "exactly three ridge crossings descend into the Pressing Hollow")
 	-- Camps: 22 mobs, 2 Elites, none on an extra platform.
 	local mobs = 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		if camp.Id ~= "APEX_SANCTUM" then mobs += camp.Size end
 		assert(({ Basin = true, WestGallery = true, EastGallery = true, Crossing = true, Apex = true })[camp.Platform], camp.Id .. " stands on an extra platform")
 	end
@@ -1555,7 +1568,7 @@ test("Floor 32's landmarks stand clear of every walkway, camp and boss portal", 
 				assert(not overlaps(lm, lane), lm.Id .. " stands on walkway " .. lane.Id)
 			end
 		end
-		for _, camp in room.Camps do
+		for _, camp in coreCamps(room) do
 			if y1 > camp.Y - 2 and y0 < camp.Y + 22 then
 				local nx = math.clamp(camp.X, lm.X - lm.HalfX, lm.X + lm.HalfX)
 				local nz = math.clamp(camp.Z, lm.Z - lm.HalfZ, lm.Z + lm.HalfZ)
@@ -1620,7 +1633,7 @@ test("Floor 33 is the hand-authored Briar Labyrinth: centred Thornheart Court, f
 	assert(not seen.Apex, "Thornheart Court is reachable without HangingGarden_Apex or ThornheartSteps_Apex")
 	-- Camps: 25 live mobs, 3 Elites, none on extra platforms.
 	local mobs = 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		if camp.Id ~= "APEX_SANCTUM" then mobs += camp.Size end
 		assert(({ Basin = true, WestGallery = true, EastGallery = true, Crossing = true, Apex = true })[camp.Platform], camp.Id .. " stands on an extra platform")
 	end
@@ -1729,7 +1742,7 @@ test("Floor 33's landmarks stand clear of every walkway, camp and boss portal", 
 				assert(not overlaps(lm, lane), lm.Id .. " stands on walkway " .. lane.Id)
 			end
 		end
-		for _, camp in room.Camps do
+		for _, camp in coreCamps(room) do
 			if y1 > camp.Y - 2 and y0 < camp.Y + 22 then
 				local nx = math.clamp(camp.X, lm.X - lm.HalfX, lm.X + lm.HalfX)
 				local nz = math.clamp(camp.Z, lm.Z - lm.HalfZ, lm.Z + lm.HalfZ)
@@ -1782,7 +1795,7 @@ test("Floor 34 is the hand-authored Heartrot Stronghold: five elder trunks, Bole
 	assert(entryCount == 3, "exactly three links enter Heartrot Crown")
 	-- Camps: 35 live mobs, 4 Elites, UPPER_WEST & UPPER_EAST above Y 30, none on extra platforms.
 	local mobs, upperWestY, upperEastY = 0, 0, 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		if camp.Id ~= "APEX_SANCTUM" then mobs += camp.Size end
 		if camp.Id == "UPPER_WEST" then upperWestY = camp.Y end
 		if camp.Id == "UPPER_EAST" then upperEastY = camp.Y end
@@ -1890,7 +1903,7 @@ test("Floor 34's landmarks stand clear of every walkway, camp and boss portal", 
 				assert(not overlaps(lm, lane), lm.Id .. " stands on walkway " .. lane.Id)
 			end
 		end
-		for _, camp in room.Camps do
+		for _, camp in coreCamps(room) do
 			if y1 > camp.Y - 2 and y0 < camp.Y + 22 then
 				local nx = math.clamp(camp.X, lm.X - lm.HalfX, lm.X + lm.HalfX)
 				local nz = math.clamp(camp.Z, lm.Z - lm.HalfZ, lm.Z + lm.HalfZ)
@@ -1942,7 +1955,7 @@ test("Floor 35 is the hand-authored Sovereign's Grove: three colossal roots to t
 	assert(entryCount == 3, "exactly three links enter Sovereign's Dais")
 	-- Camps: 35 live mobs, 4 Elites, Boss camp on Apex, none on extra platforms.
 	local mobs, hasBoss = 0, false
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		if camp.Id == "APEX_SANCTUM" then
 			hasBoss = camp.Boss == true
 		else
@@ -2055,7 +2068,7 @@ test("Floor 35's landmarks stand clear of every walkway, camp, Boss Arena and bo
 				assert(not overlaps(lm, lane), lm.Id .. " stands on walkway " .. lane.Id)
 			end
 		end
-		for _, camp in room.Camps do
+		for _, camp in coreCamps(room) do
 			if y1 > camp.Y - 2 and y0 < camp.Y + 22 then
 				local nx = math.clamp(camp.X, lm.X - lm.HalfX, lm.X + lm.HalfX)
 				local nz = math.clamp(camp.Z, lm.Z - lm.HalfZ, lm.Z + lm.HalfZ)
@@ -2115,7 +2128,7 @@ test("Floor 38 is the hand-authored Tidal Channels: twin lock-flight rails, thre
 	end
 	-- Camps: 25 live mobs, 3 Elites, none on extra platforms.
 	local mobs = 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		if camp.Id ~= "APEX_SANCTUM" then mobs += camp.Size end
 		assert(({ Basin = true, WestGallery = true, EastGallery = true, Crossing = true, Apex = true })[camp.Platform], camp.Id .. " stands on an extra platform")
 	end
@@ -2237,7 +2250,7 @@ test("Floor 38's landmarks stand clear of every walkway, camp and portal, with a
 				assert(not overlaps(lm, lane), lm.Id .. " stands on walkway " .. lane.Id)
 			end
 		end
-		for _, camp in room.Camps do
+		for _, camp in coreCamps(room) do
 			if y1 > camp.Y - 2 and y0 < camp.Y + 22 then
 				local nx = math.clamp(camp.X, lm.X - lm.HalfX, lm.X + lm.HalfX)
 				local nz = math.clamp(camp.Z, lm.Z - lm.HalfZ, lm.Z + lm.HalfZ)
@@ -2303,7 +2316,7 @@ test("Floor 26 is the hand-authored Stormgrass Rise: wind-tacking contours round
 	assert(headwall.Z + headwall.HalfZ < p.Crossing.Z - p.Crossing.Depth / 2 and headwall.Z - headwall.HalfZ > p.Apex.Z + p.Apex.Depth / 2,
 		"the headwall stands between the Cairn Fold and the Crown")
 	local totalMobs = 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		assert(camp.Platform ~= "ShepherdWatch" and camp.Platform ~= "FulguriteSpur" and camp.Platform ~= "WestCrag" and camp.Platform ~= "EastCrag",
 			"ExtraPlatforms hold no camps")
 		if camp.Platform ~= "Apex" then totalMobs += camp.Size end
@@ -2407,7 +2420,7 @@ test("Floor 27 is the hand-authored Thunderhead Outpost: a concentric ringfort e
 	assert(p.Crossing.Name == "Signal Broch" and p.WestGallery.Name == "West Ram Yard" and p.EastGallery.Name == "East Forge Yard")
 	assert(p.WestHarp.Name == "West Wind-Harp" and p.EastHarp.Name == "East Wind-Harp" and p.Apex.Name == "Thunderhead Lodge")
 	local totalMobs = 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		assert(not ({ WestOuter = true, EastOuter = true, WestHarp = true, EastHarp = true, WestInner = true, EastInner = true })[camp.Platform],
 			"ExtraPlatforms hold no camps")
 		if camp.Platform ~= "Apex" then totalMobs += camp.Size end
@@ -2502,7 +2515,7 @@ test("Floor 28 is the hand-authored Skybridge Cliffs: a sea-stack archipelago ov
 	assert(p.Basin.Name == "Cloudbreak Ledge" and p.Crossing.Name == "Central Sky-Spire" and p.Apex.Name == "Skybridge Crown")
 	assert(p.GaleRoost.Name == "Gale Roost" and p.FulminiteNeedle.Name == "Fulgurite Needle" and p.CloudSpire.Name == "Thunderstep Crag")
 	local totalMobs, raised = 0, false
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		assert(p[camp.Platform] and room.Platforms[camp.Platform] and not ({ GaleRoost = true, NeedleWest = true, NeedleEast = true,
 			SkyAnchorW = true, SkyAnchorE = true, FulminiteNeedle = true, CloudSpire = true })[camp.Platform], "ExtraPlatforms hold no camps")
 		if camp.Platform ~= "Apex" then totalMobs += camp.Size end
@@ -2612,7 +2625,7 @@ test("Floor 29 is the hand-authored Tempest Redoubt: a two-tier acropolis on a c
 	assert(p.Basin.Name == "Outer Causeway" and p.Crossing.Name == "Lower Barbican" and p.Apex.Name == "Tempest Redoubt")
 	assert(p.UpperGate.Name == "Storm-Bell Gate" and p.WestCoilSpire.Name == "Capacitor Spire" and p.ViaductPier.Name == "Thunder-Viaduct Pier")
 	local totalMobs, raised = 0, 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		assert(not ({ WestHornPost = true, EastHornPost = true, ViaductPier = true, WestSwitchback = true, EastSwitchback = true,
 			UpperGate = true, WestCoilSpire = true })[camp.Platform], "ExtraPlatforms hold no camps")
 		if camp.Platform ~= "Apex" then totalMobs += camp.Size end
@@ -2722,7 +2735,7 @@ test("Floor 30 is the hand-authored Roc's Eyrie: Twin-Wing Caldera Amphitheatre 
 	end
 	local extras = { EyePulpit = true, WestPerch = true, EastPerch = true, WestPinion = true, EastPinion = true, WestCrown = true, WestAerie = true, EastAerie = true }
 	local totalMobs, hasBoss = 0, false
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		assert(not extras[camp.Platform], "ExtraPlatform " .. camp.Platform .. " must hold no camp")
 		if camp.Platform == "Apex" then
 			hasBoss = camp.Boss == true
@@ -2843,7 +2856,7 @@ test("Floors 26-30's landmarks stand clear of every walkway, camp and mob slot",
 		end
 		-- Mirrors TowerBiomeAssets.CampHitTest: nothing centred within 34 studs of a camp, no box within 7 of a
 		-- mob's slot, inside the camp's height band.
-		for _, camp in room.Camps do
+		for _, camp in coreCamps(room) do
 			if y1 > camp.Y - 2 and y0 < camp.Y + 22 then
 				assert((lm.X - camp.X) ^ 2 + (lm.Z - camp.Z) ^ 2 >= 34 * 34, lm.Id .. " is centred in camp " .. camp.Id)
 				for _, slot in { { 0, 0 }, { 18, 12 }, { -18, 12 }, { 12, -16 }, { -12, -16 } } do
@@ -2927,7 +2940,7 @@ test("Floor 36 is the hand-authored Drowned Steps: a broken pilgrim stair over a
 	end
 	-- Camps: 16 mobs, 1 Elite, none on an extra platform.
 	local mobs = 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		if camp.Id ~= "APEX_SANCTUM" then mobs += camp.Size end
 		assert(({ Basin = true, WestGallery = true, EastGallery = true, Crossing = true, Apex = true })[camp.Platform], camp.Id .. " stands on an extra platform")
 	end
@@ -3065,7 +3078,7 @@ test("Floor 36's landmarks stand clear of every walkway, camp and boss portal", 
 				assert(not overlaps(lm, lane), lm.Id .. " stands on walkway " .. lane.Id)
 			end
 		end
-		for _, camp in room.Camps do
+		for _, camp in coreCamps(room) do
 			if y1 > camp.Y - 2 and y0 < camp.Y + 22 then
 				local nx = math.clamp(camp.X, lm.X - lm.HalfX, lm.X + lm.HalfX)
 				local nz = math.clamp(camp.Z, lm.Z - lm.HalfZ, lm.Z + lm.HalfZ)
@@ -3106,7 +3119,7 @@ test("Floor 37 is the hand-authored Coral Cloister: a figure-eight double cloist
 	assert(kinds.Basin_Crossing ~= nil, "Basin->Crossing (the Garth Causeway) must exist")
 	-- Camps: 22 mobs, 2 Elites, none on an extra platform.
 	local mobs = 0
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		if camp.Id ~= "APEX_SANCTUM" then mobs += camp.Size end
 		assert(({ Basin = true, WestGallery = true, EastGallery = true, Crossing = true, Apex = true })[camp.Platform], camp.Id .. " stands on an extra platform")
 	end
@@ -3237,7 +3250,7 @@ test("Floor 37's landmarks stand clear of every walkway, camp and boss portal", 
 				assert(not overlaps(lm, lane), lm.Id .. " stands on walkway " .. lane.Id)
 			end
 		end
-		for _, camp in room.Camps do
+		for _, camp in coreCamps(room) do
 			if y1 > camp.Y - 2 and y0 < camp.Y + 22 then
 				local nx = math.clamp(camp.X, lm.X - lm.HalfX, lm.X + lm.HalfX)
 				local nz = math.clamp(camp.Z, lm.Z - lm.HalfZ, lm.Z + lm.HalfZ)
@@ -3308,7 +3321,7 @@ test("Floor 39 is the hand-authored Pearlguard Vault: staggered two-wall fortres
 	-- Camps: 35 live mobs, 4 Elites, UPPER_WEST and UPPER_EAST sit above Y 30, none on extra platforms.
 	local mobs = 0
 	local upperW, upperE = false, false
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		if camp.Id ~= "APEX_SANCTUM" then mobs += camp.Size end
 		if camp.Id == "UPPER_WEST" then assert(camp.Y > 30, "UPPER_WEST must sit above Y 30"); upperW = true end
 		if camp.Id == "UPPER_EAST" then assert(camp.Y > 30, "UPPER_EAST must sit above Y 30"); upperE = true end
@@ -3414,7 +3427,7 @@ test("Floor 39's landmarks stand clear of every walkway, camp and portal, with a
 				assert(not overlaps(lm, lane), lm.Id .. " stands on walkway " .. lane.Id)
 			end
 		end
-		for _, camp in room.Camps do
+		for _, camp in coreCamps(room) do
 			if y1 > camp.Y - 2 and y0 < camp.Y + 22 then
 				local nx = math.clamp(camp.X, lm.X - lm.HalfX, lm.X + lm.HalfX)
 				local nz = math.clamp(camp.Z, lm.Z - lm.HalfZ, lm.Z + lm.HalfZ)
@@ -3471,7 +3484,7 @@ test("Floor 40 is the hand-authored Leviathan's Basin: twin reef horns, chain-br
 	assert(#altarLinks == 1 and altarLinks[1].From == "Crossing" and altarLinks[1].To == "DrownedAltar", "DrownedAltar must be a dead end off Crossing")
 	-- 35 live mobs, 4 Elites, and the Boss camp on Apex
 	local mobs, bossCamp = 0, false
-	for _, camp in room.Camps do
+	for _, camp in coreCamps(room) do
 		if camp.Boss then
 			bossCamp = (camp.Platform == "Apex")
 		else
@@ -3561,7 +3574,7 @@ test("Floor 40's landmarks stand clear of every walkway, camp, boss arena and po
 				assert(not overlaps(lm, lane), lm.Id .. " stands on walkway " .. lane.Id)
 			end
 		end
-		for _, camp in room.Camps do
+		for _, camp in coreCamps(room) do
 			if y1 > camp.Y - 2 and y0 < camp.Y + 22 then
 				local nx = math.clamp(camp.X, lm.X - lm.HalfX, lm.X + lm.HalfX)
 				local nz = math.clamp(camp.Z, lm.Z - lm.HalfZ, lm.Z + lm.HalfZ)
@@ -3703,7 +3716,7 @@ test("Astral Archives Floors 41-45: authored layouts, defining shape rules, camp
 			end
 		end
 		local mobs = 0
-		for _, c in r.Camps do if c.Id ~= "APEX_SANCTUM" then mobs += c.Size end end
+		for _, c in coreCamps(r) do if c.Id ~= "APEX_SANCTUM" then mobs += c.Size end end
 		assert(mobs == 16 and r.EliteCount == 1)
 	end
 
@@ -3724,7 +3737,7 @@ test("Astral Archives Floors 41-45: authored layouts, defining shape rules, camp
 		local outer = { "WestGallery", "MoonW", "OuterNW", "Aphelion", "OuterNE", "MoonE", "EastGallery" }
 		for i = 1, #outer - 1 do assert(hasEdge(r, outer[i], outer[i + 1]), "F42 broken outer orbit") end
 		local mobs = 0
-		for _, c in r.Camps do if c.Id ~= "APEX_SANCTUM" then mobs += c.Size end end
+		for _, c in coreCamps(r) do if c.Id ~= "APEX_SANCTUM" then mobs += c.Size end end
 		assert(mobs == 22 and r.EliteCount == 2)
 	end
 
@@ -3749,7 +3762,7 @@ test("Astral Archives Floors 41-45: authored layouts, defining shape rules, camp
 			end
 		end
 		local mobs = 0
-		for _, c in r.Camps do if c.Id ~= "APEX_SANCTUM" then mobs += c.Size end end
+		for _, c in coreCamps(r) do if c.Id ~= "APEX_SANCTUM" then mobs += c.Size end end
 		assert(mobs == 25 and r.EliteCount == 3)
 	end
 
@@ -3770,7 +3783,7 @@ test("Astral Archives Floors 41-45: authored layouts, defining shape rules, camp
 		local noG2 = reachableWithout(r, { Gate2 = true })
 		assert(not noG2.Apex, "F44 Apex bypassed East Waygate")
 		local mobs = 0
-		for _, c in r.Camps do if c.Id ~= "APEX_SANCTUM" then mobs += c.Size end end
+		for _, c in coreCamps(r) do if c.Id ~= "APEX_SANCTUM" then mobs += c.Size end end
 		assert(mobs == 35 and r.EliteCount == 4)
 	end
 
@@ -3794,7 +3807,7 @@ test("Astral Archives Floors 41-45: authored layouts, defining shape rules, camp
 		local cut = reachableWithout(r, { SutureMid = true, SutureW = true }, { Fallen_EastGallery = true })
 		assert(not cut.Apex, "F45 Apex must be unreachable without the three sutures")
 		local mobs = 0
-		for _, c in r.Camps do if c.Id ~= "APEX_SANCTUM" then mobs += c.Size end end
+		for _, c in coreCamps(r) do if c.Id ~= "APEX_SANCTUM" then mobs += c.Size end end
 		assert(mobs == 35 and r.EliteCount == 4)
 	end
 
@@ -3952,7 +3965,7 @@ test("Camps stand inside their terraces, never on a bend, and patrols walk on te
 	for id = 1, 50 do
 		local index = (id - 1) % 5 + 1
 		local room = Layout.Get(index, id)
-		for _, camp in room.Camps do
+		for _, camp in coreCamps(room) do
 			local terrace = room.Platforms[camp.Platform]
 			assert(not terrace.Bend)
 			assert(camp.Y == terrace.Y)
@@ -4017,7 +4030,7 @@ test("Abyssal Throne Floor 46 (Abyssal Descent): braided upstream channels, 18 c
 		end
 	end
 	local live = 0
-	for _, c in r.Camps do
+	for _, c in coreCamps(r) do
 		if c.Id ~= "APEX_SANCTUM" then live += c.Size end
 	end
 	assert(live == 16 and r.EliteCount == 1, string.format("Floor 46 expected 16 live mobs & 1 Elite, got %d & %d", live, r.EliteCount))
@@ -4078,7 +4091,7 @@ test("Abyssal Throne Floor 47 (Crimson Procession): plaited columns, Bier entere
 	end
 	assert(passesCrossing, "Measured shortest route to Bier must pass through Crossing")
 	local live = 0
-	for _, c in r.Camps do if c.Id ~= "APEX_SANCTUM" then live += c.Size end end
+	for _, c in coreCamps(r) do if c.Id ~= "APEX_SANCTUM" then live += c.Size end end
 	assert(live == 22 and r.EliteCount == 2, string.format("Floor 47 expected 22 live mobs & 2 Elites, got %d & %d", live, r.EliteCount))
 	assert(#Layout.Validate(r) == 0, "Floor 47 has Validate issues")
 end)
@@ -4131,7 +4144,7 @@ test("Abyssal Throne Floor 48 (Voidspan Crossing): saltire sag to Keystone, Gibb
 	for _, l in r.Links do lm[l.Id] = l.Kind end
 	assert(lm.AnchorFE_Apex == "STAIRS", "AnchorFE_Apex must be STAIRS")
 	local live = 0
-	for _, c in r.Camps do if c.Id ~= "APEX_SANCTUM" then live += c.Size end end
+	for _, c in coreCamps(r) do if c.Id ~= "APEX_SANCTUM" then live += c.Size end end
 	assert(live == 25 and r.EliteCount == 3, string.format("Floor 48 expected 25 live mobs & 3 Elites, got %d & %d", live, r.EliteCount))
 	assert(#Layout.Validate(r) == 0, "Floor 48 has Validate issues")
 end)
@@ -4169,7 +4182,7 @@ test("Abyssal Throne Floor 49 (Dreadguard Citadel): star fort round moated keep,
 	assert(not seen.Apex, "Apex must be unreachable without InnerW/InnerE")
 	assert(p.WestBastion.Y > 30 and p.EastBastion.Y > 30, "Dread Bastions stand above Y 30")
 	local live = 0
-	for _, c in r.Camps do if c.Id ~= "APEX_SANCTUM" then live += c.Size end end
+	for _, c in coreCamps(r) do if c.Id ~= "APEX_SANCTUM" then live += c.Size end end
 	assert(live == 35 and r.EliteCount == 4, string.format("Floor 49 expected 35 live mobs & 4 Elites, got %d & %d", live, r.EliteCount))
 	assert(#Layout.Validate(r) == 0, "Floor 49 has Validate issues")
 end)
@@ -4208,7 +4221,7 @@ test("Abyssal Throne Floor 50 (Overlord's Throne) & full 46-50 escalation ladder
 	end
 	assert(not seen.Apex, "Seat must be unreachable without BrokenStair/ArmW/ArmE/HandW/HandE")
 	local live, hasBoss = 0, false
-	for _, c in r.Camps do
+	for _, c in coreCamps(r) do
 		if c.Boss then hasBoss = true elseif c.Id ~= "APEX_SANCTUM" then live += c.Size end
 	end
 	assert(hasBoss and live == 35 and r.EliteCount == 4, string.format("Floor 50 expected 35 live mobs, 4 Elites, Boss camp, got %d & %d", live, r.EliteCount))
@@ -4250,6 +4263,47 @@ test("On every floor heroes can route from the Sanctuary to every camp and to th
 			local route = Graph.Route(g, from, goal)
 			assert(#route > 0, string.format("floor %d: no route to (%.0f, %.0f, %.0f)", id, goal.X, goal.Y, goal.Z))
 		end
+	end
+end)
+
+test("Denser floors: extra 4-member camps sit on spare terraces, apart from every camp and clear of the Apex", function()
+	-- Extra camps per floor (TowerLayout EXTRA_CAMPS): floors 21-50 hit the +2 / +3 / +4 / +4 / +4 target except
+	-- where only a centrepiece or set piece could make room (Floors 21, 28, 37 and 41); floors 1-20 have few spare
+	-- terraces, and Floor 9's Basin far ends hold its quarry vignette.
+	local expected = {
+		0, 1, 0, 2, 2, 0, 0, 0, 0, 2, 0, 0, 0, 2, 2, 0, 0, 0, 2, 2,
+		1, 3, 4, 4, 4, 2, 3, 3, 4, 4, 2, 3, 4, 4, 4, 2, 2, 4, 4, 4,
+		1, 3, 4, 4, 4, 2, 3, 4, 4, 4,
+	}
+	for id = 1, 50 do
+		local room = Layout.ForFloor(id)
+		local core = {}
+		for _, camp in coreCamps(room) do core[camp.Platform] = true end
+		local apex, extras, eliteCamps = nil, 0, 0
+		for _, camp in room.Camps do
+			if camp.Id == "APEX_SANCTUM" then apex = camp end
+			if camp.Elite and camp.Id ~= "APEX_SANCTUM" then eliteCamps += 1 end
+		end
+		assert(eliteCamps == room.EliteCount and room.EliteCount == ({ 1, 2, 3, 4, 4 })[(id - 1) % 5 + 1], "the Elite count never changes")
+		for _, camp in room.Camps do
+			if isExtraCamp(camp) then
+				extras += 1
+				local t = room.Platforms[camp.Platform]
+				assert(t and not t.Bend, string.format("floor %d: %s stands on a real terrace", id, camp.Id))
+				assert(camp.Platform == "Basin" or not core[camp.Platform], string.format("floor %d: %s uses a spare terrace", id, camp.Id))
+				assert(camp.Size == 4 and not camp.Elite and not camp.Boss and camp.Radius >= 12, string.format("floor %d: %s shape", id, camp.Id))
+				for _, other in room.Camps do
+					if other ~= camp then
+						local d = math.sqrt((other.X - camp.X) ^ 2 + (other.Z - camp.Z) ^ 2)
+						assert(d >= (if other == apex then 110 else 70), string.format("floor %d: %s is %d studs from %s", id, camp.Id, d, other.Id))
+					end
+				end
+			end
+		end
+		assert(extras == expected[id], string.format("floor %d has %d extra camps, expected %d", id, extras, expected[id]))
+		-- Clients and the Attunement reference read the extra Regulars from TowerFloorConfig.
+		local FloorConfig = require(nodes["ReplicatedStorage.Shared.Config.TowerFloorConfig"])
+		assert((FloorConfig.FloorExtraCampRegulars[id] or 0) == 4 * extras, string.format("TowerFloorConfig.FloorExtraCampRegulars[%d] should be %d", id, 4 * extras))
 	end
 end)
 

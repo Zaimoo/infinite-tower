@@ -95,10 +95,17 @@ test("All fifty floors have supported isolated camps and matching encounter mani
 	for id=1,50 do
 		local floor=Floors.Get(id)
 		local room=Layout.Get(floor.IndexInBiome,id) -- each floor's own layout variation
-		local camps,counts={},{}
-		for _,camp in room.Camps do camps["CAMP_"..camp.Id]=camp end
+		local camps,counts,extras={},{},0
+		for _,camp in room.Camps do
+			camps["CAMP_"..camp.Id]=camp
+			-- Denser floors: extra 4-member Regular camps (TowerLayout EXTRA_CAMPS) on top of the core camps.
+			if string.find(camp.Id,"^EXTRA_") or string.find(camp.Id,"^BASIN_FAR_") then
+				extras+=1
+				assert(camp.Size==4 and not camp.Elite and not camp.Boss,camp.Id.." is a plain 4-member camp")
+			end
+		end
 		local placements=Combat.Floors[id]
-		assert(#placements==totals[floor.IndexInBiome] and #room.Camps==campCounts[floor.IndexInBiome])
+		assert(#placements==totals[floor.IndexInBiome]+4*extras and #room.Camps==campCounts[floor.IndexInBiome]+extras)
 		local bosses,elites=0,0
 		for _,p in placements do
 			local camp=assert(camps[p.CampId])
