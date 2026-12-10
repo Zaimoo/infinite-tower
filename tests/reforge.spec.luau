@@ -16,9 +16,9 @@ local function test(name: string, fn: () -> ())
 	print("PASS " .. name)
 end
 
-local function profile(gold: number): any
+local function profile(gems: number): any
 	return {
-		Currencies = { Gold = gold, Gems = 0 },
+		Currencies = { Gold = 0, Gems = gems },
 		Heroes = {},
 		Artifacts = {
 			w1 = { UUID = "w1", TemplateId = "art_rusty_daggers", DisplayName = "Rusty Daggers", Type = "DAGGERS", Rarity = 1, Star = 1 },
@@ -42,10 +42,10 @@ end)
 
 test("reforge: roll cost scales with rarity and stars", function()
 	local p = profile(0)
-	assert(Rules.Cost(p.Artifacts.w1) == 5000, "a Common 1★ roll costs 5,000")
-	assert(Rules.Cost(p.Artifacts.w2) == 5000 * 60 * 4, "a Mythical 7★ roll costs 1.2M")
-	assert(Rules.Cost({ Rarity = 6, Star = 3 }) == 5000 * Balance.RarityGoldFactor(6) * 2)
-	assert(Rules.Cost({ Rarity = 8, Star = 1 }) == 5000 * 60, "Gildforged uses the Mythical factor")
+	assert(Rules.Cost(p.Artifacts.w1) == 10, "a Common 1★ roll costs 10 Gems")
+	assert(Rules.Cost(p.Artifacts.w2) == 10 * 60 * 4, "a Mythical 7★ roll costs 2,400 Gems")
+	assert(Rules.Cost({ Rarity = 6, Star = 3 }) == 10 * Balance.RarityGoldFactor(6) * 2)
+	assert(Rules.Cost({ Rarity = 8, Star = 1 }) == 10 * 60, "Gildforged uses the Mythical factor")
 end)
 
 test("reforge: grade rolls follow the weights and pity forces Epic or better", function()
@@ -59,15 +59,15 @@ test("reforge: grade rolls follow the weights and pity forces Epic or better", f
 end)
 
 test("reforge: a roll charges once, parks the result, and keep new / keep old resolve it", function()
-	local p = profile(20000)
+	local p = profile(40)
 	local ok, _, enchantment = Rules.Roll(p, "w1", 0, 0.6) -- KEEN, Uncommon
 	assert(ok and enchantment and enchantment.Id == "KEEN" and enchantment.Grade == 2)
-	assert(p.Currencies.Gold == 15000, "charged 5,000")
+	assert(p.Currencies.Gems == 30 and p.Currencies.Gold == 0, "charged 10 Gems, no Gold")
 	assert(p.Reforge.Pending.UUID == "w1" and p.Reforge.Rolls == 1 and p.Reforge.Pity == 1)
 	assert(p.Artifacts.w1.Enchantment == nil, "nothing changes on the weapon until the Master chooses")
 	-- Another weapon cannot be rolled while a result is waiting.
 	local blocked = Rules.Roll(p, "w2", 0, 0)
-	assert(not blocked and p.Currencies.Gold == 15000)
+	assert(not blocked and p.Currencies.Gems == 30)
 	assert(Rules.Choose(p, "w1", true))
 	assert(p.Artifacts.w1.Enchantment.Id == "KEEN" and p.Artifacts.w1.Enchantment.Grade == 2 and p.Reforge.Pending == nil)
 	assert(not Rules.Choose(p, "w1", true), "nothing left to keep")
@@ -78,8 +78,8 @@ test("reforge: a roll charges once, parks the result, and keep new / keep old re
 	-- Rolling again on the same weapon discards the waiting result.
 	assert(Rules.Roll(p, "w1", 0.6, 0))
 	assert(Rules.Roll(p, "w1", 0.8, 0))
-	assert(p.Reforge.Pending.Enchantment.Id == "FOCUS" and p.Currencies.Gold == 0)
-	assert(not Rules.Roll(p, "w1", 0, 0), "not enough Gold")
+	assert(p.Reforge.Pending.Enchantment.Id == "FOCUS" and p.Currencies.Gems == 0)
+	assert(not Rules.Roll(p, "w1", 0, 0), "not enough Gems")
 end)
 
 test("reforge: bad requests change nothing", function()
@@ -87,16 +87,16 @@ test("reforge: bad requests change nothing", function()
 	for _, uuid in { nil, 5, "", "missing", string.rep("x", 65) } do
 		assert(not Rules.Roll(p, uuid :: any, 0, 0))
 	end
-	assert(p.Currencies.Gold == 1e9)
+	assert(p.Currencies.Gems == 1e9)
 	assert(Rules.Roll(p, "w1", 0, 0))
 	for _, choice in { nil, "NEW", 1 } do
 		assert(not Rules.Choose(p, "w1", choice :: any), "keepNew must be a boolean")
 	end
-	p.Currencies.Gold = 0 / 0
+	p.Currencies.Gems = 0 / 0
 	p.Reforge.Pending = nil
 	assert(not Rules.Roll(p, "w1", 0, 0), "a NaN balance never pays")
 	-- A pending roll whose weapon was sold is dropped.
-	p.Currencies.Gold = 1e9
+	p.Currencies.Gems = 1e9
 	assert(Rules.Roll(p, "w1", 0, 0))
 	p.Artifacts.w1 = nil
 	assert(not Rules.Choose(p, "w1", true) and p.Reforge.Pending == nil)

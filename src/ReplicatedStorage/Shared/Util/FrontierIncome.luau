@@ -12,9 +12,24 @@ local FrontierIncome = {}
 
 FrontierIncome.KillsPerMinute = table.freeze({ REGULAR = 30, ELITE = 3 })
 FrontierIncome.RelicsPerMinute = 1
+-- Denser floors (GDD §2.5): from Floor 21 every floor has its full set of extra Regular camps, so Regular kills
+-- (and the Regular relics they drop) come ~20% faster there. Elites are unchanged (the Elite count is fixed).
+FrontierIncome.DenseFloorFrom = 21
+FrontierIncome.DenseRegularScale = 1.2
 
 local function clampFloor(floor: any): number
 	return if type(floor) == "number" and floor == floor then math.clamp(math.floor(floor), 1, TowerFloorConfig.FloorCount) else 1
+end
+
+-- Kills of `role` per minute on floor `f` (KillsPerMinute, with the dense-floor bonus on Regulars).
+function FrontierIncome.KillRate(f: number, role: string): number
+	local kills = FrontierIncome.KillsPerMinute[role] or 0
+	return if role == "REGULAR" and f >= FrontierIncome.DenseFloorFrom then kills * FrontierIncome.DenseRegularScale else kills
+end
+
+-- Banked Regular relics per minute on floor `f`; they follow the Regular kill rate.
+function FrontierIncome.RelicRate(f: number): number
+	return FrontierIncome.RelicsPerMinute * (if f >= FrontierIncome.DenseFloorFrom then FrontierIncome.DenseRegularScale else 1)
 end
 
 -- The floor's banked Regular relic (Geode/Urn mix) per minute, as { Gold, Gems }.
@@ -25,7 +40,7 @@ local function relicsPerMinute(f: number, baseRelics: boolean?): (number, number
 	local geodeSpec, urnSpec = RelicConfig.Items[biome.DropTable[1]], RelicConfig.Items[biome.DropTable[2]]
 	local geode = if baseRelics then geodeSpec.Payout else RelicConfig.PayoutOf(geodeSpec)
 	local urn = if baseRelics then urnSpec.Payout else RelicConfig.PayoutOf(urnSpec)
-	local per = FrontierIncome.RelicsPerMinute
+	local per = FrontierIncome.RelicRate(f)
 	return (geode.Gold * (1 - regular.UrnChance) + urn.Gold * regular.UrnChance) * regular.RelicMultiplier * per,
 		(geode.Gems * (if baseRelics then 1 else RelicConfig.GemScale(geodeSpec, f)) * (1 - regular.UrnChance)
 			+ urn.Gems * (if baseRelics then 1 else RelicConfig.GemScale(urnSpec, f)) * regular.UrnChance) * regular.GemMultiplier * per
@@ -39,8 +54,8 @@ end
 function FrontierIncome.GoldPerMinute(floor: any, baseRelics: boolean?): number
 	local f = clampFloor(floor)
 	local gold = 0
-	for role, kills in FrontierIncome.KillsPerMinute do
-		gold += TowerFloorConfig.GetKillRewards(f, role).BaseGold * kills
+	for role in FrontierIncome.KillsPerMinute do
+		gold += TowerFloorConfig.GetKillRewards(f, role).BaseGold * FrontierIncome.KillRate(f, role)
 	end
 	return gold + (relicsPerMinute(f, baseRelics))
 end
@@ -50,8 +65,8 @@ end
 function FrontierIncome.PatrolGoldPerMinute(floor: any): number
 	local f = clampFloor(floor)
 	local gold = 0
-	for role, kills in FrontierIncome.KillsPerMinute do
-		gold += TowerFloorConfig.GetKillRewards(f, role).Gold * kills
+	for role in FrontierIncome.KillsPerMinute do
+		gold += TowerFloorConfig.GetKillRewards(f, role).Gold * FrontierIncome.KillRate(f, role)
 	end
 	return gold + (relicsPerMinute(f))
 end
@@ -59,8 +74,8 @@ end
 function FrontierIncome.PatrolGemsPerMinute(floor: any): number
 	local f = clampFloor(floor)
 	local gems = 0
-	for role, kills in FrontierIncome.KillsPerMinute do
-		gems += TowerFloorConfig.GetKillRewards(f, role).Gems * kills
+	for role in FrontierIncome.KillsPerMinute do
+		gems += TowerFloorConfig.GetKillRewards(f, role).Gems * FrontierIncome.KillRate(f, role)
 	end
 	local _, relicGems = relicsPerMinute(f)
 	return gems + relicGems

@@ -121,7 +121,7 @@ ShopConfig.Passes = table.freeze({
 	}),
 	ReforgeAutoRoll = table.freeze({
 		Id = "pass_reforge_autoroll",
-		GamePassId = 0, -- Paste Creator Hub GamePass ID here to enable purchases
+		GamePassId = 2116650765,
 		RobuxPrice = 199,
 		Label = "Reforge Auto-Roll",
 		Subtitle = "Auto-reforge weapons at the Runesmith's Anvil until your target grade or enchantment rolls",

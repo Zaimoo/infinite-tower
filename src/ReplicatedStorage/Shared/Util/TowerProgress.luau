@@ -18,12 +18,19 @@ local TowerProgress = {}
 
 TowerProgress.BOSS_PARTICIPATION_THRESHOLD = 0.03
 
--- Target kills required to summon the floor boss: round(20 + 1.2 * floorId). Phase 6 raised it from 12 + 0.5f so floors take longer.
+-- Denser floors (GDD §2.5): from Floor 21 every floor fields its full set of extra camps, so kills come ~20% faster
+-- and the threshold rises by the same share to keep a floor's length. Floors 1-20 got few extra camps and keep it.
+TowerProgress.DenseFloorFrom = 21
+TowerProgress.DenseKillScale = 1.2
+
+-- Target kills required to summon the floor boss: round(20 + 1.2 * floorId), x DenseKillScale from DenseFloorFrom.
+-- Phase 6 raised it from 12 + 0.5f so floors take longer.
 function TowerProgress.GetRequiredKills(floorId: number): number
 	if floorId <= 0 then
 		return 0
 	end
-	return math.max(1, math.round(20 + 1.2 * floorId))
+	local scale = if floorId >= TowerProgress.DenseFloorFrom then TowerProgress.DenseKillScale else 1
+	return math.max(1, math.round((20 + 1.2 * floorId) * scale))
 end
 
 -- Create fresh floor session progress

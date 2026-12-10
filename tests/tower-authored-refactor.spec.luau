@@ -38,6 +38,12 @@ local function coreRoom(room: any): { [string]: any }
 	for _, k in CORE_KEYS do
 		out[k] = room[k]
 	end
+	-- The denser-floor extra camps (TowerLayout EXTRA_CAMPS) came after this refactor; tower-layout-variants pins them.
+	local camps = {}
+	for _, camp in room.Camps do
+		if not string.find(camp.Id, "^EXTRA_") and not string.find(camp.Id, "^BASIN_FAR_") then table.insert(camps, camp) end
+	end
+	out.Camps = camps
 	return out
 end
 

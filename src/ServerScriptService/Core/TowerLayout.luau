@@ -4930,6 +4930,63 @@ local AUTHORED: {[number]: any} = {
 	},
 }
 
+-- Extra 4-member Regular camps per authored floor (GDD §2.5 "Denser floors"), on top of the core camps.
+-- Targets are +2 / +3 / +4 / +4 / +4 camps on floors 1-5 of a biome. Spots were picked in Studio
+-- (TowerBiomeAssets.CampHitTest over each built floor) for the fewest props cleared, never a floor's
+-- centrepiece, >= 70 studs from every other camp and >= 110 from the Apex so a boss fight never pulls
+-- them. DX/DZ nudge the camp off the terrace centre. Floors 1-20 have few spare terraces, so most get
+-- their extras on the Basin's far ends (or none); Floor 1, the onboarding floor, stays as it is.
+-- Never where a set piece would go: Floor 9's Basin far ends hold the Brute quarry scars, Floor 28's Gale Roost
+-- its Talon Nest, Floor 41's Blotter the chained slab (a camp's spawn points would clear them).
+-- The Basin's far ends sit >= 70 studs outside the core Basin camps (+-110).
+local EXTRA_CAMP_SIZE = 4
+local EXTRA_CAMPS: {[string]: {{Terrace: string, DX: number?, DZ: number?}}} = {
+	["verdant:2"] = { {Terrace="AqueductNorth"} },
+	["verdant:4"] = { {Terrace="Basin", DX=-192}, {Terrace="Basin", DX=192} },
+	["verdant:5"] = { {Terrace="Basin", DX=-212}, {Terrace="Basin", DX=212} },
+	["fungal:10"] = { {Terrace="Basin", DX=-212}, {Terrace="Basin", DX=212} },
+	["ashen:4"] = { {Terrace="Basin", DX=-192}, {Terrace="Basin", DX=192} },
+	["ashen:5"] = { {Terrace="Basin", DX=-212}, {Terrace="Basin", DX=212} },
+	["frozen:4"] = { {Terrace="Basin", DX=-192}, {Terrace="Basin", DX=192} },
+	["frozen:5"] = { {Terrace="Basin", DX=-212}, {Terrace="Basin", DX=212} },
+	["infernal:1"] = { {Terrace="Crossing"} },
+	["infernal:2"] = { {Terrace="Inspection"}, {Terrace="Basin", DX=-207}, {Terrace="Basin", DX=207} },
+	["infernal:3"] = { {Terrace="MidCauseway"}, {Terrace="BladeGallery", DZ=10}, {Terrace="Basin", DX=-242}, {Terrace="Basin", DX=242} },
+	["infernal:4"] = { {Terrace="WestSluice"}, {Terrace="EastSluice"}, {Terrace="PowderStore", DX=-10}, {Terrace="Basin", DX=282} },
+	["infernal:5"] = { {Terrace="WestDuct", DX=-4}, {Terrace="EastDuct", DX=4}, {Terrace="IngotStore", DX=-10}, {Terrace="EastChainGallery", DX=-10} },
+	["thunder:1"] = { {Terrace="EastCrag", DZ=10}, {Terrace="WestCrag", DX=10} },
+	["thunder:2"] = { {Terrace="EastInner", DX=10}, {Terrace="WestOuter", DX=10}, {Terrace="WestInner"} },
+	["thunder:3"] = { {Terrace="SkyAnchorE", DX=-10}, {Terrace="NeedleEast"}, {Terrace="NeedleWest", DX=-10} },
+	["thunder:4"] = { {Terrace="UpperGate", DX=-10}, {Terrace="WestSwitchback"}, {Terrace="EastSwitchback", DX=10}, {Terrace="Basin", DX=-287} },
+	["thunder:5"] = { {Terrace="EastPinion", DX=10}, {Terrace="EastAerie", DX=-10}, {Terrace="WestPinion"}, {Terrace="WestAerie"} },
+	["corrupted:1"] = { {Terrace="LastGreen", DX=-8}, {Terrace="Crossing", DZ=10} },
+	["corrupted:2"] = { {Terrace="GraftedCrown"}, {Terrace="EastEspalier", DX=10}, {Terrace="WestEspalier", DZ=-10} },
+	["corrupted:3"] = { {Terrace="BriarCloister", DX=8}, {Terrace="NettleThicket", DX=10}, {Terrace="EastRosary", DX=-8}, {Terrace="HangingThicket", DX=-8} },
+	["corrupted:4"] = { {Terrace="SapCistern"}, {Terrace="ShelfLedge"}, {Terrace="LowerBole", DZ=-10}, {Terrace="CanopyWalk", DX=-10} },
+	["corrupted:5"] = { {Terrace="EastRootCrown"}, {Terrace="EastRootKnee"}, {Terrace="TaprootKnuckle", DX=10}, {Terrace="WestRootKnee", DX=10} },
+	["sunken:1"] = { {Terrace="Wreck"}, {Terrace="Crossing", DZ=-8} },
+	["sunken:2"] = { {Terrace="CantorsWalk", DX=10}, {Terrace="CoralWalk", DX=-10} },
+	["sunken:3"] = { {Terrace="TideMill"}, {Terrace="EastLockhouse"}, {Terrace="HeadGate"}, {Terrace="WestLockhouse"} },
+	["sunken:4"] = { {Terrace="PearlBeds"}, {Terrace="VaultStair", DX=10}, {Terrace="DivingWharf"}, {Terrace="PearlCistern"} },
+	["sunken:5"] = { {Terrace="EastAnchor"}, {Terrace="PearlReliquary"}, {Terrace="EastCrest"}, {Terrace="EastReef", DX=-10} },
+	["astral:1"] = { {Terrace="NibLanding"} },
+	["astral:2"] = { {Terrace="MoonSE"}, {Terrace="MoonSW"}, {Terrace="Basin", DX=-226} },
+	["astral:3"] = { {Terrace="P2C"}, {Terrace="P2E"}, {Terrace="P2W"}, {Terrace="P3C"} },
+	["astral:4"] = { {Terrace="Forge"}, {Terrace="Hall"}, {Terrace="LanternWalk"}, {Terrace="Lodge"} },
+	["astral:5"] = { {Terrace="EastAnchor"}, {Terrace="Fallen"}, {Terrace="Ink"}, {Terrace="Lectern"} },
+	["abyssal:1"] = { {Terrace="ShoalW"}, {Terrace="EyotC", DZ=10} },
+	["abyssal:2"] = { {Terrace="StationW", DX=10}, {Terrace="ChapelW", DX=6}, {Terrace="ChapelE", DX=-6} },
+	["abyssal:3"] = { {Terrace="BeadNE"}, {Terrace="Keystone"}, {Terrace="AnchorFE"}, {Terrace="BeadFW"} },
+	["abyssal:4"] = { {Terrace="CurtainE", DX=8}, {Terrace="CurtainW", DX=-8}, {Terrace="NorthBastion", DZ=10}, {Terrace="CovertW"} },
+	["abyssal:5"] = { {Terrace="ArmE", DX=-8}, {Terrace="ArmW", DZ=10}, {Terrace="FootE", DZ=10}, {Terrace="FootW", DZ=10} },
+}
+local function extraCampId(extra: {Terrace: string, DX: number?, DZ: number?}): string
+	if extra.Terrace == "Basin" then
+		return if (extra.DX or 0) < 0 then "BASIN_FAR_WEST" else "BASIN_FAR_EAST"
+	end
+	return "EXTRA_"..string.upper(extra.Terrace)
+end
+
 local function build(index: number, v: any?): any
 	assert(index >= 1 and index <= 5 and index % 1 == 0)
 	-- An authored floor may override its room size (Size = {Width, Depth, Height, Bottom?}); every consumer
@@ -5082,14 +5139,14 @@ local function build(index: number, v: any?): any
 		end
 	end
 	local camps = {}
-	local function camp(id, terrace, dx, elite, boss, size)
-		local p = platforms[terrace]
+	local function camp(id, terrace, dx, elite, boss, size, dz)
+		local p = assert(platforms[terrace], "camp on a missing terrace: "..terrace)
 		-- Radius: members scatter this far from the centre (CampRoster), staying 6 studs inside the terrace.
-		table.insert(camps, {Id=id, Platform=terrace, X=p.X+(dx or 0), Y=p.Y, Z=p.Z,
+		table.insert(camps, {Id=id, Platform=terrace, X=p.X+(dx or 0), Y=p.Y, Z=p.Z+(dz or 0),
 			Elite=elite or false, Boss=boss or false, Size=size or 4,
-			Radius=math.min(20, p.Width/2-math.abs(dx or 0)-6, p.Depth/2-6)})
+			Radius=math.min(20, p.Width/2-math.abs(dx or 0)-6, p.Depth/2-math.abs(dz or 0)-6)})
 	end
-	-- Live camps per floor: 16 / 22 / 25 / 35 / 35 mobs, led by 1 / 2 / 3 / 4 / 4 Elites. The Basin
+	-- Core camps per floor: 16 / 22 / 25 / 35 / 35 mobs, led by 1 / 2 / 3 / 4 / 4 Elites. The Basin
 	-- centre stays clear so arrivals land out of aggro. The Apex camp is never pre-placed: it marks
 	-- where the floor champion (or Biome Boss) is summoned.
 	local size = if index == 1 then 4 else 5
@@ -5103,6 +5160,15 @@ local function build(index: number, v: any?): any
 		camp("UPPER_EAST", "EastBastion", 0, true, false, 5)
 	end
 	if index == 5 then camp("APEX_SANCTUM", "Apex", 0, false, true, 5) else camp("APEX_SANCTUM", "Apex", 0, true) end
+	-- Denser floors: extra 4-member Regular camps on the floor's spare terraces (EXTRA_CAMPS), appended after
+	-- the Apex so the core camps keep their slot ids. They never add an Elite; the runtime may still send
+	-- one of the floor's Elites to lead them (CampRoster).
+	local extras = v and v.Key and EXTRA_CAMPS[v.Key]
+	if extras then
+		for _, extra in extras do
+			camp(extraCampId(extra), extra.Terrace, extra.DX or 0, false, false, EXTRA_CAMP_SIZE, extra.DZ or 0)
+		end
+	end
 	-- Live Elites per floor (1 / 2 / 3 / 4 / 4). The runtime decides which areas they lead (CampRoster).
 	local eliteCount = 0
 	for _, c in camps do

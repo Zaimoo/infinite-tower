@@ -14,7 +14,10 @@ local C: any = {
 	CampRespawnSeconds = 10,
 	CampMaxWaitSeconds = 45, -- a lone survivor cannot hold the rest of its camp back forever
 	PlayerSpawnScale = 0.4, -- +40% camp members per extra Master on the floor
-	MaxLiveMobsPerFloor = 48, -- network budget: ~78 entities with six five-hero squads
+	-- Live-mob budget per floor: the densest floors field 51 camp mobs, ~6 camp supports, two patrols (up to 8)
+	-- and a surge pack (4), so a solo Master sees the whole floor; extra Masters' scaled-in members fill the
+	-- rest. ~102 entities with six five-hero squads (was 48 before the denser-camps change).
+	MaxLiveMobsPerFloor = 72,
 	PatrolSlotBase = 40000, -- patrol members (Phase E): PatrolSlotBase + patrol * 10 + member
 	PatrolRespawnSeconds = 20, -- a wiped patrol returns at its route start after this
 	PatrolClearRadius = 40, -- ...but waits while anyone stands this close to that start
