@@ -234,8 +234,9 @@ end
 
 -- Floors 1-9 scale tower fights below the legacy reference: Floor 1 fits the starter pair, Floors 5-9 a
 -- developing squad. The Floor 10 entry only shapes the interpolation for floors 6-9.
--- Raised x1.5 HP and x1.25 ATK (on top of TowerDifficulty) once the first ten-pull guaranteed a Superior:
--- the old values were playtested against a Rare-led pair and the Superior made the first biome trivial.
+-- Raised x1.5 HP and x1.25 ATK (on top of TowerDifficulty) back when a new Master's first ten-pull guaranteed a
+-- Superior. That guarantee has since been removed (OnboardingService.ShowcaseFirstPull is always false); the raised
+-- values were kept, so the first biome is still sized to a Superior-led pair.
 local towerCombatScale = {
 	{ Floor = 1, HP = 0.225, ATK = 0.12 },
 	{ Floor = 2, HP = 0.24, ATK = 0.18 },

@@ -100,4 +100,19 @@ test("carry: shields and cooldowns stop chain duels and repeat targets", functio
 	assert(LootDuel.PairKey(CARRIER, CHALLENGER) == LootDuel.PairKey(CHALLENGER, CARRIER), "a pair is one key either way")
 end)
 
+test("Only a hero standing in the relic's room can fight for it (QA 30: no duel-proof thieves)", function()
+	local room = { FloorId = 12, RoomGeneration = 3 }
+	local here = { State = "FOLLOW_MASTER", CurrentHP = 400, FloorId = 12, RoomGeneration = 3 }
+	assert(LootDuel.CanFightAt(here, room), "a standing hero in the room fights")
+	assert(not LootDuel.CanFightAt({ State = "FOLLOW_MASTER", CurrentHP = 400, FloorId = 7, RoomGeneration = 3 }, room),
+		"a squad sent to another floor can't defend a steal here")
+	assert(not LootDuel.CanFightAt({ State = "FOLLOW_MASTER", CurrentHP = 400, FloorId = 12, RoomGeneration = 2 }, room),
+		"an older build of the same floor is another room")
+	assert(not LootDuel.CanFightAt({ State = "COMA", CurrentHP = 0, FloorId = 12, RoomGeneration = 3 }, room), "a hero in a coma")
+	assert(not LootDuel.CanFightAt({ State = "FOLLOW_MASTER", CurrentHP = 0, FloorId = 12, RoomGeneration = 3 }, room), "no HP left")
+	assert(not LootDuel.CanFightAt({ State = "FOLLOW_MASTER", CurrentHP = 400 }, room), "a hero with no floor yet")
+	assert(LootDuel.CanFightAt({ State = "FOLLOW_MASTER", CurrentHP = 400, FloorId = 7, RoomGeneration = 1 }, nil),
+		"with no room given, any standing hero counts (raid entry)")
+end)
+
 print(string.format("carry-steal.spec: %d passed", passed))

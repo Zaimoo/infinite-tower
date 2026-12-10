@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local FacilityConfig = require(ReplicatedStorage.Shared.Config.FacilityConfig)
 local HeroCatalog = require(ReplicatedStorage.Shared.Config.HeroCatalog)
 local StatFormulas = require(ReplicatedStorage.Shared.Util.StatFormulas)
+local StatBalance = require(ReplicatedStorage.Shared.Config.StatBalance)
 
 local function assertEq(actual: any, expected: any, desc: string)
 	if actual ~= expected then
@@ -100,13 +101,14 @@ do
 		QualityScalar = 1.0,
 		Assignment = "FACILITY_GUARD_POST",
 	}
-	-- Aaron is Uncommon (tier 2): inherent rarity multiplies labor by 1.12 (Phase 4 §7).
-	local baseLabor = HeroCatalog.Seeds.hero_aaron.BaseLabor_1Star * 1.12
+	-- Inherent rarity multiplies labor by the production factor (StatBalance.HeroRarityLabor).
+	local function rounded(x: number): number return math.round(x * 100) / 100 end
+	local baseLabor = HeroCatalog.Seeds.hero_aaron.BaseLabor_1Star * StatBalance.HeroRarityLabor(StatFormulas.GetHeroRarity(mockVanguard))
 	local laborWithSynergy = StatFormulas.GetEffectiveLabor(mockVanguard, "FACILITY_GUARD_POST")
 	local laborWithoutSynergy = StatFormulas.GetEffectiveLabor(mockVanguard, "FACILITY_MARKET")
 
-	assertEq(laborWithSynergy, math.round(baseLabor * 1.25 * 100) / 100, "Vanguard receives +25% synergy at Guard Post")
-	assertEq(laborWithoutSynergy, baseLabor, "Vanguard receives no synergy at The Market")
+	assertEq(laborWithSynergy, rounded(baseLabor * 1.25), "Vanguard receives +25% synergy at Guard Post")
+	assertEq(laborWithoutSynergy, rounded(baseLabor), "Vanguard receives no synergy at The Market")
 
 	local mockUniversal = {
 		TemplateId = "hero_archon",
@@ -115,9 +117,8 @@ do
 		QualityScalar = 1.0,
 		Assignment = "FACILITY_MARKET",
 	}
-	-- Archon is Legendary (tier 5): inherent rarity multiplies labor by 1.12^4 (Phase 4 §7).
-	local archonBase = HeroCatalog.Seeds.hero_archon.BaseLabor_1Star * 1.12 ^ 4
-	assertEq(StatFormulas.GetEffectiveLabor(mockUniversal, "FACILITY_MARKET"), math.round(archonBase * 1.25 * 100) / 100, "Universal hero receives +25% synergy anywhere")
+	local archonBase = HeroCatalog.Seeds.hero_archon.BaseLabor_1Star * StatBalance.HeroRarityLabor(StatFormulas.GetHeroRarity(mockUniversal))
+	assertEq(StatFormulas.GetEffectiveLabor(mockUniversal, "FACILITY_MARKET"), rounded(archonBase * 1.25), "Universal hero receives +25% synergy anywhere")
 
 	print("PASS: EffectiveLabor awards exact +25% synergy for preferred facilities")
 end

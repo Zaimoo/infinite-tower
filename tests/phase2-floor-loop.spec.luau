@@ -101,79 +101,31 @@ test("Phase 2: Floor Boss template resolution covers all 50 floors", function()
 	assert(f50Boss == "boss_crimson_overlord", "Floor 50 boss mismatch")
 end)
 
-test("Phase 2: Boss victory delivers uncontestable rewards and floor unlock to all >= 3% participants", function()
-	local floorId = 1
+test("Phase 2: Boss participation is 3% of boss HP, and the relic never goes missing", function()
 	local bossMaxHP = 20000
+	assert(TowerProgress.CheckParticipation(14000, bossMaxHP, false), "70% participates")
+	assert(TowerProgress.CheckParticipation(800, bossMaxHP, false), "4% participates")
+	assert(not TowerProgress.CheckParticipation(300, bossMaxHP, false), "1.5% is under the 3% threshold")
+	assert(TowerProgress.CheckParticipation(0, bossMaxHP, true), "the killer always participates")
 
-	-- Mock players and profiles
-	local p1 = { UserId = 1001, Name = "PlayerOne" }
-	local p2 = { UserId = 1002, Name = "PlayerTwo" }
-	local p3 = { UserId = 1003, Name = "PlayerThree" }
-
-	local profile1 = { Currencies = { Gold = 100, Gems = 10 }, HighestClearedFloor = 0, MaxFloorReached = 1 }
-	local profile2 = { Currencies = { Gold = 50, Gems = 5 }, HighestClearedFloor = 0, MaxFloorReached = 1 }
-	local profile3 = { Currencies = { Gold = 0, Gems = 0 }, HighestClearedFloor = 0, MaxFloorReached = 1 }
-
-	local progress1 = TowerProgress.CreateProgress(floorId)
-	local progress2 = TowerProgress.CreateProgress(floorId)
-	progress1.BossSpawned = true
-	progress2.BossSpawned = true
-
-	-- Damage contributions
-	-- p1 dealt 14,000 (70% >= 3%)
-	-- p2 dealt 800 (4.0% >= 3%)
-	-- p3 dealt 300 (1.5% < 3%)
-	local damageLedger = {
-		[p1.UserId] = 14000,
-		[p2.UserId] = 800,
-		[p3.UserId] = 300,
-	}
-
-	local p1Eligible = TowerProgress.CheckParticipation(damageLedger[p1.UserId], bossMaxHP, false)
-	local p2Eligible = TowerProgress.CheckParticipation(damageLedger[p2.UserId], bossMaxHP, false)
-	local p3Eligible = TowerProgress.CheckParticipation(damageLedger[p3.UserId], bossMaxHP, false)
-
-	assert(p1Eligible == true, "Player 1 (70%) must be eligible for boss rewards")
-	assert(p2Eligible == true, "Player 2 (4%) must be eligible for boss rewards")
-	assert(p3Eligible == false, "Player 3 (1.5%) must NOT be eligible (< 3% threshold)")
-
-	-- Distribute rewards and floor unlock
-	local bossRewards = TowerFloorConfig.GetKillRewards(floorId, "BOSS")
-	assert(bossRewards.Gold > 0 and bossRewards.Gems > 0, "Boss rewards must be positive")
-
-	local function grantBossVictory(player, profile, progress, isEligible)
-		if isEligible then
-			profile.Currencies.Gold += bossRewards.Gold
-			profile.Currencies.Gems += bossRewards.Gems
-			profile.HighestClearedFloor = math.max(profile.HighestClearedFloor or 0, floorId)
-			profile.MaxFloorReached = math.max(profile.MaxFloorReached or 0, floorId + 1)
-			progress.BossDefeated = true
-		end
-	end
-
-	grantBossVictory(p1, profile1, progress1, p1Eligible)
-	grantBossVictory(p2, profile2, progress2, p2Eligible)
-	grantBossVictory(p3, profile3, nil, p3Eligible)
-
-	-- Verify Player 1 got full copy and unlocked floor 2
-	assert(profile1.Currencies.Gold == 100 + bossRewards.Gold, "Player 1 Gold reward missing")
-	assert(profile1.Currencies.Gems == 10 + bossRewards.Gems, "Player 1 Gems reward missing")
-	assert(profile1.HighestClearedFloor == 1, "Player 1 HighestClearedFloor must be 1")
-	assert(profile1.MaxFloorReached == 2, "Player 1 MaxFloorReached must be 2")
-	assert(progress1.BossDefeated == true, "Progress 1 BossDefeated must be true")
-
-	-- Verify Player 2 got full copy and unlocked floor 2 (unsplit!)
-	assert(profile2.Currencies.Gold == 50 + bossRewards.Gold, "Player 2 Gold reward missing")
-	assert(profile2.Currencies.Gems == 5 + bossRewards.Gems, "Player 2 Gems reward missing")
-	assert(profile2.HighestClearedFloor == 1, "Player 2 HighestClearedFloor must be 1")
-	assert(profile2.MaxFloorReached == 2, "Player 2 MaxFloorReached must be 2")
-	assert(progress2.BossDefeated == true, "Progress 2 BossDefeated must be true")
-
-	-- Verify Player 3 got NOTHING
-	assert(profile3.Currencies.Gold == 0, "Player 3 should not receive Gold")
-	assert(profile3.Currencies.Gems == 0, "Player 3 should not receive Gems")
-	assert(profile3.HighestClearedFloor == 0, "Player 3 should not unlock floor")
-	assert(profile3.MaxFloorReached == 1, "Player 3 should not advance floor")
+	-- The killer present on the floor takes the relic, whatever the damage split.
+	assert(TowerProgress.PickRelicOwner({
+		{ UserId = 1, Damage = 14000, IsKiller = false },
+		{ UserId = 2, Damage = 800, IsKiller = true },
+	}, bossMaxHP) == 2)
+	-- The killer's Master isn't on the floor (not a candidate): the top present participant takes it.
+	assert(TowerProgress.PickRelicOwner({
+		{ UserId = 3, Damage = 800, IsKiller = false },
+		{ UserId = 1, Damage = 14000, IsKiller = false },
+		{ UserId = 2, Damage = 300, IsKiller = false },
+	}, bossMaxHP) == 1)
+	-- Ties go to the lower UserId; nobody over 3% means no relic owner.
+	assert(TowerProgress.PickRelicOwner({
+		{ UserId = 9, Damage = 5000, IsKiller = false },
+		{ UserId = 4, Damage = 5000, IsKiller = false },
+	}, bossMaxHP) == 4)
+	assert(TowerProgress.PickRelicOwner({ { UserId = 2, Damage = 300, IsKiller = false } }, bossMaxHP) == nil)
+	assert(TowerProgress.PickRelicOwner({}, bossMaxHP) == nil)
 end)
 
 test("Phase 2: Floor progress persists across squad recalls and repositioning on the same floor", function()
@@ -309,17 +261,18 @@ test("Phase 2: Defeated boss creates portal target to floor + 1 (or Hub on Floor
 end)
 
 test("Phase 2: Assigned squads engage mobs across the floor within max leash", function()
-	local maxLeash = 105.0
+	-- The production leash (CombatSimulation uses TowerProgress.ASSIGNED_SQUAD_LEASH for assigned rooms).
+	local maxLeash = TowerProgress.ASSIGNED_SQUAD_LEASH
 	local centerX, centerY, centerZ = 0, 0, 12
 	local mobCamps = {
-		{ X = -65, Y = 0, Z = 0 },  -- ~66 studs from center
-		{ X = 65, Y = 0, Z = 0 },   -- ~66 studs from center
-		{ X = 0, Y = 12, Z = -54 }, -- ~67 studs from center
+		{ X = -65, Y = 0, Z = 0 },
+		{ X = 65, Y = 0, Z = 0 },
+		{ X = 0, Y = 12, Z = -54 },
+		{ X = 300, Y = 40, Z = -300 }, -- a far corner of a large authored floor
 	}
 
 	for _, mob in ipairs(mobCamps) do
 		local dist = math.sqrt((mob.X - centerX)^2 + (mob.Y - centerY)^2 + (mob.Z - centerZ)^2)
-		-- Must be reachable within maxLeash (so assigned squads can attack them)
 		assert(dist <= maxLeash, string.format("Camp at (%d, %d, %d) is %f studs away, exceeding maxLeash %f", mob.X, mob.Y, mob.Z, dist, maxLeash))
 		-- But would be rejected by old 30-stud player tether
 		assert(dist > 30.0, "Camp should be outside old 30-stud player tether to verify fix")

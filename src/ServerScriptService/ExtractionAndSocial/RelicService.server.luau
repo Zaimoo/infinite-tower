@@ -494,6 +494,14 @@ function RelicService.TryPickupRelic(player: Player, relic: ActiveRelic, silentF
 		dm.SendToast(player, "Squad down|Recover at your plot to carry relics", "WARN")
 		return false
 	end
+	-- Taking another Master's relic starts a contest that ends in a squad duel here, so it needs a hero standing in
+	-- this room (a Master whose squad is on another floor could steal but never be dueled).
+	local combat = _G.CombatSimulation
+	if relic.KillerUserId ~= 0 and relic.KillerUserId ~= player.UserId and combat and combat.StandingHeroes
+		and combat.StandingHeroes(player, relic) < 1 then
+		dm.SendToast(player, "Squad not here|Bring a standing hero to this floor to take another Master's relic", "WARN")
+		return false
+	end
 
 	local hum, hrp = getCharacterParts(player)
 	if not hum or not hrp or hum.Health <= 0 then
@@ -520,7 +528,6 @@ function RelicService.TryPickupRelic(player: Player, relic: ActiveRelic, silentF
 
 	local spec = RelicConfig[relic.TierId]
 	local speedPenaltyPct = math.round((1 - RelicSatchel.SpeedMultiplier(satchel)) * 100)
-	local combat = _G.CombatSimulation
 	local stolen = combat and combat.ReportRelicPickup and combat.ReportRelicPickup(player, relic.RelicId, relic.KillerUserId, spec.DisplayName)
 	if not stolen then
 		if cap > 1 then
