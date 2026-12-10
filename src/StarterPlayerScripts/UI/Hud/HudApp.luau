@@ -1056,7 +1056,7 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 		}) else nil,
 		ViewSquad = if not modalFocus and hasSquadHeroes and (Store.SquadAssignment ~= nil or Store.ViewingSquad) and not (_G.IsDuelActive and _G.IsDuelActive()) then e(Components.ViewSquadBar, {
 			SquadAssignment = Store.SquadAssignment,
-			Receipt = Store.SquadReceipt,
+			Ledger = Store.SquadLedger,
 			PlayerFloorId = Store.PlayerFloorId,
 			ViewingSquad = Store.ViewingSquad,
 			Compact = compact,

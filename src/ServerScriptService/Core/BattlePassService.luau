@@ -130,12 +130,13 @@ end
 
 -- Battle Pass XP for a gameplay action (a key of BattlePassConfig.Xp). The caller syncs the profile
 -- as part of its own reward; a level-up syncs here so the rail badge appears at once.
-function BattlePassService.AddXp(player: Player, source: string, count: number?)
+-- Returns the Pass XP actually added (after the daily combat soft cap), 0 when none.
+function BattlePassService.AddXp(player: Player, source: string, count: number?): number
 	local base = BattlePassRules.XpFor(source)
 	local d = deps
-	if not base or not d then return end
+	if not base or not d then return 0 end
 	local profile, state = current(player)
-	if not profile or not state then return end
+	if not profile or not state then return 0 end
 	local times = math.max(1, count or 1)
 	local amount = math.round(base * times * d.XpMultiplier(player))
 	-- Kills and relics soft-cap per UTC day (BattlePassConfig.DailyCombatSoftCap).
@@ -152,6 +153,7 @@ function BattlePassService.AddXp(player: Player, source: string, count: number?)
 		d.SendToast(player, string.format("Battle Pass|Level %d reached · reward ready", level), "SUCCESS")
 	end
 	if gained > 0 or questDone then d.SyncProfile(player) end
+	return math.max(0, math.floor(amount))
 end
 
 -- Quest progress for an action that pays no XP of its own: "Heroes" and "Artifacts" (summons).

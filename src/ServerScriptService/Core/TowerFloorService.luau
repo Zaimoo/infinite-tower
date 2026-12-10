@@ -6,6 +6,7 @@ local RunService=game:GetService("RunService")
 local Http=game:GetService("HttpService")
 local Protocol=require(RS.Shared.Util.TowerProtocol)
 local Policy=require(RS.Shared.Util.TowerRequestPolicy)
+local DispatchLedger=require(RS.Shared.Util.DispatchLedger)
 local Builder=require(script.Parent.TowerRoomBuilder)
 local HubLayout=require(RS.Shared.Config.HubLayout)
 local TowerFloorConfig=require(RS.Shared.Config.TowerFloorConfig)
@@ -26,7 +27,7 @@ local remotes: any
 local function remoteFolder(): any
 	local root=RS:WaitForChild("Remotes")
 	local f=root:FindFirstChild("TowerRemotes") or Instance.new("Folder");f.Name="TowerRemotes";f.Parent=root
-	for _,name in {"Request","Response","Context","Ready","Presence","TowerEntityState","TowerAction","TowerSnapshot","OpenSelector","FloorProgress","SquadDefeated","SquadStatus","SquadEarnings","LootContested","DuelState","RunState","RunSummary","GuideMoment","EventTravel"} do
+	for _,name in {"Request","Response","Context","Ready","Presence","TowerEntityState","TowerAction","TowerSnapshot","OpenSelector","FloorProgress","SquadDefeated","SquadStatus","SquadLedger","LootContested","DuelState","RunState","RunSummary","GuideMoment","EventTravel"} do
 		if not f:FindFirstChild(name) then local e=Instance.new(name=="TowerSnapshot" and "UnreliableRemoteEvent" or "RemoteEvent");e.Name=name;e.Parent=f end
 	end
 	return f
@@ -47,19 +48,44 @@ local function createState(player: Player): any
 	return s
 end
 function Service.GetState(player: Player): any return createState(player) end
--- Called after crediting an actual kill. Keep a running receipt for this assignment only.
-function Service.RecordSquadEarnings(player: Player, floorId: number, gold: number, gems: number)
-	local s = states[player]
-	if not s or s.SquadAssignment ~= floorId or s.FloorId == floorId then return end
-	local earnings = s.DispatchEarnings
-	if not earnings then return end
-	earnings.Gold += gold
-	earnings.Gems += gems
-	local now = os.clock()
-	if now < earnings.NextReport then return end
-	earnings.NextReport = now + 30
-	s.SquadReceipt = { Floor = floorId, Gold = earnings.Gold, Gems = earnings.Gems }
-	getRemotes().SquadEarnings:FireClient(player, s.SquadReceipt)
+-- The sent squad's ledger (DispatchLedger): one per assignment, added to where each reward is credited, sent to the
+-- owner at most once a second, and sent a last time, marked ended, when the assignment ends.
+local function sendLedger(player: Player,s: any)
+	local ledger=s.SquadLedger
+	if not ledger then return end
+	s.LedgerSentAt=os.clock()
+	getRemotes().SquadLedger:FireClient(player,DispatchLedger.Snapshot(ledger,os.clock()))
+end
+local function startLedger(s: any,floorId: number)
+	s.AssignmentSeq=(s.AssignmentSeq or 0)+1
+	s.SquadLedger=DispatchLedger.New(s.AssignmentSeq,floorId,os.clock())
+end
+local function endLedger(player: Player,s: any,reason: string)
+	local ledger=s.SquadLedger
+	if not ledger then return end
+	DispatchLedger.Finish(ledger,reason,os.clock())
+	sendLedger(player,s)
+	s.SquadLedger=nil
+	local line=DispatchLedger.ReceiptLine(DispatchLedger.Snapshot(ledger,os.clock()))
+	local dm=_G.DataManager
+	if line~="" and dm and dm.SendToast and player.Parent==Players then
+		dm.SendToast(player,string.format("Squad back from Floor %d|%s",ledger.FloorId,line),"SUCCESS")
+	end
+end
+-- Called right after a reward is credited to `player` for something on `floorId` (a kill, a boss, Hero XP, a banked
+-- relic). Counts only while the player's squad is assigned to that floor, whether or not the Master is there.
+function Service.RecordSquadLoot(player: Player,floorId: number?,kind: string,amount: number?)
+	local s=states[player]
+	if not s or floorId==nil or s.SquadAssignment~=floorId then return end
+	local ledger=s.SquadLedger
+	if not ledger or ledger.FloorId~=floorId or not DispatchLedger.Add(ledger,kind,amount) then return end
+	if s.LedgerFlushQueued then return end
+	-- Coalesce: everything credited this tick (a kill pays Gold, Gems, Pass XP...) goes out in one update.
+	s.LedgerFlushQueued=true
+	task.delay(math.max(0,(s.LedgerSentAt or -math.huge)+DispatchLedger.SEND_INTERVAL-os.clock()),function()
+		s.LedgerFlushQueued=false
+		if states[player]==s and s.SquadLedger==ledger then sendLedger(player,s) end
+	end)
 end
 function Service.GetRoom(id: number): any return rooms[id] end
 function Service.IsTransitioning(player: Player): boolean local s=states[player];return s~=nil and s.Pending~=nil end
@@ -150,7 +176,7 @@ function Service.GetPresence(player: Player): any
 	end
 	local s=createState(player)
 	return {ContractVersion=1,ServerSessionId=Service.SessionId,PresenceRevision=presenceRevision,Floors=floors,
-		Self={PlayerLocation={FloorId=s.FloorId,RoomGeneration=s.RoomGeneration},SquadAssignment=s.SquadAssignment,SquadReceipt=if s.SquadAssignment then s.SquadReceipt else nil,
+		Self={PlayerLocation={FloorId=s.FloorId,RoomGeneration=s.RoomGeneration},SquadAssignment=s.SquadAssignment,SquadLedger=if s.SquadLedger then DispatchLedger.Snapshot(s.SquadLedger,os.clock()) else nil,
 			SquadContext={FloorId=s.SquadFloorId,RoomGeneration=s.SquadRoomGeneration},CharacterGeneration=s.CharacterGeneration,
 			LocationRevision=s.LocationRevision,SquadRevision=s.SquadRevision,PendingRequestId=s.Pending and s.Pending.RequestId}}
 end
@@ -349,8 +375,8 @@ local function commit(player: Player)
 	end
 	if movingSquad then
 		s.SquadFloorId=r.FloorId;s.SquadRoomGeneration=r.RoomGeneration;s.SquadRevision+=1
-		s.SquadReceipt = nil
-		s.DispatchEarnings = if p.Action == "ASSIGN" then { Gold = 0, Gems = 0, NextReport = 0 } else nil
+		endLedger(player, s, if p.Action == "ASSIGN" then "ASSIGN" else "RECALL")
+		if p.Action == "ASSIGN" then startLedger(s, r.FloorId) end
 	end
 	if p.View then
 		local c=Service.Context(player);c.Arrival=targetArrival;c.Stage="COMMIT";c.RequestId=p.RequestId
@@ -582,6 +608,7 @@ function Service.EnterRaidArena(player: Player,id: number): boolean
 	local s=createState(player)
 	if s.Pending or not roomBuilders[id] then return false end
 	if s.SquadAssignment~=nil then s.SquadAssignment=nil;s.SpectatingSquad=false;pcall(function() player.ReplicationFocus=nil end) end
+	endLedger(player,s,"RAID")
 	s.RaidPass=id
 	Service.VisitFloor(player,id)
 	return true
@@ -590,6 +617,7 @@ function Service.RosterChanged(player: Player,size: number)
 	local s=createState(player);Service.CancelPending(player,"ROSTER_CHANGED");s.SquadSize=size;s.SquadRevision+=1
 	if size==0 then
 		s.SquadAssignment=nil;s.SquadFloorId=s.FloorId;s.SquadRoomGeneration=s.RoomGeneration
+		endLedger(player,s,"EMPTY")
 		s.SpectatingSquad=false;pcall(function() player.ReplicationFocus=nil end)
 	end
 	publish()
@@ -597,6 +625,7 @@ end
 function Service.RecallWipedSquad(player: Player)
 	local s=createState(player);Service.CancelPending(player,"SQUAD_WIPED")
 	s.SquadAssignment=nil
+	endLedger(player,s,"WIPED")
 	s.SpectatingSquad=false;pcall(function() player.ReplicationFocus=nil end)
 	local targetRoom=rooms[s.FloorId] or rooms[0]
 	if adapters.Combat and targetRoom then

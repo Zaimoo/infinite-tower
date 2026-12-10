@@ -1090,7 +1090,7 @@ end
 --------------------------------------------------------------------------------
 function Components.ViewSquadBar(props: {
 	SquadAssignment: number?,
-	Receipt: { Floor: number, Gold: number, Gems: number }?,
+	Ledger: any?, -- DispatchLedger snapshot (Store.SquadLedger)
 	PlayerFloorId: number,
 	ViewingSquad: boolean,
 	Compact: boolean,
@@ -1104,11 +1104,17 @@ function Components.ViewSquadBar(props: {
 	local floorLabel = if stationed then ("FLOOR " .. tostring(props.SquadAssignment)) else "SQUAD"
 	local statusText = if viewing then ("VIEWING " .. floorLabel) else ("SQUAD FIGHTING · " .. floorLabel)
 	if props.Compact and not viewing and stationed then statusText = `FIGHTING · F{props.SquadAssignment}` end
-	local receipt = props.Receipt
-	if receipt and receipt.Floor == props.SquadAssignment then
-		statusText ..= `\n+{receipt.Gold} Gold`
-		if receipt.Gems > 0 then
-			statusText ..= ` · +{receipt.Gems} {if receipt.Gems == 1 then "Gem" else "Gems"}`
+	-- What the squad has actually earned since it was sent (DispatchLedger), with its Gold rate.
+	local ledger = props.Ledger
+	if ledger and stationed and ledger.Ended == nil and ledger.FloorId == props.SquadAssignment then
+		local totals = ledger.Totals
+		local gold, gems = totals.Gold or 0, totals.Gems or 0
+		statusText ..= `\n+{abbreviate(gold)} Gold`
+		if gems > 0 then
+			statusText ..= ` · +{abbreviate(gems)} {if gems == 1 then "Gem" else "Gems"}`
+		end
+		if not props.Compact and gold > 0 then
+			statusText ..= ` · {abbreviate(gold * 3600 / math.max(ledger.Elapsed or 0, 60))}/h`
 		end
 	end
 	local showKey = (props.PreferredInput or UserInputService.PreferredInput) == Enum.PreferredInput.KeyboardAndMouse

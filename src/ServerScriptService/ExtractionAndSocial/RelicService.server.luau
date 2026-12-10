@@ -831,9 +831,13 @@ local function bankSatchel(carrier: Player, event: string): boolean
 			profile.PitMaterials.PromotionStone = (profile.PitMaterials.PromotionStone or 0) + stones
 		end
 		TowerRuns.AddRelicPayout(carrier, gold, gems)
-		if dm.AddPassXp and (gold > 0 or gems > 0 or stones > 0) then
-			dm.AddPassXp(carrier, "RelicBanked")
-		end
+		local passXp = if dm.AddPassXp and (gold > 0 or gems > 0 or stones > 0) then dm.AddPassXp(carrier, "RelicBanked") else 0
+		-- A relic from the floor the carrier's squad is sent to counts in that squad's ledger (hybrid play).
+		Tower.RecordSquadLoot(carrier, relic.FloorId, "Gold", gold)
+		Tower.RecordSquadLoot(carrier, relic.FloorId, "Gems", gems)
+		Tower.RecordSquadLoot(carrier, relic.FloorId, "Stones", stones)
+		Tower.RecordSquadLoot(carrier, relic.FloorId, "PassXp", passXp)
+		Tower.RecordSquadLoot(carrier, relic.FloorId, "Relics", 1)
 		if gold > 0 or gems > 0 or stones > 0 then
 			table.insert(bankedReports, stolen)
 		end
