@@ -17,6 +17,8 @@ export type PlayerFloorProgress = {
 local TowerProgress = {}
 
 TowerProgress.BOSS_PARTICIPATION_THRESHOLD = 0.03
+-- How far an assigned (sent) squad's heroes roam the floor to find a fight, in studs: the whole floor.
+TowerProgress.ASSIGNED_SQUAD_LEASH = 1000
 
 -- Denser floors (GDD §2.5): from Floor 21 every floor fields its full set of extra camps, so kills come ~20% faster
 -- and the threshold rises by the same share to keep a floor's length. Floors 1-20 got few extra camps and keep it.
@@ -113,6 +115,22 @@ function TowerProgress.CheckParticipation(damageDealt: number, maxHP: number, is
 		return false
 	end
 	return (damageDealt / maxHP) >= TowerProgress.BOSS_PARTICIPATION_THRESHOLD
+end
+
+export type RelicCandidate = { UserId: number, Damage: number, IsKiller: boolean }
+
+-- Who gets a boss's contested relic, from the Masters standing on the floor: the killer if present, otherwise the
+-- participant with the highest damage share (ties go to the lower UserId), so the relic is never lost. nil if nobody qualifies.
+function TowerProgress.PickRelicOwner(candidates: { RelicCandidate }, maxHP: number): number?
+	local best: RelicCandidate? = nil
+	for _, c in candidates do
+		if c.IsKiller then return c.UserId end
+		if TowerProgress.CheckParticipation(c.Damage, maxHP, false)
+			and (best == nil or c.Damage > best.Damage or (c.Damage == best.Damage and c.UserId < best.UserId)) then
+			best = c
+		end
+	end
+	return if best then best.UserId else nil
 end
 
 return table.freeze(TowerProgress)

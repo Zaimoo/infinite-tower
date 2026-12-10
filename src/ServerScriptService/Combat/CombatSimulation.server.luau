@@ -1549,7 +1549,7 @@ local function startDuel(owner: Player, contest: LootDuel.Contest?): (boolean, s
 		local heroes = {}
 		local roster = if rival and player == owner then rival.Heroes else ActiveMasters[player].DeployedHeroes
 		for _, h in pairs(roster) do
-			if h.State ~= "COMA" and h.CurrentHP > 0 and Tower.Same(h, ownerState) then
+			if LootDuel.CanFightAt(h, ownerState) then
 				table.insert(heroes, h)
 			end
 		end
@@ -3139,7 +3139,7 @@ local function stepHeroSimulation(simHero: SimHero, dt: number, now: number)
 	end
 	simHero.CurrentHP = math.min(simHero.CurrentHP, simHero.MaxHP)
 
-	local maxLeash = if assignedRoom then 1000.0 elseif (masterState and masterState.TargetEnemyUserId ~= nil) then 150.0 else LEASH_DISTANCE
+	local maxLeash = if assignedRoom then TowerProgress.ASSIGNED_SQUAD_LEASH elseif (masterState and masterState.TargetEnemyUserId ~= nil) then 150.0 else LEASH_DISTANCE
 	if not assignedRoom and (getHorizontalDistance(simHero.Position, masterPos) > maxLeash or math.abs(simHero.Position.Y - masterPos.Y) > LEASH_VERTICAL_TELEPORT_DISTANCE) then
 		simHero.TargetNetId = nil
 		simHero.TargetId = nil
@@ -3850,6 +3850,14 @@ Encounters=EncounterRuntime.new({Tower=Tower,Heroes=ActiveHeroesByNetId,Mobs=Act
     end
    else
     -- Boss Defeated: distribute full copies of uncontestable rewards to participants with >= 3% damage
+    -- The contested relic goes to the killer, or to the top present participant when the killer's Master isn't on the floor.
+    local relicCandidates = {}
+    for p, _ in pairs(ActiveMasters) do
+     if Tower.GetState(p).FloorId == mob.FloorId and p.Parent == Players then
+      table.insert(relicCandidates, { UserId = p.UserId, Damage = (mob.DamageLedger and mob.DamageLedger[p.UserId]) or 0, IsKiller = p == killer })
+     end
+    end
+    local relicOwnerId = TowerProgress.PickRelicOwner(relicCandidates, mob.MaxHP)
     for p, _ in pairs(ActiveMasters) do
      local s = Tower.GetState(p)
      if s.FloorId == mob.FloorId and p.Parent == Players then -- Phase 6: only a Master standing on the floor can clear it
@@ -3909,7 +3917,8 @@ Encounters=EncounterRuntime.new({Tower=Tower,Heroes=ActiveHeroesByNetId,Mobs=Act
        -- A new Master's first Floor 1 clear always pays them a relic, even when someone else landed
        -- the kill, and nobody else can carry it (first-session-and-social-plan.md A4).
        local firstRelic = firstClear and mob.FloorId == 1
-       if (p == killer or firstRelic) and _G.RelicService then
+       local relicOwner = p.UserId == relicOwnerId
+       if (relicOwner or firstRelic) and _G.RelicService then
         local relicRole = if bossTier > 0 then "BOSS" else "ALPHA"
         local relicTier = TowerRewards.RollRelic(mob.FloorId, relicRole, if firstClear then 0 else math.random(), math.random(),
          bossEventMods) -- Stamped at spawn (Alpha Hunt raises the Heart share; Calamity Hour raises tiers)
@@ -3922,7 +3931,7 @@ Encounters=EncounterRuntime.new({Tower=Tower,Heroes=ActiveHeroesByNetId,Mobs=Act
          end
         end
         if relicTier then
-         local at = if p == killer then mob.Position else mob.Position + Vector3.new(math.random(-4, 4), 0, math.random(-4, 4))
+         local at = if relicOwner then mob.Position else mob.Position + Vector3.new(math.random(-4, 4), 0, math.random(-4, 4))
          _G.RelicService.SpawnRelic(relicTier, at, p.UserId, firstRelic)
         end
        end
@@ -4382,11 +4391,11 @@ CombatSimulation.SquadDPS = function(player: Player): number
 	end
 	return dps
 end
--- Heroes able to fight right now (not in a coma).
-CombatSimulation.StandingHeroes = function(player: Player): number
+-- Heroes able to fight right now (not in a coma); with `at` (a FloorId + RoomGeneration location), only those there.
+CombatSimulation.StandingHeroes = function(player: Player, at: any?): number
 	local m = ActiveMasters[player]
 	local n = 0
-	if m then for _, h in pairs(m.DeployedHeroes) do if h.State ~= "COMA" and h.CurrentHP > 0 then n += 1 end end end
+	if m then for _, h in pairs(m.DeployedHeroes) do if LootDuel.CanFightAt(h, at) then n += 1 end end end
 	return n
 end
 -- Spawn a raid mob (boss or add) from a FirstBiomeCombat entry. `fields` overrides the defaults.

@@ -346,6 +346,14 @@ function LootDuel.CanChallenge(contest: Contest?, requesterUserId: number, now: 
 	return true, nil
 end
 
+-- A hero that can fight a duel at `at` (a FloorId + RoomGeneration location): not in a coma, HP left, and in that
+-- room. With `at` nil, any floor counts. Duels, relic steals and the Rival lesson all use this one rule.
+function LootDuel.CanFightAt(hero: any, at: any?): boolean
+	if hero.State == "COMA" or (hero.CurrentHP or 0) <= 0 then return false end
+	if at == nil then return true end
+	return hero.FloorId ~= nil and hero.FloorId == at.FloorId and hero.RoomGeneration == at.RoomGeneration
+end
+
 -- Pickup rule for a drop record carrying a `LockedOut` set (userId -> true) and an optional
 -- `DuelLocked` flag. The duel loser is locked out for the drop's lifetime, owner or thief alike.
 function LootDuel.CanPickUp(drop: any, userId: number): (boolean, string?)

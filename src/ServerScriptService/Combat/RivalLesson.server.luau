@@ -230,7 +230,7 @@ local function eligible(player: Player, now: number): (any, BasePart?)
 	local root = rootOf(player)
 	local char = player.Character
 	if not root or not char or char:GetAttribute("CarryingRelic") ~= nil or char:GetAttribute("IsLootThief") == true then return nil, nil end
-	if char:GetAttribute("SquadWiped") == true or combat.IsInDuel(player) or combat.StandingHeroes(player) < 1 then return nil, nil end
+	if char:GetAttribute("SquadWiped") == true or combat.IsInDuel(player) or combat.StandingHeroes(player, state) < 1 then return nil, nil end
 	if inSafeZone(state, root.Position) then return nil, nil end
 	return state, root
 end
