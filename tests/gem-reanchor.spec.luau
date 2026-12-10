@@ -29,7 +29,7 @@ test("Off: today's kill Gems, relic payouts, pedestal prices and first-clear Gem
 	assert(Floors.GetKillRewards(50,"BOSS").Gems==math.round(50*1.98*3))
 	local urn=Relics.Items[Relics.Biomes[2].DropTable[2]]
 	assert(Relics.PayoutOf(urn).Gold==1950 and Relics.PayoutOf(urn).Gems==152)
-	assert(Catalog.GetPedestalCost(seedOf(2,false))==5260 and Catalog.GetPedestalCost(seedOf(7,true))==900000)
+	assert(Catalog.GetPedestalCost(seedOf(2,false))==15800 and Catalog.GetPedestalCost(seedOf(7,true))==2700000)
 	assert(Floors.FirstClearGems(10)==30 and Floors.BiomeBossFirstClearGems(2)==600)
 end)
 
@@ -62,7 +62,7 @@ test("On: pedestal prices do not change",function()
 		assert(Catalog.GetPedestalCost(seedOf(tier,true))==off[tier][2],"Enhanced tier "..tier)
 	end
 	local s,e=Catalog.PedestalCostTables()
-	assert(s==Catalog.RarityStandardPedestalCost and e==Catalog.RarityEnhancedPedestalCost and s[7]==692000 and e[7]==900000)
+	assert(s==Catalog.RarityStandardPedestalCost and e==Catalog.RarityEnhancedPedestalCost and s[7]==2080000 and e[7]==2700000)
 	Tuning.Override("GemReanchor",nil)
 end)
 

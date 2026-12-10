@@ -126,14 +126,14 @@ def fortress_tree_total_gold(cfg: I.ModelConfig) -> int:
 
 
 def compute_open_forge_pedestal_costs(cfg: I.ModelConfig) -> Dict[int, Dict[str, float]]:
-    """Matches ArtifactCatalog.luau Open Forge Standard/Enhanced pedestal prices (one Urn x the patrol Gold ratio).
+    """Matches ArtifactCatalog.luau Open Forge Standard/Enhanced pedestal prices (three Urns x the patrol Gold ratio).
     Always the live (base) relic table: GemReanchor never changes pedestal prices."""
     table: Dict[int, Dict[str, float]] = {}
     for tier_idx, target_floor in enumerate(I.FORGE_RARITY_TARGET_FLOOR, start=1):
         biome_idx = (target_floor - 1) // 5
         urn_gold = I.BIOME_RELIC_PAYOUTS_LIVE[biome_idx][1][0]
         gold_mult = I.relic_gold_floor_mult(target_floor)
-        std_cost = round_significant(urn_gold * gold_mult * patrol_gold_ratio(target_floor, I.BIOME_RELIC_PAYOUTS_LIVE))
+        std_cost = round_significant(urn_gold * gold_mult * patrol_gold_ratio(target_floor, I.BIOME_RELIC_PAYOUTS_LIVE) * I.FORGE_PEDESTAL_PRICE_MULT)
         enh_cost = round_significant(std_cost * I.FORGE_ENHANCED_COST_MULT)
         blended_cost = (1.0 - I.FORGE_ENHANCED_SHARE) * std_cost + I.FORGE_ENHANCED_SHARE * enh_cost
         table[tier_idx] = {

@@ -60,7 +60,10 @@ export type ArtifactBannerConfig = {
 	BaseRarityRates: { number },
 }
 
-local RollRates: { number } = table.freeze({ 0.549, 0.250, 0.120, 0.055, 0.020, 0.005, 0.001 })
+-- Base pedestal odds, Common to Mythical, before Roll Luck (the Fortress Tree's ForgeLuck branch and its uncapped
+-- Eternal Stoking ranks raise the upper tiers, RollLuck.luau). The top end is steep so luck upgrades matter:
+-- Mythical is 1 in 3,333 at no luck.
+local RollRates: { number } = table.freeze({ 0.5927, 0.260, 0.100, 0.035, 0.010, 0.002, 0.0003 })
 ArtifactCatalog.RollRates = RollRates
 
 local Banner: ArtifactBannerConfig = table.freeze({
@@ -75,6 +78,8 @@ ArtifactCatalog.Banner = Banner
 local RarityTargetFloor: { number } = table.freeze({ 1, 8, 15, 20, 28, 40, 50 })
 ArtifactCatalog.RarityTargetFloor = RarityTargetFloor
 ArtifactCatalog.EnhancedCostMultiplier = 1.30
+-- Every pedestal price is this many times one patrol-scaled Urn: weapons are a main Gold sink.
+ArtifactCatalog.PedestalPriceMultiplier = 3
 
 local function roundSignificant(value: number): number
 	if value < 1000 then
@@ -91,10 +96,11 @@ for tier = 1, #RarityTargetFloor do
 	local biome = assert(RelicConfig.GetBiomeForFloor(floorId), `Missing relic biome for floor {floorId}`)
 	local urnSpec = assert(RelicConfig.Items[biome.DropTable[2]], `Missing Urn relic for floor {floorId}`)
 	local goldMult = TowerFloorConfig.RelicFloorMultipliers(floorId)
-	-- One Cursed Urn's Gold at the tier's target floor, times how much more a patrol earns there now that kill rewards
-	-- are tripled (FrontierIncome.PatrolGoldRatio), so a weapon costs the same minutes of play as before. It always
-	-- reads the base Urn payout: GemReanchor never changes pedestal prices.
-	local stdCost = roundSignificant(urnSpec.Payout.Gold * goldMult * FrontierIncome.PatrolGoldRatio(floorId))
+	-- Three Cursed Urns' Gold at the tier's target floor (PedestalPriceMultiplier), times how much more a patrol earns
+	-- there now that kill rewards are tripled (FrontierIncome.PatrolGoldRatio). It always reads the base Urn payout:
+	-- GemReanchor never changes pedestal prices.
+	local stdCost = roundSignificant(urnSpec.Payout.Gold * goldMult * FrontierIncome.PatrolGoldRatio(floorId)
+		* ArtifactCatalog.PedestalPriceMultiplier)
 	RarityStandardPedestalCost[tier] = stdCost
 	RarityEnhancedPedestalCost[tier] = roundSignificant(stdCost * ArtifactCatalog.EnhancedCostMultiplier)
 end

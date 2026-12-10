@@ -1386,20 +1386,20 @@ The full 1★ to 7★ path consumes 21 donor weapons plus the retained original.
   - **`ForgePedestals` Branch (Max 6):** Five sequential `LEVEL` nodes (`fp_1..fp_5`: `1,500` and `6,000 Gold`, then `20` / `45` / `75` income minutes at Floors `15` / `25` / `35`) raising active pedestals from `1` starter to `6` max.
   - **`ForgeLuck` Branch (Uncapped Roll Luck):** Separate from `GodsBlessing` hero Summon Luck. Four foundation `PERK` nodes (`rl_1..rl_4`, totaling `+50%` Roll Luck) lead into **`rl_endless` ("Eternal Stoking")**, an infinitely `REPEATABLE` node (`Base × 1.22^Rank` Gold, where Base is 20 income minutes at Floor 20, at least `50,000`; `+5%` Roll Luck per rank with **no maximum cap**).
 - **Base Per-Pedestal Rarity Rates & Uncapped Odds-Ratio Luck (`RollLuck.luau`):**
-  - Base rates (`ArtifactCatalog.RollRates`): **Common** `54.9%`, **Uncommon** `25.0%`, **Rare** `12.0%`, **Superior** `5.5%`, **Legendary** `2.0%`, **Exalted** `0.5%`, **Mythical** `0.1%`.
+  - Base rates (`ArtifactCatalog.RollRates`): **Common** `59.27%`, **Uncommon** `26.0%`, **Rare** `10.0%`, **Superior** `3.5%`, **Legendary** `1.0%`, **Exalted** `0.2%`, **Mythical** `0.03%` (1 in 3,333; was `54.9` / `25` / `12` / `5.5` / `2` / `0.5` / `0.1%`). The top end is steep on purpose: Roll Luck (the `ForgeLuck` branch and uncapped Eternal Stoking ranks) multiplies the upper tiers, so luck upgrades are how a Master reaches Exalted and Mythical rolls.
   - Uncapped Roll Luck $L \in [0, \infty)$ scales cumulative upper-tail odds $C_t(0) = \sum_{k=t}^{7} p_k$:
     $$C_t(L) = \frac{C_t(0)(1 + L)}{1 + C_t(0)L}, \qquad p'_t(L) = C_t(L) - C_{t+1}(L)$$
     Every tier probability stays strictly in $(0, 1)$ and sums to `1.0` at any finite luck rank.
 - **Relic-Floor Scaled Gold Pedestal Prices (`ArtifactCatalog.GetPedestalCost`):**
-  - Pedestal purchase costs use **Gold only**, anchored to 1 banked **biome Cursed Urn Relic** payout (`RelicConfig.Items[biome.DropTable[2]].Payout.Gold × TowerFloorConfig.RelicFloorMultipliers(TargetFloor)`) across milestone floors `{ 1, 8, 15, 20, 28, 40, 50 }`, times `FrontierIncome.PatrolGoldRatio(TargetFloor)` (how many times more Gold a patrol makes there since kill rewards tripled, so a weapon costs the same minutes of play as before), with a `1.30×` multiplier for Enhanced (`1.20×` stat) variants. The prices are the same whether `GemReanchor` is on or off:
-    - **Common (F1):** `1,740` Standard / `2,260` Enhanced Gold (was `625` / `813`)
-    - **Uncommon (F8):** `5,260` / `6,840` Gold (was `2,150` / `2,800`)
-    - **Rare (F15):** `11,900` / `15,500` Gold (was `5,400` / `7,020`)
-    - **Superior (F20):** `25,600` / `33,300` Gold (was `13,800` / `17,900`)
-    - **Legendary (F28):** `64,400` / `83,700` Gold (was `42,900` / `55,800`)
-    - **Exalted (F40):** `230,000` / `299,000` Gold (was `183,000` / `238,000`)
-    - **Mythical (F50):** `692,000` / `900,000` Gold (was `608,000` / `790,000`)
-  - 1★ sell prices (`100` to `40,000 Gold`) remain strictly `<= 8%` of pedestal purchase cost across all tiers, preventing free-reroll buy-and-sell Gold farming.
+  - Pedestal purchase costs use **Gold only**, anchored to 3 banked **biome Cursed Urn Relic** payouts (`ArtifactCatalog.PedestalPriceMultiplier = 3`) (`RelicConfig.Items[biome.DropTable[2]].Payout.Gold × TowerFloorConfig.RelicFloorMultipliers(TargetFloor)`) across milestone floors `{ 1, 8, 15, 20, 28, 40, 50 }`, times `FrontierIncome.PatrolGoldRatio(TargetFloor)` (how many times more Gold a patrol makes there since kill rewards tripled), with a `1.30×` multiplier for Enhanced (`1.20×` stat) variants. The prices are the same whether `GemReanchor` is on or off:
+    - **Common (F1):** `5,230` Standard / `6,800` Enhanced Gold (was `625` / `813`)
+    - **Uncommon (F8):** `15,800` / `20,500` Gold (was `2,150` / `2,800`)
+    - **Rare (F15):** `35,700` / `46,400` Gold (was `5,400` / `7,020`)
+    - **Superior (F20):** `76,700` / `99,700` Gold (was `13,800` / `17,900`)
+    - **Legendary (F28):** `193,000` / `251,000` Gold (was `42,900` / `55,800`)
+    - **Exalted (F40):** `690,000` / `897,000` Gold (was `183,000` / `238,000`)
+    - **Mythical (F50):** `2,080,000` / `2,700,000` Gold (was `608,000` / `790,000`)
+  - 1★ sell prices (`100` to `40,000 Gold`) remain strictly `<= 3%` of pedestal purchase cost across all tiers, preventing free-reroll buy-and-sell Gold farming.
 - **Two-Stage Roll Hierarchy:**
   1. Roll Rarity Tier (1–7) using `RollLuck.Roll(ArtifactCatalog.RollRates, rollLuck)`.
   2. Roll Archetype uniformly (1 of 6: Vanguard, Striker, Marksman, Berserker, Scholar, Healer; starter guarantee on a player's first unrolled weapon matches a deployed squad hero).

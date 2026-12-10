@@ -279,10 +279,11 @@ BANNER_HERO_SEEDS_LIVE = {
 # ==============================================================================
 
 # src/ReplicatedStorage/Shared/Config/ArtifactCatalog.luau:62, 74-98, 212-220
-FORGE_ROLL_RATES = [0.549, 0.250, 0.120, 0.055, 0.020, 0.005, 0.001]
+FORGE_ROLL_RATES = [0.5927, 0.260, 0.100, 0.035, 0.010, 0.002, 0.0003]
 FORGE_RARITY_TARGET_FLOOR = [1, 8, 15, 20, 28, 40, 50]
 FORGE_ENHANCED_SHARE = 0.40       # ForgeRollRules.luau:101
-FORGE_ENHANCED_COST_MULT = 1.30   # ArtifactCatalog.luau:76
+FORGE_ENHANCED_COST_MULT = 1.30   # ArtifactCatalog.EnhancedCostMultiplier
+FORGE_PEDESTAL_PRICE_MULT = 3     # ArtifactCatalog.PedestalPriceMultiplier
 FORGE_SELL_BASE = [0, 100, 250, 600, 1500, 5000, 12000, 40000]
 
 # src/ServerScriptService/Core/ForgeRollService.luau:30-33
