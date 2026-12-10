@@ -302,7 +302,7 @@ WindowManager.Register("Reforge", {
 		local window = gui:FindFirstChild("Window")
 		return if window and window:IsA("GuiObject") then window else nil
 	end,
-	HudCurrency = false, -- the window shows its own Gold
+	HudCurrency = false, -- the window shows its own Gems
 })
 
 ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, who: Player)

@@ -1,7 +1,7 @@
 --!strict
 -- ReplicatedStorage/Shared/Config/ReforgeConfig.luau
 -- Weapon Reforge (GDD §7.6): the Runesmith's Anvil on the Cloister Commons rolls one enchantment onto a weapon
--- for Gold. Plain data; the rules live in Shared/Util/ReforgeRules and the server in Core/ReforgeService.
+-- for Gems. Plain data; the rules live in Shared/Util/ReforgeRules and the server in Core/ReforgeService.
 --
 -- A weapon holds at most one enchantment: { Id = enchantment id, Grade = 1..6 }. Each roll picks an enchantment (evenly) and a
 -- grade (by Weight), and the Master then keeps the new enchantment or the old one. Bonuses are capped low on
@@ -32,9 +32,9 @@ Config.Enchantments = table.freeze({
 } :: { [string]: Enchantment })
 Config.EnchantmentOrder = table.freeze({ "KEEN", "VIGOR", "SWIFT", "FOCUS" })
 
--- Gold per roll: BaseRollGold x the weapon's rarity Gold factor (StatBalance.RarityGoldFactor, the same
--- x1 .. x60 as promotion) x (1 + StarCostStep x (stars - 1)). A Common 1★ costs 5,000; a Mythical 7★ 1.2M.
-Config.BaseRollGold = 5000
+-- Gems per roll: BaseRollGems x the weapon's rarity factor (StatBalance.RarityGoldFactor, the same
+-- x1 .. x60 as promotion) x (1 + StarCostStep x (stars - 1)). A Common 1★ costs 10; a Mythical 7★ 2,400.
+Config.BaseRollGems = 10
 Config.StarCostStep = 0.5
 
 -- Pity: after PityRolls rolls in a row below PityGrade (counted per Master, across all weapons), the next

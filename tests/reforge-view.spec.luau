@@ -17,7 +17,7 @@ end
 
 local function profile(): any
 	return {
-		Currencies = { Gold = 1e9, Gems = 0 },
+		Currencies = { Gold = 0, Gems = 1e9 },
 		Heroes = {
 			h1 = { UUID = "h1", DisplayName = "Aria", TemplateId = "hero_a", Archetype = "Vanguard", Level = 10, Stars = 3, Assignment = "SQUAD_SLOT_2", EquippedArtifactUUID = "sword" },
 			h2 = { UUID = "h2", DisplayName = "Bram", TemplateId = "hero_b", Archetype = "Marksman", Level = 4, Stars = 1, Assignment = "SQUAD_SLOT_1", EquippedArtifactUUID = "bow" },
@@ -159,9 +159,9 @@ test("reforge view: roll blockers mirror the rules", function()
 	assert(View.RollBlock(p, "bow") == nil, "rolling again on the waiting weapon is allowed")
 	p.Reforge.Pending = nil
 	local cost = Rules.Cost(p.Artifacts.axe)
-	p.Currencies.Gold = cost - 1
-	assert(View.RollBlock(p, "axe") == "Need 1 more Gold.", tostring(View.RollBlock(p, "axe")))
-	p.Currencies.Gold = cost
+	p.Currencies.Gems = cost - 1
+	assert(View.RollBlock(p, "axe") == "Need 1 more Gems.", tostring(View.RollBlock(p, "axe")))
+	p.Currencies.Gems = cost
 	assert(View.RollBlock(p, "axe") == nil)
 	-- Whatever the view says, the rules agree.
 	local ok = Rules.Roll(p, "axe", 0.1, 0.1)

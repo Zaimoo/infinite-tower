@@ -155,9 +155,9 @@ local SELL_MARGIN = 2 -- "Make room" appears this many weapons before the backpa
 
 -- An equipped weapon without an enchantment whose first Reforge roll the player can pay for.
 local function canReforge(profile: any): boolean
-	local gold = profile.Currencies.Gold or 0
+	local gems = profile.Currencies.Gems or 0
 	for _, artifact in profile.Artifacts or {} do
-		if artifact.EquippedHeroUUID and not ReforgeRules.IsEnchantment(artifact.Enchantment) and gold >= ReforgeRules.Cost(artifact) then
+		if artifact.EquippedHeroUUID and not ReforgeRules.IsEnchantment(artifact.Enchantment) and gems >= ReforgeRules.Cost(artifact) then
 			return true
 		end
 	end
