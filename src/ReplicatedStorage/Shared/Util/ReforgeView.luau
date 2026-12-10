@@ -243,9 +243,9 @@ function View.RollBlock(profile: any, uuid: string?): string?
 		local name = if type(other) == "table" and type(other.DisplayName) == "string" then other.DisplayName else "another weapon"
 		return string.format("Keep or discard your roll on %s first.", name)
 	end
-	local gold = if type(profile.Currencies) == "table" and B.Finite(profile.Currencies.Gold) then profile.Currencies.Gold else 0
+	local gems = if type(profile.Currencies) == "table" and B.Finite(profile.Currencies.Gems) then profile.Currencies.Gems else 0
 	local cost = Rules.Cost(artifact)
-	if gold < cost then return string.format("Need %s more Gold.", B.Format(cost - gold)) end
+	if gems < cost then return string.format("Need %s more Gems.", B.Format(cost - gems)) end
 	return nil
 end
 

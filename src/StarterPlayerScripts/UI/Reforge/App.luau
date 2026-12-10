@@ -2,7 +2,7 @@
 -- StarterPlayerScripts/UI/Reforge/App.luau
 -- The Runesmith's Anvil window (Weapon Reforge, GDD §7.6), drawn with React in the Forge's style.
 --
---   ┌ header: icon · title · Gold · Odds & Effects · close ──────────────────────────────┐
+--   ┌ header: icon · title · Gems · Odds & Effects · close ──────────────────────────────┐
 --   │ filter chips (All / Equipped / Spare / No enchant)  │ selected weapon                 │
 --   │ grid of weapon cards (3D weapon, stars, rarity,     │ CURRENT ⟶ NEW ROLL comparison   │
 --   │ enchantment strip, the hero holding it)             │ holder · pity · auto · odds     │
@@ -271,7 +271,7 @@ local function App(props: Props)
 	local profile = props.Profile
 	local artifacts: { [string]: any } = if type(profile) == "table" and type(profile.Artifacts) == "table" then profile.Artifacts else {}
 	local state: any = if type(profile) == "table" and type(profile.Reforge) == "table" then profile.Reforge else {}
-	local gold = if type(profile) == "table" and type(profile.Currencies) == "table" and Balance.Finite(profile.Currencies.Gold) then profile.Currencies.Gold else 0
+	local gems = if type(profile) == "table" and type(profile.Currencies) == "table" and Balance.Finite(profile.Currencies.Gems) then profile.Currencies.Gems else 0
 
 	local filter, setFilter = React.useState("ALL" :: View.Filter)
 	local selected, setSelected = React.useState(function()
@@ -665,9 +665,9 @@ local function App(props: Props)
 	elseif rollBlock then
 		hint, hintColor = rollBlock, if otherPending then T.Gold else T.Bad
 	elseif mine then
-		hint, hintColor = string.format("Keep one · rolling again costs %s Gold", Balance.Format(cost)), T.Gold
+		hint, hintColor = string.format("Keep one · rolling again costs %s Gems", Balance.Format(cost)), T.Gold
 	else
-		hint, hintColor = string.format("%s Gold per roll · you have %s", Balance.Format(cost), Balance.Format(gold)), T.Gold
+		hint, hintColor = string.format("%s Gems per roll · you have %s", Balance.Format(cost), Balance.Format(gems)), T.Gold
 	end
 	local half, halfRight = UDim2.new(0.5, -4, 1, 0), UDim2.new(0.5, 4, 0, 0)
 	local full = UDim2.fromScale(1, 1)
@@ -685,7 +685,7 @@ local function App(props: Props)
 				KeepOld = e(C.Button, { Name = "KeepOldButton", Text = "Keep old", Disabled = props.Busy, Size = half, Position = halfRight, OnActivate = keepOld }),
 			})
 			rowB = e("Frame", { Name = "Rerolls", Size = full, BackgroundTransparency = 1 }, {
-				Roll = e(C.Button, { Name = "RollButton", Text = "Roll again", Icon = "Gold", Intent = "Primary", Disabled = props.Busy or rollBlock ~= nil, Size = half, OnActivate = roll }),
+				Roll = e(C.Button, { Name = "RollButton", Text = "Roll again", Icon = "Gems", Intent = "Primary", Disabled = props.Busy or rollBlock ~= nil, Size = half, OnActivate = roll }),
 				Auto = autoButton(half, halfRight, false),
 			})
 		elseif otherPending and pending then
@@ -697,7 +697,7 @@ local function App(props: Props)
 			rowB = autoButton(full, UDim2.new(), true)
 		else
 			rowA = e(C.Button, {
-				Name = "RollButton", Text = "Roll · " .. Balance.Format(cost), Icon = "Gold", Intent = "Primary",
+				Name = "RollButton", Text = "Roll · " .. Balance.Format(cost), Icon = "Gems", Intent = "Primary",
 				Disabled = props.Busy or rollBlock ~= nil, Size = full, OnActivate = roll,
 			})
 			rowB = autoButton(full, UDim2.new(), true)
@@ -752,7 +752,7 @@ local function App(props: Props)
 			Name = "Subtitle", Text = "Weapon Reforge · roll an enchantment, keep the new one or the old", TextSize = 13, TextColor3 = Color3.fromRGB(233, 213, 255),
 			TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(66, 36), Size = UDim2.new(1, -66 - 372, 0, 18),
 		}),
-		Gold = e(C.Currency, { Icon = "Gold", Text = Balance.Format(gold), Position = UDim2.new(1, -362, 0, 14) }),
+		Gems = e(C.Currency, { Icon = "Gems", Text = Balance.Format(gems), Position = UDim2.new(1, -362, 0, 14) }),
 		Odds = e(C.Button, {
 			Name = "OddsButton", Text = "Odds & Effects", Selected = dialog == "ODDS", Size = UDim2.fromOffset(142, 40), Position = UDim2.new(1, -204, 0, 11),
 			OnActivate = function() setDialog(if dialog == "ODDS" then nil else "ODDS") end,

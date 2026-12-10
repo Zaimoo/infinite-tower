@@ -168,9 +168,9 @@ local function handle(player: Player, action: any, uuid: any, choice: any): any
 			return { Ok = false, Message = "Pending roll already matches your target." }
 		end
 		local cost = Rules.Cost(artifact)
-		local gold = if type(profile.Currencies) == "table" and type(profile.Currencies.Gold) == "number" then profile.Currencies.Gold else 0
-		if gold < cost then
-			return { Ok = false, Message = "Not enough Gold." }
+		local gems = if type(profile.Currencies) == "table" and type(profile.Currencies.Gems) == "number" then profile.Currencies.Gems else 0
+		if gems < cost then
+			return { Ok = false, Message = "Not enough Gems." }
 		end
 		if not isNearStation(player) then
 			return { Ok = false, Message = "Stand near the Runesmith's Anvil to Auto-Reforge." }

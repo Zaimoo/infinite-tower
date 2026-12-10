@@ -8,7 +8,7 @@
 --   profile.Reforge  = { Pity = rolls since the last Epic or better, Rolls = lifetime rolls,
 --                        AutoMinGrade = 1..6, AutoEnchantment = "ANY" | enchantment id,
 --                        Pending = { UUID = artifact id, Enchantment = { Id, Grade } }? }
--- A roll charges its Gold at once and parks the result in Pending; Choose then keeps it or the old enchantment.
+-- A roll charges its Gems at once and parks the result in Pending; Choose then keeps it or the old enchantment.
 -- Pending is saved, so a disconnect never loses a paid roll.
 local Config = require(script.Parent.Parent.Config.ReforgeConfig)
 local B = require(script.Parent.Parent.Config.StatBalance)
@@ -52,11 +52,11 @@ function Rules.GaugeMultiplier(artifact: any): number
 	return gauge
 end
 
--- Gold for one roll on this weapon.
+-- Gems for one roll on this weapon.
 function Rules.Cost(artifact: any): number
 	if type(artifact) ~= "table" then return 0 end
 	local star = if B.Integer(artifact.Star, 1, 7) then artifact.Star else 1
-	return math.round(Config.BaseRollGold * B.RarityGoldFactor(artifact.Rarity) * (1 + Config.StarCostStep * (star - 1)))
+	return math.round(Config.BaseRollGems * B.RarityGoldFactor(artifact.Rarity) * (1 + Config.StarCostStep * (star - 1)))
 end
 
 -- Each grade's chance per roll (0..1), without pity. For the odds window.
@@ -158,11 +158,11 @@ function Rules.Roll(profile: any, uuid: any, enchantmentRoll: number, gradeRoll:
 	end
 	local cost = Rules.Cost(artifact)
 	local currencies = profile.Currencies
-	if type(currencies) ~= "table" or not B.Finite(currencies.Gold) or currencies.Gold < cost then
-		return false, "Not enough Gold.", nil
+	if type(currencies) ~= "table" or not B.Finite(currencies.Gems) or currencies.Gems < cost then
+		return false, "Not enough Gems.", nil
 	end
 	-- Every check is done; nothing below can fail or yield.
-	currencies.Gold -= cost
+	currencies.Gems -= cost
 	local grade = Rules.RollGrade(gradeRoll, state.Pity)
 	state.Pity = if grade >= Config.PityGrade then 0 else state.Pity + 1
 	state.Rolls += 1
