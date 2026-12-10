@@ -213,21 +213,16 @@ FacilityConfig.UpgradeTable = {
 --   +Z (+60) = Dividing Wall to Forest Outskirts (Right in reference camera view)
 --   +X (+80) = North / Top Wall in reference camera view
 --   -X (-80) = South / Bottom Wall in reference camera view
--- Align TrainingGrounds + its cobblestone approach path along the exact ray from Fountain (0, 0)
--- through the SE corner bastion inner tip (-66.8, 46.8) so Fountain -> Path -> Archway -> Tip -> Column align.
-local TRAINING_CORNER_LEN = math.sqrt(66.8 * 66.8 + 46.8 * 46.8)
-local TRAINING_AXIS_X = -66.8 / TRAINING_CORNER_LEN
-local TRAINING_AXIS_Z = 46.8 / TRAINING_CORNER_LEN
-local TRAINING_CENTER_DIST = 49.0
-
+-- Match the paved thresholds in assets-source/facilities/compass_court/CompassCourtPlacement.json.
+-- Portal, synthesis, market and forge open toward local +Z. The training gate opens toward local -Z.
 FacilityConfig.FacilityLayout = {
 	Fountain = {
 		Offset = Vector3.new(0, 0, 0),
 		Radius = 16,
 	},
 	SummoningPortal = {
-		Offset = Vector3.new(48, 0, -34),
-		RotationY = math.rad(-55),
+		Offset = Vector3.new(-49, 0, 34),
+		RotationY = math.atan2(2, -1),
 		Radius = 24,
 		Dimensions = Vector3.new(24.0, 26.5, 17.55),
 		DoorOpenAngleDeg = 80,
@@ -241,22 +236,22 @@ FacilityConfig.FacilityLayout = {
 		RotationY = math.rad(-90),
 	},
 	Market = {
-		Offset = Vector3.new(50, 0, 36),
-		RotationY = math.atan2(-50, -36),
+		Offset = Vector3.new(54.5, 0, -39.5),
+		RotationY = 0,
 		Radius = 32,
 		PromptText = "Open Market",
 		Keybind = if Enum then Enum.KeyCode.F else ("F" :: any),
 	},
 	BlacksmithForge = {
-		Offset = Vector3.new(54, 0, -2),
+		Offset = Vector3.new(55, 0, -10.5),
 		RotationY = math.rad(-90),
 		Radius = 24,
 		PromptText = "Artifacts & Upgrade",
 		Keybind = if Enum then Enum.KeyCode.F else ("F" :: any), -- F, so it never competes with the [E] Recall hotkey
 	},
 	SynthesisChamber = {
-		Offset = Vector3.new(-50, 0, -32),
-		RotationY = math.atan2(50, 32),
+		Offset = Vector3.new(-48, 0, -25),
+		RotationY = math.atan2(2, 1),
 		Radius = 28,
 		Dimensions = Vector3.new(40.0, 41.0, 45.0),
 		DoorOpenAngleDeg = 95,
@@ -272,8 +267,8 @@ FacilityConfig.FacilityLayout = {
 		Keybind = if Enum then Enum.KeyCode.F else ("F" :: any),
 	},
 	TrainingArea = {
-		Offset = Vector3.new(TRAINING_AXIS_X * TRAINING_CENTER_DIST, 0, TRAINING_AXIS_Z * TRAINING_CENTER_DIST),
-		RotationY = -math.atan2(66.8, 46.8),
+		Offset = Vector3.new(44, 0, 27),
+		RotationY = math.rad(28),
 		Radius = 26,
 		PromptText = "Training Grounds",
 		Keybind = if Enum then Enum.KeyCode.F else ("F" :: any),

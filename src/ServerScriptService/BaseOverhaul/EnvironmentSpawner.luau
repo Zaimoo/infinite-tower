@@ -8,6 +8,7 @@
 
 local MaterialService = game:GetService("MaterialService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 
 local HubLayout = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("HubLayout"))
 
@@ -67,6 +68,7 @@ EnvironmentSpawner.DefaultGroundTextures = {
 local CASTLE_GROUND_VERSION = 4
 local WATCHTOWER_GROUND_VERSION = 5
 local WATCHTOWER_GROUND_NAME = "WatchtowerBlueCourtyard"
+local COMPASS_PATHS_NAME = "CompassCourtPaths"
 local HUB_GROUND_VERSION = 5
 
 local EXPECTED_HEIGHTS = {
@@ -745,6 +747,43 @@ local function findWatchtowerFloor(): MeshPart?
 	return if asset then asset:FindFirstChildWhichIsA("MeshPart", true) else nil
 end
 
+local function findCompassCourtPaths(): MeshPart?
+	local library = ServerStorage:FindFirstChild("FacilityModels")
+	local asset = library and library:FindFirstChild(COMPASS_PATHS_NAME)
+	if asset and asset:IsA("MeshPart") then
+		return asset
+	end
+	return if asset then asset:FindFirstChildWhichIsA("MeshPart", true) else nil
+end
+
+function EnvironmentSpawner.EnsureCompassCourtPaths(island: Model, courtyardOrigin: CFrame): boolean
+	local template = findCompassCourtPaths()
+	if not template then
+		return false
+	end
+	local paths: MeshPart? = nil
+	for _, child in island:GetChildren() do
+		if child.Name == COMPASS_PATHS_NAME then
+			if not paths and child:IsA("MeshPart") and child.MeshId == template.MeshId then
+				paths = child
+			else
+				child:Destroy()
+			end
+		end
+	end
+	local created = paths == nil
+	local mesh = paths or template:Clone()
+	mesh.Name = COMPASS_PATHS_NAME
+	mesh.Size = template.Size
+	-- The FBX pivot is the courtyard origin. Its offset includes the 180-degree
+	-- import rotation and places the asymmetric slab at (+12.39227, +0.015, +1.3).
+	mesh.PivotOffset = template.PivotOffset
+	mesh:PivotTo(courtyardOrigin)
+	configurePathPart(mesh, Enum.AlphaMode.Opaque, Color3.new(1, 1, 1))
+	mesh.Parent = island
+	return created
+end
+
 function EnvironmentSpawner.SpawnCastleCourtyardGround(parent: Instance, courtyardCenterCF: CFrame): Model?
 	local watchtowerFloor = findWatchtowerFloor()
 	if watchtowerFloor then
@@ -1383,7 +1422,8 @@ function EnvironmentSpawner.UpgradeExistingScene(roots: { Instance }): number
 
 	local watchtowerFloor = findWatchtowerFloor()
 	local targetGroundVersion = if watchtowerFloor then WATCHTOWER_GROUND_VERSION else CASTLE_GROUND_VERSION
-	if watchtowerFloor or EnvironmentSpawner.HasTemplate("CastleCourtyard_Ground") then
+	local hasGround = watchtowerFloor ~= nil or EnvironmentSpawner.HasTemplate("CastleCourtyard_Ground")
+	if hasGround or findCompassCourtPaths() then
 		for _, root in ipairs(roots) do
 			local islands: { Model } = {}
 			if root:IsA("Model") and root.Name == "FloatingFortressIsland" then
@@ -1397,12 +1437,18 @@ function EnvironmentSpawner.UpgradeExistingScene(roots: { Instance }): number
 			for _, island in ipairs(islands) do
 				local top = island:FindFirstChild("IslandTopSurface")
 				if top and top:IsA("BasePart") then
+					local courtyardOriginCF = top.CFrame * CFrame.new(0, top.Size.Y * 0.5, 0)
+					if EnvironmentSpawner.EnsureCompassCourtPaths(island, courtyardOriginCF) then
+						upgraded += 1
+					end
+					if not hasGround then
+						continue
+					end
 					top.Material = Enum.Material.Slate
 					top.MaterialVariant = ""
 					top.Color = Color3.fromRGB(74, 78, 86)
 					local existingGround = island:FindFirstChild("CastleCourtyard_Ground")
 					if not (existingGround and existingGround:GetAttribute("GroundVersion") == targetGroundVersion) then
-						local courtyardOriginCF = top.CFrame * CFrame.new(0, top.Size.Y * 0.5, 0)
 						EnvironmentSpawner.SpawnCastleCourtyardGround(island, courtyardOriginCF)
 						if existingGround then
 							existingGround:Destroy()
