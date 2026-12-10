@@ -367,7 +367,7 @@ local function ForgeOddsModal(props: Props)
 		local info = Catalog.GetRarityInfo(tier)
 		local color = Theme.RarityColor(tier)
 		local tierRate = boosted[tier] or 0
-		local standardCosts, enhancedCosts = Catalog.PedestalCostTables() -- economy Step 9 re-anchors them
+		local standardCosts, enhancedCosts = Catalog.PedestalCostTables()
 		local stdGold = Balance.Format(standardCosts[tier] or 0)
 		local enhGold = Balance.Format(enhancedCosts[tier] or 0)
 		local floorAnchor = Catalog.RarityTargetFloor[tier] or 1

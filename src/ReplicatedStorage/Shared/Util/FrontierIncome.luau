@@ -85,16 +85,15 @@ end
 -- (kills at the base table + relic). About 2.8 on Floor 1, falling toward 1.1 on Floor 50, where relics carry the
 -- income. Gold prices set before kill rewards tripled are multiplied by it so they cost the same minutes of play
 -- (Fortress Tree nodes at their gate floor, Open Forge pedestals at their tier's target floor). It reads the base
--- relic table, or with `reanchoredRelics` the GemReanchor one; never a live key, so it is fixed for a floor.
-function FrontierIncome.PatrolGoldRatio(floor: any, reanchoredRelics: boolean?): number
+-- relic table and never a live key, so it is fixed for a floor and GemReanchor does not change it.
+function FrontierIncome.PatrolGoldRatio(floor: any): number
 	local f = clampFloor(floor)
 	local regular = TowerFloorConfig.GetKillRewards(f, "REGULAR")
 	local relicGold = 0
 	local biome = RelicConfig.GetBiomeForFloor(f)
 	if biome then
 		local geodeSpec: any, urnSpec: any = RelicConfig.Items[biome.DropTable[1]], RelicConfig.Items[biome.DropTable[2]]
-		local geode = if reanchoredRelics and geodeSpec.ReanchoredPayout then geodeSpec.ReanchoredPayout else geodeSpec.Payout
-		local urn = if reanchoredRelics and urnSpec.ReanchoredPayout then urnSpec.ReanchoredPayout else urnSpec.Payout
+		local geode, urn = geodeSpec.Payout, urnSpec.Payout
 		relicGold = (geode.Gold * (1 - regular.UrnChance) + urn.Gold * regular.UrnChance) * regular.RelicMultiplier * FrontierIncome.RelicRate(f)
 	end
 	local paid, base = relicGold, relicGold

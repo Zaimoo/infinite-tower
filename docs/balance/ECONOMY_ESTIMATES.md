@@ -23,7 +23,7 @@ v3 is a review of v2's model and proposed tuning. Five problems were found and f
 | **Rift Attunement cap vs on-curve hero** | #1 Balance | `4.3x–19.8x` | **`1.6x–3.9x`** | The reference is one on-curve hero 2 floors ahead and the headroom is `1.13` (combat Step 12), so the cap stays `<= 2.5x` an on-curve hero (`3.89x` at most); the range here is against the permanent-banner squad's average hero |
 | **Core reaches F20 / F30 / F50** | #1 Pacing | D4 / D11 / D100 | **D4 / D13 / D57** | Plan: D5–7 / D14–18 / D42–55 |
 | **Grinder content runway (F50)** | #1 Retention | D31 | **D24** | Under one 28-day season: needs post-F50 endgame |
-| **Casual reaches F20 / F40** | #1 Retention | D18 / D114 | **D11 / D64** | Plan: D10–14 / D45–55 (F40 still late) |
+| **Casual reaches F20 / F40** | #1 Retention | D18 / D114 | **D12 / D64** | Plan: D10–14 / D45–55 (F40 still late) |
 | **Mid/endgame Tower Flow Ratio** | #1 Retention | **`75%`** | **`99%`** | Auto-synth (Step 11); Option A shipped in Step 6 |
 | **Overnight return weight (F30 / F50)** | #1 Retention | `15m` / `37m` | **`132m` / `175m`** | Logging back in is worth playing for at every floor |
 | **Casual Day-7 calendar hits / season** | #1 Retention | `0` | **`2`** | Non-resetting calendar |
@@ -269,10 +269,10 @@ Proposed combat XP starts below live (`7` vs `25` per Regular award) and passes 
 | --- | ---: | ---: | --- |
 | **Gold inflation (`F50 / F1`)** | **`70.8x`** | **`30.3x`** | Compressed Relic Gold table keeps Hub costs meaningful |
 | **Fortress Tree, every node once (9 branches)** | `54.68M` Gold | `54.68M` Gold | `190.9 min` of F50 income in proposed (`4901 s` in live) |
-| **Core Gold left unspent at F50** | `3.26B` | `830.15M` | `48.3h` of F50 income: Gold needs a late sink (endless `rl_endless`, Reforge, cosmetics) or a smaller late Relic curve |
+| **Core Gold left unspent at F50** | `3.26B` | `764.75M` | `44.5h` of F50 income: Gold needs a late sink (endless `rl_endless`, Reforge, cosmetics) or a smaller late Relic curve |
 | **Floor-50 squad hero promotions (5 heroes)** | `369.33M` G + `775` Stones | `369.33M` G + `775` Stones | Squad at its Floor 50 anchor |
-| **Floor-50 squad weapons (5 weapons)** | **`55` copies** (`18.61M` G) | **`110` copies** (`141.68M` G) | Option A (shipped, economy Step 6): `11` copies per weapon to `5★` (was `600` copies); the Gold gap is the pedestal price curve |
-| **Single `7★` Mythical weapon** | **`22` copies** (`38.68M` G) | **`22` copies** (`28.34M` G) | Option A shipped in economy Step 6 (was `5,040` copies, a `229x` factorial explosion) |
+| **Floor-50 squad weapons (5 weapons)** | **`55` copies** (`18.61M` G) | **`110` copies** (`193.42M` G) | Option A (shipped, economy Step 6): `11` copies per weapon to `5★` (was `600` copies); the Gold gap is the pedestal price curve |
+| **Single `7★` Mythical weapon** | **`22` copies** (`38.68M` G) | **`22` copies** (`38.68M` G) | Option A shipped in economy Step 6 (was `5,040` copies, a `229x` factorial explosion) |
 
 ---
 
@@ -293,15 +293,15 @@ Days are 0-based like retention metrics: D0 is install day, D7 is a week later. 
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **F1** | `0.1h` / **`0.1h`** / `0.1h` | **D0 (Gold)** | D0 (Gold) | D0 (Gold) | D0 (Gold) | — | — |
 | **F5** | `0.6h` / **`0.6h`** / `0.6h` | **D0 (Gold)** | D0 (Gold) | D0 (clear) | D0 (clear) | — | — |
-| **F10** | `2.2h` / **`2.2h`** / `2.2h` | **D1 (Gold)** | D3 (Gold) | D0 (Gold) | D0 (Gold) | D0 | D3 |
-| **F15** | `6.3h` / **`6.7h`** / `7.0h` | **D2 (Gold)** | D7 (Gold) | D1 (XP) | D2 (XP) | D2 | D10 |
-| **F20** | `11.0h` / **`12.0h`** / `12.5h` | **D4 (Gold)** | D11 (Gold) | D2 (XP) | D4 (XP) | D4 | D18 |
-| **F25** | `20.5h` / **`22.5h`** / `23.5h` | **D9 (XP)** | D23 (XP) | D3 (XP) | D8 (XP) | D7 | D32 |
-| **F30** | `30.9h` / **`34.1h`** / `35.7h` | **D13 (XP)** | D36 (XP) | D5 (XP) | D12 (XP) | D11 | D49 |
-| **F35** | `41.3h` / **`45.7h`** / `47.9h` | **D18 (XP)** | D49 (XP) | D7 (XP) | D16 (XP) | D17 | D73 |
-| **F40** | `53.3h` / **`59.0h`** / `61.8h` | **D23 (XP)** | D64 (XP) | D10 (XP) | D22 (XP) | D26 | D114 |
-| **F45** | `85.1h` / **`94.4h`** / `99.0h` | **D37 (XP)** | D102 (XP) | D16 (XP) | D35 (XP) | D48 | D212 |
-| **F50** | `140.3h` / **`149.5h`** / `154.1h` | **D57 (XP)** | D156 (XP) | D24 (XP) | D53 (XP) | D100 | > D400 |
+| **F10** | `2.3h` / **`2.3h`** / `2.3h` | **D1 (Gold)** | D3 (Gold) | D0 (Gold) | D0 (Gold) | D0 | D3 |
+| **F15** | `6.4h` / **`6.8h`** / `7.1h` | **D2 (Gold)** | D7 (Gold) | D1 (XP) | D2 (Gold) | D2 | D10 |
+| **F20** | `11.1h` / **`12.1h`** / `12.6h` | **D4 (Gold)** | D12 (Gold) | D2 (XP) | D4 (Gold) | D4 | D18 |
+| **F25** | `20.5h` / **`22.6h`** / `23.6h` | **D9 (XP)** | D23 (XP) | D3 (XP) | D8 (XP) | D7 | D32 |
+| **F30** | `31.0h` / **`34.2h`** / `35.8h` | **D13 (XP)** | D36 (XP) | D5 (XP) | D12 (XP) | D11 | D49 |
+| **F35** | `41.4h` / **`45.8h`** / `47.9h` | **D18 (XP)** | D50 (XP) | D7 (XP) | D16 (XP) | D17 | D73 |
+| **F40** | `53.4h` / **`59.1h`** / `61.9h` | **D23 (XP)** | D64 (XP) | D10 (XP) | D22 (XP) | D26 | D114 |
+| **F45** | `85.2h` / **`94.5h`** / `99.1h` | **D37 (XP)** | D102 (XP) | D16 (XP) | D35 (XP) | D48 | D212 |
+| **F50** | `143.4h` / **`152.6h`** / `157.2h` | **D57 (XP)** | D156 (XP) | D24 (XP) | D53 (XP) | D100 | > D400 |
 
 ### 4.3 Pacing vs Plan Targets
 
@@ -313,7 +313,7 @@ Days are 0-based like retention metrics: D0 is install day, D7 is a week later. 
 | Core | F40 | D26–D32 | D26 | **D23** | ➖ early |
 | Core | F50 | D42–D55 | D100 | **D57** | ⚠️ late |
 | Casual | F10 | D3–D4 | D3 | **D3** | ✅ |
-| Casual | F20 | D10–D14 | D18 | **D11** | ✅ |
+| Casual | F20 | D10–D14 | D18 | **D12** | ✅ |
 | Casual | F30 | D25–D30 | D49 | **D36** | ⚠️ late |
 | Casual | F40 | D45–D55 | D114 | **D64** | ⚠️ late |
 | Casual | F50 | D50–D60 | > D400 | **D156** | ⚠️ late |
@@ -328,12 +328,12 @@ The calendar above assumes every boss falls first try. Here each boss floor take
 
 | Persona | F5 | F10 | F20 | F30 | F40 | F50 | Attempts (mean / worst) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Casual | **D2** (D0) | **D9** (D3) | **D29** (D11) | **D64** (D36) | **D100** (D64) | **D203** (D156) | 29.80 / 31.00 |
+| Casual | **D3** (D0) | **D10** (D3) | **D29** (D12) | **D64** (D36) | **D100** (D64) | **D203** (D156) | 29.80 / 31.00 |
 | Core | D0 | **D2** (D1) | **D7** (D4) | **D15** (D13) | **D26** (D23) | **D60** (D57) | 14.43 / 31.00 |
 | Grinder | D0 | D0 | D2 | D5 | D10 | D24 | 5.00 / 31.00 |
 | LightPayer | D0 | **D1** (D0) | **D5** (D4) | **D13** (D12) | **D23** (D22) | **D55** (D53) | 9.31 / 31.00 |
 
-- **Anchors that move:** Casual F5 D0→D2, Casual F10 D3→D9, Casual F15 D7→D17, Casual F20 D11→D29, Casual F25 D23→D45, Casual F30 D36→D64, Casual F35 D49→D80, Casual F40 D64→D100, Casual F45 D102→D144, Casual F50 D156→D203, Core F10 D1→D2, Core F15 D2→D4, Core F20 D4→D7, Core F25 D9→D10, Core F30 D13→D15, Core F35 D18→D20, Core F40 D23→D26, Core F45 D37→D41, Core F50 D57→D60, LightPayer F10 D0→D1, LightPayer F20 D4→D5, LightPayer F25 D8→D9, LightPayer F30 D12→D13, LightPayer F35 D16→D18, LightPayer F40 D22→D23, LightPayer F45 D35→D37, LightPayer F50 D53→D55. Hero XP is still the binding gate, and a failed attempt costs minutes, not days, so harder bosses barely move the calendar. The unified plan's guess of Core F50 `2–4` days later does not hold in the model; no XP has to be given back.
+- **Anchors that move:** Casual F5 D0→D3, Casual F10 D3→D10, Casual F15 D7→D18, Casual F20 D12→D29, Casual F25 D23→D45, Casual F30 D36→D64, Casual F35 D50→D80, Casual F40 D64→D100, Casual F45 D102→D144, Casual F50 D156→D203, Core F10 D1→D2, Core F15 D2→D4, Core F20 D4→D7, Core F25 D9→D11, Core F30 D13→D15, Core F35 D18→D20, Core F40 D23→D26, Core F45 D37→D41, Core F50 D57→D60, LightPayer F10 D0→D1, LightPayer F15 D2→D3, LightPayer F20 D4→D5, LightPayer F25 D8→D9, LightPayer F30 D12→D13, LightPayer F35 D16→D18, LightPayer F40 D22→D23, LightPayer F45 D35→D37, LightPayer F50 D53→D55. Hero XP is still the binding gate, and a failed attempt costs minutes, not days, so harder bosses barely move the calendar. The unified plan's guess of Core F50 `2–4` days later does not hold in the model; no XP has to be given back.
 - **What this leaves out:** the attempts assume players try a boss when on-curve (`R` from `inputs.COMBAT_PERSONAS`). Players who are under-curve, or who quit for the day after a loss, lose more. `tower_boss_fight` telemetry (attempt and days-stuck fields) replaces this estimate after soft launch.
 
 ---

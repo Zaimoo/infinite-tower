@@ -53,17 +53,17 @@ test("On: relics pay the re-anchored table; base tiers are unchanged",function()
 	assert(Relics.PayoutOf(base)==base.Payout)
 end)
 
-test("On: pedestal prices follow the re-anchored Urn (model StandardGold / EnhancedGold)",function()
+test("On: pedestal prices do not change",function()
+	local off={}
+	for tier=1,7 do off[tier]={Catalog.GetPedestalCost(seedOf(tier,false)),Catalog.GetPedestalCost(seedOf(tier,true))} end
 	Tuning.Override("GemReanchor",true)
-	-- The re-anchored Urn Gold, times the patrol Gold ratio on the re-anchored table (FrontierIncome.PatrolGoldRatio).
-	local std={1740,3910,8000,14700,38900,111000,272000}
-	local enh={2260,5080,10400,19100,50600,144000,354000}
 	for tier=1,7 do
-		assert(Catalog.GetPedestalCost(seedOf(tier,false))==std[tier],"Standard tier "..tier)
-		assert(Catalog.GetPedestalCost(seedOf(tier,true))==enh[tier],"Enhanced tier "..tier)
+		assert(Catalog.GetPedestalCost(seedOf(tier,false))==off[tier][1],"Standard tier "..tier)
+		assert(Catalog.GetPedestalCost(seedOf(tier,true))==off[tier][2],"Enhanced tier "..tier)
 	end
 	local s,e=Catalog.PedestalCostTables()
-	assert(s[7]==272000 and e[7]==354000)
+	assert(s==Catalog.RarityStandardPedestalCost and e==Catalog.RarityEnhancedPedestalCost and s[7]==692000 and e[7]==900000)
+	Tuning.Override("GemReanchor",nil)
 end)
 
 test("On: first clears and the daily quests carry the Gems",function()

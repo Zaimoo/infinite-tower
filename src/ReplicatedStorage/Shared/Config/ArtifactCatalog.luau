@@ -86,33 +86,23 @@ end
 
 local RarityStandardPedestalCost: { [number]: number } = {}
 local RarityEnhancedPedestalCost: { [number]: number } = {}
--- Economy Step 9 (EconomyTuning GemReanchor): the same prices from the re-anchored Urn Gold.
-local ReanchoredStandardPedestalCost: { [number]: number } = {}
-local ReanchoredEnhancedPedestalCost: { [number]: number } = {}
 for tier = 1, #RarityTargetFloor do
 	local floorId = RarityTargetFloor[tier]
 	local biome = assert(RelicConfig.GetBiomeForFloor(floorId), `Missing relic biome for floor {floorId}`)
 	local urnSpec = assert(RelicConfig.Items[biome.DropTable[2]], `Missing Urn relic for floor {floorId}`)
 	local goldMult = TowerFloorConfig.RelicFloorMultipliers(floorId)
 	-- One Cursed Urn's Gold at the tier's target floor, times how much more a patrol earns there now that kill rewards
-	-- are tripled (FrontierIncome.PatrolGoldRatio), so a weapon costs the same minutes of play as before.
+	-- are tripled (FrontierIncome.PatrolGoldRatio), so a weapon costs the same minutes of play as before. It always
+	-- reads the base Urn payout: GemReanchor never changes pedestal prices.
 	local stdCost = roundSignificant(urnSpec.Payout.Gold * goldMult * FrontierIncome.PatrolGoldRatio(floorId))
 	RarityStandardPedestalCost[tier] = stdCost
 	RarityEnhancedPedestalCost[tier] = roundSignificant(stdCost * ArtifactCatalog.EnhancedCostMultiplier)
-	local reanchoredStd = roundSignificant((urnSpec :: any).ReanchoredPayout.Gold * goldMult * FrontierIncome.PatrolGoldRatio(floorId, true))
-	ReanchoredStandardPedestalCost[tier] = reanchoredStd
-	ReanchoredEnhancedPedestalCost[tier] = roundSignificant(reanchoredStd * ArtifactCatalog.EnhancedCostMultiplier)
 end
 ArtifactCatalog.RarityStandardPedestalCost = table.freeze(RarityStandardPedestalCost)
 ArtifactCatalog.RarityEnhancedPedestalCost = table.freeze(RarityEnhancedPedestalCost)
-ArtifactCatalog.ReanchoredStandardPedestalCost = table.freeze(ReanchoredStandardPedestalCost)
-ArtifactCatalog.ReanchoredEnhancedPedestalCost = table.freeze(ReanchoredEnhancedPedestalCost)
 
--- The pedestal price tables in force: (Standard, Enhanced) by rarity tier.
+-- The pedestal price tables: (Standard, Enhanced) by rarity tier. The same whether GemReanchor is on or off.
 function ArtifactCatalog.PedestalCostTables(): ({ [number]: number }, { [number]: number })
-	if TowerFloorConfig.GemReanchorOn() then
-		return ArtifactCatalog.ReanchoredStandardPedestalCost, ArtifactCatalog.ReanchoredEnhancedPedestalCost
-	end
 	return ArtifactCatalog.RarityStandardPedestalCost, ArtifactCatalog.RarityEnhancedPedestalCost
 end
 
