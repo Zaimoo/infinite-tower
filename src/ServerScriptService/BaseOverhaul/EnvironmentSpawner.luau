@@ -65,6 +65,8 @@ EnvironmentSpawner.DefaultGroundTextures = {
 }
 
 local CASTLE_GROUND_VERSION = 4
+local WATCHTOWER_GROUND_VERSION = 5
+local WATCHTOWER_GROUND_NAME = "WatchtowerBlueCourtyard"
 local HUB_GROUND_VERSION = 5
 
 local EXPECTED_HEIGHTS = {
@@ -719,7 +721,7 @@ function EnvironmentSpawner.SpawnShrub(
 	return spawnPrefabModel("WildForestShrub", parent, baseCFrame, s, yaw, EXPECTED_HEIGHTS.WildForestShrub, nil, 0.14)
 end
 
-local function configurePathPart(desc: BasePart, alphaMode: Enum.AlphaMode)
+local function configurePathPart(desc: BasePart, alphaMode: Enum.AlphaMode, tint: Color3?)
 	desc.Anchored = true
 	desc.CanCollide = false
 	desc.CanQuery = false
@@ -727,14 +729,39 @@ local function configurePathPart(desc: BasePart, alphaMode: Enum.AlphaMode)
 	desc.CastShadow = false
 	desc.Transparency = if alphaMode == Enum.AlphaMode.Transparency then 0.015 else 0
 	desc.Material = Enum.Material.Plastic
-	desc.Color = Color3.fromRGB(163, 162, 165)
+	desc.Color = tint or Color3.fromRGB(163, 162, 165)
 	local sa = desc:FindFirstChildWhichIsA("SurfaceAppearance", true)
 	if sa and sa:IsA("SurfaceAppearance") then
 		sa.AlphaMode = alphaMode
 	end
 end
 
+local function findWatchtowerFloor(): MeshPart?
+	local environment = getEnvFolder()
+	local asset = if environment then environment:FindFirstChild(WATCHTOWER_GROUND_NAME) else nil
+	if asset and asset:IsA("MeshPart") then
+		return asset
+	end
+	return if asset then asset:FindFirstChildWhichIsA("MeshPart", true) else nil
+end
+
 function EnvironmentSpawner.SpawnCastleCourtyardGround(parent: Instance, courtyardCenterCF: CFrame): Model?
+	local watchtowerFloor = findWatchtowerFloor()
+	if watchtowerFloor then
+		local floor = watchtowerFloor:Clone()
+		floor.Name = "Courtyard_FlagstoneFloor"
+		local model = wrapAsModel(floor, "CastleCourtyard_Ground")
+		-- The imported floor is a single Y-up slab. Normalize Studio import units and anchor the pivot
+		-- to the collider surface, 0.02 studs below the visible brick faces.
+		floor.Size = Vector3.new(160, 0.24, 120)
+		floor.PivotOffset = CFrame.new(0, floor.Size.Y * 0.5 - 0.02, 0)
+		configurePathPart(floor, Enum.AlphaMode.Opaque, Color3.new(1, 1, 1))
+		model:PivotTo(courtyardCenterCF)
+		model:SetAttribute("BlenderEnvAsset", WATCHTOWER_GROUND_NAME)
+		model:SetAttribute("GroundVersion", WATCHTOWER_GROUND_VERSION)
+		model.Parent = parent
+		return model
+	end
 	local template = findTemplate("CastleCourtyard_Ground")
 	if not template then
 		return nil
@@ -1354,7 +1381,9 @@ function EnvironmentSpawner.UpgradeExistingScene(roots: { Instance }): number
 		end
 	end
 
-	if EnvironmentSpawner.HasTemplate("CastleCourtyard_Ground") then
+	local watchtowerFloor = findWatchtowerFloor()
+	local targetGroundVersion = if watchtowerFloor then WATCHTOWER_GROUND_VERSION else CASTLE_GROUND_VERSION
+	if watchtowerFloor or EnvironmentSpawner.HasTemplate("CastleCourtyard_Ground") then
 		for _, root in ipairs(roots) do
 			local islands: { Model } = {}
 			if root:IsA("Model") and root.Name == "FloatingFortressIsland" then
@@ -1371,18 +1400,18 @@ function EnvironmentSpawner.UpgradeExistingScene(roots: { Instance }): number
 					top.Material = Enum.Material.Slate
 					top.MaterialVariant = ""
 					top.Color = Color3.fromRGB(74, 78, 86)
-					local legacyTiles = island:FindFirstChild("CourtyardGroundTiles")
-					if legacyTiles then
-						legacyTiles:Destroy()
-					end
 					local existingGround = island:FindFirstChild("CastleCourtyard_Ground")
-					if not (existingGround and existingGround:GetAttribute("GroundVersion") == CASTLE_GROUND_VERSION) then
+					if not (existingGround and existingGround:GetAttribute("GroundVersion") == targetGroundVersion) then
+						local courtyardOriginCF = top.CFrame * CFrame.new(0, top.Size.Y * 0.5, 0)
+						EnvironmentSpawner.SpawnCastleCourtyardGround(island, courtyardOriginCF)
 						if existingGround then
 							existingGround:Destroy()
 						end
-						local courtyardOriginCF = CFrame.new(top.Position.X, top.Position.Y + top.Size.Y * 0.5, top.Position.Z) * top.CFrame.Rotation
-						EnvironmentSpawner.SpawnCastleCourtyardGround(island, courtyardOriginCF)
 						upgraded += 1
+					end
+					local legacyTiles = island:FindFirstChild("CourtyardGroundTiles")
+					if legacyTiles then
+						legacyTiles:Destroy()
 					end
 				end
 			end

@@ -6,6 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local FacilityWorkerRules = require(ReplicatedStorage.Shared.Util.FacilityWorkerRules)
 local FountainBuilder = require(nodes["ServerScriptService.BaseOverhaul.FountainBuilder"])
+local WardensSpring = require(nodes["ServerScriptService.BaseOverhaul.WardensSpring"])
 
 local passed = 0
 local function test(name: string, fn: () -> ())
@@ -86,6 +87,44 @@ test("all fountain colliders stay inside PlazaFountainClearRadius", function()
 		local r = specOuterRadius(spec)
 		assert(r < maxAllowed, string.format("%s extends to radius %.2f >= %.2f", spec.Name, r, maxAllowed))
 	end
+end)
+
+test("Warden's Spring octagonal rim follows the new basin and leaves all walkways clear", function()
+	local sides = 0
+	for _, spec in WardensSpring.GetColliderSpecs() do
+		local r = math.sqrt(spec.Position.X ^ 2 + spec.Position.Z ^ 2)
+		if spec.Name:match("^BasinWall_") then
+			sides += 1
+			local size = assert(spec.Size)
+			assert(math.abs(r + size.Z / 2 - WardensSpring.RimApothem) < 0.001)
+			assert(math.abs(spec.Position.Y + size.Y / 2 - WardensSpring.RimHeight) < 0.001)
+			assert(math.sqrt((r + size.Z / 2)^2 + (size.X / 2)^2) < FacilityWorkerRules.PlazaFountainClearRadius)
+		else
+			assert(r + (spec.Diameter or 0) / 2 < FacilityWorkerRules.PlazaFountainClearRadius)
+		end
+	end
+	assert(sides == 8)
+end)
+
+test("compass fountain follows the round rim and the four radial flumes", function()
+	local sides = 0
+	local flumes = 0
+	for _, spec in WardensSpring.GetColliderSpecs(true) do
+		local index = tonumber(spec.Name:match("^BasinWall_(%d+)$"))
+		if index then
+			local size = assert(spec.Size)
+			local radial = math.sqrt(spec.Position.X ^ 2 + spec.Position.Z ^ 2)
+			local outer = radial + size.Z * 0.5
+			assert(math.abs(outer - 12.57) < 0.001)
+			assert(math.abs(spec.Position.Y + size.Y / 2 - 2.5) < 0.001)
+			assert(math.sqrt(outer ^ 2 + (size.X / 2) ^ 2) < FacilityWorkerRules.PlazaFountainClearRadius)
+			sides += 1
+		elseif spec.Name:match("^Flume_") then
+			assert(math.abs(spec.Position.X ^ 2 - spec.Position.Z ^ 2) < 0.001)
+			flumes += 1
+		end
+	end
+	assert(sides == 24 and flumes == 4)
 end)
 
 print(string.format("fountain-colliders.spec: %d passed", passed))

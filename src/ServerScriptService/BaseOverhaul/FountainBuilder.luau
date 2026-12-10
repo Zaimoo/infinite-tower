@@ -31,6 +31,7 @@
 local InsertService = game:GetService("InsertService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
+local WardensSpring = require(script.Parent:WaitForChild("WardensSpring"))
 
 local FountainBuilder = {}
 
@@ -203,6 +204,16 @@ local function attachScrollingWaterTextures(waterPart: BasePart, cfg: { [string]
 	local topFace = if waterPart:IsA("Part") and waterPart.Shape == Enum.PartType.Cylinder
 		then Enum.NormalId.Right
 		else Enum.NormalId.Top
+	if waterPart:IsA("MeshPart") then
+		local up = waterPart.CFrame:VectorToObjectSpace(Vector3.yAxis)
+		local best = -math.huge
+		for _, face in Enum.NormalId:GetEnumItems() do
+			local alignment = up:Dot(Vector3.FromNormalId(face))
+			if alignment > best then
+				topFace, best = face, alignment
+			end
+		end
+	end
 
 	local texA = Instance.new("Texture")
 	texA.Name = "WaterRippleTextureA"
@@ -509,29 +520,35 @@ local function createSpoutBeamAndMist(
 	curve0: number,
 	curve1: number,
 	emitMist: boolean,
-	cfg: { [string]: any }
+	cfg: { [string]: any },
+	authoredLanding: boolean?,
+	exitSlope: number?
 )
 	local horiz = Vector3.new(impactPos.X - spoutPos.X, 0, impactPos.Z - spoutPos.Z)
 	local radialDir = if horiz.Magnitude > 0.01 then horiz.Unit else Vector3.new(0, 0, -1)
-	local surfaceY = resolveWaterSurfaceY(index, impactPos.Y)
+	local surfaceY = if authoredLanding then impactPos.Y else resolveWaterSurfaceY(index, impactPos.Y)
 	local exactImpactPos = Vector3.new(impactPos.X, surfaceY, impactPos.Z)
 
 	-- True parabolic waterfall Bezier tangents:
 	-- P1 = P0 + aSpout.Axis * CurveSize0 (arcs outward from spout)
-	-- P2 = P3 + aImpact.Axis * CurveSize1 (arcs upward above impact so water curves steeply down)
+	-- P2 = P3 - aImpact.Axis * CurveSize1
 	local absC0 = math.max(0.55, math.abs(curve0) * 1.35)
 	local absC1 = math.max(0.45, math.abs(curve1) * 1.65)
 
 	local aSpout = Instance.new("Attachment")
 	aSpout.Name = string.format("Waterfall_Spout_%d", index)
 	aSpout.Position = spoutPos
-	aSpout.Axis = (radialDir * 0.95 - Vector3.yAxis * 0.25).Unit
+	local slope = exitSlope or (if authoredLanding and index == 1 then 0.69 / 0.72 else 0.25 / 0.95)
+	aSpout.Axis = (radialDir - Vector3.yAxis * slope).Unit
 	aSpout.Parent = socketHolder
 
 	local aImpact = Instance.new("Attachment")
 	aImpact.Name = string.format("Waterfall_Impact_%d", index)
 	aImpact.Position = exactImpactPos
-	aImpact.Axis = (-radialDir * 0.15 + Vector3.yAxis * 0.98).Unit
+	-- Roblox places the last control point at P3 minus Axis * CurveSize1.
+	-- A downward end tangent approaches the authored pool from above.
+	aImpact.Axis = if authoredLanding then (radialDir * 0.05 - Vector3.yAxis).Unit
+		else (-radialDir * 0.15 + Vector3.yAxis * 0.98).Unit
 	aImpact.Parent = socketHolder
 
 	-- Primary silky vertical-strand water ribbon (TextureSpeed = 2.0)
@@ -595,7 +612,8 @@ local function createSpoutBeamAndMist(
 	beam.Parent = socketHolder
 
 	-- Flat horizontal XZ-plane splash boil & concentric foam ring right on the water surface
-	local boilRadius = if index == 1
+	local boilRadius = if authoredLanding then (if index == 1 then 0.63 else 0.90)
+		elseif index == 1
 		then 1.15
 		elseif index <= 5 then 1.25
 		elseif index <= 13 then 1.45
@@ -882,16 +900,7 @@ local function applyImportedFountainMeshes(fountainModel: Model, template: Model
 	end
 end
 
-export type ColliderSpec = {
-	Name: string,
-	Kind: "Cylinder" | "Box",
-	RootPart: boolean?, -- updates an existing root collider on PlazaFountain when invisible
-	Position: Vector3, -- fountain-local position relative to PlazaFountain pivot
-	YawDeg: number?,
-	Diameter: number?,
-	Height: number?,
-	Size: Vector3?,
-}
+export type ColliderSpec = WardensSpring.ColliderSpec
 
 -- Authoritative fountain-local collision envelope matching assets/models/facilities/GoddessFountain.fbx
 -- (tools/blender/generate_goddess_fountain.py) from ground plinth (Y = 0) to Goddess crown (Y = 23.55).
@@ -1037,7 +1046,10 @@ end
 -- outer pier/catch basin, and the Goddess Statue on a built or pre-baked PlazaFountain.
 function FountainBuilder.EnsureColliders(fountainModel: Model, customConfig: { [string]: any }?): Folder
 	local pivotCF = fountainModel:GetPivot()
-	local specs = FountainBuilder.GetColliderSpecs(customConfig)
+	local spring = fountainModel:GetAttribute("VisualSource") == WardensSpring.Name
+	local specs = if spring then WardensSpring.GetColliderSpecs(fountainModel:GetAttribute("WardensSpringRevision") == WardensSpring.CompassRevision)
+		else FountainBuilder.GetColliderSpecs(customConfig)
+	local scale = if spring then fountainModel:GetScale() else 1
 
 	local folder = fountainModel:FindFirstChild("FountainColliders")
 	if not (folder and folder:IsA("Folder")) then
@@ -1056,12 +1068,12 @@ function FountainBuilder.EnsureColliders(fountainModel: Model, customConfig: { [
 			local h = spec.Height or 1
 			local d = spec.Diameter or 2
 			partShape = Enum.PartType.Cylinder
-			partSize = Vector3.new(h, d, d)
-			localCF = CFrame.new(spec.Position) * CFrame.Angles(0, 0, math.rad(90))
+			partSize = Vector3.new(h, d, d) * scale
+			localCF = CFrame.new(spec.Position * scale) * CFrame.Angles(0, 0, math.rad(90))
 		else
 			partShape = Enum.PartType.Block
-			partSize = spec.Size or Vector3.new(1, 1, 1)
-			localCF = CFrame.new(spec.Position) * CFrame.Angles(0, math.rad(spec.YawDeg or 0), 0)
+			partSize = (spec.Size or Vector3.new(1, 1, 1)) * scale
+			localCF = CFrame.new(spec.Position * scale) * CFrame.Angles(0, math.rad(spec.YawDeg or 0), 0)
 		end
 
 		local existing: BasePart? = nil
@@ -1116,8 +1128,86 @@ end
 --============================================================================
 -- 4. MAIN BUILDER
 --============================================================================
+local function addWaterSound(parent: BasePart, cfg: { [string]: any })
+	local sound = Instance.new("Sound")
+	sound.Name = "FountainWaterLoop"
+	sound.SoundId = cfg.WaterSoundId
+	sound.Volume = cfg.WaterVolume
+	sound:SetAttribute("OrigVolume", cfg.WaterVolume)
+	local group = SoundService:FindFirstChild("SG_Ambience")
+	if group and group:IsA("SoundGroup") then sound.SoundGroup = group end
+	sound.RollOffMaxDistance = cfg.WaterMaxDistance
+	sound.RollOffMinDistance = 10
+	sound.Looped = true
+	sound.Parent = parent
+	sound:Play()
+end
+
+local function buildWardensSpring(fountain: Model, template: Model, cfg: { [string]: any })
+	fountain:SetAttribute("VisualSource", WardensSpring.Name)
+	fountain.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	local holder = makePart(fountain, "WaterfallSocketHolder", Vector3.one, CFrame.identity,
+		cfg.StoneDarkColor, cfg.StoneDarkMaterial, false)
+	holder.Transparency = 1
+	fountain.PrimaryPart = holder
+	local points, lower, upper = WardensSpring.AddArt(fountain, template, holder)
+	local compass = points.Warden_DesignCompass ~= nil
+
+	cfg.WaterSurfaceBaseColor = if compass then Color3.fromRGB(22, 107, 166) else Color3.fromRGB(38, 126, 137)
+	for _, pool in { lower, upper } do
+		-- The authored map supplies depth and shallow caustics. Keep its colour neutral under the moving overlay.
+		local hasAtlas = pool:FindFirstChildOfClass("SurfaceAppearance") ~= nil or pool.TextureID ~= ""
+		pool.Material = Enum.Material.SmoothPlastic
+		pool.CastShadow = false
+		pool.Reflectance = 0.06
+		attachScrollingWaterTextures(pool, cfg)
+		if hasAtlas then pool.Color = Color3.new(1, 1, 1) end
+		pool:SetAttribute("OriginalColor", pool.Color)
+		local layerA = pool:FindFirstChild("WaterRippleTextureA") :: Texture
+		local layerB = pool:FindFirstChild("WaterRippleTextureB") :: Texture
+		layerA.Transparency = 0.78
+		layerB.Transparency = 0.87
+	end
+
+	for i = 1, 5 do
+		local mouth = points["Warden_Spout_" .. i]
+		local water = points["Warden_Impact_" .. i]
+		local jug = i == 1
+		local width0 = if jug then 0.93 else 1.3
+		local width1 = if jug then 1.08 else 1.52
+		local curve0 = if jug then 0.67 else 0.65
+		local exitSlope: number? = nil
+		if compass then
+			width0 = if jug then 0.74 else 1.66
+			width1 = if jug then 0.90 else 1.85
+			if jug then
+				-- Carry the pour past the pedestal and the brass rings into the main pool.
+				exitSlope = 0.16 / 0.98
+				curve0 = 1.50 / 1.35
+			end
+		end
+		createSpoutBeamAndMist(holder, i, mouth, water,
+			width0, width1,
+			curve0, if jug then 1.10 else 0.82, true, cfg, true, exitSlope)
+	end
+	-- The blessing prompt and candles use the rim's dimensions without blocking the open basin.
+	local rimHeight = if compass then points.Warden_FrontRim.Y else WardensSpring.RimHeight
+	local rim = makeCylinder({
+		Name = "Tier1_Rim", Diameter = WardensSpring.RimApothem * 2, Height = 0.35,
+		Position = Vector3.new(0, rimHeight - 0.175, 0), Decorative = true, Transparency = 1, Parent = fountain,
+	})
+	rim.CastShadow = false
+	local light = Instance.new("PointLight")
+	light.Name = "FountainGlow"
+	light.Color, light.Brightness, light.Range = cfg.LightColor, cfg.LightBrightness, cfg.LightRange
+	light.Shadows = false
+	light.Parent = lower
+	addWaterSound(lower, cfg)
+	FountainBuilder.EnsureColliders(fountain)
+end
+
 -- Builds the PlazaFountain model centered at (0, 0, 0) in local island coordinates.
-function FountainBuilder.Build(parentIsland: Instance?, customConfig: { [string]: any }?): Model
+function FountainBuilder.Build(parentIsland: Instance?, customConfig: { [string]: any }?, importedSpring: Model?): Model
 	local cfg = table.clone(FountainBuilder.Config)
 	if customConfig then
 		for k, v in pairs(customConfig) do
@@ -1131,6 +1221,13 @@ function FountainBuilder.Build(parentIsland: Instance?, customConfig: { [string]
 	fountainModel:SetAttribute("Removable", cfg.PlayerRemovable)
 	fountainModel:SetAttribute("ObjectCategory", "DefaultPlazaFountain")
 	fountainModel:SetAttribute("GoddessFountainOverhaul", true)
+	-- Edit-time imports can validate a detached fountain before replacing the canonical template.
+	local wardensTemplate = importedSpring or WardensSpring.GetTemplate()
+	if wardensTemplate then
+		buildWardensSpring(fountainModel, wardensTemplate, cfg)
+		fountainModel.Parent = parentIsland
+		return fountainModel
+	end
 
 	local baseFolder = Instance.new("Folder")
 	baseFolder.Name = "Fountain_Base_And_Tiers"
@@ -1671,20 +1768,7 @@ function FountainBuilder.Build(parentIsland: Instance?, customConfig: { [string]
 	mistEmitter.Parent = tier1Rim
 
 	-- Looping Fountain Water Ambience Sound
-	local sound = Instance.new("Sound")
-	sound.Name = "FountainWaterLoop"
-	sound.SoundId = cfg.WaterSoundId
-	sound.Volume = cfg.WaterVolume
-	sound:SetAttribute("OrigVolume", cfg.WaterVolume)
-	local sgAmbience = SoundService:FindFirstChild("SG_Ambience")
-	if sgAmbience and sgAmbience:IsA("SoundGroup") then
-		sound.SoundGroup = sgAmbience
-	end
-	sound.RollOffMaxDistance = cfg.WaterMaxDistance
-	sound.RollOffMinDistance = 10
-	sound.Looped = true
-	sound.Parent = topBasin
-	sound:Play()
+	addWaterSound(topBasin, cfg)
 
 	-- Apply imported Blender MeshParts (from ReplicatedStorage or InsertService MeshIds)
 	local importedTemplate = findImportedFountainTemplate(cfg)
@@ -1698,6 +1782,26 @@ function FountainBuilder.Build(parentIsland: Instance?, customConfig: { [string]
 	end
 
 	return fountainModel
+end
+
+-- Baked plots can be restored from the vacant-plot stash after server startup.
+function FountainBuilder.RefreshInstalledModel(fountain: Model): Model
+	local template = WardensSpring.GetTemplate()
+	local installed = fountain:GetAttribute("VisualSource") == WardensSpring.Name
+	local pendingRevision = installed and fountain:GetAttribute("WardensSpringRevision") ~= WardensSpring.CompassRevision
+		and template and template:FindFirstChild("Warden_DesignCompass", true)
+	if not template or (installed and not pendingRevision) then
+		FountainBuilder.EnsureColliders(fountain)
+		return fountain
+	end
+	local fresh = FountainBuilder.Build(nil)
+	fresh:ScaleTo(fountain:GetScale())
+	fresh:PivotTo(fountain:GetPivot())
+	local parent = fountain.Parent
+	fountain.Parent = nil
+	fresh.Parent = parent
+	fountain:Destroy()
+	return fresh
 end
 
 return FountainBuilder

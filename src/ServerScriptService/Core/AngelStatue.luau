@@ -37,6 +37,9 @@ end
 -- Returns the fountain's top-centre point and the PlazaFountain model, or nil while not built.
 local function fountainTop(plot: Instance): (Vector3?, Model?)
 	local fountain = plot:FindFirstChild("PlazaFountain")
+	if fountain and fountain:IsA("Model") and fountain:GetAttribute("VisualSource") == "WardensSpring" then
+		return fountain:GetPivot().Position, fountain
+	end
 	local crest = fountain and fountain:FindFirstChild("Tier3_WaterCrest")
 	if not fountain or not fountain:IsA("Model") or not crest or not crest:IsA("BasePart") then
 		return nil, nil
@@ -93,6 +96,7 @@ local function build(plot: Instance, level: number): Model?
 	model:SetAttribute("Facility", "GodsBlessing")
 	model:SetAttribute("Level", level)
 	model:SetAttribute("PromptVersion", PROMPT_VERSION)
+	model:SetAttribute("FountainVisualSource", fountain:GetAttribute("VisualSource"))
 	-- Arrives whole, so its prompt and glow are there the moment a client has it
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 
@@ -102,8 +106,14 @@ local function build(plot: Instance, level: number): Model?
 	local base = CFrame.new(top)
 	local chest: CFrame
 	local lanternCF: CFrame
+	local haloAnchor: Attachment? = nil
 
-	if hasGoddess then
+	if fountain:GetAttribute("VisualSource") == "WardensSpring" then
+		local sockets = fountain:FindFirstChild("WaterfallSocketHolder") :: BasePart
+		chest = (sockets:FindFirstChild("Warden_BlessingChest") :: Attachment).WorldCFrame
+		lanternCF = (sockets:FindFirstChild("Warden_BlessingHand") :: Attachment).WorldCFrame
+		haloAnchor = sockets:FindFirstChild("Warden_BlessingHalo") :: Attachment
+	elseif hasGoddess then
 		-- Align ornaments directly with the 1:1 Goddess Statue standing on the top plinth
 		chest = base * CFrame.new(0, 5.2, 0)
 		lanternCF = base * CFrame.new(-1.82, 7.85, -0.42)
@@ -177,10 +187,16 @@ local function build(plot: Instance, level: number): Model?
 		local radius = rim.Size.Y / 2 - 0.45
 		for i = 0, 5 do
 			local angle = (i / 6 + 1 / 12) * math.pi * 2
+			local candleRadius = radius
+			if fountain:GetAttribute("VisualSource") == "WardensSpring" and fountain:GetAttribute("WardensSpringRevision") == nil then
+				local localDir = fountain:GetPivot():VectorToObjectSpace(Vector3.new(math.cos(angle), 0, math.sin(angle)))
+				local localAngle = math.atan2(localDir.Z, localDir.X)
+				candleRadius /= math.cos((localAngle + math.pi / 8) % (math.pi / 4) - math.pi / 8)
+			end
 			local spot = Vector3.new(
-				fountainCenter.X + math.cos(angle) * radius,
+				fountainCenter.X + math.cos(angle) * candleRadius,
 				rimTop + 0.35,
-				fountainCenter.Z + math.sin(angle) * radius
+				fountainCenter.Z + math.sin(angle) * candleRadius
 			)
 			part(model, {
 				Name = "Candle",
@@ -222,7 +238,7 @@ local function build(plot: Instance, level: number): Model?
 
 	-- Lv.4: Floating golden halo above the Goddess's crown and drifting petals.
 	if level >= 4 then
-		local haloCenter = chest * CFrame.new(0, 2.85, 0)
+		local haloCenter = if haloAnchor then haloAnchor.WorldCFrame else chest * CFrame.new(0, 2.85, 0)
 		for i = 0, 11 do
 			local angle = i / 12 * math.pi * 2
 			part(model, {
@@ -312,6 +328,7 @@ function AngelStatue.Apply(plot: Instance, level: number): Model?
 		existing
 		and existing:GetAttribute("Level") == level
 		and existing:GetAttribute("PromptVersion") == PROMPT_VERSION
+		and existing:GetAttribute("FountainVisualSource") == (if fountain then fountain:GetAttribute("VisualSource") else nil)
 	then
 		return existing
 	end

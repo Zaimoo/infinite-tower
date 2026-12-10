@@ -328,11 +328,9 @@ function IslandBuilder.Build(customConfig: { [string]: any }?): Model
 		})
 	end
 
-	-- 1B. Weathered Grey Flagstone Courtyard Ground (prefer single Blender-authored asset; fallback to parts)
+	-- 1B. Use the imported courtyard when available, with procedural paving as fallback.
 	local envSpawner = getEnvSpawner()
-	if envSpawner and envSpawner.HasTemplate("CastleCourtyard_Ground") then
-		envSpawner.SpawnCastleCourtyardGround(islandModel, CFrame.identity)
-	else
+	if not (envSpawner and envSpawner.SpawnCastleCourtyardGround(islandModel, CFrame.identity)) then
 		local courtyardTiles = buildMossyFlagstoneCourtyard(islandModel, CFrame.identity, Vector2.new(cfg.TopWidth, courtyardL), cfg.RandomSeed)
 		-- Swap the thin tile slabs for the Blender-merged meshes when they are imported (SceneryBake)
 		SceneryBake.Apply(courtyardTiles, CFrame.identity, "CourtyardGroundTiles")

@@ -1699,6 +1699,16 @@ local function attachPedestal(pedestal: Model)
 	}
 	activePedestals[pedestal] = state
 
+	-- Imported display meshes can stream in after the logical pedestal and its attachments.
+	table.insert(state.Connections, pedestal.ChildAdded:Connect(function(child)
+		if child:IsA("BasePart") and (child.Name == "RuneRing" or child.Name:match("^Crown_Pedestal_%d+$")) then
+			child.Transparency = if pedestal:GetAttribute("Unlocked") == true then 0 else 1
+			if child.Name == "RuneRing" then
+				state.RuneRing = child
+				child.Color = state.TargetColor
+			end
+		end
+	end))
 	for _, attr in ipairs({ "Unlocked", "TemplateId", "Cost", "TargetMatched" }) do
 		table.insert(state.Connections, pedestal:GetAttributeChangedSignal(attr):Connect(function()
 			refreshPedestalVisual(state)

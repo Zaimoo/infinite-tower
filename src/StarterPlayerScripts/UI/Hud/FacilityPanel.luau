@@ -621,8 +621,10 @@ local function FacilityWorkersPreviewStage(props: {
 			return p
 		end
 
-		local dummyPivot = CFrame.new(5.1, 0.1, 0.25)
-		local dummyMovingParts: { { Part: BasePart, Offset: CFrame } } = {}
+		local dummyBody: MeshPart? = nil
+		local dummyRest = CFrame.identity
+		local dummyTilted = false
+		local dummyReady: RBXScriptConnection? = nil
 
 		if isMarket then
 			-- Cobblestone Bazaar Apron + Striped Stall Counter + Goods Trays
@@ -643,21 +645,34 @@ local function FacilityWorkersPreviewStage(props: {
 			end
 			addAnchoredPart("SupplyCrate", Vector3.new(2.1, 1.7, 2.0), CFrame.new(-7.4, 0.85, -1.5) * CFrame.Angles(0, math.rad(22), 0), Color3.fromRGB(132, 92, 56), Enum.Material.WoodPlanks)
 		else
-			-- Bordered Cobblestone Combat Ring + Wobbling Straw Dummy + Bullseye Target
+			-- Keep the dummy and bullseye in separate lanes on the stage.
 			addAnchoredPart("ArenaFloor", Vector3.new(23, 0.4, 14), CFrame.new(0, -0.2, 0), Color3.fromRGB(84, 82, 78), Enum.Material.Cobblestone)
 			addAnchoredPart("InnerRing", Vector3.new(0.18, 12.6, 12.6), CFrame.new(-0.4, 0.04, 0) * CFrame.Angles(0, 0, math.pi * 0.5), Color3.fromRGB(102, 96, 88), Enum.Material.Cobblestone, Enum.PartType.Cylinder)
 
-			addAnchoredPart("DummyBase", Vector3.new(0.32, 1.9, 1.9), dummyPivot * CFrame.new(0, 0.16, 0) * CFrame.Angles(0, 0, math.pi * 0.5), Color3.fromRGB(88, 58, 34), Enum.Material.Wood, Enum.PartType.Cylinder)
-			local post = addAnchoredPart("DummyPost", Vector3.new(4.8, 0.55, 0.55), dummyPivot * CFrame.new(0, 2.4, 0) * CFrame.Angles(0, 0, math.pi * 0.5), Color3.fromRGB(88, 58, 34), Enum.Material.Wood, Enum.PartType.Cylinder)
-			local bar = addAnchoredPart("DummyArms", Vector3.new(0.38, 0.38, 3.0), dummyPivot * CFrame.new(0, 3.55, 0), Color3.fromRGB(88, 58, 34), Enum.Material.Wood)
-			local torso = addAnchoredPart("DummyTorso", Vector3.new(2.1, 1.55, 1.55), dummyPivot * CFrame.new(0, 3.0, 0) * CFrame.Angles(0, 0, math.pi * 0.5), Color3.fromRGB(214, 182, 102), Enum.Material.Fabric, Enum.PartType.Cylinder)
-			local band = addAnchoredPart("DummyBand", Vector3.new(0.38, 1.62, 1.62), dummyPivot * CFrame.new(0, 3.1, 0) * CFrame.Angles(0, 0, math.pi * 0.5), Color3.fromRGB(190, 42, 42), Enum.Material.Fabric, Enum.PartType.Cylinder)
-			local head = addAnchoredPart("DummyHead", Vector3.new(1.18, 1.18, 1.18), dummyPivot * CFrame.new(0, 4.55, 0), Color3.fromRGB(214, 182, 102), Enum.Material.Fabric, Enum.PartType.Ball)
-			for _, dp in ipairs({ post, bar, torso, band, head }) do
-				table.insert(dummyMovingParts, { Part = dp, Offset = dummyPivot:ToObjectSpace(dp.CFrame) })
+			-- Replication can deliver the model, meshes and PBR maps in separate frames.
+			local function mountDummy()
+				if dummyBody then return end
+				local prefabs = Assets:FindFirstChild("PlotFacilities")
+				local template = prefabs and prefabs:FindFirstChild("TrainingDummy")
+				if not template or not template:IsA("Model") then return end
+				for _, name in { "Dummy_2_Base", "Dummy_2_Body" } do
+					local mesh = template:FindFirstChild(name)
+					if not mesh or not mesh:IsA("MeshPart") then return end
+					if mesh:GetAttribute("HasSurfaceAppearance") and not mesh:FindFirstChildOfClass("SurfaceAppearance") then return end
+				end
+				local dummy = template:Clone()
+				dummy.PrimaryPart = dummy:FindFirstChild("Dummy_2_Base") :: MeshPart
+				dummy:PivotTo(CFrame.new(5.1, 0.02, 0.25) * CFrame.Angles(0, math.rad(145), 0))
+				local body = dummy:FindFirstChild("Dummy_2_Body") :: MeshPart
+				dummyRest = body:GetPivot()
+				dummyBody = body
+				dummy.Parent = world
+				if dummyReady then dummyReady:Disconnect() end
 			end
+			mountDummy()
+			if not dummyBody then dummyReady = Assets.DescendantAdded:Connect(mountDummy) end
 
-			local bullCF = CFrame.new(6.8, 3.0, -1.85) * CFrame.Angles(0, math.rad(25), 0)
+			local bullCF = CFrame.new(9.6, 3.0, -1.85) * CFrame.Angles(0, math.rad(25), 0)
 			addAnchoredPart("BullOuter", Vector3.new(0.32, 2.7, 2.7), bullCF * CFrame.Angles(0, math.pi * 0.5, 0), Color3.fromRGB(205, 40, 40), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
 			addAnchoredPart("BullMid", Vector3.new(0.36, 1.75, 1.75), bullCF * CFrame.Angles(0, math.pi * 0.5, 0), Color3.fromRGB(240, 240, 240), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
 			addAnchoredPart("BullCenter", Vector3.new(0.40, 0.85, 0.85), bullCF * CFrame.Angles(0, math.pi * 0.5, 0), Color3.fromRGB(215, 35, 35), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
@@ -946,18 +961,16 @@ local function FacilityWorkersPreviewStage(props: {
 				HeroAnimator.ApplyStaticPose(actor.Rig, actor.Animator:Evaluate())
 			end
 
-			if not isMarket and #dummyMovingParts > 0 then
+			local body = dummyBody
+			if body then
 				local hitElapsed = clock - dummyHitClock
 				if hitElapsed >= 0 and hitElapsed < 0.68 then
 					local tilt = math.rad(13) * math.exp(-6.0 * hitElapsed) * math.sin(24 * hitElapsed)
-					local rotPivot = CFrame.new(dummyPivot.Position) * CFrame.Angles(0, 0, -tilt) * dummyPivot.Rotation
-					for _, item in ipairs(dummyMovingParts) do
-						item.Part.CFrame = rotPivot * item.Offset
-					end
-				else
-					for _, item in ipairs(dummyMovingParts) do
-						item.Part.CFrame = dummyPivot * item.Offset
-					end
+					body:PivotTo(CFrame.new(dummyRest.Position) * CFrame.Angles(0, 0, -tilt) * dummyRest.Rotation)
+					dummyTilted = true
+				elseif dummyTilted then
+					body:PivotTo(dummyRest)
+					dummyTilted = false
 				end
 			end
 
@@ -972,6 +985,7 @@ local function FacilityWorkersPreviewStage(props: {
 
 		return function()
 			conn:Disconnect()
+			if dummyReady then dummyReady:Disconnect() end
 			world:Destroy()
 			cam:Destroy()
 		end

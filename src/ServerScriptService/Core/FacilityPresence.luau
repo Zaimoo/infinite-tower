@@ -12,6 +12,8 @@
 
 local RunService = game:GetService("RunService")
 local AngelStatue = require(script.Parent:WaitForChild("AngelStatue"))
+local PlotFacilityPrompts = require(script.Parent:WaitForChild("PlotFacilityPrompts"))
+local StarwatchDrillCourt = require(script.Parent:WaitForChild("StarwatchDrillCourt"))
 
 local FacilityPresence = {}
 
@@ -254,6 +256,12 @@ local function applyBuilding(plot: Instance, facility: string, level: number, pr
 	end
 	-- Phase 4 §5.6: a support facility exists in the world only once its first tree node is built.
 	if level > 0 then
+		local building = live or stashed
+		if facility == "Market" and building and building:IsA("Model") then
+			PlotFacilityPrompts.EnsureMarket(building)
+		elseif facility == "TrainingGrounds" then
+			StarwatchDrillCourt.Refresh(building)
+		end
 		if not live and stashed and folder then
 			stashed.Parent = folder
 			stash[facility] = nil

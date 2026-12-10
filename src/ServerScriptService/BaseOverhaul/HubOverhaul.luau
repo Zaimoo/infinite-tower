@@ -451,7 +451,7 @@ function HubOverhaul.Build(forceRebuild: boolean?): (Instance, boolean)
 				alignPlotSpawnAndBeacon(pModel, HubLayout.PlotIslandCFrame(i))
 				local fountain = pModel:FindFirstChild("PlazaFountain")
 				if fountain and fountain:IsA("Model") then
-					FountainBuilder.EnsureColliders(fountain)
+					FountainBuilder.RefreshInstalledModel(fountain)
 				end
 				local island = pModel:FindFirstChild("FloatingFortressIsland")
 				local accents = island and island:FindFirstChild("CourtyardAccents")
@@ -573,7 +573,7 @@ function HubOverhaul.StartRuntime(container: Instance, rebuilt: boolean)
 	local function ensurePlotFountainColliders(plot: Instance)
 		local function applyTo(inst: Instance)
 			if inst.Name == "PlazaFountain" and inst:IsA("Model") then
-				FountainBuilder.EnsureColliders(inst)
+				FountainBuilder.RefreshInstalledModel(inst)
 			end
 		end
 		local existingFountain = plot:FindFirstChild("PlazaFountain")

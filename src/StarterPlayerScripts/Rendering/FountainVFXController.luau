@@ -191,7 +191,7 @@ function FountainVFXController.BindFountain(fountainModel: Model): ManagedFounta
 	local pointLight: PointLight? = nil
 
 	for _, desc in ipairs(fountainModel:GetDescendants()) do
-		if desc:IsA("BasePart") and not desc:IsA("MeshPart") then
+		if desc:IsA("BasePart") and (not desc:IsA("MeshPart") or desc:GetAttribute("FountainWaterSurface") == true) then
 			if (WATER_PART_NAMES[desc.Name] or desc:GetAttribute("FountainWaterSurface") == true) and desc.Transparency < 0.95 then
 				local texA, texB = ensureWaterSurfaceTextures(desc)
 				table.insert(waterTextures, {

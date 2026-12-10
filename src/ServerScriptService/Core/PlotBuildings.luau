@@ -11,6 +11,8 @@ local RunService = game:GetService("RunService")
 
 local Buildings = {}
 local Architecture = require(script.Parent:WaitForChild("PlotFacilityArchitecture"))
+local CrownfireSmithy = require(script.Parent:WaitForChild("CrownfireSmithy"))
+local StarwatchDrillCourt = require(script.Parent:WaitForChild("StarwatchDrillCourt"))
 local OutskirtsBuilder = require(script.Parent:WaitForChild("OutskirtsEnvironmentBuilder"))
 local FacilityPresence = require(script.Parent:WaitForChild("FacilityPresence"))
 local StaticGeometry = require(script.Parent:WaitForChild("StaticGeometry"))
@@ -21,34 +23,8 @@ local FacilityConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForC
 -- write SurfaceAppearance maps), so add new pieces in place instead (see ensureOpenForge).
 local VERSION = 61 -- 61: Even 3x2 pedestal spacing (7.75 x 10.0 studs) + 5.8-stud BuyArtifactPrompt radius
 
-local function attachPrompt(
-	parent: Instance,
-	name: string,
-	hudAttr: string,
-	objectText: string,
-	actionText: string,
-	keyCode: Enum.KeyCode,
-	maxDist: number?,
-	uiOffset: Vector2?
-): ProximityPrompt
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = name
-	prompt:SetAttribute("FacilityHUD", hudAttr)
-	prompt.ObjectText = objectText
-	prompt.ActionText = actionText
-	prompt.MaxActivationDistance = maxDist or 15
-	prompt.HoldDuration = 0
-	prompt.RequiresLineOfSight = false
-	prompt.KeyboardKeyCode = keyCode
-	prompt.GamepadKeyCode = if keyCode == Enum.KeyCode.E then Enum.KeyCode.ButtonY else Enum.KeyCode.ButtonX
-	prompt.ClickablePrompt = true
-	prompt.Exclusivity = Enum.ProximityPromptExclusivity.OnePerButton
-	if uiOffset then
-		prompt.UIOffset = uiOffset
-	end
-	prompt.Parent = parent
-	return prompt
-end
+local PlotFacilityPrompts = require(script.Parent:WaitForChild("PlotFacilityPrompts"))
+local attachPrompt = PlotFacilityPrompts.Attach
 
 -- Open Forge interactions that newer builds have (idempotent; ForgeRollService also runs it on every
 -- forge it binds, which covers plots saved in the place file):
@@ -138,6 +114,7 @@ function Buildings.Build(plot: Instance)
 	local existing = plot:FindFirstChild("PlotBuildings")
 	local existingMarket = FacilityPresence.GetBuilding(plot, "Market")
 	local existingTG = FacilityPresence.GetBuilding(plot, "TrainingGrounds")
+	StarwatchDrillCourt.Refresh(existingTG)
 	local existingTGFloor = existingTG and existingTG:FindFirstChild("Arena_Floor", true)
 	local existingGP = FacilityPresence.GetBuilding(plot, "GuardPost")
 	if existing and existing:GetAttribute("Version") == VERSION
@@ -147,12 +124,13 @@ function Buildings.Build(plot: Instance)
 		and existingTG ~= nil
 		and existingTG:FindFirstChildWhichIsA("MeshPart", true) ~= nil
 		and existingTGFloor ~= nil and existingTGFloor:IsA("BasePart")
-		and existingTGFloor.Position.Y >= origin.Position.Y - 0.05
+		and (existingTG:FindFirstChild(StarwatchDrillCourt.ArtName) or existingTGFloor.Position.Y >= origin.Position.Y - 0.05)
 		and existingGP ~= nil
 		and existingGP:FindFirstChildWhichIsA("MeshPart", true) ~= nil then
 		local forge = existing:FindFirstChild("Building_Blacksmith")
 		if forge then
 			ensureOpenForge(forge)
+			CrownfireSmithy.Refresh(forge)
 		end
 		return existing
 	end
@@ -193,18 +171,9 @@ function Buildings.Build(plot: Instance)
 	local marketCF = origin * CFrame.new(marketCfg.Offset) * CFrame.Angles(0, marketCfg.RotationY or math.atan2(-50, -36), 0)
 	local marketInteract = Architecture.BuildMarket(folder, marketCF)
 	local marketModel = folder:FindFirstChild("Building_Market")
-	if marketModel then
-		marketModel:SetAttribute("Facility", "Market")
+	if marketModel and marketModel:IsA("Model") then
+		PlotFacilityPrompts.EnsureMarket(marketModel)
 	end
-	attachPrompt(
-		marketInteract,
-		"FacilityHUDPrompt",
-		"Market",
-		"The Market",
-		marketCfg.PromptText or "Open Market",
-		marketCfg.Keybind or Enum.KeyCode.F,
-		16
-	)
 	syncPlotFacilityAnchor(plot, "Market", marketInteract.CFrame)
 
 	-- 5. Synthesis Chamber / The Pit (Monumental Enterable Domed Arcane Rotunda in SW Corner)

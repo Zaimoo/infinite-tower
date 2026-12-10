@@ -226,6 +226,7 @@ $modulePaths = @(
     'ServerScriptService/Core/NavGroundRules.luau',
     'ServerScriptService/Combat/StuckWatchdog.luau',
     'ReplicatedFirst/LoadingScreen/LoadingProgress.luau',
+    'ServerScriptService/BaseOverhaul/WardensSpring.luau',
     'ServerScriptService/BaseOverhaul/FountainBuilder.luau',
     'ServerScriptService/Combat/TowerEncounterRuntime.luau'
 )

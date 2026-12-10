@@ -19,6 +19,8 @@ local InsertService = game:GetService("InsertService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local SynthesisChamberBuilder = require(script.Parent:WaitForChild("SynthesisChamberBuilder"))
+local CrownfireSmithy = require(script.Parent:WaitForChild("CrownfireSmithy"))
+local StarwatchDrillCourt = require(script.Parent:WaitForChild("StarwatchDrillCourt"))
 
 local Arch = {}
 
@@ -669,11 +671,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 			runeRingMesh.CanCollide = false
 			runeRingMesh.CastShadow = false
 			local ringSA = runeRingMesh:FindFirstChildOfClass("SurfaceAppearance")
-			local ringImageId = if ringSA and ringSA.ColorMap ~= "" then ringSA.ColorMap else ""
+			local ringImage = if ringSA then ringSA.ColorMapContent else Content.none
 			if ringSA then
 				ringSA.AlphaMode = Enum.AlphaMode.Transparency
 			end
-			if ringImageId ~= "" then
+			if ringImage ~= Content.none then
 				runeRingMesh.Transparency = 1
 				if ringSA then
 					ringSA:Destroy()
@@ -693,7 +695,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 					img.Name = "RuneHaloImage"
 					img.Size = UDim2.fromScale(1, 1)
 					img.BackgroundTransparency = 1
-					img.Image = ringImageId
+					img.ImageContent = ringImage
 					img.ImageColor3 = Color3.fromRGB(165, 245, 255)
 					img.Parent = sg
 				end
@@ -1482,14 +1484,7 @@ end
 --============================================================================
 -- Uniform 3 x 2 pedestal gallery (7.75 studs horizontal spacing, 10.0 studs row-to-row depth)
 -- so 6.2-stud world-space billboards and 5.8-stud buy prompts stay cleanly separated and readable.
-local PEDESTAL_OFFSETS: { Vector3 } = {
-	V(-0.5, 0, 6.6),   -- Pedestal 1 (Starter, front-left)
-	V(7.25, 0, 6.6),   -- Pedestal 2 (fp_1, front-center)
-	V(15.0, 0, 6.6),   -- Pedestal 3 (fp_2, front-right)
-	V(-0.5, 0, -3.4),  -- Pedestal 4 (fp_3, back-left)
-	V(7.25, 0, -3.4),  -- Pedestal 5 (fp_4, back-center)
-	V(15.0, 0, -3.4),  -- Pedestal 6 (fp_5, back-right)
-}
+local PEDESTAL_OFFSETS = CrownfireSmithy.SlotOffsets
 
 --============================================================================
 -- FORGE LEVER (`ForgeLever` at X = +7.25, Z = +11.4 of the Open Forge): the free manual reroll.
@@ -1629,8 +1624,9 @@ function Arch.BuildBlacksmith(folder: Instance, centerCF: CFrame): Part
 	local assetsFolder = ReplicatedStorage:FindFirstChild("Assets")
 	local customMeshes = assetsFolder and assetsFolder:FindFirstChild("CustomFacilityMeshes")
 	local importedOpenForge = customMeshes and customMeshes:FindFirstChild("OpenForge")
+	local crownfire = CrownfireSmithy.GetTemplate()
 
-	if importedOpenForge and importedOpenForge:IsA("Model") and importedOpenForge:FindFirstChildWhichIsA("MeshPart", true) then
+	if not crownfire and importedOpenForge and importedOpenForge:IsA("Model") and importedOpenForge:FindFirstChildWhichIsA("MeshPart", true) then
 		local cloned = importedOpenForge:Clone()
 		cloned:PivotTo(centerCF)
 		for _, desc in ipairs(cloned:GetDescendants()) do
@@ -1650,7 +1646,7 @@ function Arch.BuildBlacksmith(folder: Instance, centerCF: CFrame): Part
 		part(model, "Col_TerraceSlab", V(37.0, 0.45, 27.0), centerCF * CFrame.new(0, 0.225, 0), stoneDark, Enum.Material.Slate, true).Transparency = 1
 		part(model, "Col_SmelterHull", V(10.8, 10.0, 5.8), centerCF * CFrame.new(-10.5, 5.2, -9.2), stoneDark, Enum.Material.Slate, true).Transparency = 1
 		part(model, "Col_AnvilHull", V(4.2, 4.2, 3.2), centerCF * CFrame.new(-10.5, 2.5, 4.8), ironDark, Enum.Material.Metal, true).Transparency = 1
-	else
+	elseif not crownfire then
 		--====================================================================
 		-- 1. OPEN-AIR STONE TERRACE & REAR SMELTER SHELTER CANOPY (38 x 28)
 		--    Zero front/side walls so players walk freely between Smelter,
@@ -1778,19 +1774,21 @@ function Arch.BuildBlacksmith(folder: Instance, centerCF: CFrame): Part
 		pedRoot.Transparency = 1
 		pedModel.PrimaryPart = pedRoot
 
-		-- Strictly stacked Y layers with zero coplanar overlap (base starts cleanly at flagstone top 0.53):
-		--   PedestalBase: 0.53..1.08, Column: 1.08..2.98, Collar: 2.74..2.96 (wider radius),
-		--   PedestalCap: 2.98..3.40, RuneRing: 3.40..3.48 (glowing outer rim), PedestalPad: 3.48..3.60 (raised dark cushion)
-		local base = part(pedModel, "PedestalBase", V(3.2, 0.55, 3.2), pedCF * CFrame.new(0, 0.805, 0), stoneDark, Enum.Material.Slate, false)
-		local col = cylinder(pedModel, "PedestalColumn", 1.05, 1.90, pedCF * CFrame.new(0, 2.03, 0), stoneAshlar, Enum.Material.Slate, false)
-		local trim = cylinder(pedModel, "PedestalBronzeCollar", 1.15, 0.22, pedCF * CFrame.new(0, 2.85, 0), bronzeTrim, Enum.Material.Metal, false)
-		local cap = part(pedModel, "PedestalCap", V(2.85, 0.42, 2.85), pedCF * CFrame.new(0, 3.19, 0), stoneAshlar, Enum.Material.Slate, false)
-		local ring = cylinder(pedModel, "RuneRing", 1.28, 0.08, pedCF * CFrame.new(0, 3.44, 0), bronzeTrim, Enum.Material.Neon, false)
-		local pad = cylinder(pedModel, "PedestalPad", 1.04, 0.12, pedCF * CFrame.new(0, 3.54, 0), obsidianPad, Enum.Material.SmoothPlastic, false)
+		if not crownfire then
+			-- Strictly stacked Y layers with zero coplanar overlap (base starts cleanly at flagstone top 0.53):
+			--   PedestalBase: 0.53..1.08, Column: 1.08..2.98, Collar: 2.74..2.96 (wider radius),
+			--   PedestalCap: 2.98..3.40, RuneRing: 3.40..3.48 (glowing outer rim), PedestalPad: 3.48..3.60 (raised dark cushion)
+			local base = part(pedModel, "PedestalBase", V(3.2, 0.55, 3.2), pedCF * CFrame.new(0, 0.805, 0), stoneDark, Enum.Material.Slate, false)
+			local col = cylinder(pedModel, "PedestalColumn", 1.05, 1.90, pedCF * CFrame.new(0, 2.03, 0), stoneAshlar, Enum.Material.Slate, false)
+			local trim = cylinder(pedModel, "PedestalBronzeCollar", 1.15, 0.22, pedCF * CFrame.new(0, 2.85, 0), bronzeTrim, Enum.Material.Metal, false)
+			local cap = part(pedModel, "PedestalCap", V(2.85, 0.42, 2.85), pedCF * CFrame.new(0, 3.19, 0), stoneAshlar, Enum.Material.Slate, false)
+			local ring = cylinder(pedModel, "RuneRing", 1.28, 0.08, pedCF * CFrame.new(0, 3.44, 0), bronzeTrim, Enum.Material.Neon, false)
+			local pad = cylinder(pedModel, "PedestalPad", 1.04, 0.12, pedCF * CFrame.new(0, 3.54, 0), obsidianPad, Enum.Material.SmoothPlastic, false)
 
-		if idx > 1 then
-			for _, p in ipairs({ base, col, trim, cap, pad, ring }) do
-				p.Transparency = 1
+			if idx > 1 then
+				for _, p in ipairs({ base, col, trim, cap, pad, ring }) do
+					p.Transparency = 1
+				end
 			end
 		end
 
@@ -1876,6 +1874,7 @@ function Arch.BuildBlacksmith(folder: Instance, centerCF: CFrame): Part
 
 	-- PrimaryRoot + Smelter FacilityInteraction (`BlacksmithPrompt` opens Smelter Artifacts & Upgrade UI)
 	local interactionPart = finalizeFacilityModel(model, centerCF, V(38, 1.0, 28), V(-10.5, 4.2, -5.0))
+	if crownfire then CrownfireSmithy.Mount(model, crownfire) end
 	return interactionPart
 end
 
@@ -1907,11 +1906,21 @@ local TRAINING_GROUND_MESHES: { BundledMeshSpec } = {
 }
 
 function Arch.BuildTrainingGrounds(folder: Instance, centerCF: CFrame): Part
+	local template = StarwatchDrillCourt.GetTemplate()
+	local prefabs = ServerStorage:FindFirstChild("PlotFacilities")
+	local prefab = prefabs and prefabs:FindFirstChild("TrainingArea")
+	if not template and prefab and prefab:IsA("Model") and prefab.PrimaryPart and StarwatchDrillCourt.IsMounted(prefab) then
+		local copy = prefab:Clone()
+		local root = copy.PrimaryPart :: BasePart
+		copy:PivotTo(centerCF * CFrame.new(0, root.Size.Y / 2, 0) * root.PivotOffset)
+		copy.Name = "Building_TrainingGrounds"
+		copy.Parent = folder
+		return copy:FindFirstChild("FacilityInteraction") :: Part
+	end
 	local model = Instance.new("Model")
 	model.Name = "Building_TrainingGrounds"
 	model.Parent = folder
-
-	if not instantiateBundledMeshes("TrainingArea", TRAINING_GROUND_MESHES, model, centerCF) then
+	if not template and not instantiateBundledMeshes("TrainingArea", TRAINING_GROUND_MESHES, model, centerCF) then
 		warn("[PlotFacilityArchitecture] Failed to load TrainingGrounds MeshParts")
 	end
 
@@ -1962,6 +1971,12 @@ function Arch.BuildTrainingGrounds(folder: Instance, centerCF: CFrame): Part
 	pointLight(arenaLightHost, Color3.fromRGB(255, 200, 130), 0.7, 28, false)
 
 	local interactionPart = finalizeFacilityModel(model, centerCF, V(4, 1.0, 4), V(0, 3.8, -11.5))
+	if template then
+		local mounted, reason = StarwatchDrillCourt.Mount(model, template)
+		if mounted then return interactionPart end
+		warn("[PlotFacilityArchitecture] Could not mount Starwatch:", reason)
+		instantiateBundledMeshes("TrainingArea", TRAINING_GROUND_MESHES, model, centerCF)
+	end
 	return interactionPart
 end
 
@@ -2212,6 +2227,55 @@ end
 --============================================================================
 -- 2.9 REGISTER PREFABS IN `ReplicatedStorage.Assets.PlotFacilities`
 --============================================================================
+local function registerTrainingPrefab(serverPrefabs: Instance)
+	local holder = Instance.new("Folder")
+	Arch.BuildTrainingGrounds(holder, CFrame.identity)
+	local training = holder:FindFirstChild("Building_TrainingGrounds")
+	if training then
+		training.Name = "TrainingArea"
+		training.Parent = serverPrefabs
+	end
+	holder:Destroy()
+end
+
+local previewSourceBody: MeshPart? = nil
+
+local function registerTrainingPreview(serverPrefabs: Instance, clientPrefabs: Instance)
+	local training = serverPrefabs:FindFirstChild("TrainingArea")
+	if not training or not training:IsA("Model") or not training.PrimaryPart then return end
+	local station = training:FindFirstChild(StarwatchDrillCourt.ArtName) or training
+	local base = station:FindFirstChild("Dummy_2_Base")
+	local body = station:FindFirstChild("Dummy_2_Body")
+	if not base or not base:IsA("MeshPart") or not body or not body:IsA("MeshPart") then return end
+	local previous = clientPrefabs:FindFirstChild("TrainingDummy")
+	if previous and body == previewSourceBody then return end
+
+	-- Only the middle station is needed by Live Drills. Its base defines a floor-level pivot
+	-- for stage placement, while its moving body retains the court's original recoil hinge.
+	local preview = Instance.new("Model")
+	preview.Name = "TrainingDummy"
+	local baseCopy = base:Clone()
+	local bodyCopy = body:Clone()
+	for _, mesh in { baseCopy, bodyCopy } do
+		local appearance = mesh:FindFirstChildOfClass("SurfaceAppearance")
+		mesh:SetAttribute("HasSurfaceAppearance", appearance ~= nil)
+		if appearance then
+			appearance.Name = "SurfaceAppearance"
+			mesh.TextureContent = appearance.ColorMapContent
+		end
+		mesh.Parent = preview
+	end
+	local root = training.PrimaryPart
+	local floor = root.CFrame * CFrame.new(0, -root.Size.Y / 2, 0)
+	local hinge = floor:PointToObjectSpace(body:GetPivot().Position)
+	baseCopy.PivotOffset = baseCopy.CFrame:ToObjectSpace(floor * CFrame.new(hinge.X, 0, hinge.Z))
+	preview.PrimaryPart = baseCopy
+	preview:PivotTo(CFrame.identity)
+	if previous then previous:Destroy() end
+	preview.Parent = clientPrefabs
+	previewSourceBody = body
+end
+
 function Arch.EnsureFacilityPrefabs(): Folder
 	local assetsFolder = ReplicatedStorage:FindFirstChild("Assets")
 	if not assetsFolder then
@@ -2227,6 +2291,14 @@ function Arch.EnsureFacilityPrefabs(): Folder
 	local existingServer = ServerStorage:FindFirstChild("PlotFacilities")
 	if existing and existing:GetAttribute("PrefabVersion") == PREFAB_VERSION
 		and existingServer and existingServer:GetAttribute("PrefabVersion") == PREFAB_VERSION then
+		CrownfireSmithy.Refresh(existingServer:FindFirstChild("BlacksmithForge"))
+		local training = existingServer:FindFirstChild("TrainingArea")
+		if not training and StarwatchDrillCourt.GetTemplate() then
+			registerTrainingPrefab(existingServer)
+		else
+			StarwatchDrillCourt.Refresh(training)
+		end
+		registerTrainingPreview(existingServer, existing)
 		return existing :: Folder
 	end
 	if existing then
@@ -2236,7 +2308,7 @@ function Arch.EnsureFacilityPrefabs(): Folder
 		existingServer:Destroy()
 	end
 
-	-- Replicated: the client's summon cutscene clones SummoningPortal.
+	-- The client uses the summoning portal for cutscenes and the training dummy for Live Drills.
 	local prefabs = Instance.new("Folder")
 	prefabs.Name = "PlotFacilities"
 	prefabs:SetAttribute("PrefabVersion", PREFAB_VERSION)
@@ -2278,12 +2350,8 @@ function Arch.EnsureFacilityPrefabs(): Folder
 		forgeModel.Parent = serverPrefabs
 	end
 
-	Arch.BuildTrainingGrounds(tempHolder, CFrame.identity)
-	local trainingModel = tempHolder:FindFirstChild("Building_TrainingGrounds")
-	if trainingModel then
-		trainingModel.Name = "TrainingArea"
-		trainingModel.Parent = serverPrefabs
-	end
+	registerTrainingPrefab(serverPrefabs)
+	registerTrainingPreview(serverPrefabs, prefabs)
 
 	Arch.BuildGuardPost(tempHolder, CFrame.identity)
 	local gpModel = tempHolder:FindFirstChild("Building_GuardPost")

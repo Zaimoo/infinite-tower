@@ -432,11 +432,13 @@ end
 --============================================================================
 -- TRAINING DUMMY PHYSICAL RECOIL WOBBLE
 --============================================================================
-local function ensureDummyCache(director: PlotWorkerDirector)
+local function ensureDummyCache(director: PlotWorkerDirector, dummyIndex: number)
 	local buildings = director.Plot:FindFirstChild("PlotBuildings")
 	local trainingModel = buildings and buildings:FindFirstChild("Building_TrainingGrounds") :: Model?
 	if trainingModel == director.DummySourceModel then
-		return
+		local state = director.DummyStates[dummyIndex]
+		-- The facility can stay live while its art is replaced or streamed back in.
+		if not trainingModel or (state and state.Parts[1].Part:IsDescendantOf(trainingModel)) then return end
 	end
 	-- Restore any previous parts before switching models
 	for _, state in pairs(director.DummyStates) do
@@ -514,7 +516,7 @@ local function triggerDummyWobble(
 	attackerWorldPos: Vector3,
 	amplitudeDeg: number
 )
-	ensureDummyCache(director)
+	ensureDummyCache(director, dummyIndex)
 	local state = director.DummyStates[dummyIndex]
 	if not state then
 		return
