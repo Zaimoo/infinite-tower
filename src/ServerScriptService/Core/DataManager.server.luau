@@ -2332,8 +2332,8 @@ function DataManager.GetPotionMultiplier(player: Player, effect: string): number
 end
 
 -- Battle Pass XP for a gameplay action (a key of BattlePassConfig.Xp).
-function DataManager.AddPassXp(player: Player, source: string, count: number?)
-	BattlePassService.AddXp(player, source, count)
+function DataManager.AddPassXp(player: Player, source: string, count: number?): number
+	return BattlePassService.AddXp(player, source, count)
 end
 
 -- Unlocks this season's premium Battle Pass row (ShopService, from a granted receipt). Returns the toast line.

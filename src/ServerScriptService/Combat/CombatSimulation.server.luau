@@ -1332,7 +1332,8 @@ local function awardParticipationXP(mob: SimMob)
 				and now - (ProgressionAwards[netId] or -math.huge) >= cfg.AwardCooldown then
 				ProgressionAwards[netId] = now
 				local grant = amountFor(owner)
-				dm.GrantCombatXP(owner, hero.HeroUUID, grant[1], grant[2])
+				local granted, result = dm.GrantCombatXP(owner, hero.HeroUUID, grant[1], grant[2])
+				if granted and type(result) == "table" then Tower.RecordSquadLoot(owner, mob.FloorId, "HeroXp", result.Awarded) end
 			end
 		end
 	end)
@@ -3800,12 +3801,19 @@ Encounters=EncounterRuntime.new({Tower=Tower,Heroes=ActiveHeroesByNetId,Mobs=Act
       local killGems = math.round(rawGems)
       profile.Currencies.Gold += killGold
       profile.Currencies.Gems += killGems
-      Tower.RecordSquadEarnings(killer, mob.FloorId, killGold, killGems)
-      TowerRuns.AddEarnings(killer, killGold, killGems, if masterHere then 1 else 0)
+      -- The sent squad's ledger (DispatchLedger) counts what was credited, wherever the Master is.
+      Tower.RecordSquadLoot(killer, mob.FloorId, "Gold", killGold)
+      Tower.RecordSquadLoot(killer, mob.FloorId, "Gems", killGems)
+      Tower.RecordSquadLoot(killer, mob.FloorId, "Kills", 1)
+      -- The Master's own run counts only what happens on their floor; a squad farming elsewhere has its ledger.
+      if masterHere then TowerRuns.AddEarnings(killer, killGold, killGems, 1) end
       -- Battle Pass XP by enemy role (GDD §4.9); it travels with the SyncLight below.
-      if dm.AddPassXp then dm.AddPassXp(killer, if mob.Role == "ALPHA" then "KillAlpha" elseif mob.Role == "ELITE" then "KillElite" else "KillRegular") end
+      if dm.AddPassXp then
+       Tower.RecordSquadLoot(killer, mob.FloorId, "PassXp", dm.AddPassXp(killer, if mob.Role == "ALPHA" then "KillAlpha" elseif mob.Role == "ELITE" then "KillElite" else "KillRegular"))
+      end
       local stones = TowerRewards.RollPromotionStones(mob.FloorId, mob.Role, math.random(), math.random())
       if stones > 0 then
+       Tower.RecordSquadLoot(killer, mob.FloorId, "Stones", stones)
        profile.PitMaterials = profile.PitMaterials or {}
        profile.PitMaterials.PromotionStone = (profile.PitMaterials.PromotionStone or 0) + stones
        dm.SendToast(killer, string.format("Loot|+%d Promotion Stone%s", stones, if stones == 1 then "" else "s"), "SUCCESS")
@@ -3885,9 +3893,13 @@ Encounters=EncounterRuntime.new({Tower=Tower,Heroes=ActiveHeroesByNetId,Mobs=Act
         profile.HighestClearedFloor = math.max(profile.HighestClearedFloor or 0, mob.FloorId)
         profile.MaxFloorReached = math.max(profile.MaxFloorReached or 0, mob.FloorId + 1)
         if dm.ReportProgress then dm.ReportProgress(p, "FloorCleared", mob.FloorId) end
+        Tower.RecordSquadLoot(p, mob.FloorId, "Gold", bossGold)
+        Tower.RecordSquadLoot(p, mob.FloorId, "Gems", bossGems)
+        Tower.RecordSquadLoot(p, mob.FloorId, "Stones", bossStones)
+        Tower.RecordSquadLoot(p, mob.FloorId, "Bosses", 1)
         if dm.AddPassXp then
-         dm.AddPassXp(p, if bossTier > 0 then "BiomeBoss" else "FloorBoss")
-         if firstClear then dm.AddPassXp(p, "FirstClear") end
+         Tower.RecordSquadLoot(p, mob.FloorId, "PassXp", dm.AddPassXp(p, if bossTier > 0 then "BiomeBoss" else "FloorBoss"))
+         if firstClear then Tower.RecordSquadLoot(p, mob.FloorId, "PassXp", dm.AddPassXp(p, "FirstClear")) end
         end
         dm.SyncProfile(p)
         TowerRuns.AddEarnings(p, bossGold, bossGems, 0)

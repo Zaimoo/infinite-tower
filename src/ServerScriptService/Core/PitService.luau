@@ -477,7 +477,8 @@ function PitService:GrantCombatXP(player: any, uuid: string, amount: number, max
 	local after, overflow = Math.AdvanceXP(hero, awarded)
 	-- Cap combat awards to the available reserve. No donor investment is lost.
 	if overflow.Rejected >= awarded then return false, "The hero's EXP reserve is full." end
-	local result = { Before = Math.Snapshot(hero, profile), After = Math.Snapshot(after, profile), Overflow = overflow }
+	-- Awarded: the EXP the hero actually took (the squad ledger counts it).
+	local result = { Before = Math.Snapshot(hero, profile), After = Math.Snapshot(after, profile), Overflow = overflow, Awarded = awarded - overflow.Rejected }
 	self.Locks[player] = true
 	self.CombatGrants[key] = now
 	profile.Heroes[uuid] = after

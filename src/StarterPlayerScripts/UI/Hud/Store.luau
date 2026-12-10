@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ProfileDeltaSync = Remotes:WaitForChild("SyndicateRemotes"):WaitForChild("ProfileDeltaSync") :: RemoteEvent
+local DispatchLedger = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("DispatchLedger"))
 
 local Store = {}
 
@@ -22,7 +23,9 @@ Store.Revision = 0
 Store.DrawerExpanded = false -- the player's Squad drawer choice, kept for the session
 Store.ModalFocus = false
 Store.SquadAssignment = nil :: number?
-Store.SquadReceipt = nil :: { Floor: number, Gold: number, Gems: number }?
+-- The sent squad's ledger (DispatchLedger snapshot). The last one stays after the assignment ends (Ended set), so a
+-- summary can show it; the squad bar shows it only while it matches the current assignment.
+Store.SquadLedger = nil :: any
 Store.PlayerFloorId = 0 :: number
 Store.ViewingSquad = false :: boolean
 -- Where the Squad drawer (with its currency bar and Assign button) ends, in px from the screen's left
@@ -57,16 +60,14 @@ end
 function Store.SetTowerState(playerFloorId: number, squadAssignment: number?)
 	if Store.PlayerFloorId == playerFloorId and Store.SquadAssignment == squadAssignment then return end
 	Store.PlayerFloorId = playerFloorId
-	if Store.SquadAssignment ~= squadAssignment then Store.SquadReceipt = nil end
 	Store.SquadAssignment = squadAssignment
 	bump()
 end
 
-function Store.SetSquadReceipt(receipt: { Floor: number, Gold: number, Gems: number })
-	if Store.SquadAssignment ~= receipt.Floor then return end
-	local previous = Store.SquadReceipt
-	if previous and previous.Gold == receipt.Gold and previous.Gems == receipt.Gems then return end
-	Store.SquadReceipt = receipt
+-- Accepts a newer ledger only (DispatchLedger.Accept), whether it arrives before or after the assignment update.
+function Store.SetSquadLedger(ledger: any)
+	if not DispatchLedger.Accept(Store.SquadLedger, ledger) then return end
+	Store.SquadLedger = ledger
 	bump()
 end
 

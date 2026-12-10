@@ -1641,7 +1641,7 @@ remotes.Presence.OnClientEvent:Connect(function(p)
 	if selfState then
 		local curFloor = if selfState.PlayerLocation then selfState.PlayerLocation.FloorId else 0
 		Store.SetTowerState(curFloor, selfState.SquadAssignment)
-		if selfState.SquadReceipt then Store.SetSquadReceipt(selfState.SquadReceipt) end
+		if selfState.SquadLedger then Store.SetSquadLedger(selfState.SquadLedger) end
 		if isViewingSquad and selfState.SquadAssignment == nil then
 			setViewSquad(false)
 		end
@@ -1649,7 +1649,7 @@ remotes.Presence.OnClientEvent:Connect(function(p)
 	render()
 end)
 
-remotes:WaitForChild("SquadEarnings").OnClientEvent:Connect(Store.SetSquadReceipt)
+remotes:WaitForChild("SquadLedger").OnClientEvent:Connect(Store.SetSquadLedger)
 
 remotes.Response.OnClientEvent:Connect(function(r)
 	if r.RequestId ~= pending then return end
