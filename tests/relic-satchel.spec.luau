@@ -55,9 +55,9 @@ test("Satchel tree branch chains rs_1..rs_5 with rising costs, gates, and icon",
 		if spec.Gate > 0 then
 			assert(not FortressTree.CanUnlock(tree, spec.Id, 1e9, spec.Gate - 1, unlocks), spec.Id .. " floor gate")
 		end
-		-- rs_3..rs_5 are income-priced: they cost at least their fixed Gold (FortressTree.BaseCost).
+		-- Every node costs more than its fixed Gold (the patrol Gold ratio, and income minutes for rs_3..rs_5).
 		local cost = FortressTree.NodeCost(tree, spec.Id)
-		assert(cost >= spec.Gold and (cost == spec.Gold) == (node.IncomeMinutes == nil), spec.Id .. " price")
+		assert(cost > spec.Gold and cost == FortressTree.BaseCost(node), spec.Id .. " price")
 		assert(not FortressTree.CanUnlock(tree, spec.Id, cost - 1, 50, unlocks), spec.Id .. " gold gate")
 		assert(FortressTree.CanUnlock(tree, spec.Id, cost, spec.Gate, unlocks), spec.Id .. " unlockable")
 		tree.Nodes[spec.Id] = true

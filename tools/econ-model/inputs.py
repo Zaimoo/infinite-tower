@@ -35,6 +35,9 @@ KILL_GEM_FLOOR_SCALING_LIVE = 0.02
 # minutes of income (Fortress Tree, Guard Post, calendar and Battle Pass Gold) read the base table (IncomeGoldPerMin).
 KILL_GOLD_MULTIPLIER = 3.0
 KILL_GEM_MULTIPLIER = 3.0
+# FrontierIncome.DenseFloorFrom / DenseRegularScale: from Floor 21 Regular kills and their relics come 20% faster.
+DENSE_FLOOR_FROM = 21
+DENSE_REGULAR_SCALE = 1.2
 
 # src/ReplicatedStorage/Shared/Config/TowerFloorConfig.luau RelicFloorMultipliers
 RELIC_GOLD_FLOOR_SCALING = 0.05  # per floor inside the biome: x1.00 .. x1.20, restarting at each biome
@@ -276,10 +279,11 @@ BANNER_HERO_SEEDS_LIVE = {
 # ==============================================================================
 
 # src/ReplicatedStorage/Shared/Config/ArtifactCatalog.luau:62, 74-98, 212-220
-FORGE_ROLL_RATES = [0.549, 0.250, 0.120, 0.055, 0.020, 0.005, 0.001]
+FORGE_ROLL_RATES = [0.5927, 0.260, 0.100, 0.035, 0.010, 0.002, 0.0003]
 FORGE_RARITY_TARGET_FLOOR = [1, 8, 15, 20, 28, 40, 50]
 FORGE_ENHANCED_SHARE = 0.40       # ForgeRollRules.luau:101
-FORGE_ENHANCED_COST_MULT = 1.30   # ArtifactCatalog.luau:76
+FORGE_ENHANCED_COST_MULT = 1.30   # ArtifactCatalog.EnhancedCostMultiplier
+FORGE_PEDESTAL_PRICE_MULT = 3     # ArtifactCatalog.PedestalPriceMultiplier
 FORGE_SELL_BASE = [0, 100, 250, 600, 1500, 5000, 12000, 40000]
 
 # src/ServerScriptService/Core/ForgeRollService.luau:30-33

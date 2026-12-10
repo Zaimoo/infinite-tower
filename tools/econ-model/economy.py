@@ -90,14 +90,34 @@ def frontier_per_minute(floor_id: int, cfg: I.ModelConfig, include_alpha_stones:
     }
 
 
+def patrol_gold_ratio(floor_id: int, payouts) -> float:
+    """Matches FrontierIncome.PatrolGoldRatio: (kills at the paid 3x rate + relic) / (kills at the base table + relic)
+    on `floor_id`, with the dense-floor Regular bonus. Tree and pedestal prices are multiplied by it so they cost the
+    same minutes of play as before kill rewards tripled. `payouts` is the relic table (live or re-anchored)."""
+    f = max(1, floor_id)
+    prog = (f - 1) / (I.FLOOR_COUNT - 1)
+    geode, urn = payouts[(f - 1) // I.FLOORS_PER_BIOME][0], payouts[(f - 1) // I.FLOORS_PER_BIOME][1]
+    urn_chance = 0.12 + (0.25 - 0.12) * prog
+    dense = I.DENSE_REGULAR_SCALE if f >= I.DENSE_FLOOR_FROM else 1.0
+    reg_raw = I.BASE_ROLE_REWARDS["REGULAR"][0] * (I.REWARD_GOLD_PER_FLOOR ** (f - 1))
+    eli_raw = I.BASE_ROLE_REWARDS["ELITE"][0] * (I.REWARD_GOLD_PER_FLOOR ** (f - 1))
+    relic = (geode[0] * (1.0 - urn_chance) + urn[0] * urn_chance) * I.relic_gold_floor_mult(f) * dense
+    base = 30.0 * dense * luau_round(reg_raw) + 3.0 * luau_round(eli_raw)
+    paid = 30.0 * dense * luau_round(reg_raw * I.KILL_GOLD_MULTIPLIER) + 3.0 * luau_round(eli_raw * I.KILL_GOLD_MULTIPLIER)
+    return (paid + relic) / (base + relic)
+
+
 def fortress_tree_node_cost(gold: int, gate: int, minutes, cfg: I.ModelConfig) -> int:
-    """Matches FortressTree.BaseCost: income-priced nodes cost max(Gold, round3(minutes x frontier Gold/min at gate)).
-    Income is measured on the live (base) relic table in every preset, so GemReanchor never lowers tree prices."""
-    if not minutes:
-        return gold
-    base = dataclasses.replace(cfg, biome_relic_payouts=I.BIOME_RELIC_PAYOUTS_LIVE)
-    rate = frontier_per_minute(max(1, gate), base)["IncomeGoldPerMin"]
-    return max(gold, round_significant(minutes * rate))
+    """Matches FortressTree.BaseCost: max(Gold, minutes x frontier Gold/min at gate) x the patrol Gold ratio at the
+    gate, rounded to 3 significant figures. Income and the ratio use the live (base) relic table in every preset, so
+    GemReanchor never lowers tree prices."""
+    price = float(gold)
+    if minutes:
+        base = dataclasses.replace(cfg, biome_relic_payouts=I.BIOME_RELIC_PAYOUTS_LIVE)
+        price = max(price, minutes * frontier_per_minute(max(1, gate), base)["IncomeGoldPerMin"])
+    if price <= 0:
+        return 0
+    return round_significant(price * patrol_gold_ratio(gate, I.BIOME_RELIC_PAYOUTS_LIVE))
 
 
 def fortress_tree_total_gold(cfg: I.ModelConfig) -> int:
@@ -106,13 +126,14 @@ def fortress_tree_total_gold(cfg: I.ModelConfig) -> int:
 
 
 def compute_open_forge_pedestal_costs(cfg: I.ModelConfig) -> Dict[int, Dict[str, float]]:
-    """Matches ArtifactCatalog.luau:86-98 Open Forge Standard/Enhanced pedestal prices."""
+    """Matches ArtifactCatalog.luau Open Forge Standard/Enhanced pedestal prices (three Urns x the patrol Gold ratio).
+    Always the live (base) relic table: GemReanchor never changes pedestal prices."""
     table: Dict[int, Dict[str, float]] = {}
     for tier_idx, target_floor in enumerate(I.FORGE_RARITY_TARGET_FLOOR, start=1):
         biome_idx = (target_floor - 1) // 5
-        urn_gold = cfg.biome_relic_payouts[biome_idx][1][0]
+        urn_gold = I.BIOME_RELIC_PAYOUTS_LIVE[biome_idx][1][0]
         gold_mult = I.relic_gold_floor_mult(target_floor)
-        std_cost = round_significant(urn_gold * gold_mult)
+        std_cost = round_significant(urn_gold * gold_mult * patrol_gold_ratio(target_floor, I.BIOME_RELIC_PAYOUTS_LIVE) * I.FORGE_PEDESTAL_PRICE_MULT)
         enh_cost = round_significant(std_cost * I.FORGE_ENHANCED_COST_MULT)
         blended_cost = (1.0 - I.FORGE_ENHANCED_SHARE) * std_cost + I.FORGE_ENHANCED_SHARE * enh_cost
         table[tier_idx] = {

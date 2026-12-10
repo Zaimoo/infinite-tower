@@ -81,6 +81,30 @@ function FrontierIncome.PatrolGemsPerMinute(floor: any): number
 	return gems + relicGems
 end
 
+-- How many times more Gold a patrol makes on the floor than the income anchor: (kills at the paid rate + relic) /
+-- (kills at the base table + relic). About 2.8 on Floor 1, falling toward 1.1 on Floor 50, where relics carry the
+-- income. Gold prices set before kill rewards tripled are multiplied by it so they cost the same minutes of play
+-- (Fortress Tree nodes at their gate floor, Open Forge pedestals at their tier's target floor). It reads the base
+-- relic table and never a live key, so it is fixed for a floor and GemReanchor does not change it.
+function FrontierIncome.PatrolGoldRatio(floor: any): number
+	local f = clampFloor(floor)
+	local regular = TowerFloorConfig.GetKillRewards(f, "REGULAR")
+	local relicGold = 0
+	local biome = RelicConfig.GetBiomeForFloor(f)
+	if biome then
+		local geodeSpec: any, urnSpec: any = RelicConfig.Items[biome.DropTable[1]], RelicConfig.Items[biome.DropTable[2]]
+		local geode, urn = geodeSpec.Payout, urnSpec.Payout
+		relicGold = (geode.Gold * (1 - regular.UrnChance) + urn.Gold * regular.UrnChance) * regular.RelicMultiplier * FrontierIncome.RelicRate(f)
+	end
+	local paid, base = relicGold, relicGold
+	for role in FrontierIncome.KillsPerMinute do
+		local reward = TowerFloorConfig.GetKillRewards(f, role)
+		paid += reward.Gold * FrontierIncome.KillRate(f, role)
+		base += reward.BaseGold * FrontierIncome.KillRate(f, role)
+	end
+	return paid / base
+end
+
 -- Rounds to three significant figures, so prices read cleanly ("16.2M", not "16,237,481").
 function FrontierIncome.Round(value: number): number
 	if value < 1000 then return math.round(value) end
