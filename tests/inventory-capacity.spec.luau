@@ -72,24 +72,27 @@ test("facility workers are out of the backpack and the hero count", function()
 	assert(InventoryCapacity.HeroCount(profile) == 3, "unassigned hero returns to the count")
 end)
 
-test("deep tree nodes cost minutes of frontier income at their gate; early nodes stay fixed", function()
+test("deep tree nodes cost minutes of frontier income at their gate; every price follows the patrol Gold ratio", function()
 	local FrontierIncome = require(nodes["ReplicatedStorage.Shared.Util.FrontierIncome"])
 	local Tuning = require(nodes["ReplicatedStorage.Shared.Config.EconomyTuning"])
 	local priced = 0
 	for _, node in TreeConfig.Nodes do
 		local cost = FortressTree.BaseCost(node)
+		local ratio = FrontierIncome.PatrolGoldRatio(node.FloorGate)
 		if node.IncomeMinutes then
 			priced += 1
 			assert(node.FloorGate >= 10 and node.Branch ~= "Command", node.Id .. " income pricing is for deep nodes only")
-			local expected = FrontierIncome.Round(node.IncomeMinutes * FrontierIncome.GoldPerMinute(node.FloorGate, true))
-			assert(cost == math.max(node.Gold, expected), node.Id .. " costs its income minutes")
+			local minutes = node.IncomeMinutes * FrontierIncome.GoldPerMinute(node.FloorGate, true)
+			assert(cost == FrontierIncome.Round(math.max(node.Gold, minutes) * ratio), node.Id .. " costs its income minutes")
 		else
-			assert(cost == node.Gold, node.Id .. " keeps its fixed price")
+			assert(cost == FrontierIncome.Round(node.Gold * ratio), node.Id .. " scales its fixed price")
 		end
+		assert(node.Gold == 0 or cost > node.Gold, node.Id .. " costs more than before kill rewards tripled")
 	end
 	assert(priced == 24, "24 income-priced nodes, got " .. priced)
-	assert(FortressTree.NodeCost(nil, "sq_4") == 15000, "the fifth squad slot stays at 15,000")
-	assert(FortressTree.NodeCost(nil, "gb_5") == FrontierIncome.Round(50 * FrontierIncome.GoldPerMinute(25, true)))
+	assert(FortressTree.NodeCost(nil, "sq_1") == 1390, "the second squad slot is 500 x the Floor 1 patrol ratio")
+	assert(FortressTree.NodeCost(nil, "sq_4") == 36800, "the fifth squad slot is 15,000 x the Floor 10 patrol ratio")
+	assert(FortressTree.NodeCost(nil, "gb_5") == FrontierIncome.Round(50 * FrontierIncome.GoldPerMinute(25, true) * FrontierIncome.PatrolGoldRatio(25)))
 	-- Eternal Stoking grows from its income-priced rank-0 cost.
 	local base = FortressTree.NodeCost({ Nodes = {}, RollLuckRank = 0 }, "rl_endless")
 	local rank3 = FortressTree.NodeCost({ Nodes = {}, RollLuckRank = 3 }, "rl_endless")

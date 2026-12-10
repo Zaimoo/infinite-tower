@@ -45,6 +45,7 @@ export type ArtifactSeed = {
 local B = require(script.Parent.StatBalance)
 local RelicConfig = require(script.Parent.RelicConfig)
 local TowerFloorConfig = require(script.Parent.TowerFloorConfig)
+local FrontierIncome = require(script.Parent.Parent.Util.FrontierIncome)
 local ArtifactCatalog = {}
 
 
@@ -93,10 +94,12 @@ for tier = 1, #RarityTargetFloor do
 	local biome = assert(RelicConfig.GetBiomeForFloor(floorId), `Missing relic biome for floor {floorId}`)
 	local urnSpec = assert(RelicConfig.Items[biome.DropTable[2]], `Missing Urn relic for floor {floorId}`)
 	local goldMult = TowerFloorConfig.RelicFloorMultipliers(floorId)
-	local stdCost = roundSignificant(urnSpec.Payout.Gold * goldMult)
+	-- One Cursed Urn's Gold at the tier's target floor, times how much more a patrol earns there now that kill rewards
+	-- are tripled (FrontierIncome.PatrolGoldRatio), so a weapon costs the same minutes of play as before.
+	local stdCost = roundSignificant(urnSpec.Payout.Gold * goldMult * FrontierIncome.PatrolGoldRatio(floorId))
 	RarityStandardPedestalCost[tier] = stdCost
 	RarityEnhancedPedestalCost[tier] = roundSignificant(stdCost * ArtifactCatalog.EnhancedCostMultiplier)
-	local reanchoredStd = roundSignificant((urnSpec :: any).ReanchoredPayout.Gold * goldMult)
+	local reanchoredStd = roundSignificant((urnSpec :: any).ReanchoredPayout.Gold * goldMult * FrontierIncome.PatrolGoldRatio(floorId, true))
 	ReanchoredStandardPedestalCost[tier] = reanchoredStd
 	ReanchoredEnhancedPedestalCost[tier] = roundSignificant(reanchoredStd * ArtifactCatalog.EnhancedCostMultiplier)
 end

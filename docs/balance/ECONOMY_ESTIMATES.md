@@ -9,7 +9,7 @@ v3 is a review of v2's model and proposed tuning. Five problems were found and f
 
 1. **Calendar days were wrong.** v2 turned overnight Guard Post Gold into generic "progress hours", even though Gold never gated anything. That made Casuals look about 4x faster than they are. A day-by-day persona simulation (`progression.simulate_persona_calendar`) now pays each faucet only into the resource it grants, carries surplus over, and reports the resource that bound each step.
 2. **v2's proposed tuning ran out of content.** Once corrected, v2 put Core at Floor 50 on about D26 and Grinders on about D9 (plan target: D42–55). v3 sets combat XP to `7/20/35/65 x 1.033^(f-1)`, which lands Core on **D57** and Grinders on **D24**.
-3. **Hero XP is the only binding gate.** From Floor 15 up, Core is gated by Hero XP at **8/8** anchors. Gold, Gems and Stones all run in surplus, even with repeat Stone drops cut to 0.3x. Pacing is therefore tuned on XP, and a stronger Rested XP pool (+200% for 30 min per day away, banked to 90 min) is the Casual catch-up lever.
+3. **Hero XP is the only binding gate.** From Floor 15 up, Core is gated by Hero XP at **6/8** anchors. Gold, Gems and Stones all run in surplus, even with repeat Stone drops cut to 0.3x. Pacing is therefore tuned on XP, and a stronger Rested XP pool (+200% for 30 min per day away, banked to 90 min) is the Casual catch-up lever.
 4. **Difficulty spikes remained.** v2's anchor squads grew 3.0x–11.2x per biome. Refitted anchors grow **5.79x–21.51x** per biome. The plan's `3.5x–5.0x` band and `<= 1.50x` per-floor step cannot both hold while keeping the Floor 5 and Floor 50 squads: the F5→F50 span needs about 5.9x per biome. The accelerating refit keeps that through Floor 35, then climbs harder on the top three biomes (see §2.2).
 5. **Monetization metrics were inconsistent.** v2 scored GamePasses with a hard-coded `2.5x` and left Gold out of the Pass value. Every offer is now priced on one anchor: Robux per active hour saved at Floor 25, relative to the Vault of Gems. Offers whose hours are assumptions are marked.
 
@@ -23,7 +23,7 @@ v3 is a review of v2's model and proposed tuning. Five problems were found and f
 | **Rift Attunement cap vs on-curve hero** | #1 Balance | `4.3x–19.8x` | **`1.6x–3.9x`** | The reference is one on-curve hero 2 floors ahead and the headroom is `1.13` (combat Step 12), so the cap stays `<= 2.5x` an on-curve hero (`3.89x` at most); the range here is against the permanent-banner squad's average hero |
 | **Core reaches F20 / F30 / F50** | #1 Pacing | D4 / D11 / D100 | **D4 / D13 / D57** | Plan: D5–7 / D14–18 / D42–55 |
 | **Grinder content runway (F50)** | #1 Retention | D31 | **D24** | Under one 28-day season: needs post-F50 endgame |
-| **Casual reaches F20 / F40** | #1 Retention | D17 / D114 | **D11 / D64** | Plan: D10–14 / D45–55 (F40 still late) |
+| **Casual reaches F20 / F40** | #1 Retention | D18 / D114 | **D11 / D64** | Plan: D10–14 / D45–55 (F40 still late) |
 | **Mid/endgame Tower Flow Ratio** | #1 Retention | **`75%`** | **`99%`** | Auto-synth (Step 11); Option A shipped in Step 6 |
 | **Overnight return weight (F30 / F50)** | #1 Retention | `15m` / `37m` | **`132m` / `175m`** | Logging back in is worth playing for at every floor |
 | **Casual Day-7 calendar hits / season** | #1 Retention | `0` | **`2`** | Non-resetting calendar |
@@ -268,11 +268,11 @@ Proposed combat XP starts below live (`7` vs `25` per Regular award) and passes 
 | Sink | Live Baseline | Proposed (Option A) | Notes |
 | --- | ---: | ---: | --- |
 | **Gold inflation (`F50 / F1`)** | **`70.8x`** | **`30.3x`** | Compressed Relic Gold table keeps Hub costs meaningful |
-| **Fortress Tree, every node once (9 branches)** | `35.14M` Gold | `35.14M` Gold | `122.7 min` of F50 income in proposed (`3150 s` in live) |
-| **Core Gold left unspent at F50** | `3.29B` | `869.05M` | `50.6h` of F50 income: Gold needs a late sink (endless `rl_endless`, Reforge, cosmetics) or a smaller late Relic curve |
+| **Fortress Tree, every node once (9 branches)** | `54.68M` Gold | `54.68M` Gold | `190.9 min` of F50 income in proposed (`4901 s` in live) |
+| **Core Gold left unspent at F50** | `3.26B` | `830.15M` | `48.3h` of F50 income: Gold needs a late sink (endless `rl_endless`, Reforge, cosmetics) or a smaller late Relic curve |
 | **Floor-50 squad hero promotions (5 heroes)** | `369.33M` G + `775` Stones | `369.33M` G + `775` Stones | Squad at its Floor 50 anchor |
-| **Floor-50 squad weapons (5 weapons)** | **`55` copies** (`15.71M` G) | **`110` copies** (`132.04M` G) | Option A (shipped, economy Step 6): `11` copies per weapon to `5★` (was `600` copies); the Gold gap is the pedestal price curve |
-| **Single `7★` Mythical weapon** | **`22` copies** (`36.61M` G) | **`22` copies** (`26.41M` G) | Option A shipped in economy Step 6 (was `5,040` copies, a `229x` factorial explosion) |
+| **Floor-50 squad weapons (5 weapons)** | **`55` copies** (`18.61M` G) | **`110` copies** (`141.68M` G) | Option A (shipped, economy Step 6): `11` copies per weapon to `5★` (was `600` copies); the Gold gap is the pedestal price curve |
+| **Single `7★` Mythical weapon** | **`22` copies** (`38.68M` G) | **`22` copies** (`28.34M` G) | Option A shipped in economy Step 6 (was `5,040` copies, a `229x` factorial explosion) |
 
 ---
 
@@ -292,28 +292,28 @@ Days are 0-based like retention metrics: D0 is install day, D7 is a week later. 
 | Anchor | Active Hours (`P10` / `P50` / `P90`) | Core (`85m, 7d`) | Casual (`30m, 5d`) | Grinder (`4h, 7d`) | Light Payer (`Core + Pass`) | Live Core | Live Casual |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **F1** | `0.1h` / **`0.1h`** / `0.1h` | **D0 (Gold)** | D0 (Gold) | D0 (Gold) | D0 (Gold) | — | — |
-| **F5** | `0.4h` / **`0.4h`** / `0.4h` | **D0 (clear)** | D0 (clear) | D0 (clear) | D0 (clear) | — | — |
-| **F10** | `1.4h` / **`1.4h`** / `1.4h` | **D0 (Gold)** | D2 (Gold) | D0 (Gold) | D0 (clear) | D0 | D3 |
-| **F15** | `5.5h` / **`6.0h`** / `6.2h` | **D2 (XP)** | D4 (XP) | D1 (XP) | D2 (XP) | D2 | D8 |
-| **F20** | `10.3h` / **`11.3h`** / `11.7h` | **D4 (XP)** | D11 (XP) | D2 (XP) | D4 (XP) | D4 | D17 |
-| **F25** | `19.7h` / **`21.7h`** / `22.7h` | **D8 (XP)** | D23 (XP) | D3 (XP) | D8 (XP) | D6 | D28 |
-| **F30** | `30.2h` / **`33.4h`** / `35.0h` | **D13 (XP)** | D36 (XP) | D5 (XP) | D12 (XP) | D11 | D49 |
-| **F35** | `40.6h` / **`44.9h`** / `47.1h` | **D18 (XP)** | D49 (XP) | D7 (XP) | D16 (XP) | D17 | D73 |
-| **F40** | `52.6h` / **`58.2h`** / `61.1h` | **D23 (XP)** | D64 (XP) | D10 (XP) | D21 (XP) | D26 | D114 |
-| **F45** | `84.4h` / **`93.6h`** / `98.2h` | **D37 (XP)** | D102 (XP) | D16 (XP) | D35 (XP) | D48 | D212 |
-| **F50** | `139.0h` / **`148.2h`** / `152.8h` | **D57 (XP)** | D156 (XP) | D24 (XP) | D53 (XP) | D100 | > D400 |
+| **F5** | `0.6h` / **`0.6h`** / `0.6h` | **D0 (Gold)** | D0 (Gold) | D0 (clear) | D0 (clear) | — | — |
+| **F10** | `2.2h` / **`2.2h`** / `2.2h` | **D1 (Gold)** | D3 (Gold) | D0 (Gold) | D0 (Gold) | D0 | D3 |
+| **F15** | `6.3h` / **`6.7h`** / `7.0h` | **D2 (Gold)** | D7 (Gold) | D1 (XP) | D2 (XP) | D2 | D10 |
+| **F20** | `11.0h` / **`12.0h`** / `12.5h` | **D4 (Gold)** | D11 (Gold) | D2 (XP) | D4 (XP) | D4 | D18 |
+| **F25** | `20.5h` / **`22.5h`** / `23.5h` | **D9 (XP)** | D23 (XP) | D3 (XP) | D8 (XP) | D7 | D32 |
+| **F30** | `30.9h` / **`34.1h`** / `35.7h` | **D13 (XP)** | D36 (XP) | D5 (XP) | D12 (XP) | D11 | D49 |
+| **F35** | `41.3h` / **`45.7h`** / `47.9h` | **D18 (XP)** | D49 (XP) | D7 (XP) | D16 (XP) | D17 | D73 |
+| **F40** | `53.3h` / **`59.0h`** / `61.8h` | **D23 (XP)** | D64 (XP) | D10 (XP) | D22 (XP) | D26 | D114 |
+| **F45** | `85.1h` / **`94.4h`** / `99.0h` | **D37 (XP)** | D102 (XP) | D16 (XP) | D35 (XP) | D48 | D212 |
+| **F50** | `140.3h` / **`149.5h`** / `154.1h` | **D57 (XP)** | D156 (XP) | D24 (XP) | D53 (XP) | D100 | > D400 |
 
 ### 4.3 Pacing vs Plan Targets
 
 | Persona | Floor | Plan Target | Live | Proposed v3 | Status |
 | --- | ---: | :---: | ---: | ---: | :---: |
-| Core | F10 | D1–D2 | D0 | **D0** | ➖ near |
+| Core | F10 | D1–D2 | D0 | **D1** | ✅ |
 | Core | F20 | D5–D7 | D4 | **D4** | ➖ near |
 | Core | F30 | D14–D18 | D11 | **D13** | ➖ near |
 | Core | F40 | D26–D32 | D26 | **D23** | ➖ early |
 | Core | F50 | D42–D55 | D100 | **D57** | ⚠️ late |
-| Casual | F10 | D3–D4 | D3 | **D2** | ➖ near |
-| Casual | F20 | D10–D14 | D17 | **D11** | ✅ |
+| Casual | F10 | D3–D4 | D3 | **D3** | ✅ |
+| Casual | F20 | D10–D14 | D18 | **D11** | ✅ |
 | Casual | F30 | D25–D30 | D49 | **D36** | ⚠️ late |
 | Casual | F40 | D45–D55 | D114 | **D64** | ⚠️ late |
 | Casual | F50 | D50–D60 | > D400 | **D156** | ⚠️ late |
@@ -328,12 +328,12 @@ The calendar above assumes every boss falls first try. Here each boss floor take
 
 | Persona | F5 | F10 | F20 | F30 | F40 | F50 | Attempts (mean / worst) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Casual | **D2** (D0) | **D9** (D2) | **D29** (D11) | **D63** (D36) | **D100** (D64) | **D203** (D156) | 29.80 / 31.00 |
-| Core | D0 | **D1** (D0) | **D6** (D4) | **D15** (D13) | **D25** (D23) | **D60** (D57) | 14.43 / 31.00 |
+| Casual | **D2** (D0) | **D9** (D3) | **D29** (D11) | **D64** (D36) | **D100** (D64) | **D203** (D156) | 29.80 / 31.00 |
+| Core | D0 | **D2** (D1) | **D7** (D4) | **D15** (D13) | **D26** (D23) | **D60** (D57) | 14.43 / 31.00 |
 | Grinder | D0 | D0 | D2 | D5 | D10 | D24 | 5.00 / 31.00 |
-| LightPayer | D0 | D0 | **D5** (D4) | **D13** (D12) | **D22** (D21) | **D55** (D53) | 9.31 / 31.00 |
+| LightPayer | D0 | **D1** (D0) | **D5** (D4) | **D13** (D12) | **D23** (D22) | **D55** (D53) | 9.31 / 31.00 |
 
-- **Anchors that move:** Casual F5 D0→D2, Casual F10 D2→D9, Casual F15 D4→D17, Casual F20 D11→D29, Casual F25 D23→D45, Casual F30 D36→D63, Casual F35 D49→D80, Casual F40 D64→D100, Casual F45 D102→D143, Casual F50 D156→D203, Core F10 D0→D1, Core F15 D2→D3, Core F20 D4→D6, Core F25 D8→D10, Core F30 D13→D15, Core F35 D18→D20, Core F40 D23→D25, Core F45 D37→D41, Core F50 D57→D60, LightPayer F20 D4→D5, LightPayer F30 D12→D13, LightPayer F35 D16→D17, LightPayer F40 D21→D22, LightPayer F45 D35→D37, LightPayer F50 D53→D55. Hero XP is still the binding gate, and a failed attempt costs minutes, not days, so harder bosses barely move the calendar. The unified plan's guess of Core F50 `2–4` days later does not hold in the model; no XP has to be given back.
+- **Anchors that move:** Casual F5 D0→D2, Casual F10 D3→D9, Casual F15 D7→D17, Casual F20 D11→D29, Casual F25 D23→D45, Casual F30 D36→D64, Casual F35 D49→D80, Casual F40 D64→D100, Casual F45 D102→D144, Casual F50 D156→D203, Core F10 D1→D2, Core F15 D2→D4, Core F20 D4→D7, Core F25 D9→D10, Core F30 D13→D15, Core F35 D18→D20, Core F40 D23→D26, Core F45 D37→D41, Core F50 D57→D60, LightPayer F10 D0→D1, LightPayer F20 D4→D5, LightPayer F25 D8→D9, LightPayer F30 D12→D13, LightPayer F35 D16→D18, LightPayer F40 D22→D23, LightPayer F45 D35→D37, LightPayer F50 D53→D55. Hero XP is still the binding gate, and a failed attempt costs minutes, not days, so harder bosses barely move the calendar. The unified plan's guess of Core F50 `2–4` days later does not hold in the model; no XP has to be given back.
 - **What this leaves out:** the attempts assume players try a boss when on-curve (`R` from `inputs.COMBAT_PERSONAS`). Players who are under-curve, or who quit for the day after a loss, lose more. `tower_boss_fight` telemetry (attempt and days-stuck fields) replaces this estimate after soft launch.
 
 ---

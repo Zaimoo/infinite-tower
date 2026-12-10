@@ -132,7 +132,9 @@ test("Pedestal Gold prices scale directly from biome Cursed Urn Relic floor payo
 		local biome = assert(RelicConfig.GetBiomeForFloor(floorId), "biome exists for floor " .. floorId)
 		local urnSpec = assert(RelicConfig.Items[biome.DropTable[2]], "tier-2 Urn relic exists for floor " .. floorId)
 		local goldMult = TowerFloorConfig.RelicFloorMultipliers(floorId)
-		local rawUrnGold = urnSpec.Payout.Gold * goldMult
+		-- One Urn's Gold, times how much more a patrol earns there since kill rewards tripled (same minutes of play).
+		local FrontierIncome = require(nodes["ReplicatedStorage.Shared.Util.FrontierIncome"])
+		local rawUrnGold = urnSpec.Payout.Gold * goldMult * FrontierIncome.PatrolGoldRatio(floorId)
 		local stdCost = ArtifactCatalog.RarityStandardPedestalCost[tier]
 		local enhCost = ArtifactCatalog.RarityEnhancedPedestalCost[tier]
 		assert(math.abs(stdCost - rawUrnGold) / rawUrnGold < 0.02, string.format("tier %d stdCost %d tracks Floor %d Urn Gold %.0f", tier, stdCost, floorId, rawUrnGold))

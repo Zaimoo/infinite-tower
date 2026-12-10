@@ -35,6 +35,9 @@ KILL_GEM_FLOOR_SCALING_LIVE = 0.02
 # minutes of income (Fortress Tree, Guard Post, calendar and Battle Pass Gold) read the base table (IncomeGoldPerMin).
 KILL_GOLD_MULTIPLIER = 3.0
 KILL_GEM_MULTIPLIER = 3.0
+# FrontierIncome.DenseFloorFrom / DenseRegularScale: from Floor 21 Regular kills and their relics come 20% faster.
+DENSE_FLOOR_FROM = 21
+DENSE_REGULAR_SCALE = 1.2
 
 # src/ReplicatedStorage/Shared/Config/TowerFloorConfig.luau RelicFloorMultipliers
 RELIC_GOLD_FLOOR_SCALING = 0.05  # per floor inside the biome: x1.00 .. x1.20, restarting at each biome
