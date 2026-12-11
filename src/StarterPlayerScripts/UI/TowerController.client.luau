@@ -11,6 +11,7 @@ local TweenService = game:GetService("TweenService")
 local Http = game:GetService("HttpService")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
+local GuiService = game:GetService("GuiService")
 
 local player = Players.LocalPlayer
 local floors = require(RS.Shared.Config.TowerFloorConfig)
@@ -25,6 +26,7 @@ local UIAssets = require(script.Parent:WaitForChild("UIAssets"))
 local UIFeel = require(script.Parent:WaitForChild("UIFeel"))
 local Kit = require(script.Parent:WaitForChild("Kit"))
 local StatBalance = require(RS.Shared.Config.StatBalance)
+local SquadBarRules = require(RS.Shared.Util.SquadBarRules)
 local StatFormulas = require(RS.Shared.Util.StatFormulas)
 local remotes = RS:WaitForChild("Remotes"):WaitForChild("TowerRemotes")
 local Store = require(script.Parent:WaitForChild("Hud"):WaitForChild("Store"))
@@ -876,25 +878,27 @@ local function scrollBiomeIntoView(biomeIdx: number)
 	biomeScroll.CanvasPosition = Vector2.new(0, math.round(desiredY * currentScale))
 end
 
-local function visitFloor(recallSquad: boolean?)
+-- `floorId` defaults to the selector's selected floor (the squad bar passes the squad's floor).
+local function visitFloor(recallSquad: boolean?, floorId: number?)
+	local target = floorId or selected
 	local visitingFloor = if selfState and selfState.PlayerLocation then selfState.PlayerLocation.FloorId else 0
-	if visitingFloor == selected then
+	if visitingFloor == target then
 		request("HUB")
 		return
 	end
 	local maxAllowed = getMaxAllowedFloor()
-	if selected > maxAllowed then
-		lastFeedback = string.format("Floor %d is locked! Slay Floor %d Boss first.", selected, selected - 1)
+	if target > maxAllowed then
+		lastFeedback = string.format("Floor %d is locked! Slay Floor %d Boss first.", target, target - 1)
 		Kit.Notify.Push("warn", lastFeedback :: string)
 		render()
 		return
 	end
 	-- Below the estimate, give the player the choice to try the fight.
 	local profile = _G.CurrentProfile
-	local recommended = floors.RecommendedPower(selected)
+	local recommended = floors.RecommendedPower(target)
 	local mine = StatFormulas.GetTowerSquadPower(profile)
 	if profile and Kit.Rules.ConfirmTier("VISIT_FLOOR", { SquadPower = mine, Recommended = recommended }) ~= "None" then
-		local floorToVisit = selected
+		local floorToVisit = target
 		Kit.Confirm.Ask({
 			Tier = "Soft",
 			Title = string.format("Try Floor %d?", floorToVisit),
@@ -906,7 +910,7 @@ local function visitFloor(recallSquad: boolean?)
 		})
 		return
 	end
-	request("VISIT", selected, recallSquad)
+	request("VISIT", target, recallSquad)
 end
 local visitBtn = createOrnateButton(actionRow, "VISIT FLOOR", 1, true, function() visitFloor(nil) end)
 local recallVisitBtn = createOrnateButton(rightPane, "RECALL SQUAD AND ENTER", 0, true, function() visitFloor(true) end)
@@ -1148,7 +1152,8 @@ render = function()
 		elseif assignedFloor == selected then string.format("SQUAD ON F%d", selected)
 		else string.format("SEND SQUAD · F%d", selected)
 	visitBtn.Text = if isSelectedLocked then "LOCKED"
-		elseif visitingFloor == selected then "RETURN TO HUB" else goFloorText
+		elseif visitingFloor == selected then "RETURN TO HUB"
+		else SquadBarRules.TravelLabel(selected, assignedFloor, visitingFloor) or goFloorText
 	if selectorMode == "ASSIGN" then
 		assignBtn.LayoutOrder = 1
 		recallBtn.LayoutOrder = 2
@@ -1162,7 +1167,7 @@ render = function()
 	end
 	recallBtn.Visible = assignedFloor ~= nil
 	viewBtn.Visible = assignedFloor ~= nil
-	local offerRecall = selectorMode == "TRAVEL" and visitingFloor == 0 and assignedFloor ~= nil and not isSelectedLocked
+	local offerRecall = selectorMode == "TRAVEL" and visitingFloor == 0 and assignedFloor ~= nil and assignedFloor ~= selected and not isSelectedLocked
 	recallVisitBtn.Visible = offerRecall
 	recallVisitBtn.Text = string.format("RECALL SQUAD AND ENTER FLOOR %d", selected)
 	actionRow.Position = UDim2.fromOffset(0, if offerRecall then 328 else 274)
@@ -1529,7 +1534,8 @@ end)
 -- Keyboard hotkey: [V] toggles squad bird's-eye cam, [Backspace] exits
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 	if processed then return end
-	if input.KeyCode == Enum.KeyCode.V then
+	-- D-pad Up toggles squad view on a gamepad when no menu item is selected (the D-pad then moves the selection).
+	if input.KeyCode == Enum.KeyCode.V or (input.KeyCode == Enum.KeyCode.DPadUp and GuiService.SelectedObject == nil) then
 		if UserInputService:GetFocusedTextBox() ~= nil then return end
 		if panel.Visible then return end
 		if _G.IsAnyMasterModalOpen and _G.IsAnyMasterModalOpen() then return end
@@ -1553,6 +1559,11 @@ _G.IsViewingSquad = function(): boolean
 end
 _G.TowerAssignSquad = function(floorId: number)
 	request("ASSIGN", floorId)
+end
+-- The squad bar's VISIT: travel to the sent squad's floor (same checks as the selector's travel button).
+_G.TowerVisitSquad = function()
+	local floorId = selfState and selfState.SquadAssignment
+	if floorId then visitFloor(nil, floorId) end
 end
 _G.TowerRecallSquad = function()
 	if isViewingSquad then

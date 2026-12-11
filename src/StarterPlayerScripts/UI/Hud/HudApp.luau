@@ -38,6 +38,8 @@ local RewardsPanel = require(script.Parent:WaitForChild("RewardsPanel"))
 local RewardsStore = require(script.Parent:WaitForChild("RewardsStore"))
 local BattlePassPanel = require(script.Parent:WaitForChild("BattlePassPanel"))
 local BoostStrip = require(script.Parent:WaitForChild("BoostStrip"))
+local SquadBar = require(script.Parent:WaitForChild("SquadBar"))
+local RelicSatchel = require(Shared:WaitForChild("Util"):WaitForChild("RelicSatchel"))
 local BattlePassRules = require(Shared:WaitForChild("Util"):WaitForChild("BattlePassRules"))
 local TowerEventHud = require(script.Parent:WaitForChild("TowerEventHud"))
 local RaidHud = require(script.Parent:WaitForChild("RaidHud"))
@@ -1054,15 +1056,21 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 			Size = layout.AssignButtonSize,
 			OnActivated = function() call("OpenTowerSelector", "ASSIGN") end,
 		}) else nil,
-		ViewSquad = if not modalFocus and hasSquadHeroes and (Store.SquadAssignment ~= nil or Store.ViewingSquad) and not (_G.IsDuelActive and _G.IsDuelActive()) then e(Components.ViewSquadBar, {
+		-- The sent squad's bar and sheet (SquadBar, GDD §4.6). Hidden under windows, in duels and with no squad sent.
+		ViewSquad = if not modalFocus and hasSquadHeroes and Store.SquadAssignment ~= nil and not (_G.IsDuelActive and _G.IsDuelActive()) then e(SquadBar.Bar, {
 			SquadAssignment = Store.SquadAssignment,
 			Ledger = Store.SquadLedger,
+			LedgerReceivedAt = Store.SquadLedgerReceivedAt,
 			PlayerFloorId = Store.PlayerFloorId,
 			ViewingSquad = Store.ViewingSquad,
 			Compact = compact,
 			PreferredInput = preferredInput,
+			SatchelCapacity = RelicSatchel.Capacity(profile and profile.FortressTree),
 			Top = viewSquadTop,
+			SheetBottom = layout.Rects.Drawer.Y - 8,
+			SheetWidth = math.min(SquadBar.SHEET_WIDTH, screen.X - 24),
 			OnToggleView = function() call("ToggleViewSquad") end,
+			OnVisit = function() call("TowerVisitSquad") end,
 			OnRecall = function() call("TowerRecallSquad") end,
 		}) else nil,
 		TowerEvent = if not modalFocus then e(TowerEventHud.Badge, {
