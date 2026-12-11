@@ -14,6 +14,7 @@ local Theme = require(script.Parent:WaitForChild("Theme"))
 local Portrait = require(script.Parent:WaitForChild("Portrait"))
 -- One theme for the whole UI: "Gilded Grimoire" (Shared/Util/GildedGrimoire).
 local Grimoire = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("GildedGrimoire"))
+local HudLayoutMath = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("HudLayoutMath"))
 
 local e = React.createElement
 local C = Theme.Colors
@@ -516,16 +517,45 @@ end
 -- Next Goal card (top-right): a raised header strip ("NEXT GOAL ——— 3/10"), the goal title, a
 -- one-line hint and its reward. The stroke flashes Royal when the goal advances. Lessons of the
 -- core chain show their step number and cannot be put off; the others get a "Later" button.
+-- Compact screens get a narrower card with the Later button beside the text. Tapping the header
+-- folds the card to its header strip (the goal title stays readable); a new goal unfolds it.
 --------------------------------------------------------------------------------
--- Height of the card for `goal` (HudApp stacks the Right Rail under it).
-function Components.GoalCardHeight(goal: any, guided: boolean): number
-	if not goal then return 0 end
-	return if guided and not goal.Core then L.GoalCardHeight + 34 else L.GoalCardHeight
+local function goalHasReward(goal: any): boolean
+	return type(goal.Reward) == "table" and (goal.Reward.Gold ~= nil or goal.Reward.Gems ~= nil)
 end
 
-function Components.NextGoalCard(props: { Goal: any, Top: number?, GuideAction: ((string) -> ())?, GuideVisible: boolean? })
+-- Width and height of the card for `goal` (HudApp stacks the Right Rail under it).
+function Components.GoalCardSize(goal: any, guided: boolean, compact: boolean, screenX: number, collapsed: boolean): (number, number)
+	if not goal then return 0, 0 end
+	return HudLayoutMath.GoalCardSize({
+		Compact = compact,
+		ScreenX = screenX,
+		Deferrable = guided and not goal.Core,
+		HasReward = goalHasReward(goal),
+		TallHint = goal.Id == "SendSquad",
+		Collapsed = collapsed,
+	})
+end
+
+-- A small drawn chevron: pointing down when the card can unfold, up when it can fold.
+local function goalChevron(down: boolean)
+	local arm = function(name: string, x: number, rotation: number)
+		return e("Frame", { Name = name, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, x, 0.5, 0), Size = UDim2.fromOffset(7, 2),
+			Rotation = rotation, BackgroundColor3 = G.Text, BackgroundTransparency = G.MutedTransparency, BorderSizePixel = 0, ZIndex = 3 }, { Corner = corner(1) })
+	end
+	local tilt = if down then 45 else -45
+	return e("Frame", { Name = "Chevron", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(14, 14), BackgroundTransparency = 1, ZIndex = 3 }, {
+		Left = arm("Left", -2, tilt),
+		Right = arm("Right", 2, -tilt),
+	})
+end
+
+function Components.NextGoalCard(props: { Goal: any, Top: number?, GuideAction: ((string) -> ())?, GuideVisible: boolean?,
+	Compact: boolean?, Width: number?, Height: number?, Collapsed: boolean?, OnToggle: (() -> ())? })
 	local goal = props.Goal
 	local canDefer = props.GuideAction ~= nil and goal ~= nil and not goal.Core
+	local compact = props.Compact == true
+	local collapsed = props.Collapsed == true
 	local strokeRef = React.useRef(nil)
 	local lastIndex = React.useRef(nil :: number?)
 	local index = goal and (goal.Index or goal.Id)
@@ -541,13 +571,15 @@ function Components.NextGoalCard(props: { Goal: any, Top: number?, GuideAction: 
 			{ Color = G.Hairline, Transparency = G.HairlineTransparency, Thickness = 1 }):Play()
 	end, { index })
 	if not goal then return nil end
+	local width, height = props.Width or L.GoalCardWidth, props.Height or L.GoalCardHeight
+	local textSize = if compact then 13 else 14
 	-- Reward: "REWARD" then a flat Gold / Gems icon beside each amount.
 	local reward: { [string]: any }? = nil
-	if type(goal.Reward) == "table" and (goal.Reward.Gold or goal.Reward.Gems) then
+	if goalHasReward(goal) and not collapsed then
 		local items: { [string]: any } = {
 			Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder,
 				VerticalAlignment = Enum.VerticalAlignment.Center }),
-			Label = glassText({ LayoutOrder = 0, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), Text = "REWARD ",
+			Label = glassText({ LayoutOrder = 0, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), Text = "REWARD ", TextSize = textSize,
 				TextTransparency = G.MutedTransparency, TextTruncate = Enum.TextTruncate.None }),
 		}
 		local order = 1
@@ -556,36 +588,64 @@ function Components.NextGoalCard(props: { Goal: any, Top: number?, GuideAction: 
 			if amount then
 				items[kind .. "Icon"] = icon(kind, 14, { LayoutOrder = order, ZIndex = 2, Flat = true })
 				items[kind] = glassText({ LayoutOrder = order + 1, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), FontFace = G.Fonts.Number,
-					TextColor3 = G.Royal, TextTruncate = Enum.TextTruncate.None, Text = abbreviate(amount) .. "  " })
+					TextSize = textSize, TextColor3 = G.Royal, TextTruncate = Enum.TextTruncate.None, Text = abbreviate(amount) .. "  " })
 				order += 2
 			end
 		end
 		reward = items
 	end
+	local stepText = if goal.Index and goal.Total then string.format("%d/%d", goal.Index, goal.Total) else ""
+	local stepWidth = if stepText ~= "" then 40 else 0
+	-- The header is the fold toggle. Folded, it is the whole card and shows the goal title.
+	local headerHeight = if collapsed then height else 24
+	local header = e("TextButton", {
+		Name = "GoalToggle", Size = UDim2.new(1, 0, 0, headerHeight), Text = "", AutoButtonColor = false,
+		BackgroundColor3 = G.BaseRaised, BackgroundTransparency = G.RaisedTransparency, BorderSizePixel = 0, Selectable = true,
+		[React.Event.Activated] = function() if props.OnToggle then props.OnToggle() end end,
+	}, {
+		Corner = corner(G.Radius),
+		Shade = e("UIGradient", { Transparency = NumberSequence.new(0, 0.08), Rotation = 90 }),
+		Icon = icon("Goal", 18, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 8, 0.5, 0), Flat = true }),
+		Label = if collapsed
+			then glassText({ Position = UDim2.fromOffset(32, 0), Size = UDim2.new(1, -(32 + 26 + stepWidth), 1, 0), FontFace = G.Fonts.Number,
+				TextSize = textSize, Text = tostring(goal.Title) })
+			else sectionLabel("Next Goal", { Position = UDim2.fromOffset(32, 0), Size = UDim2.new(1, -(32 + 26 + stepWidth), 1, 0) }),
+		Step = if stepText ~= "" then glassText({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -26, 0, 0), Size = UDim2.new(0, stepWidth, 1, 0),
+			FontFace = G.Fonts.Number, TextSize = textSize, TextXAlignment = Enum.TextXAlignment.Right, Text = stepText }) else nil,
+		Chevron = goalChevron(collapsed),
+	})
+	if collapsed then
+		return glass({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -L.Edge, 0, props.Top or L.TopZone),
+			Size = UDim2.fromOffset(width, height), StrokeRef = strokeRef }, { Header = header })
+	end
+	local tallHint = goal.Id == "SendSquad"
+	local later = if canDefer then e("TextButton", {
+		Name = "GuideLaterButton",
+		AnchorPoint = if compact then Vector2.new(1, 0) else Vector2.new(1, 1),
+		Position = if compact then UDim2.new(1, -8, 0, 27) else UDim2.new(1, -8, 1, -8),
+		Size = if compact then UDim2.fromOffset(HudLayoutMath.GOAL_COMPACT_LATER_W, HudLayoutMath.GOAL_COMPACT_LATER_H) else UDim2.fromOffset(84, 28),
+		Text = if goal.Id == "SendSquad" then "Skip" else "Later", BackgroundColor3 = G.BaseRaised, TextColor3 = G.Royal, TextSize = 13, FontFace = G.Fonts.Number,
+		Selectable = true, [React.Event.Activated] = function() if props.GuideAction then props.GuideAction("Snooze") end end,
+	}, { Corner = corner(G.Radius) }) else nil
+	-- Compact: the text column stops short of the Later button beside it.
+	local textInset = if compact and canDefer then 20 + HudLayoutMath.GOAL_COMPACT_LATER_W + 6 else 20
+	local titleY, titleH = if compact then 27 else 28, if compact then 17 else 18
+	local hintY = titleY + titleH + (if compact then 0 else 1)
+	local hintH = if tallHint then (if compact then 30 else 34) else 15
 	return glass({
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -L.Edge, 0, props.Top or L.TopZone),
-		Size = UDim2.fromOffset(L.GoalCardWidth, Components.GoalCardHeight(goal, props.GuideAction ~= nil)),
+		Size = UDim2.fromOffset(width, height),
 		StrokeRef = strokeRef,
 	}, {
-		Header = e("Frame", { Size = UDim2.new(1, 0, 0, 24), BackgroundColor3 = G.BaseRaised, BackgroundTransparency = G.RaisedTransparency, BorderSizePixel = 0 }, {
-			Corner = corner(G.Radius),
-			Shade = e("UIGradient", { Transparency = NumberSequence.new(0, 0.08), Rotation = 90 }),
-			Icon = icon("Goal", 18, { Position = UDim2.fromOffset(8, 3), Flat = true }),
-			Label = sectionLabel("Next Goal", { Position = UDim2.fromOffset(32, 0), Size = UDim2.new(1, -84, 1, 0) }),
-			Step = glassText({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 0), Size = UDim2.fromOffset(44, 24), FontFace = G.Fonts.Number,
-				TextXAlignment = Enum.TextXAlignment.Right, Text = if goal.Index and goal.Total then string.format("%d/%d", goal.Index, goal.Total) else "" }),
-		}),
-		Title = glassText({ Position = UDim2.fromOffset(10, 28), Size = UDim2.new(1, -20, 0, 18), FontFace = G.Fonts.Number, TextSize = 15, Text = tostring(goal.Title) }),
-		Hint = glassText({ Position = UDim2.fromOffset(10, 47), Size = UDim2.new(1, -20, 0, if goal.Id == "SendSquad" then 34 else 15),
-			TextWrapped = goal.Id == "SendSquad", TextTransparency = G.MutedTransparency,
-			Text = tostring(goal.Description) }),
-		Reward = if reward then e("Frame", { Position = UDim2.fromOffset(10, 66), Size = UDim2.new(1, -20, 0, 16), BackgroundTransparency = 1 }, reward) else nil,
-		Later = if canDefer then e("TextButton", {
-			Name = "GuideLaterButton", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -8, 1, -8), Size = UDim2.fromOffset(84, 28),
-			Text = if goal.Id == "SendSquad" then "Skip" else "Later", BackgroundColor3 = G.BaseRaised, TextColor3 = G.Royal, TextSize = 13, FontFace = G.Fonts.Number,
-			Selectable = true, [React.Event.Activated] = function() if props.GuideAction then props.GuideAction("Snooze") end end,
-		}, { Corner = corner(G.Radius) }) else nil,
+		Header = header,
+		Title = glassText({ Position = UDim2.fromOffset(10, titleY), Size = UDim2.new(1, -textInset, 0, titleH), FontFace = G.Fonts.Number,
+			TextSize = if compact then 14 else 15, Text = tostring(goal.Title) }),
+		Hint = glassText({ Position = UDim2.fromOffset(10, hintY), Size = UDim2.new(1, -textInset, 0, hintH), TextSize = textSize,
+			TextWrapped = tallHint, TextTransparency = G.MutedTransparency, Text = tostring(goal.Description) }),
+		Reward = if reward then e("Frame", { Position = UDim2.fromOffset(10, if compact then hintY + hintH + 1 else 66),
+			Size = UDim2.new(1, -textInset, 0, 16), BackgroundTransparency = 1 }, reward) else nil,
+		Later = later,
 	})
 end
 

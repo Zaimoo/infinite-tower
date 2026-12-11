@@ -725,7 +725,8 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 	for _, r in rows do if r.State == "Down" then danger = true end end
 	local drawerOpen = userOpen or (autoOpen and not phone)
 	local raidChip = RaidHud.ChipVisible(raid.Phase, raid.InRaid)
-	local goalHeight = if goal then Components.GoalCardHeight(goal, Store.GuideV2) else 0
+	local goalCompact = HudLayoutMath.IsCompact(screen.X, screen.Y)
+	local goalWidth, goalHeight = Components.GoalCardSize(goal, Store.GuideV2, goalCompact, screen.X, Store.GoalCollapsed)
 	local layout = HudLayoutMath.Solve({
 		ScreenX = screen.X,
 		ScreenY = screen.Y,
@@ -984,8 +985,8 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 	local topSafeClear = if travelShown and not travelInBar then travelBelow + travelPillH + 8 else L.Edge
 	local leftTop = math.max(layout.LeftTop, topSafeClear)
 	local leftBottom = layout.LeftBottom
-	local goalTop = if layout.Narrow then math.max(L.Edge, topSafeClear) else L.TopZone
-	local rightTop = goalTop + (if goalHeight > 0 then goalHeight + L.ZoneGap else 0)
+	local goalTop = math.max(layout.GoalTop, topSafeClear)
+	local rightTop = goalTop + (if goalHeight > 0 then goalHeight + layout.GoalGap else 0)
 	local rightBottom = layout.RightBottom
 	Store.DrawerRight = layout.Rects.Drawer.X + layout.Rects.Drawer.W + (if layout.AssignMode == "BesideDrawer" then 8 + layout.AssignWidth else 0)
 	Store.DrawerTop = layout.CurrencyBottom + layout.CurrencyHeight
@@ -1010,6 +1011,8 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 	return e("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, {
 		Goal = if not modalFocus then e(Components.NextGoalCard, {
 			Goal = goal, Top = goalTop, GuideAction = if Store.GuideV2 then Store.GuideAction else nil, GuideVisible = Store.GuideVisible,
+			Compact = goalCompact, Width = goalWidth, Height = goalHeight, Collapsed = Store.GoalCollapsed,
+			OnToggle = function() Store.SetGoalCollapsed(not Store.GoalCollapsed) end,
 		}) else nil,
 		Travel = if not modalFocus and travelShown then travelRow(travelButtons, compact, screen.X, travelBelow, pendingDest, currentLocation) else nil,
 		LeftRail = if not modalFocus then rail("LeftRail", "Left", leftTop, leftBottom, leftSize, leftBottom - leftTop, leftButtons, screen.Y) else nil,
