@@ -16,9 +16,9 @@ return function(props: any)
 		for _, d in rig:GetDescendants() do
 			if d:IsA("BaseScript") then d:Destroy() end
 		end
-		local idle = Clips.Get(props.Hero.TemplateId, nil, "Idle")
+		local idle = Clips.Get(props.Hero.TemplateId, props.Artifact.Type, "Idle")
 		if idle and rig:GetAttribute("HeroRigVersion") then Animator.ApplyStaticPose(rig, Animator.Sample(idle, 0)) end
-		Loadout.Equip(rig, rig, props.Artifact.TemplateId, props.Artifact.Type, props.Artifact.Rarity)
+		Loadout.Equip(rig, rig, props.Artifact.TemplateId, props.Artifact.Type, props.Artifact.Rarity, props.Artifact.Star)
 		for _, d in rig:GetDescendants() do if d:IsA("BasePart") then d.Anchored = true; d.CanCollide = false end end
 		rig.Parent = viewport
 		local cf, size = rig:GetBoundingBox()

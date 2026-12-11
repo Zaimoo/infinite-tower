@@ -989,6 +989,9 @@ local function createEntityModel(netId: number, meta: any, initPos: Vector3): Vi
 	local rig = isHero and heroRig(model) or nil
 	local animator = rig and HeroAnimator.new(rig, { HeroId = meta and meta.TemplateId }) or nil
 	if animator and rig then
+		rig:GetAttributeChangedSignal("EquippedWeaponType"):Connect(function()
+			animator:SetWeaponType(rig:GetAttribute("EquippedWeaponType") :: string?)
+		end)
 		animator.OnMarker = function(marker: string, action: any)
 			if marker == "Release" and action.Data then
 				-- Cosmetic: a VFX fault must not break this frame's animation and rendering.

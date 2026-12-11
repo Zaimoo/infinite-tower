@@ -735,7 +735,6 @@ local function configureWorkerEquipment(
 	if worker.ArtifactKey == key then
 		return
 	end
-	worker.ArtifactKey = key
 
 	if not worker.Rig then
 		return
@@ -747,13 +746,23 @@ local function configureWorkerEquipment(
 			worker.PropModel = nil
 		end
 		worker.PropKind = "NONE"
-		local equipped = HeroLoadout.Equip(worker.Model, worker.Rig, artifactId, resolvedWeapon, artifactRarity)
+		local equipped = HeroLoadout.Equip(worker.Model, worker.Rig, artifactId, resolvedWeapon, artifactRarity, nil, function(deferredType: string)
+			worker.ArtifactKey = key
+			worker.WeaponType = deferredType
+			if worker.Animator then
+				worker.Animator:SetWeaponType(deferredType)
+			end
+		end)
+		if equipped then
+			worker.ArtifactKey = key
+		end
 		local equippedType = equipped or resolvedWeapon
 		worker.WeaponType = equippedType
 		if worker.Animator then
 			worker.Animator:SetWeaponType(equippedType)
 		end
 	else
+		worker.ArtifactKey = key
 		HeroLoadout.Unequip(worker.Model, worker.Rig)
 		worker.WeaponType = "UNARMED"
 		if worker.Animator then

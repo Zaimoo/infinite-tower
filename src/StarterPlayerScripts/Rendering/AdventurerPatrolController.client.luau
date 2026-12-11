@@ -260,7 +260,6 @@ local function equipHeroWeapon(hero: HeroVisual, artifactId: string, artifactTyp
 	if hero.ArtifactKey == key then
 		return
 	end
-	hero.ArtifactKey = key
 	if not hero.Rig then
 		return
 	end
@@ -269,8 +268,18 @@ local function equipHeroWeapon(hero: HeroVisual, artifactId: string, artifactTyp
 		hero.Rig,
 		if artifactId ~= "" then artifactId else nil,
 		if artifactType ~= "" then artifactType else OutskirtsRules.DefaultWeaponForArchetype(hero.Archetype),
-		artifactRarity
+		artifactRarity,
+		nil,
+		function(deferredType: string)
+			hero.ArtifactKey = key
+			if hero.Animator then
+				hero.Animator:SetWeaponType(deferredType)
+			end
+		end
 	)
+	if resolvedType then
+		hero.ArtifactKey = key
+	end
 	if hero.Animator then
 		hero.Animator:SetWeaponType(resolvedType or OutskirtsRules.DefaultWeaponForArchetype(hero.Archetype))
 	end
