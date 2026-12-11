@@ -60,6 +60,8 @@ export type BottomLayout = {
 	BoostMaxWidth: number,
 	LeftTop: number,
 	LeftBottom: number,
+	GoalTop: number, -- the Next Goal card's top (HudApp may push it below a dropped travel row)
+	GoalGap: number, -- between the goal card and the Right Rail
 	RightTop: number,
 	RightBottom: number,
 	-- Resolved logical-pixel bounding boxes inside the inset-aware HUD root (origin top-left).
@@ -107,6 +109,26 @@ HudLayoutMath.BOOST_CARD_GAP = 6
 HudLayoutMath.BOOST_CARD_CHROME = 44 -- 6 left pad + 24 icon + 5 gap + 9 right pad
 HudLayoutMath.BOOST_CARD_MIN = 84
 HudLayoutMath.BOOST_CARD_MAX = 150
+-- Next Goal card (top-right). Compact screens get a narrower, shorter card; a collapsed card is
+-- only its header strip.
+HudLayoutMath.GOAL_WIDTH = 300
+HudLayoutMath.GOAL_HEIGHT = 88
+HudLayoutMath.GOAL_LATER_ROW = 34 -- desktop: the Later button gets its own row under the text
+HudLayoutMath.GOAL_COMPACT_WIDTH_MIN = 200
+HudLayoutMath.GOAL_COMPACT_WIDTH_MAX = 260
+HudLayoutMath.GOAL_COMPACT_WIDTH_SHARE = 0.32
+HudLayoutMath.GOAL_COLLAPSED_HEIGHT = 32
+HudLayoutMath.GOAL_COMPACT_LATER_W = 60 -- compact: the Later button sits beside the title and hint
+HudLayoutMath.GOAL_COMPACT_LATER_H = 30
+
+export type GoalCardInputs = {
+	Compact: boolean,
+	ScreenX: number,
+	Deferrable: boolean, -- shows a Later / Skip button
+	HasReward: boolean,
+	TallHint: boolean, -- a hint that wraps onto two lines
+	Collapsed: boolean,
+}
 
 export type BoostGrid = {
 	Columns: number,
@@ -190,6 +212,28 @@ function HudLayoutMath.TravelPillSize(compact: boolean, inTopbar: boolean, scree
 	return w, 44
 end
 
+-- Phones and short windows: the HUD switches to its compact sizes (Solve's `Compact`).
+function HudLayoutMath.IsCompact(screenX: number, screenY: number): boolean
+	return screenX < 700 or screenY < 480
+end
+
+-- Width and height of the Next Goal card. Desktop keeps the full 300 px card (88 px, plus a row for
+-- the Later button); compact screens get about a third of the width (200-260 px) and only the rows
+-- the goal uses, with the Later button beside the text. Collapsed, the card is its header strip.
+function HudLayoutMath.GoalCardSize(input: GoalCardInputs): (number, number)
+	if not input.Compact then
+		if input.Collapsed then return HudLayoutMath.GOAL_WIDTH, HudLayoutMath.GOAL_COLLAPSED_HEIGHT end
+		return HudLayoutMath.GOAL_WIDTH, HudLayoutMath.GOAL_HEIGHT + (if input.Deferrable then HudLayoutMath.GOAL_LATER_ROW else 0)
+	end
+	local width = math.clamp(math.floor(input.ScreenX * HudLayoutMath.GOAL_COMPACT_WIDTH_SHARE),
+		HudLayoutMath.GOAL_COMPACT_WIDTH_MIN, HudLayoutMath.GOAL_COMPACT_WIDTH_MAX)
+	if input.Collapsed then return width, HudLayoutMath.GOAL_COLLAPSED_HEIGHT end
+	-- Header 24, title from 27 (17 tall), hint (15 a line), reward (16), 6 px under the last row.
+	local height = 27 + 17 + (if input.TallHint then 30 else 15) + (if input.HasReward then 16 else 0) + 6
+	if input.Deferrable then height = math.max(height, 27 + HudLayoutMath.GOAL_COMPACT_LATER_H + 6) end
+	return width, height
+end
+
 function HudLayoutMath.Solve(input: Inputs): BottomLayout
 	local screenX = math.max(280, math.floor(input.ScreenX))
 	local screenY = math.max(280, math.floor(input.ScreenY))
@@ -209,7 +253,7 @@ function HudLayoutMath.Solve(input: Inputs): BottomLayout
 	local usableW = math.max(240, screenX - 2 * edge)
 	local narrow = screenX < 540
 	local short = screenY < 480
-	local compact = screenX < 700 or short
+	local compact = HudLayoutMath.IsCompact(screenX, screenY)
 
 	local powerW: number
 	local powerH: number
@@ -361,7 +405,11 @@ function HudLayoutMath.Solve(input: Inputs): BottomLayout
 
 	local leftTop = edge
 	local leftBottom = screenY - currencyBottom - currencyH - stackGap
-	local rightTop = (if narrow then edge else topZone) + (if goalHeight > 0 then goalHeight + zoneGap else 0)
+	-- Short and narrow screens start the Next Goal card at the top edge (the player list starts closed
+	-- on phones, so nothing needs the top zone) and keep a tighter gap under it.
+	local goalTop = if narrow or short then edge else topZone
+	local goalGap = if compact then math.min(zoneGap, 8) else zoneGap
+	local rightTop = goalTop + (if goalHeight > 0 then goalHeight + goalGap else 0)
 	local rightBottom = screenY - eventBottom - eventH - stackGap - (if hasRaidChip then raidChipH + 6 else 0)
 
 	return {
@@ -396,6 +444,8 @@ function HudLayoutMath.Solve(input: Inputs): BottomLayout
 		BoostMaxWidth = boostMaxWidth,
 		LeftTop = leftTop,
 		LeftBottom = leftBottom,
+		GoalTop = goalTop,
+		GoalGap = goalGap,
 		RightTop = rightTop,
 		RightBottom = rightBottom,
 		Rects = {

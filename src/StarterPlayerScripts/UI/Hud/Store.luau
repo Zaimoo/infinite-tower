@@ -17,6 +17,7 @@ Store.Changed = changed.Event
 Store.Profile = nil :: any
 Store.GuideV2 = false
 Store.GuideVisible = true
+Store.GoalCollapsed = false -- the Next Goal card folded to its header strip; a new goal unfolds it
 Store.GuideRevision = 0
 Store.Goal = nil :: any -- OnboardingSync.Step, or nil once the chain is complete
 Store.Revision = 0
@@ -50,6 +51,12 @@ function Store.GuideAction(action: string)
 		local remote = guideRemote
 		if remote then remote:FireServer(action, if action == "Snooze" and Store.Goal then Store.Goal.Id else nil) end
 	end
+end
+
+function Store.SetGoalCollapsed(collapsed: boolean)
+	if Store.GoalCollapsed == collapsed then return end
+	Store.GoalCollapsed = collapsed
+	bump()
 end
 
 function Store.SetModalFocus(isFocused: boolean)
@@ -99,7 +106,10 @@ task.spawn(function()
 			Store.GuideRevision = message.Revision
 			Store.GuideV2 = message.V2 == true
 			Store.Goal = if type(message.Step) == "table" then message.Step else nil
-			if Store.Goal and (not previous or previous.Id ~= Store.Goal.Id) then Store.GuideVisible = true end
+			if Store.Goal and (not previous or previous.Id ~= Store.Goal.Id) then
+				Store.GuideVisible = true
+				Store.GoalCollapsed = false
+			end
 			bump()
 		end)
 		sync:FireServer("Refresh")

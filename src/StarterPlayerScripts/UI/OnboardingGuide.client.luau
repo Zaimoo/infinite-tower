@@ -807,8 +807,14 @@ local function project(target: Vector3, root: BasePart, bounce: number)
 		pointer.Visible = false -- the trail on the ground shows the way
 	end
 	local half = caption.AbsoluteSize.X / 2
-	caption.Position = UDim2.fromOffset(math.clamp(pos.X, half + 8, math.max(half + 8, size.X - half - 8)),
-		math.clamp(pos.Y + (if offscreen then 34 else -4), 24, size.Y - 24))
+	local captionX = math.clamp(pos.X, half + 8, math.max(half + 8, size.X - half - 8))
+	local captionY = math.clamp(pos.Y + (if offscreen then 34 else -4), 24, size.Y - 24)
+	-- Over the Squad drawer and currency bar (bottom-left), the caption lifts above them; on a short
+	-- phone screen the edge arrow's caption would otherwise sit on the squad strip.
+	if Store.DrawerTop > 0 and captionX - half < Store.DrawerRight then
+		captionY = math.max(24, math.min(captionY, size.Y - Store.DrawerTop - caption.AbsoluteSize.Y / 2 - 6))
+	end
+	caption.Position = UDim2.fromOffset(captionX, captionY)
 	-- Once a prompt card (ActionPrompt) is up it is the cue, and the caption would sit right on top of it
 	local cards = playerGui:FindFirstChild("ActionPrompts")
 	local cardUp = not offscreen and cards ~= nil and #cards:GetChildren() > 0

@@ -2705,8 +2705,10 @@ do
 			return
 		end
 		local cam = Workspace.CurrentCamera
-		local vpX = if cam then cam.ViewportSize.X else 1280
-		local autoShow = vpX >= 700
+		local vp = if cam then cam.ViewportSize else Vector2.new(1280, 720)
+		-- Open by default only on roomy screens: on phones (narrower than 700 px or shorter than
+		-- 480 px, so every phone in landscape) it would cover the Next Goal card and the Right Rail.
+		local autoShow = vp.X >= 700 and vp.Y >= 480
 		applyPlayerListState(autoShow)
 	end
 

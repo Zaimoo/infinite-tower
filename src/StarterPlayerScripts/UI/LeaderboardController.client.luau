@@ -536,10 +536,12 @@ if workspace.CurrentCamera then
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateLayoutForScreen)
 end
 
--- On small mobile screens, start closed
-if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
+-- On phones (narrower than 700 px or shorter than 480 px, which covers every phone in landscape),
+-- start closed: open, it covers the Next Goal card and the Right Rail. HUDController's People
+-- button applies the same rule once it loads.
+do
 	local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
-	if vp and vp.X < 700 then
+	if vp and (vp.X < 700 or vp.Y < 480) then
 		modal.Position = closedPos
 		modal.Visible = false
 		isOpen = false

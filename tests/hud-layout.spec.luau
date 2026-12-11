@@ -157,4 +157,67 @@ test("boost cards stay clear of the squad drawer, Send Squad, Squad Power and th
 	end
 end)
 
+-- Every shape a Next Goal card takes: a Later button or not, a reward or not, a two-line hint or not.
+local function goalShapes(): { Layout.GoalCardInputs }
+	local shapes = {}
+	for _, deferrable in { false, true } do
+		for _, reward in { false, true } do
+			for _, tall in { false, true } do
+				table.insert(shapes, { Compact = false, ScreenX = 0, Deferrable = deferrable, HasReward = reward, TallHint = tall, Collapsed = false })
+			end
+		end
+	end
+	return shapes
+end
+
+test("Next Goal card: desktop keeps its 300 px card, compact screens get a narrower, shorter one", function()
+	local w, h = Layout.GoalCardSize({ Compact = false, ScreenX = 1920, Deferrable = false, HasReward = true, TallHint = false, Collapsed = false })
+	assert(w == 300 and h == 88, `desktop card {w}x{h}`)
+	w, h = Layout.GoalCardSize({ Compact = false, ScreenX = 1920, Deferrable = true, HasReward = true, TallHint = false, Collapsed = false })
+	assert(w == 300 and h == 122, `desktop card with Later {w}x{h}`)
+	for _, screenX in { 360, 627, 705, 750, 812, 900 } do
+		for _, shape in goalShapes() do
+			shape.Compact, shape.ScreenX = true, screenX
+			local cw, ch = Layout.GoalCardSize(shape)
+			assert(cw >= Layout.GOAL_COMPACT_WIDTH_MIN and cw <= Layout.GOAL_COMPACT_WIDTH_MAX, `{screenX}: compact width {cw}`)
+			assert(ch <= 96 and ch < 122, `{screenX}: compact height {ch}`)
+			if shape.Deferrable then
+				assert(ch >= 27 + Layout.GOAL_COMPACT_LATER_H + 6, `{screenX}: the Later button fits ({ch})`)
+			end
+			shape.Collapsed = true
+			local fw, fh = Layout.GoalCardSize(shape)
+			assert(fw == cw and fh == Layout.GOAL_COLLAPSED_HEIGHT, `{screenX}: folded card {fw}x{fh}`)
+		end
+	end
+	assert(Layout.IsCompact(750, 323) and Layout.IsCompact(388, 762) and not Layout.IsCompact(1280, 720), "phones are compact, desktop is not")
+end)
+
+test("landscape phones: the Right Rail keeps a 44 px row under the Next Goal card, which clears the bottom cards", function()
+	local railRow = 44 + math.floor(math.floor(44 * 0.36) * 0.55) -- one 44 px rail button with its label
+	-- HUD root sizes (inside CoreUISafeInsets) of phones in landscape, from the iPhone 17 Pro's 750x323 down.
+	for _, vp in { { 750, 323 }, { 812, 333 }, { 705, 300 }, { 667, 317 }, { 627, 300 }, { 600, 290 } } do
+		for _, shape in goalShapes() do
+			shape.Compact, shape.ScreenX = Layout.IsCompact(vp[1], vp[2]), vp[1]
+			local gw, gh = Layout.GoalCardSize(shape)
+			for _, slots in { 1, 5 } do
+				local res = Layout.Solve({ ScreenX = vp[1], ScreenY = vp[2], OpenSlots = slots, HasLocked = slots < 5, DrawerExpanded = true,
+					HasRaidChip = false, GoalHeight = gh, Edge = 12, TopZone = 92, ZoneGap = 16, StackGap = 12, Touch = true })
+				local tag = `{vp[1]}x{vp[2]} later={shape.Deferrable} reward={shape.HasReward} tall={shape.TallHint}`
+				assert(res.GoalTop == 12, `{tag}: card starts at the top edge ({res.GoalTop})`)
+				assert(res.RightBottom - res.RightTop >= railRow, `{tag}: rail gets {res.RightBottom - res.RightTop}px`)
+				local card = { X = vp[1] - 12 - gw, Y = res.GoalTop, W = gw, H = gh }
+				for _, name in { "Drawer", "Assign", "Currency", "Power", "Event" } do
+					assert(not Layout.Intersects(card, (res.Rects :: any)[name]), `{tag}: goal card hits {name}`)
+				end
+			end
+		end
+	end
+end)
+
+test("desktop keeps the Next Goal card in the top zone", function()
+	local res = Layout.Solve({ ScreenX = 1920, ScreenY = 1020, OpenSlots = 3, HasLocked = true, DrawerExpanded = false, HasRaidChip = false,
+		GoalHeight = 122, TopZone = 92, ZoneGap = 16 })
+	assert(res.GoalTop == 92 and res.GoalGap == 16 and res.RightTop == 92 + 122 + 16, `desktop goal top {res.GoalTop}, rail top {res.RightTop}`)
+end)
+
 print(string.format("hud-layout.spec: %d passed", passed))
