@@ -99,7 +99,7 @@ ENCOUNTER_COUNTS_BY_INDEX = [
 
 # src/ReplicatedStorage/Shared/Config/TowerHardcoreConfig.luau:12-17
 WIPE_LOSS_FRACTION = 0.25
-STREAK_BONUS_PER_FLOOR = 0.10
+STREAK_BONUS_PER_FLOOR = 0.05
 STREAK_BONUS_CAP = 1.00
 STARTER_GEMS = 900
 STARTER_GOLD = 500  # src/ServerScriptService/Core/DataManager.server.luau:521

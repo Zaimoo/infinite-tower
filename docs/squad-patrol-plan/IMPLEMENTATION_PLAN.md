@@ -141,6 +141,8 @@ Studio: QA **F** (2-player hybrid and duels, including the porter-immunity case)
 
 ## PR-9 `feat(economy): 5% streak and launch economy preset`
 
+**Status (2026-12-11):** step 1 ships alone. Steps 2–3 are on hold: after this plan was written, `main` tripled kill Gold and Gems (`TowerFloorConfig.KillGemMultiplier = 3`), and `GemReanchor` leaves kill Gems alone because sent squads earn them too. With every preset key on, the econ model (`ECONOMY_ESTIMATES.md` §3.1) still gives about 116 pulls/hr on F1 and 163/hr on F20 (live: 156 and 230), so the 70–80 hour-1 pulls target is out of reach without a designer call on kill Gems. The model's `--verify` also fails on `main` (F10 survival), so rerun it after the combat rework is folded in.
+
 1. `TowerHardcoreConfig.StreakBonusPerFloor = 0.05` (D2). Update the comment at `TowerRun.luau:80` and the GDD §2.5 streak text. The portal hint (`TowerRun.PortalHint`) reads the config, so check that its copy still makes sense.
 2. **Economy preset rollout (config, D1).** The 1-hour floor-20 run comes from the live Gem faucet (about 10–14k Gems / 115–160 pulls in hour 1), steep rarity multipliers, and a loose Rift Attunement cap, not from pity. Enable, in `docs/balance/LAUNCH_PRESET.md` order: `GemReanchor` (+ `ReanchorGemScale 1`), `UnifiedCurve`, `AttunementPerHero`, `AttunementHeadroom 1.13`. **Only then** `BannerSoftPity` + `WishlistSpark 300`. Never enable `BannerSoftPity` without `GemReanchor`.
 3. **Verify:** repeat the designer's 1-hour fresh-account run with all keys on. Target: pity (120 pulls) is not reachable in hour 1 (expected about 70–80 pulls), and F20 takes 3 hours or more. If F20 still falls in under about 3 hours, raise the reserve pity option to the designer. Don't build it unasked.
