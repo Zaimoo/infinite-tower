@@ -24,36 +24,77 @@ local WeaponModelBuilder = {}
 -- uploaded mesh has to come from AssetService:CreateMeshPartAsync. Each mesh is loaded once and cloned.
 local uploadedMeshCache: { [string]: MeshPart } = {}
 
+local MESH_LOAD_ATTEMPTS = 3
+local PREFETCH_CONCURRENCY = 32
+
 local function loadUploadedMesh(meshId: string)
 	if uploadedMeshCache[meshId] then return end
-	local ok, mp = pcall(function(): any
-		return AssetService:CreateMeshPartAsync(Content.fromUri(meshId))
-	end)
-	if ok and mp then
-		uploadedMeshCache[meshId] = mp
-	else
-		warn(`[WeaponModelBuilder] Could not load mesh {meshId}: {mp}`)
+	local lastErr: any = nil
+	for attempt = 1, MESH_LOAD_ATTEMPTS do
+		if uploadedMeshCache[meshId] then return end
+		local ok, mp = pcall(function(): any
+			return AssetService:CreateMeshPartAsync(Content.fromUri(meshId))
+		end)
+		if ok and mp then
+			uploadedMeshCache[meshId] = mp
+			return
+		end
+		lastErr = mp
+		if attempt < MESH_LOAD_ATTEMPTS then
+			task.wait(0.25 * attempt)
+		end
 	end
+	warn(`[WeaponModelBuilder] Could not load mesh {meshId}: {lastErr}`)
 end
 
--- Loads every mesh in `meshIds` in parallel (CreateMeshPartAsync yields per call) and waits for them.
+-- Loads every mesh in `meshIds` with bounded concurrency (CreateMeshPartAsync yields per call)
+-- so startup does not flood Roblox's asset endpoint with hundreds of simultaneous requests.
 local function prefetchUploadedMeshes(meshIds: { string })
-	local pending = 0
+	local queue: { string } = {}
 	local seen: { [string]: boolean } = {}
 	for _, meshId in meshIds do
 		if not uploadedMeshCache[meshId] and not seen[meshId] then
 			seen[meshId] = true
-			pending += 1
-			task.spawn(function()
-				loadUploadedMesh(meshId)
-				pending -= 1
-			end)
+			table.insert(queue, meshId)
 		end
 	end
-	local deadline = os.clock() + 30
-	while pending > 0 and os.clock() < deadline do
+	local total = #queue
+	if total == 0 then
+		return
+	end
+	local nextIndex = 1
+	local workers = math.min(PREFETCH_CONCURRENCY, total)
+	local running = workers
+	local deadline = os.clock() + 45
+	for _ = 1, workers do
+		task.spawn(function()
+			while nextIndex <= total and os.clock() < deadline do
+				local idx = nextIndex
+				nextIndex += 1
+				loadUploadedMesh(queue[idx])
+			end
+			running -= 1
+		end)
+	end
+	while running > 0 and os.clock() < deadline do
 		task.wait()
 	end
+end
+
+local function isValidWeaponPrefab(inst: Instance?): boolean
+	if not (inst and inst:IsA("Model") and #inst:GetChildren() > 0) then
+		return false
+	end
+	local hasPart = false
+	for _, d in ipairs(inst:GetDescendants()) do
+		if d:IsA("BasePart") then
+			hasPart = true
+			if d:IsA("MeshPart") and d.MeshId == "" then
+				return false
+			end
+		end
+	end
+	return hasPart
 end
 
 -- A MeshPart showing the uploaded mesh `meshId` (an empty MeshPart if the mesh could not load).
@@ -4086,8 +4127,16 @@ local function buildGildedWeapon(templateId: string, spec: GildedSpec?): Model
 end
 
 function WeaponModelBuilder.CloneOrBuildPrefab(prefabName: string): Model?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local weaponsFolder = assets and assets:FindFirstChild("Weapons")
+	local existing = weaponsFolder and weaponsFolder:FindFirstChild(prefabName)
+	-- Uploaded Gilded meshes replicate natively in Assets.Weapons, so clone directly without
+	-- yielding whenever the replicated prefab is valid (keeps React useEffect and EntityRenderer sync).
+	if isValidWeaponPrefab(existing) then
+		return (existing :: Model):Clone()
+	end
+
 	if WeaponModelBuilder.IsGildedTemplate(prefabName) then
-		-- On clients, always instantiate from a client-local EditableMesh cache so MeshContent stays valid across the client-server boundary.
 		if RunService:IsClient() then
 			local cached = gildedLocalModelCache[prefabName]
 			if not cached then
@@ -4099,12 +4148,6 @@ function WeaponModelBuilder.CloneOrBuildPrefab(prefabName: string): Model?
 		return buildGildedWeapon(prefabName, GILDED_SPECS[prefabName])
 	end
 
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local weaponsFolder = assets and assets:FindFirstChild("Weapons")
-	local existing = weaponsFolder and weaponsFolder:FindFirstChild(prefabName)
-	if existing and existing:IsA("Model") then
-		return existing:Clone()
-	end
 	return nil
 end
 
@@ -4264,7 +4307,7 @@ function WeaponModelBuilder.EnsureWeapons(): (Folder, { [string]: Model })
 	-- Warm every uploaded mesh in parallel before building, unless every prefab is already saved in the place.
 	for weaponName in builders do
 		local existing = weaponsFolder:FindFirstChild(weaponName)
-		if not (existing and existing:IsA("Model") and #existing:GetChildren() > 0) then
+		if not isValidWeaponPrefab(existing) then
 			local meshIds: { string } = {}
 			for _, catalog in { DAGGER_MESH_DATA, AXE_MESH_DATA, STAFF_MESH_DATA, TOME_MESH_DATA, SwordBowMeshData } :: { { [string]: any } } do
 				for _, data in catalog do
@@ -4280,7 +4323,7 @@ function WeaponModelBuilder.EnsureWeapons(): (Folder, { [string]: Model })
 
 	for weaponName, builderFn in pairs(builders) do
 		local existing = weaponsFolder:FindFirstChild(weaponName)
-		local isValid = existing and existing:IsA("Model") and #existing:GetChildren() > 0
+		local isValid = isValidWeaponPrefab(existing)
 
 		if not isValid then
 			if existing then

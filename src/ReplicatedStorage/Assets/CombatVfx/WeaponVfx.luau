@@ -128,6 +128,8 @@ end
 
 -- Persistent star-promotion layers (WeaponVfxConfig.StarLayers): rune line 2★+, inlay and a second
 -- trail 4★+, orbiting motes 6★+, and the Awakened crown and hit spark at 7★.
+local MAX_RUNE_SEGMENTS_PER_BEAM = 4 -- NumberSequence allows at most 20 keypoints (4 * 4 + 2 = 18)
+
 local function applyStarLayers(model: Model, primary: BasePart, vfxTip: Attachment, vfxBase: Attachment, vfxCore: Attachment, profile: any)
 	local layers = profile.Layers
 	model:SetAttribute("WeaponStars", profile.Stars)
@@ -137,46 +139,53 @@ local function applyStarLayers(model: Model, primary: BasePart, vfxTip: Attachme
 	local runeColor = profile.Color:Lerp(Color3.new(1, 1, 1), 0.35)
 	local glow = layers.Glow or 0.5
 
-	-- Engraved rune line: a thin beam along the weapon, broken into glyph segments.
-	local keypoints = { NumberSequenceKeypoint.new(0, 1) }
+	-- Engraved rune line: thin beam(s) along the weapon, broken into glyph segments.
+	-- Split into batches of at most MAX_RUNE_SEGMENTS_PER_BEAM so each Beam.Transparency
+	-- NumberSequence stays within Roblox's 20-keypoint limit (3★-7★ use 6-10 segments).
 	local segments = math.max(2, layers.RuneSegments or 4)
-	for i = 1, segments do
-		local a = (i - 0.78) / (segments + 0.4)
-		local b = (i - 0.30) / (segments + 0.4)
-		table.insert(keypoints, NumberSequenceKeypoint.new(math.clamp(a - 0.001, 0.001, 0.998), 1))
-		table.insert(keypoints, NumberSequenceKeypoint.new(math.clamp(a, 0.002, 0.998), 0.55 - 0.35 * glow))
-		table.insert(keypoints, NumberSequenceKeypoint.new(math.clamp(b, 0.003, 0.998), 0.55 - 0.35 * glow))
-		table.insert(keypoints, NumberSequenceKeypoint.new(math.clamp(b + 0.001, 0.004, 0.998), 1))
-	end
-	table.insert(keypoints, NumberSequenceKeypoint.new(1, 1))
-	table.sort(keypoints, function(x, y)
-		return x.Time < y.Time
-	end)
-	-- NumberSequence needs strictly increasing times; drop duplicates the clamps created.
-	local clean = {}
-	local lastTime = -1
-	for _, kp in ipairs(keypoints) do
-		if kp.Time > lastTime then
-			table.insert(clean, kp)
-			lastTime = kp.Time
+	local batchIndex = 0
+	for first = 1, segments, MAX_RUNE_SEGMENTS_PER_BEAM do
+		batchIndex += 1
+		local last = math.min(first + MAX_RUNE_SEGMENTS_PER_BEAM - 1, segments)
+		local keypoints = { NumberSequenceKeypoint.new(0, 1) }
+		for i = first, last do
+			local a = (i - 0.78) / (segments + 0.4)
+			local b = (i - 0.30) / (segments + 0.4)
+			table.insert(keypoints, NumberSequenceKeypoint.new(math.clamp(a - 0.001, 0.001, 0.998), 1))
+			table.insert(keypoints, NumberSequenceKeypoint.new(math.clamp(a, 0.002, 0.998), 0.55 - 0.35 * glow))
+			table.insert(keypoints, NumberSequenceKeypoint.new(math.clamp(b, 0.003, 0.998), 0.55 - 0.35 * glow))
+			table.insert(keypoints, NumberSequenceKeypoint.new(math.clamp(b + 0.001, 0.004, 0.998), 1))
 		end
+		table.insert(keypoints, NumberSequenceKeypoint.new(1, 1))
+		table.sort(keypoints, function(x, y)
+			return x.Time < y.Time
+		end)
+		-- NumberSequence needs strictly increasing times; drop duplicates the clamps created.
+		local clean = {}
+		local lastTime = -1
+		for _, kp in ipairs(keypoints) do
+			if kp.Time > lastTime then
+				table.insert(clean, kp)
+				lastTime = kp.Time
+			end
+		end
+		if clean[#clean].Time < 1 then
+			table.insert(clean, NumberSequenceKeypoint.new(1, 1))
+		end
+		local runes = Instance.new("Beam")
+		runes.Name = if batchIndex == 1 then STAR_RUNES_NAME else `{STAR_RUNES_NAME}_{batchIndex}`
+		runes:SetAttribute(VFX_TAG, true)
+		runes.Attachment0 = vfxBase
+		runes.Attachment1 = vfxTip
+		runes.FaceCamera = true
+		runes.LightEmission = 1
+		runes.LightInfluence = 0
+		runes.Width0 = 0.07
+		runes.Width1 = 0.07
+		runes.Color = ColorSequence.new(runeColor)
+		runes.Transparency = NumberSequence.new(clean)
+		runes.Parent = primary
 	end
-	if clean[#clean].Time < 1 then
-		table.insert(clean, NumberSequenceKeypoint.new(1, 1))
-	end
-	local runes = Instance.new("Beam")
-	runes.Name = STAR_RUNES_NAME
-	runes:SetAttribute(VFX_TAG, true)
-	runes.Attachment0 = vfxBase
-	runes.Attachment1 = vfxTip
-	runes.FaceCamera = true
-	runes.LightEmission = 1
-	runes.LightInfluence = 0
-	runes.Width0 = 0.07
-	runes.Width1 = 0.07
-	runes.Color = ColorSequence.new(runeColor)
-	runes.Transparency = NumberSequence.new(clean)
-	runes.Parent = primary
 
 	-- 4★+: a soft glowing inlay under the runes, and a second trail layer.
 	if layers.Inlay then
