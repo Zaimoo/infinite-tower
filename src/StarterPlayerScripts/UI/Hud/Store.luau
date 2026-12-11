@@ -26,6 +26,7 @@ Store.SquadAssignment = nil :: number?
 -- The sent squad's ledger (DispatchLedger snapshot). The last one stays after the assignment ends (Ended set), so a
 -- summary can show it; the squad bar shows it only while it matches the current assignment.
 Store.SquadLedger = nil :: any
+Store.SquadLedgerReceivedAt = nil :: number? -- os.clock() when SquadLedger arrived, so its elapsed time can tick
 Store.PlayerFloorId = 0 :: number
 Store.ViewingSquad = false :: boolean
 -- Where the Squad drawer (with its currency bar and Assign button) ends, in px from the screen's left
@@ -68,6 +69,7 @@ end
 function Store.SetSquadLedger(ledger: any)
 	if not DispatchLedger.Accept(Store.SquadLedger, ledger) then return end
 	Store.SquadLedger = ledger
+	Store.SquadLedgerReceivedAt = os.clock()
 	bump()
 end
 
