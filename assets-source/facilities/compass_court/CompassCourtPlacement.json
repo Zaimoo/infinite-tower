@@ -1,0 +1,148 @@
+{
+  "space": "Studs relative to the Origin CFrame attribute on PlotBuildings. The hub bridge is on negative plot Z. Directions below point outward from each entrance.",
+  "paving": {
+    "object": "CompassCourtPaths",
+    "blenderOriginInPlotXYZ": [
+      0,
+      0,
+      0
+    ],
+    "meshBoundsCenterInPlotXYZ": [
+      12.39227,
+      0.015,
+      1.3
+    ],
+    "meshSizeInStudsXYZ": [
+      114.99388,
+      0.12001,
+      122.39312
+    ]
+  },
+  "facilities": {
+    "portal": {
+      "plotModelNames": [
+        "Building_Summoning"
+      ],
+      "anchorXZ": [
+        -49,
+        34
+      ],
+      "outwardFacingXZ": [
+        0.8944,
+        -0.4472
+      ]
+    },
+    "synthesis": {
+      "plotModelNames": [
+        "Building_ThePit",
+        "Building_Synthesis",
+        "Building_Promotion"
+      ],
+      "anchorXZ": [
+        -48,
+        -25
+      ],
+      "outwardFacingXZ": [
+        0.8944,
+        0.4472
+      ]
+    },
+    "market": {
+      "plotModelNames": [
+        "Building_Market"
+      ],
+      "anchorXZ": [
+        54.5,
+        -39.5
+      ],
+      "outwardFacingXZ": [
+        0,
+        1
+      ]
+    },
+    "forge": {
+      "plotModelNames": [
+        "Building_Blacksmith"
+      ],
+      "anchorXZ": [
+        55,
+        -10.5
+      ],
+      "outwardFacingXZ": [
+        -1,
+        0
+      ]
+    },
+    "training": {
+      "plotModelNames": [
+        "Building_TrainingGrounds"
+      ],
+      "anchorXZ": [
+        44,
+        27
+      ],
+      "outwardFacingXZ": [
+        -0.469472,
+        -0.882948
+      ]
+    },
+    "fountain": {
+      "plotModelNames": [
+        "PlazaFountain",
+        "Facility_GodsBlessing"
+      ],
+      "anchorXZ": [
+        0,
+        0
+      ],
+      "outwardFacingXZ": [
+        0,
+        -1
+      ]
+    }
+  },
+  "rewardStation": {
+    "chest": {
+      "anchorXZ": [
+        29,
+        -49.5
+      ],
+      "outwardFacingXZ": [
+        0,
+        1
+      ],
+      "viewpointXZ": [
+        29,
+        -42.0
+      ]
+    },
+    "community": {
+      "anchorXZ": [
+        35.6,
+        -50.1
+      ],
+      "outwardFacingXZ": [
+        -0.309017,
+        0.951057
+      ],
+      "viewpointXZ": [
+        33.25,
+        -42.87
+      ]
+    },
+    "whatsNext": {
+      "anchorXZ": [
+        22.4,
+        -50.1
+      ],
+      "outwardFacingXZ": [
+        0.309017,
+        0.951057
+      ],
+      "viewpointXZ": [
+        24.75,
+        -42.87
+      ]
+    }
+  }
+}

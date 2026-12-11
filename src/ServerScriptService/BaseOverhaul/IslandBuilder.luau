@@ -3,6 +3,8 @@
 -- ModuleScript: Builds a single reusable floating fortress island (flat cobblestone top + jagged tapered rock underside + cloud wisps).
 -- All decorative underside parts have CanCollide, CanTouch, and CanQuery disabled for mobile performance.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local FacilityConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("FacilityConfig"))
 local SceneryBake = require(script.Parent:WaitForChild("SceneryBake"))
 
 local IslandBuilder = {}
@@ -137,11 +139,10 @@ local function buildMossyFlagstoneCourtyard(
 	local halfL = courtyardSize.Y * 0.5
 
 	-- 2. Facility clearances (radial paths and concentric fountain rings removed — pure flagstone courtyard floor)
-	local trainingCornerLen = math.sqrt(66.8 * 66.8 + 46.8 * 46.8)
-	local trainingDirX, trainingDirZ = -66.8 / trainingCornerLen, 46.8 / trainingCornerLen
-
-	local trainCenterX, trainCenterZ = trainingDirX * 49.0, trainingDirZ * 49.0
-	local trainYaw = -math.atan2(66.8, 46.8)
+	local training = FacilityConfig.FacilityLayout.TrainingArea
+	local trainCenterX, trainCenterZ = training.Offset.X, training.Offset.Z
+	local trainYaw = training.RotationY
+	local marketCenter = FacilityConfig.FacilityLayout.Market.Offset
 	local trainCos, trainSin = math.cos(trainYaw), math.sin(trainYaw)
 	local function trainingHalfWidthAtZ(lz: number): number
 		if lz < -13.0 or lz > 28.2 then
@@ -168,7 +169,7 @@ local function buildMossyFlagstoneCourtyard(
 			return true
 		end
 		-- Keep random courtyard flagstones outside Market's enlarged organic flagstone bazaar perimeter
-		local distMarket = math.sqrt((px - 50) ^ 2 + (pz - 36) ^ 2)
+		local distMarket = math.sqrt((px - marketCenter.X) ^ 2 + (pz - marketCenter.Z) ^ 2)
 		if distMarket < 21.5 then
 			return true
 		end
@@ -334,6 +335,9 @@ function IslandBuilder.Build(customConfig: { [string]: any }?): Model
 		local courtyardTiles = buildMossyFlagstoneCourtyard(islandModel, CFrame.identity, Vector2.new(cfg.TopWidth, courtyardL), cfg.RandomSeed)
 		-- Swap the thin tile slabs for the Blender-merged meshes when they are imported (SceneryBake)
 		SceneryBake.Apply(courtyardTiles, CFrame.identity, "CourtyardGroundTiles")
+	end
+	if envSpawner then
+		envSpawner.EnsureCompassCourtPaths(islandModel, CFrame.identity)
 	end
 
 	-- 2. Decorative Tapered Rocky Underside (Non-collidable, low part count for mobile)

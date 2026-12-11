@@ -20,8 +20,8 @@ local EnvironmentSpawner = require(script.Parent.Parent:WaitForChild("BaseOverha
 local FacilityConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("FacilityConfig"))
 
 -- Don't bump for small additions: live plots come from the place file (a runtime rebuild cannot
--- write SurfaceAppearance maps), so add new pieces in place instead (see ensureOpenForge).
-local VERSION = 61 -- 61: Even 3x2 pedestal spacing (7.75 x 10.0 studs) + 5.8-stud BuyArtifactPrompt radius
+-- write SurfaceAppearance maps), so add new pieces in place instead (see ensureOpenForge / MigrateCompassCourt).
+local VERSION = 62 -- Compass Court facility origins and entrance headings.
 
 local PlotFacilityPrompts = require(script.Parent:WaitForChild("PlotFacilityPrompts"))
 local attachPrompt = PlotFacilityPrompts.Attach
@@ -73,6 +73,79 @@ local function sameOrigin(a: any, b: CFrame): boolean
 	return typeof(a) == "CFrame" and (a.Position - b.Position).Magnitude < 0.5 and a.LookVector:Dot(b.LookVector) > 0.999
 end
 
+local layout = FacilityConfig.FacilityLayout
+local movedFacilities = {
+	Summoning = layout.SummoningPortal,
+	ThePit = layout.SynthesisChamber,
+	Market = layout.Market,
+	Blacksmith = layout.BlacksmithForge,
+	TrainingGrounds = layout.TrainingArea,
+}
+
+-- Version 61 already has the interactive models, art, and tier state. Move them
+-- in place, including any models temporarily stashed by the occupancy system.
+function Buildings.MigrateCompassCourt(plot: Instance): boolean
+	local folder = plot:FindFirstChild("PlotBuildings")
+	if not folder then
+		return false
+	end
+	if folder:GetAttribute("Version") == VERSION then
+		return true
+	end
+	local origin = folder:GetAttribute("Origin")
+	if folder:GetAttribute("Version") ~= 61 or typeof(origin) ~= "CFrame" then
+		return false
+	end
+
+	local moves: { { model: Model, delta: CFrame, prompt: BasePart, name: string } } = {}
+	local aliases: { Model } = {}
+	for name, placement in movedFacilities do
+		local model = FacilityPresence.GetBuilding(plot, name)
+		local root = model and model:FindFirstChild("PrimaryRoot")
+		local prompt = model and model:FindFirstChild("FacilityInteraction")
+		if not model or not root or not root:IsA("BasePart") or not prompt or not prompt:IsA("BasePart") then
+			return false
+		end
+		local oldFloor = root.CFrame * CFrame.new(0, -root.Size.Y / 2, 0)
+		local newFloor = origin * CFrame.new(placement.Offset) * CFrame.Angles(0, placement.RotationY, 0)
+		table.insert(moves, { model = model, delta = newFloor * oldFloor:Inverse(), prompt = prompt, name = name })
+	end
+	for _, name in { "Synthesis", "Promotion" } do
+		local alias = FacilityPresence.GetBuilding(plot, name)
+		if not alias or not alias.PrimaryPart then
+			return false
+		end
+		table.insert(aliases, alias)
+	end
+
+	for _, move in moves do
+		move.model:PivotTo(move.delta * move.model:GetPivot())
+		if move.name == "Summoning" or move.name == "ThePit" then
+			-- These animation endpoints are stored in world space. PivotTo carries
+			-- the doors, but their controllers also need the relocated endpoints.
+			for _, door in move.model:GetDescendants() do
+				for attribute, value in door:GetAttributes() do
+					if typeof(value) == "CFrame" and (attribute == "ClosedPivot" or attribute == "ClosedCFrame"
+						or attribute == "OpenCFrame" or attribute == "HingeCFrame") then
+						door:SetAttribute(attribute, move.delta * value)
+					end
+				end
+			end
+		end
+		if move.name == "ThePit" then
+			for _, alias in aliases do
+				alias:PivotTo(move.delta * alias:GetPivot())
+			end
+			syncPlotFacilityAnchor(plot, "Synthesis", move.prompt.CFrame)
+			syncPlotFacilityAnchor(plot, "Promotion", move.prompt.CFrame)
+		else
+			syncPlotFacilityAnchor(plot, move.name, move.prompt.CFrame)
+		end
+	end
+	folder:SetAttribute("Version", VERSION)
+	return true
+end
+
 function Buildings.Build(plot: Instance)
 	-- Ensure standardized facility prefabs exist (ReplicatedStorage.Assets / ServerStorage .PlotFacilities)
 	Architecture.EnsureFacilityPrefabs()
@@ -112,6 +185,9 @@ function Buildings.Build(plot: Instance)
 	-- Reuse cached buildings only if they were built for this version and this island position
 	-- (including support facilities temporarily stashed off-tree by FacilityPresence).
 	local existing = plot:FindFirstChild("PlotBuildings")
+	if existing and existing:GetAttribute("Version") == 61 and sameOrigin(existing:GetAttribute("Origin"), origin) then
+		Buildings.MigrateCompassCourt(plot)
+	end
 	local existingMarket = FacilityPresence.GetBuilding(plot, "Market")
 	local existingTG = FacilityPresence.GetBuilding(plot, "TrainingGrounds")
 	StarwatchDrillCourt.Refresh(existingTG)
@@ -141,15 +217,13 @@ function Buildings.Build(plot: Instance)
 	folder:SetAttribute("Origin", origin)
 	folder.Parent = plot
 
-	local layout = FacilityConfig.FacilityLayout
-
 	-- 1. Build Eastern Forested Outskirts (28 layered conical pines, craggy rocks, winding Ground trail)
 	OutskirtsBuilder.Build(folder, origin)
 	EnvironmentSpawner.UpgradeExistingScene({ folder })
 
-	-- 2. Summoning Portal (Circular Stone Stargate in NW / Bridge-Right Quadrant)
+	-- Summoning portal on the rear arcane approach.
 	local summonCfg = layout.SummoningPortal
-	local summonCF = origin * CFrame.new(summonCfg.Offset) * CFrame.Angles(0, summonCfg.RotationY or math.rad(-135), 0)
+	local summonCF = origin * CFrame.new(summonCfg.Offset) * CFrame.Angles(0, summonCfg.RotationY, 0)
 	local summonInteract = Architecture.BuildSummoning(folder, summonCF)
 	local summonModel = folder:FindFirstChild("Building_Summoning")
 	if summonModel then
@@ -166,9 +240,9 @@ function Buildings.Build(plot: Instance)
 	)
 	syncPlotFacilityAnchor(plot, "Summoning", summonInteract.CFrame)
 
-	-- 4. Market Cluster (4-Stall Merchant Bazaar in NE Corner)
+	-- Three market counters beside the Group Chest reading court.
 	local marketCfg = layout.Market
-	local marketCF = origin * CFrame.new(marketCfg.Offset) * CFrame.Angles(0, marketCfg.RotationY or math.atan2(-50, -36), 0)
+	local marketCF = origin * CFrame.new(marketCfg.Offset) * CFrame.Angles(0, marketCfg.RotationY, 0)
 	local marketInteract = Architecture.BuildMarket(folder, marketCF)
 	local marketModel = folder:FindFirstChild("Building_Market")
 	if marketModel and marketModel:IsA("Model") then
@@ -178,7 +252,7 @@ function Buildings.Build(plot: Instance)
 
 	-- 5. Synthesis Chamber / The Pit (Monumental Enterable Domed Arcane Rotunda in SW Corner)
 	local pitCfg = layout.SynthesisChamber
-	local pitCF = origin * CFrame.new(pitCfg.Offset) * CFrame.Angles(0, pitCfg.RotationY or math.rad(42), 0)
+	local pitCF = origin * CFrame.new(pitCfg.Offset) * CFrame.Angles(0, pitCfg.RotationY, 0)
 	local pitInteract = Architecture.BuildThePit(folder, pitCF)
 	local pitModel = folder:FindFirstChild("Building_ThePit")
 	if pitModel then
@@ -207,7 +281,7 @@ function Buildings.Build(plot: Instance)
 
 	-- 6. Open Forge (Smelter for Artifacts & Upgrade, Lever for Free Rerolls, Anvil for Auto-Roll, 6 Pedestals)
 	local forgeCfg = layout.BlacksmithForge
-	local forgeCF = origin * CFrame.new(forgeCfg.Offset) * CFrame.Angles(0, forgeCfg.RotationY or math.rad(-90), 0)
+	local forgeCF = origin * CFrame.new(forgeCfg.Offset) * CFrame.Angles(0, forgeCfg.RotationY, 0)
 	local forgeInteract = Architecture.BuildBlacksmith(folder, forgeCF)
 	local forgeModel = folder:FindFirstChild("Building_Blacksmith")
 	if forgeModel then
@@ -248,9 +322,9 @@ function Buildings.Build(plot: Instance)
 	end
 	syncPlotFacilityAnchor(plot, "Blacksmith", forgeInteract.CFrame)
 
-	-- 7. Training Area (28-Stud Circular Cobblestone Ring in SE Corner)
+	-- Starwatch drill court, with its gate facing the fountain circuit.
 	local trainCfg = layout.TrainingArea
-	local trainCF = origin * CFrame.new(trainCfg.Offset) * CFrame.Angles(0, trainCfg.RotationY or 0, 0)
+	local trainCF = origin * CFrame.new(trainCfg.Offset) * CFrame.Angles(0, trainCfg.RotationY, 0)
 	local trainInteract = Architecture.BuildTrainingGrounds(folder, trainCF)
 	local trainModel = folder:FindFirstChild("Building_TrainingGrounds")
 	if trainModel then

@@ -19,8 +19,14 @@ local FacilityPresence = {}
 
 -- Facility -> building model name inside Plot_N.PlotBuildings. God's Blessing is the angel statue.
 local BUILDINGS: { [string]: string } = {
+	GuardPost = "Building_GuardPost",
 	Market = "Building_Market",
 	TrainingGrounds = "Building_TrainingGrounds",
+	Summoning = "Building_Summoning",
+	ThePit = "Building_ThePit",
+	Synthesis = "Building_Synthesis",
+	Promotion = "Building_Promotion",
+	Blacksmith = "Building_Blacksmith",
 }
 local GATED = { "Market", "TrainingGrounds", "GodsBlessing" }
 

@@ -35,29 +35,28 @@ export type FacilitySlotSpec = {
 
 local FacilityWorkerRules = {}
 
-local TRAINING_CORNER_LEN = math.sqrt(66.8 * 66.8 + 46.8 * 46.8)
-local TRAINING_AXIS_X = -66.8 / TRAINING_CORNER_LEN
-local TRAINING_AXIS_Z = 46.8 / TRAINING_CORNER_LEN
-local TRAINING_CENTER_DIST = 49.0
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local FacilityConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("FacilityConfig"))
+local layout = FacilityConfig.FacilityLayout
 
 FacilityWorkerRules.Facilities = table.freeze({
 	Market = table.freeze({
-		Center = Vector3.new(50, 0, 36),
-		RotationY = math.atan2(-50, -36),
+		Center = layout.Market.Offset,
+		RotationY = layout.Market.RotationY,
 		FloorY = 0.06,
 		BuildingName = "Building_Market",
 		LevelAttr = "FacilityLevel_Market",
 	}),
 	TrainingGrounds = table.freeze({
-		Center = Vector3.new(TRAINING_AXIS_X * TRAINING_CENTER_DIST, 0, TRAINING_AXIS_Z * TRAINING_CENTER_DIST),
-		RotationY = -math.atan2(66.8, 46.8),
+		Center = layout.TrainingArea.Offset,
+		RotationY = layout.TrainingArea.RotationY,
 		FloorY = 0.08,
 		BuildingName = "Building_TrainingGrounds",
 		LevelAttr = "FacilityLevel_TrainingGrounds",
 	}),
 })
 
-FacilityWorkerRules.PlazaFountainCenter = Vector3.new(0, 0, 0)
+FacilityWorkerRules.PlazaFountainCenter = layout.Fountain.Offset
 FacilityWorkerRules.PlazaFountainClearRadius = 16.5
 
 FacilityWorkerRules.CourtyardBounds = table.freeze({
@@ -122,13 +121,14 @@ end
 -- Courtyard run-in paths start clear of PlazaFountain (radius 16.5) and lead to each facility apron.
 FacilityWorkerRules.CourtyardRunIn = table.freeze({
 	Market = table.freeze({
-		Vector3.new(16, 0, 11.5),
-		Vector3.new(30, 0, 21.5),
-		FacilityWorkerRules.FacilityToPlot("Market", Vector3.new(0, 0.06, 9.5)),
+		Vector3.new(15.56, 0, -15.56),
+		Vector3.new(27, 0, -27),
+		FacilityWorkerRules.FacilityToPlot("Market", Vector3.new(-14, 0.06, 4.3)),
+		FacilityWorkerRules.FacilityToPlot("Market", Vector3.new(0, 0.06, 6.2)),
 	}),
 	TrainingGrounds = table.freeze({
-		Vector3.new(TRAINING_AXIS_X * 19.65, 0, TRAINING_AXIS_Z * 19.65),
-		Vector3.new(TRAINING_AXIS_X * 31.0, 0, TRAINING_AXIS_Z * 31.0),
+		Vector3.new(19.73, 0, 9.73),
+		Vector3.new(28.6, 0, 10.2),
 		FacilityWorkerRules.FacilityToPlot("TrainingGrounds", Vector3.new(0, 0.08, -14.8)),
 		FacilityWorkerRules.FacilityToPlot("TrainingGrounds", Vector3.new(0, 0.08, -8.5)),
 	}),
