@@ -5,7 +5,9 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local HubLayout = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("HubLayout"))
+local config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
+local HubLayout = require(config:WaitForChild("HubLayout"))
+local GardenSurface = require(config:WaitForChild("MoonbridgeGardenSurface"))
 
 local HubGrassMask = {}
 
@@ -204,10 +206,10 @@ function HubGrassMask.InsideHubBounds(lx: number, lz: number, margin: number?): 
 end
 
 -- True when Hub-local (lx, lz) overlaps any cobblestone path, Ring Promenade, plaza, pond, or Hub landmark.
-function HubGrassMask.IsOnPathOrLandmark(lx: number, lz: number): boolean
+function HubGrassMask.IsOnPathOrLandmark(lx: number, lz: number, moonbridgeGardens: boolean?): boolean
 	-- Concentric Cloister Ring Promenade
 	local rSq = lx * lx + lz * lz
-	if rSq >= (RING_MIN_R * RING_MIN_R) and rSq <= (RING_MAX_R * RING_MAX_R) then
+	if not moonbridgeGardens and rSq >= (RING_MIN_R * RING_MIN_R) and rSq <= (RING_MAX_R * RING_MAX_R) then
 		return true
 	end
 
@@ -231,6 +233,18 @@ function HubGrassMask.IsOnPathOrLandmark(lx: number, lz: number): boolean
 	local localBack = pdx * (-PAV_SIN) + pdz * PAV_COS
 	if math.abs(localRight) <= 36.5 and math.abs(localBack) <= 16.0 then
 		return true
+	end
+
+	if moonbridgeGardens then
+		local intervals = GardenSurface.rows[math.floor(lz / 2)]
+		if intervals then
+			for i = 1, #intervals, 2 do
+				if lx >= intervals[i] and lx <= intervals[i + 1] then
+					return true
+				end
+			end
+		end
+		return false
 	end
 
 	for _, seg in PATH_SEGMENTS do
@@ -264,14 +278,14 @@ end
 
 -- Evaluates deterministic grid cell (cellX, cellZ) in Hub-local coordinates.
 -- Returns (shouldSpawn, hubLocalX, hubLocalZ, densityWeight, yawRadians).
-function HubGrassMask.SampleCell(cellX: number, cellZ: number): (boolean, number, number, number, number)
+function HubGrassMask.SampleCell(cellX: number, cellZ: number, moonbridgeGardens: boolean?): (boolean, number, number, number, number)
 	local cellSize = HubGrassMask.Config.CellSize
 	local jx = (hash2D(cellX, cellZ, 17) - 0.5) * cellSize * 0.78
 	local jz = (hash2D(cellX, cellZ, 53) - 0.5) * cellSize * 0.78
 	local lx = cellX * cellSize + jx
 	local lz = cellZ * cellSize + jz
 
-	if not HubGrassMask.InsideHubBounds(lx, lz) or HubGrassMask.IsOnPathOrLandmark(lx, lz) then
+	if not HubGrassMask.InsideHubBounds(lx, lz) or HubGrassMask.IsOnPathOrLandmark(lx, lz, moonbridgeGardens) then
 		return false, 0, 0, 0, 0
 	end
 

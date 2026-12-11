@@ -157,6 +157,7 @@ prototype:Destroy()
 local flowerBedExclusions: { RectBox } = {}
 local trackedBeds: { [Instance]: boolean } = {}
 local needsRefresh = true
+local moonbridgeGardens = false
 
 local function recordFlowerBed(inst: Instance)
 	if trackedBeds[inst] then
@@ -189,6 +190,14 @@ end
 task.spawn(function()
 	local geom = Workspace:WaitForChild("BaseOverhaulGeometry", 60)
 	local commons = geom and geom:WaitForChild("MastersCommons", 60)
+	if commons then
+		local function refreshLayout()
+			moonbridgeGardens = commons:GetAttribute("MoonbridgeGardensInstalled") == true
+			needsRefresh = true
+		end
+		commons:GetAttributeChangedSignal("MoonbridgeGardensInstalled"):Connect(refreshLayout)
+		refreshLayout()
+	end
 	local garden = commons and commons:WaitForChild("Garden", 60)
 	if garden then
 		for _, ch in garden:GetChildren() do
@@ -273,7 +282,7 @@ local function updateProximityGrass()
 	table.clear(candidates)
 	for cx = baseCX - rCells, baseCX + rCells do
 		for cz = baseCZ - rCells, baseCZ + rCells do
-			local ok, lx, lz, density, yaw = HubGrassMask.SampleCell(cx, cz)
+			local ok, lx, lz, density, yaw = HubGrassMask.SampleCell(cx, cz, moonbridgeGardens)
 			if ok and not inFlowerBed(lx, lz) then
 				local dx = lx - fx
 				local dz = lz - fz

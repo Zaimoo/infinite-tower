@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
 local HubLayout = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("HubLayout"))
+local MoonbridgeGardens = require(script.Parent.MoonbridgeGardens)
 
 local EnvironmentSpawner = {}
 
@@ -1476,6 +1477,9 @@ function EnvironmentSpawner.UpgradeExistingScene(roots: { Instance }): number
 				local staleGround = commons:FindFirstChild("HubCommons_Ground")
 				if staleGround then
 					staleGround:Destroy()
+					upgraded += 1
+				end
+				if MoonbridgeGardens.Apply(commons) then
 					upgraded += 1
 				end
 			end

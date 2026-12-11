@@ -48,6 +48,7 @@ $modulePaths = @(
     'ReplicatedStorage/Shared/Config/TowerPortalAssets.luau',
     'ServerScriptService/Core/TowerBiomeKit.luau',
     'ReplicatedStorage/Shared/Config/HubLayout.luau',
+    'ReplicatedStorage/Shared/Config/MoonbridgeGardenSurface.luau',
     'ReplicatedStorage/Shared/Util/HubGrassMask.luau',
     'ReplicatedStorage/Assets/MeshBakeSource.luau',
     'ServerStorage/MeshBake/RunesmithMeshes/runesmith_sanctuary.luau',
