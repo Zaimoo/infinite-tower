@@ -86,6 +86,16 @@ test("Phase 4: facility level counts consecutive level nodes and perks add their
 	assert(Stats.GetFacilityMaxWorkers("Market", 0, perks) == 0, "an unbuilt facility has no slots")
 end)
 
+test("Phase 4: a fully built tree sets each facility's worker slot ceiling", function()
+	local maxPerks = FortressTree.MaxPerkBonuses()
+	assert(maxPerks.MarketWorkers == 1 and maxPerks.TrainingWorkers == 1 and maxPerks.BlessingWorkers == 1)
+	-- The facility panel draws a locked card only below these, so no slot is shown that no node can open.
+	assert(Stats.GetFacilityMaxWorkers("GuardPost", 5, maxPerks) == 5, "Guard Post: 5 at Lv.5, no worker perk")
+	assert(Stats.GetFacilityMaxWorkers("Market", 5, maxPerks) == 4, "Market: 3 at Lv.5 plus Extra Stall")
+	assert(Stats.GetFacilityMaxWorkers("TrainingGrounds", 5, maxPerks) == 4, "Training: 3 at Lv.5 plus Drill Sergeant")
+	assert(Stats.GetFacilityMaxWorkers("GodsBlessing", 5, maxPerks) == 4, "Blessing: 3 at Lv.5 plus Votive Candles")
+end)
+
 test("Phase 4: perks feed the facility formulas", function()
 	local perks = FortressTree.PerkBonuses({ Nodes = { gp_long_patrols = true, mk_appraiser = true, tg_veteran_drills = true, gp_night_watch = true } })
 	local base = Stats.GetPassiveGoldRate(5, 0, 0)
