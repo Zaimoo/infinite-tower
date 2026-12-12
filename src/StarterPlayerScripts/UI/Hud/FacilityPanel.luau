@@ -1075,6 +1075,8 @@ local function FacilityPanel(props: { Facility: string, Profile: any, Screen: Ve
 	local level = data.Level or 0
 	local perks = FortressTree.PerkBonuses(profile.FortressTree)
 	local maxWorkers = StatFormulas.GetFacilityMaxWorkers(props.Facility, level, perks)
+	-- The most slots this facility can ever have: its top level plus every worker perk in the tree.
+	local slotCap = StatFormulas.GetFacilityMaxWorkers(props.Facility, #(FacilityConfig.UpgradeTable :: any)[props.Facility], FortressTree.MaxPerkBonuses())
 	local assigned = data.AssignedHeroUUIDs or {}
 	local labor = awakeLabor(profile, assigned, info.Tag)
 	local value, figure, breakdown = bonusFor(props.Facility, profile, level, labor)
@@ -1177,7 +1179,8 @@ local function FacilityPanel(props: { Facility: string, Profile: any, Screen: Ve
 
 	-- Worker slots ----------------------------------------------------------
 	local slots: { [string]: any } = { Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }) }
-	for i = 1, math.min(math.max(maxWorkers, 1) + 1, 5) do
+	-- Open slots, plus one locked card for the next slot the tree can still open (none once at the cap).
+	for i = 1, math.min(math.max(maxWorkers, 1) + 1, slotCap, 5) do
 		local uuid = assigned[i]
 		local hero = uuid and profile.Heroes[uuid]
 		local size = UDim2.fromOffset(104, 160)

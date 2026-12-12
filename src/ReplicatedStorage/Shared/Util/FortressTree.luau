@@ -143,6 +143,15 @@ function FortressTree.PerkBonuses(tree: Tree?): Perks
 	return perks
 end
 
+-- The perks of a fully built tree: the most each perk can ever add (e.g. the facility worker slot ceiling).
+function FortressTree.MaxPerkBonuses(): Perks
+	local all: { [string]: boolean } = {}
+	for _, node in Config.Nodes do
+		all[node.Id] = true
+	end
+	return FortressTree.PerkBonuses({ Nodes = all })
+end
+
 -- Total uncapped Forge Roll Luck (0.05 = +5%), summing rl_1..rl_4 and endless Eternal Stoking ranks.
 function FortressTree.RollLuck(tree: Tree?): number
 	local perks = FortressTree.PerkBonuses(tree)
