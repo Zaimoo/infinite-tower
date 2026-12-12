@@ -26,7 +26,12 @@
 --            every enemy inside on each damage tick, then shatter; Seraphine),
 --            ROAD_HOME (a lantern raised over the healer, a column and sigil on her and a shaft
 --            of light on every squad hero; the Waystone lanterns come from the server's
---            WAYSTONE messages, SkillVfx.PlayWaystone; Liora)
+--            WAYSTONE messages, SkillVfx.PlayWaystone; Liora),
+--            THUNDERHEAD (a copper storm ring overhead and one thunderbolt per damage tick rolling
+--            across the zone; Orin), STARFALL (a star-chart turning overhead drops a blazing
+--            star-shard on the aim point, which leaves starfire on the ground; Wren)
+-- Any tier may carry Sound: the hero's own cues for that attack (SkillVfx plays it instead of the
+-- style's): Cast at release, Impact on arrival, Extra cues, Charge at the wind-up.
 -- The other fields are that style's knobs; a style ignores the ones it does not use.
 -- A hero's attack clip may carry a Charge marker (HeroClips) before Release; at it SkillVfx
 -- plays the style's wind-up, if it has one (BOLT: a glyph in the casting hand, Origin LEFT_HAND;
@@ -41,8 +46,28 @@ export type Palette = {
 	Accent: Color3?, -- optional fourth colour: small highlights (Vane's gold), or what a nebula cools to (Astrea)
 }
 
+export type SoundCue = {
+	Key: string, -- SoundCatalog cue
+	DelayFromStart: number?,
+	AtTarget: boolean?,
+	Pitch: number?,
+	VolumeScale: number?,
+}
+
+export type SoundSpec = {
+	Cast: string?, -- SoundCatalog cue played at release (from the hero)
+	CastPitch: number?,
+	CastVolume: number?,
+	Impact: string?, -- played at the server impact time (at the target)
+	ImpactPitch: number?,
+	ImpactVolume: number?,
+	Extra: { SoundCue }?,
+	Charge: string?, -- the wind-up cue at the clip's Charge marker
+}
+
 export type TierRecipe = {
 	Style: string,
+	Sound: SoundSpec?, -- the hero's own cues for this tier (see the header)
 	Projectile: string?, -- ProjectileVfx kind: "ARROW" | "ASTRAL" | "BOLT" | "ORB" | "VOID" | "STARBOLT"
 	-- Where it leaves the hero: "CHEST" (default: the bow's nock at release, else the chest) |
 	-- "LEFT_HAND" | "STAFF_TIP" | "NOCK" (the bow's nock, followed live while a charge plays)
@@ -66,7 +91,7 @@ export type TierRecipe = {
 	FlareHeight: number?,
 	SigilRadius: number?,
 	RainPerWave: number?,
-	RainHeight: number?, -- CONSTELLATION: how high over the aim point the figure hangs
+	RainHeight: number?, -- CONSTELLATION / THUNDERHEAD / STARFALL: how high over the aim point the figure, storm ring or chart hangs
 	-- Area styles
 	Radius: number?, -- studs: cone reach, tremor, tempest, crystal field, healing circle, taunt
 	Slashes: number?, -- TEMPEST: slash arcs around the target. WAKE: slash arcs per wave
@@ -107,7 +132,7 @@ SkillVfxCatalog.WeaponArchetype = table.freeze({
 SkillVfxCatalog.Styles = table.freeze({
 	Basic = table.freeze({ DIAGONAL_SLASH = true, GILT_CLEAVE = true, GILT_CUT = true, SHOT = true, BOLT = true, SLASH = true }),
 	Special = table.freeze({ BEACON_BASH = true, TWIN_WICKS = true, REFRACTION = true, POLISHED_BASH = true, LAST_STAND = true, MIRROR_STEP = true, RICOCHET = true, VOLLEY = true, CLEAVE = true, CROSS = true, TREMOR = true, CHAIN = true, MEND = true, PLUNGE = true, BEAM = true, PIERCER = true, WHIRL = true }),
-	Skill = table.freeze({ LIGHTHOUSE = true, ROAD_HOME = true, HALL_OF_MIRRORS = true, LOOKING_GLASS = true, GILDED_FRENZY = true, SHATTERDANCE = true, TWIN = true, STORM = true, BULWARK = true, TEMPEST = true, CRYSTALS = true, PILLAR = true, SANCTUARY = true, WAKE = true, SINGULARITY = true, CONSTELLATION = true, EXECUTE = true }),
+	Skill = table.freeze({ THUNDERHEAD = true, STARFALL = true, LIGHTHOUSE = true, ROAD_HOME = true, HALL_OF_MIRRORS = true, LOOKING_GLASS = true, GILDED_FRENZY = true, SHATTERDANCE = true, TWIN = true, STORM = true, BULWARK = true, TEMPEST = true, CRYSTALS = true, PILLAR = true, SANCTUARY = true, WAKE = true, SINGULARITY = true, CONSTELLATION = true, EXECUTE = true }),
 })
 
 local function rgb(r: number, g: number, b: number): Color3
@@ -384,6 +409,114 @@ SkillVfxCatalog.Heroes = table.freeze({
 		Basic = { Style = "SLASH", Scale = 1.1, Impact = 1.8 },
 		Special = { Style = "BEACON_BASH", Radius = 10, Impact = 2.8, Shake = 0.15 },
 		Skill = { Style = "LIGHTHOUSE", Radius = 25, Linger = 6, Impact = 3.4, Shake = 0.3 },
+	},
+
+	-- Roster expansion (docs/hero-roster-expansion-concept.md) ----------------------------------
+	-- Each keeps its archetype's styles, tuned and painted in its own palette, with its own sounds;
+	-- Orin and Wren draw their Skills with their own styles.
+
+	-- Bram: Watchman's Cut / Gatebreaker Shove / Palisade Stand: torch amber and slate steel.
+	hero_bram = {
+		Palette = { Primary = rgb(212, 154, 74), Secondary = rgb(140, 150, 160), Core = rgb(255, 236, 196), Accent = rgb(70, 74, 82) },
+		Basic = { Style = "SLASH", Scale = 1.05, Impact = 1.6, Sound = { Cast = "VanguardBasic", CastPitch = 0.9, CastVolume = 0.85 } },
+		Special = { Style = "CLEAVE", Scale = 1.25, Radius = 10, Impact = 2.6, Shake = 0.12,
+			Sound = { Cast = "VanguardSpecial", CastPitch = 0.92, CastVolume = 0.9, Impact = "HammerImpact", ImpactPitch = 1.05, ImpactVolume = 0.7 } },
+		Skill = { Style = "BULWARK", Radius = 25, Linger = 6, Impact = 3.2, Shake = 0.22,
+			Sound = { Cast = "HammerImpact", CastPitch = 1.15, CastVolume = 0.7, Impact = "FortressAegis", ImpactVolume = 0.95, Extra = { { Key = "HammerImpact", DelayFromStart = 0.16, Pitch = 1.25, VolumeScale = 0.55 }, { Key = "VanguardSkill", DelayFromStart = 0.05, Pitch = 0.92, VolumeScale = 0.8 } } } },
+	},
+	-- Kestrel: Featherline Shot / Split-Shaft Volley / Watchfire Rain: copper ember and pale gold,
+	-- a red watchfire flare; her lookout whistle opens the Skill.
+	hero_kestrel = {
+		Palette = { Primary = rgb(224, 122, 72), Secondary = rgb(240, 200, 120), Core = rgb(255, 240, 214), Accent = rgb(196, 52, 40) },
+		Basic = { Style = "SHOT", Projectile = "ARROW", Scale = 1.0, Arc = 0.32, Trail = 0.14, Impact = 1.7, Sound = { Cast = "MarksmanBasic", CastPitch = 1.08, CastVolume = 0.85 } },
+		Special = { Style = "VOLLEY", Projectile = "ARROW", Scale = 1.25, Arc = 0.12, Trail = 0.2, Impact = 2.6, Count = 3, Spread = 8, Pierce = 12, Rings = true,
+			Sound = { Cast = "MarksmanSpecial", CastPitch = 1.06, CastVolume = 0.9, Impact = "HitCrit", ImpactVolume = 0.6 } },
+		Skill = { Style = "STORM", Projectile = "ARROW", Scale = 1.25, Trail = 0.22, Impact = 2.2, FlareHeight = 28, SigilRadius = 16, RainPerWave = 4, RainHeight = 32, Shake = 0.2,
+			Sound = { Charge = "WhistleRecall", Cast = "MarksmanSkill", CastVolume = 0.95, Extra = { { Key = "BarrageVolley", DelayFromStart = 0.32, VolumeScale = 0.75 } } } },
+	},
+	-- Corvin: Gutter Flick / Cross-Street Feint / Cobblestone Flurry: cold steel cyan and spark silver.
+	hero_corvin = {
+		Palette = { Primary = rgb(98, 196, 216), Secondary = rgb(216, 228, 236), Core = rgb(240, 252, 255), Accent = rgb(40, 52, 60) },
+		Basic = { Style = "SLASH", Scale = 0.8, Impact = 1.2, Sound = { Cast = "SlashDagger", CastPitch = 1.08, CastVolume = 0.85 } },
+		Special = { Style = "CROSS", Scale = 1.15, Impact = 2.0, Shake = 0.08,
+			Sound = { Cast = "WhipCrack", CastPitch = 1.15, CastVolume = 0.7, Extra = { { Key = "StrikerSpecial", DelayFromStart = 0.08, VolumeScale = 0.85 } } } },
+		Skill = { Style = "TEMPEST", Radius = 12, Slashes = 8, Impact = 3.0, Shake = 0.2,
+			Sound = { Charge = "KatanaUnsheath", Cast = "TwinBladeTempest", CastVolume = 0.95, Impact = "HitCrit", ImpactVolume = 0.7 } },
+	},
+	-- Tamsin: Lampfire Bolt / Oil-Wick Balm / Lampkeeper's Vigil: seafoam phosphor and cream, the
+	-- Velmari gill-wheel under the squad.
+	hero_tamsin = {
+		Palette = { Primary = rgb(92, 224, 184), Secondary = rgb(240, 230, 184), Core = rgb(236, 255, 246), Accent = rgb(40, 96, 104) },
+		Basic = { Style = "BOLT", Projectile = "ORB", Scale = 1.0, Arc = 0.18, Trail = 0.22, Impact = 1.7, Sound = { Cast = "HealerBasic", CastPitch = 1.06, CastVolume = 0.82 } },
+		Special = { Style = "MEND", Projectile = "ORB", Scale = 1.1, Arc = 0.12, Trail = 0.24, Impact = 2.1,
+			Sound = { Cast = "HealerSpecial", CastPitch = 1.04, CastVolume = 0.85, Impact = "LightChimeSparkle", ImpactPitch = 1.1, ImpactVolume = 0.6 } },
+		Skill = { Style = "SANCTUARY", Radius = 25, PillarHeight = 16, Linger = 1.4, Impact = 3,
+			Sound = { Cast = "SanctuaryMiracle", CastPitch = 1.04, CastVolume = 0.95, Extra = { { Key = "Heal", DelayFromStart = 0.2, VolumeScale = 0.7 } } } },
+	},
+	-- Orin: Copper-Arc Spark / Forked Cairn-Bolt / Highland Tempest: storm blue and hammered copper.
+	-- Highland Tempest: a copper storm ring and three thunderbolts, one per server tick (THUNDERHEAD).
+	hero_orin = {
+		Palette = { Primary = rgb(85, 168, 255), Secondary = rgb(217, 138, 78), Core = rgb(232, 246, 255), Accent = rgb(34, 44, 66) },
+		Basic = { Style = "BOLT", Projectile = "BOLT", Scale = 1.0, Arc = 0.05, Trail = 0.2, Impact = 1.8, Sound = { Cast = "LightningArc", CastPitch = 1.2, CastVolume = 0.55 } },
+		Special = { Style = "CHAIN", Projectile = "BOLT", Scale = 1.1, Arc = 0.04, Trail = 0.22, Impact = 2.2, Radius = 14, Shake = 0.08,
+			Sound = { Cast = "ScholarSpecial", CastVolume = 0.85, Impact = "LightningArc", ImpactVolume = 0.75 } },
+		Skill = { Style = "THUNDERHEAD", Radius = 20, RainHeight = 26, Linger = 2.2, Impact = 3.2, Shake = 0.22 },
+	},
+	-- Pell: Starplate Slash / Astrolabe Bash / Halcyr Ward: lapis starlight and brass.
+	hero_pell = {
+		Palette = { Primary = rgb(109, 148, 255), Secondary = rgb(230, 194, 110), Core = rgb(236, 242, 255), Accent = rgb(36, 46, 110) },
+		Basic = { Style = "SLASH", Scale = 1.0, Impact = 1.6, Sound = { Cast = "VanguardBasic", CastPitch = 1.04, CastVolume = 0.85 } },
+		Special = { Style = "CLEAVE", Scale = 1.2, Radius = 10, Impact = 2.4, Shake = 0.1,
+			Sound = { Cast = "VanguardSpecial", CastVolume = 0.88, Impact = "ChronoEchoChime", ImpactPitch = 1.2, ImpactVolume = 0.55 } },
+		Skill = { Style = "BULWARK", Radius = 25, Linger = 6, Impact = 3.2, Shake = 0.2,
+			Sound = { Cast = "VanguardSkill", CastVolume = 0.92, Impact = "LightChimeSparkle", ImpactPitch = 0.9, ImpactVolume = 0.8 } },
+	},
+	-- Mira: Comet Nick / Shooting-Star Cross / Meteor Dash: star cyan and comet rose.
+	hero_mira = {
+		Palette = { Primary = rgb(100, 224, 255), Secondary = rgb(255, 138, 212), Core = rgb(255, 240, 252), Accent = rgb(70, 40, 120) },
+		Basic = { Style = "SLASH", Scale = 0.8, Impact = 1.2, Sound = { Cast = "StrikerBasic", CastPitch = 1.15, CastVolume = 0.82 } },
+		Special = { Style = "CROSS", Scale = 1.15, Impact = 2.0, Shake = 0.08,
+			Sound = { Cast = "StrikerSpecial", CastPitch = 1.1, CastVolume = 0.88, Impact = "MarkDetonation", ImpactPitch = 1.25, ImpactVolume = 0.5 } },
+		Skill = { Style = "TEMPEST", Radius = 12, Slashes = 10, Impact = 3.2, Shake = 0.2,
+			Sound = { Charge = "ShadowStepTechnique", Cast = "FlurryEightStrikes", CastPitch = 1.08, CastVolume = 0.92, Impact = "LightChimeSparkle", ImpactVolume = 0.7 } },
+	},
+	-- Wren: Star-Ink Dart / Constellation Snap / Fallen Almanac: celestial gold and astral blue.
+	-- Fallen Almanac: a star-chart overhead drops a blazing star-shard (STARFALL).
+	hero_wren = {
+		Palette = { Primary = rgb(245, 206, 98), Secondary = rgb(91, 136, 255), Core = rgb(255, 250, 230), Accent = rgb(40, 52, 120) },
+		Basic = { Style = "BOLT", Projectile = "STARBOLT", Scale = 0.85, Arc = 0.1, Trail = 0.2, Impact = 1.7, Sound = { Cast = "ScholarBasic", CastPitch = 1.12, CastVolume = 0.82 } },
+		Special = { Style = "CHAIN", Projectile = "ORB", Scale = 1.05, Arc = 0.05, Trail = 0.22, Impact = 2.1, Radius = 14,
+			Sound = { Cast = "ScholarSpecial", CastPitch = 1.08, CastVolume = 0.85, Impact = "ChronoEchoChime", ImpactPitch = 1.3, ImpactVolume = 0.55 } },
+		Skill = { Style = "STARFALL", Projectile = "STARBOLT", Scale = 1.0, Trail = 0.35, Radius = 20, RainHeight = 30, Linger = 3, Impact = 4.6, Shake = 0.28,
+			Sound = { Cast = "RelicRevealMagic", CastVolume = 0.85, Impact = "SupernovaCataclysm", ImpactPitch = 1.08, ImpactVolume = 0.9 } },
+	},
+	-- Draxen: Sky-Iron Hew / Crater Drop / Starfall Rupture: star-forge orange and meteorite violet.
+	hero_draxen = {
+		Palette = { Primary = rgb(255, 122, 56), Secondary = rgb(180, 104, 255), Core = rgb(255, 236, 200), Accent = rgb(60, 30, 80) },
+		Basic = { Style = "SLASH", Scale = 1.25, Impact = 1.9, Sound = { Cast = "BerserkerBasic", CastPitch = 0.92, CastVolume = 0.88 } },
+		Special = { Style = "TREMOR", Radius = 8, Spikes = 4, Impact = 2.6, Shake = 0.15,
+			Sound = { Cast = "BerserkerSpecial", CastPitch = 0.94, CastVolume = 0.9, Impact = "HammerImpact", ImpactPitch = 0.85, ImpactVolume = 0.8 } },
+		Skill = { Style = "CRYSTALS", Radius = 18, Spikes = 7, Impact = 3.2, Linger = 1.4, Shake = 0.28,
+			Sound = { Cast = "BerserkerSkill", CastVolume = 0.95, Impact = "SeismicCataclysm", ImpactVolume = 0.85 } },
+	},
+	-- Lyra: Dusk-Feather Arrow / Moon-Pierce Volley / Lunar Hail: moon silver and twilight violet.
+	hero_lyra = {
+		Palette = { Primary = rgb(200, 214, 255), Secondary = rgb(146, 107, 255), Core = rgb(250, 252, 255), Accent = rgb(52, 36, 110) },
+		Basic = { Style = "SHOT", Projectile = "ASTRAL", Scale = 1.0, Arc = 0.25, Trail = 0.2, Impact = 1.8, Sound = { Cast = "MarksmanBasic", CastPitch = 1.14, CastVolume = 0.82 } },
+		Special = { Style = "VOLLEY", Projectile = "ARROW", Scale = 1.3, Arc = 0.1, Trail = 0.26, Impact = 2.8, Count = 3, Spread = 6, Pierce = 14, Rings = true,
+			Sound = { Cast = "RailBeamPierce", CastPitch = 1.15, CastVolume = 0.75, Extra = { { Key = "MarksmanSpecial", VolumeScale = 0.6 } } } },
+		Skill = { Style = "STORM", Projectile = "ASTRAL", Scale = 1.2, Trail = 0.26, Impact = 2.4, FlareHeight = 30, SigilRadius = 16, RainPerWave = 5, RainHeight = 34, Shake = 0.22,
+			Sound = { Cast = "MarksmanSkill", CastPitch = 1.06, CastVolume = 0.92, Impact = "ChronoEchoChime", ImpactVolume = 0.7 } },
+	},
+	-- Celeste: Vesper Chime / Twin Star-Hymn / Starlight Sanctuary: pearl starlight and sky gold.
+	-- Twin Star-Hymn draws Liora's two-flame strike and a mote to each healed ally (TWIN_WICKS).
+	hero_celeste = {
+		Palette = { Primary = rgb(255, 241, 194), Secondary = rgb(156, 214, 255), Core = rgb(255, 255, 255), Accent = rgb(216, 176, 96) },
+		Basic = { Style = "BOLT", Projectile = "ORB", Scale = 0.95, Arc = 0.15, Trail = 0.24, Impact = 1.7, Sound = { Cast = "HealerBasic", CastPitch = 1.15, CastVolume = 0.8 } },
+		Special = { Style = "TWIN_WICKS", Projectile = "ORB", Scale = 0.95, Arc = 0.12, Trail = 0.26, Impact = 2.2,
+			Sound = { Cast = "LightChimeSparkle", CastPitch = 1.12, CastVolume = 0.85, Impact = "Heal", ImpactVolume = 0.6 } },
+		Skill = { Style = "SANCTUARY", Radius = 25, PillarHeight = 18, Linger = 1.6, Impact = 3.2,
+			Sound = { Cast = "SanctuaryMiracle", CastPitch = 1.1, CastVolume = 0.95, Extra = { { Key = "HeroAscensionTransform", DelayFromStart = 0.15, Pitch = 1.1, VolumeScale = 0.55 } } } },
 	},
 } :: { [string]: Recipe })
 
