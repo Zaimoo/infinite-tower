@@ -92,6 +92,15 @@ function HubLayout.LeaderboardPlazaCFrame(): CFrame
 	return CFrame.lookAt(HubLayout.HubPoint(p.X, p.Z), HubLayout.HubPoint(0, arrivalLocalZ))
 end
 
+-- Notoriety board (weekly Top Thieves / Top Hunters, GDD §6.1): on the grass right of the Hall of Masters
+-- apron (as a visitor faces it, beside Pilgrim's Way), in the plaza's own space, turned `Yaw` degrees
+-- toward the plaza's centre line. The left side is too tight against the Plot_6 spoke.
+HubLayout.NotorietyBoard = { X = -45, Z = 5, Yaw = -20 }
+function HubLayout.NotorietyBoardCFrame(): CFrame
+	local b = HubLayout.NotorietyBoard
+	return HubLayout.LeaderboardPlazaCFrame() * CFrame.new(b.X, 0, b.Z) * CFrame.Angles(0, math.rad(b.Yaw), 0)
+end
+
 -- Sanctuary Hearth Pavilion & Tower Overlook: mirrored SW wedge (-152.5°, left of Pilgrim's Way).
 HubLayout.SanctuaryPavilion = { X = -58, Z = 112, ClearRadius = 24 }
 

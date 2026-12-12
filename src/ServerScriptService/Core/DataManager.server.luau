@@ -2562,7 +2562,6 @@ NewsService.Init({
 
 NotorietyService.Init({
 	GetProfile = function(player: Player) return ActiveProfiles[player] end,
-	PushBoards = NewsService.PushBoards,
 })
 
 --============================================================================

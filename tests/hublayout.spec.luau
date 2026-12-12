@@ -260,6 +260,31 @@ test("Leaderboard Plaza & Sanctuary Pavilion flank Pilgrim's Way symmetrically i
 	end
 end)
 
+test("Notoriety board stands beside the Hall of Masters apron, inside the circle and clear of every path", function()
+	local b = Hub.NotorietyBoard
+	assert(type(b) == "table" and type(Hub.NotorietyBoardCFrame) == "function", "HubLayout.NotorietyBoard and its CFrame helper must exist")
+	local lp = Hub.LeaderboardPlaza
+	local arrivalLocalZ = Hub.HubArrival.Z - Hub.HubCentre.Z
+	local fx, fz = -lp.X, arrivalLocalZ - lp.Z
+	local flen = math.sqrt(fx * fx + fz * fz)
+	fx, fz = fx / flen, fz / flen
+	local rx, rz = -fz, fx
+	-- The board's ends (posts, plinths and roof overhang reach 9 studs from its centre), turned by Yaw.
+	local yaw = math.rad(b.Yaw)
+	for _, along in { -9, 9 } do
+		local sx, sz = b.X + along * math.cos(yaw), b.Z - along * math.sin(yaw)
+		assert(math.abs(sx) > 34 + 1.5, "Notoriety board overlaps the 68-wide Hall of Masters apron")
+		local cx = lp.X + rx * sx - fx * sz
+		local cz = lp.Z + rz * sx - fz * sz
+		assert(math.sqrt(cx * cx + cz * cz) <= R - 16, "Notoriety board too close to the circular rim")
+		assert(segDist(cx, cz, 0, 0, 0, R) > Hub.BoulevardWidth * 0.5 + 8, "Notoriety board clips Pilgrim's Way")
+		for i = 1, N do
+			local land = Hub.HubLandingPoint(i)
+			assert(segDist(cx, cz, 0, 0, land.X - Hub.HubCentre.X, land.Z - Hub.HubCentre.Z) > 7 + 4, "Notoriety board clips Plot_" .. i .. " spoke")
+		end
+	end
+end)
+
 test("Group Chest sits in front of the right front-gate Gothic wall bay on all 6 plot courtyards", function()
 	local g = Hub.GroupChest
 	assert(type(g) == "table" and g.X == 29 and g.Z == -49.5, "HubLayout.GroupChest coordinates must be defined")
