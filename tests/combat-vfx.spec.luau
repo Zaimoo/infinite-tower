@@ -6,6 +6,7 @@ local Catalog = require(nodes["ReplicatedStorage.Shared.Config.SkillVfxCatalog"]
 local Skills = require(nodes["ReplicatedStorage.Shared.Config.ArchetypeCombatSkills"])
 local Timing = require(nodes["ReplicatedStorage.Shared.Util.HeroActionTiming"])
 local Clips = require(nodes["ReplicatedStorage.Assets.HeroRig.HeroClips"])
+local SoundCatalog = require(nodes["ReplicatedStorage.Shared.Config.SoundCatalog"])
 
 local function near(a: number, b: number, msg: string, eps: number?)
 	assert(math.abs(a - b) < (eps or 1e-6), msg .. ": expected " .. tostring(b) .. ", got " .. tostring(a))
@@ -71,11 +72,11 @@ do
 	local kinds = { ARROW = true, ASTRAL = true, BOLT = true, ORB = true, VOID = true, STARBOLT = true, SHARD = true, PRISM = true }
 	local origins = { CHEST = true, LEFT_HAND = true, STAFF_TIP = true, NOCK = true, HALO = true }
 	local impactStyles = { BURST = true, IMPLODE = true }
-	local projectileStyles = { SHOT = true, BOLT = true, VOLLEY = true, CHAIN = true, MEND = true, STORM = true, PIERCER = true, CONSTELLATION = true, RICOCHET = true, TWIN = true, REFRACTION = true, TWIN_WICKS = true }
+	local projectileStyles = { SHOT = true, BOLT = true, VOLLEY = true, CHAIN = true, MEND = true, STORM = true, PIERCER = true, CONSTELLATION = true, RICOCHET = true, TWIN = true, REFRACTION = true, TWIN_WICKS = true, STARFALL = true }
 	-- Each archetype's ultimate is drawn by one style, and its radius matches the kit.
 	local skillStyle = { Marksman = "STORM", Vanguard = "BULWARK", Striker = "TEMPEST", Berserker = "CRYSTALS", Scholar = "PILLAR", Healer = "SANCTUARY" }
 	-- A hero may draw its ultimate with its own style instead of its archetype's.
-	local heroSkillStyle = { hero_han = "WAKE", hero_vane = "SINGULARITY", hero_astrea = "CONSTELLATION", hero_rhyman = "EXECUTE", hero_seraphine = "HALL_OF_MIRRORS", hero_isabelle = "TWIN", hero_nyx = "SHATTERDANCE", hero_caspian = "LOOKING_GLASS", hero_rook = "GILDED_FRENZY", hero_liora = "ROAD_HOME", hero_halcyon = "LIGHTHOUSE" }
+	local heroSkillStyle = { hero_han = "WAKE", hero_vane = "SINGULARITY", hero_astrea = "CONSTELLATION", hero_rhyman = "EXECUTE", hero_seraphine = "HALL_OF_MIRRORS", hero_isabelle = "TWIN", hero_nyx = "SHATTERDANCE", hero_caspian = "LOOKING_GLASS", hero_rook = "GILDED_FRENZY", hero_liora = "ROAD_HOME", hero_halcyon = "LIGHTHOUSE", hero_orin = "THUNDERHEAD", hero_wren = "STARFALL" }
 	local function checkRecipe(name: string, recipe: any)
 		assert(recipe.Palette and recipe.Palette.Primary and recipe.Palette.Secondary and recipe.Palette.Core, name .. " palette")
 		for _, tier in { "Basic", "Special", "Skill" } do
@@ -86,6 +87,17 @@ do
 			end
 			assert(r.Origin == nil or origins[r.Origin], name .. " " .. tier .. " uses a known cast origin")
 			assert(r.ImpactStyle == nil or impactStyles[r.ImpactStyle], name .. " " .. tier .. " uses a known impact style")
+			-- A hero's own sounds must be real SFX cues (a music or ambience key would loop or be muted wrong).
+			if r.Sound then
+				local keys = { r.Sound.Cast, r.Sound.Impact, r.Sound.Charge }
+				for _, extra in r.Sound.Extra or {} do
+					table.insert(keys, extra.Key)
+				end
+				for _, key in keys do
+					local def = SoundCatalog.Get(key)
+					assert(def and def.Category == "SFX", `{name} {tier} sound {key} is an SFX cue`)
+				end
+			end
 		end
 		if recipe.Special.Style == "VOLLEY" then
 			assert((recipe.Special.Count or 1) >= 1 and (recipe.Special.Pierce or 0) >= 0, name .. " special volley")
@@ -109,7 +121,7 @@ do
 		checkRecipe(heroId, recipe)
 		checkRadius(heroId, recipe, profile.Archetype)
 	end
-	assert(heroes == 26, "all twenty-six heroes have VFX")
+	assert(heroes == 37, "all thirty-seven heroes have VFX")
 	for heroId in Catalog.Heroes do
 		assert(Skills.HeroProfiles[heroId], heroId .. " is a hero with a kit")
 	end

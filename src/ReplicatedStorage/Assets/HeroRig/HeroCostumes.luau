@@ -121,6 +121,40 @@ HeroCostumes.MESHES = table.freeze({
 	["rbxassetid://121554809676341"] = "rbxassetid://119006890537696",
 	-- Halcyon's hair, our own: tools/make_halcyon_hair_ugc.py (assets/hair/halcyon_hair_ugc.blend).
 	["rbxassetid://108241760573426"] = "",
+	-- Roster expansion hair (docs/hero-roster-expansion-concept.md), all strand-textured.
+	-- Bram's short cropped brown crop, our own: tools/make_bram_hair_ugc.py (assets/hair/bram_hair_ugc.blend),
+	-- textured with assets/hair/bram_hair_texture.png (model 98302101289712).
+	["rbxassetid://127741638412294"] = "rbxassetid://96585506567449",
+	-- Kestrel's high copper ponytail, our own: tools/make_kestrel_hair_ugc.py (assets/hair/kestrel_hair_ugc.blend),
+	-- textured with assets/hair/kestrel_hair_texture.png (model 85965388547387).
+	["rbxassetid://72576048712277"] = "rbxassetid://88123507492046",
+	-- Corvin's messy ash-brown hair over one eye, our own: tools/make_corvin_hair_ugc.py (assets/hair/corvin_hair_ugc.blend),
+	-- textured with assets/hair/corvin_hair_texture.png (model 135882369855292).
+	["rbxassetid://98709437865886"] = "rbxassetid://74345463663470",
+	-- Tamsin's silver-mint wavy bob, our own: tools/make_tamsin_hair_ugc.py (assets/hair/tamsin_hair_ugc.blend),
+	-- textured with assets/hair/tamsin_hair_texture.png (model 103079757385288).
+	["rbxassetid://80649413016874"] = "rbxassetid://100915316733858",
+	-- Orin's swept-back storm grey with braids, our own: tools/make_orin_hair_ugc.py (assets/hair/orin_hair_ugc.blend),
+	-- textured with assets/hair/orin_hair_texture.png (model 83401378072139).
+	["rbxassetid://73981542114204"] = "rbxassetid://79355992208267",
+	-- Pell's neat side-parted navy, our own: tools/make_pell_hair_ugc.py (assets/hair/pell_hair_ugc.blend),
+	-- textured with assets/hair/pell_hair_texture.png (model 110361735166877).
+	["rbxassetid://133204031882171"] = "rbxassetid://76519730425322",
+	-- Mira's sleek indigo bob, our own: tools/make_mira_hair_ugc.py (assets/hair/mira_hair_ugc.blend),
+	-- textured with assets/hair/mira_hair_texture.png (model 128258131179773).
+	["rbxassetid://128954837394481"] = "rbxassetid://118141528963524",
+	-- Wren's tousled straw-blond with an ahoge, our own: tools/make_wren_hair_ugc.py (assets/hair/wren_hair_ugc.blend),
+	-- textured with assets/hair/wren_hair_texture.png (model 135103495306686).
+	["rbxassetid://83692974015794"] = "rbxassetid://129529877276655",
+	-- Draxen's rust-red spikes swept back, our own: tools/make_draxen_hair_ugc.py (assets/hair/draxen_hair_ugc.blend),
+	-- textured with assets/hair/draxen_hair_texture.png (model 120471339528010).
+	["rbxassetid://112922140304852"] = "rbxassetid://139161657370406",
+	-- Lyra's long silver half-up, our own: tools/make_lyra_hair_ugc.py (assets/hair/lyra_hair_ugc.blend),
+	-- textured with assets/hair/lyra_hair_texture.png (model 84866946779356).
+	["rbxassetid://123235439893306"] = "rbxassetid://125237995606042",
+	-- Celeste's long champagne centre part, our own: tools/make_celeste_hair_ugc.py (assets/hair/celeste_hair_ugc.blend),
+	-- textured with assets/hair/celeste_hair_texture.png (model 90560061034763).
+	["rbxassetid://86649098134688"] = "rbxassetid://132805906456936",
 } :: { [string]: string })
 
 -- Avatar hair accessory placement: a piece centred so the accessory's HairAttachment meets
@@ -2150,6 +2184,686 @@ do
 		piece("BeaconBand", "UpperTorso", { 0.4, 0.06, 0.4 }, { -0.74, 2.06, 0.74 }, brass, with(LOOSE, METAL)),
 		piece("BeaconRoof", "UpperTorso", { 0.48, 0.14, 0.48 }, { -0.74, 2.32, 0.74 }, brass, with(LOOSE, METAL)),
 	}, "rbxassetid://120290605590030"))
+end
+
+-- 27. BRAM (Common Vanguard - Gatehouse Levy, Call of the Rift) ---------------------------------
+-- docs/hero-roster-expansion-concept.md: a causeway gate watchman on a Heavy body. A riveted
+-- slate-iron brigandine over a muted moss tunic whose skirt shows below the belt, worn leather
+-- pauldrons with brass studs, dark leather bracers, a broad belt with a brass buckle, the gate's
+-- key ring and a pouch, steel knee cops and scuffed boots. Hair: short, cropped brown
+-- (tools/make_bram_hair_ugc.py, textured with assets/hair/bram_hair_texture.png). Face: our own
+-- stubbled decal (assets/faces/make_roster_faces.py). The sword and shield are the SWORD_SHIELD
+-- weapon, not costume.
+do
+	local skin, hair, slate, slateDark = { 226, 182, 142 }, { 96, 62, 40 }, { 84, 92, 104 }, { 58, 64, 74 }
+	local moss, leather, leatherDark, brass = { 92, 110, 66 }, { 118, 78, 48 }, { 70, 46, 30 }, { 196, 154, 74 }
+	local trousers, boot, steel = { 72, 64, 54 }, { 62, 44, 32 }, { 150, 156, 164 }
+	local FABRIC = { Material = "Fabric" }
+	table.insert(COSTUMES, costume("hero_bram", "Heavy", {
+		Skin = skin, UpperTorso = moss, LowerTorso = moss, UpperArm = moss, LowerArm = moss, Hand = leatherDark,
+		UpperLeg = trousers, LowerLeg = trousers, Foot = boot,
+	}, {
+		-- Hair mesh: centred on the export's bounding box and turned 180 degrees to undo the
+		-- importer's rotation; textured, so the colour comes from the texture. Fit pass: scaled to
+		-- 92% about the head and lowered a little so it hugs the head.
+		piece("HairMesh", "Head", { 1.576, 1.059, 1.574 }, { 0.0109, 0.4239, 0.08692 }, hair, with(LOOSE, {
+			Rotation = { 0, 180, 0 },
+			Mesh = { MeshId = "rbxassetid://127741638412294", TextureId = "rbxassetid://96585506567449", Scale = { 0.0092, 0.0092, 0.0092 } },
+		})),
+		-- Riveted brigandine: front, back and side panels, three rows of brass rivets, a moss collar
+		piece("BrigFront", "UpperTorso", { 2.06, 1.12, 0.12 }, { 0, 0.06, -0.52 }, slate, METAL),
+		piece("BrigBack", "UpperTorso", { 2.06, 1.12, 0.12 }, { 0, 0.06, 0.52 }, slate, METAL),
+		piece("BrigSideL", "UpperTorso", { 0.1, 1.12, 1.06 }, { -1.02, 0.06, 0 }, slateDark, METAL),
+		piece("BrigSideR", "UpperTorso", { 0.1, 1.12, 1.06 }, { 1.02, 0.06, 0 }, slateDark, METAL),
+		piece("RivetsTop", "UpperTorso", { 1.7, 0.06, 0.04 }, { 0, 0.5, -0.59 }, brass, METAL),
+		piece("RivetsMid", "UpperTorso", { 1.7, 0.06, 0.04 }, { 0, 0.08, -0.59 }, brass, METAL),
+		piece("RivetsLow", "UpperTorso", { 1.7, 0.06, 0.04 }, { 0, -0.34, -0.59 }, brass, METAL),
+		piece("TunicCollar", "UpperTorso", { 1.3, 0.2, 1.04 }, { 0, 0.7, 0 }, moss, FABRIC),
+		-- Belt, brass buckle, key ring and pouch; the moss tunic skirt below
+		piece("Belt", "LowerTorso", { 2.12, 0.24, 1.12 }, { 0, 0.04, 0 }, leather),
+		piece("BeltBuckle", "LowerTorso", { 0.36, 0.28, 0.06 }, { 0, 0.04, -0.59 }, brass, METAL),
+		piece("TunicSkirt", "LowerTorso", { 2.06, 0.72, 1.06 }, { 0, -0.36, 0 }, moss, with(LOOSE, FABRIC)),
+		piece("SkirtHem", "LowerTorso", { 2.08, 0.07, 1.08 }, { 0, -0.7, 0 }, leatherDark, with(LOOSE, FABRIC)),
+		piece("KeyRing", "LowerTorso", { 0.05, 0.24, 0.24 }, { -0.74, -0.14, -0.6 }, brass, with(LOOSE, METAL, { Shape = "Cylinder" })),
+		piece("GateKey", "LowerTorso", { 0.05, 0.32, 0.09 }, { -0.74, -0.36, -0.62 }, brass, with(LOOSE, METAL)),
+		piece("Pouch", "LowerTorso", { 0.4, 0.38, 0.26 }, { 0.68, -0.12, -0.62 }, leather, LOOSE),
+		piece("PouchFlap", "LowerTorso", { 0.42, 0.14, 0.28 }, { 0, 0.15, -0.01 }, leatherDark, with(LOOSE, { RelativeTo = "Pouch" })),
+		-- Worn leather pauldrons with a dark rim and a brass stud
+		piece("PauldronL", "LeftUpperArm", { 1.22, 0.5, 1.22 }, { -0.04, 0.36, 0 }, leather),
+		piece("PauldronRimL", "LeftUpperArm", { 1.26, 0.08, 1.26 }, { -0.04, 0.12, 0 }, leatherDark, LOOSE),
+		piece("PauldronStudL", "LeftUpperArm", { 0.16, 0.16, 0.16 }, { -0.66, 0.38, 0 }, brass, with(METAL, { Shape = "Ball" })),
+		piece("PauldronR", "RightUpperArm", { 1.22, 0.5, 1.22 }, { 0.04, 0.36, 0 }, leather),
+		piece("PauldronRimR", "RightUpperArm", { 1.26, 0.08, 1.26 }, { 0.04, 0.12, 0 }, leatherDark, LOOSE),
+		piece("PauldronStudR", "RightUpperArm", { 0.16, 0.16, 0.16 }, { 0.66, 0.38, 0 }, brass, with(METAL, { Shape = "Ball" })),
+		-- Dark leather bracers with a brass strap
+		piece("BracerL", "LeftLowerArm", { 1.08, 0.56, 1.08 }, { 0, -0.16, 0 }, leatherDark),
+		piece("BracerStrapL", "LeftLowerArm", { 1.12, 0.08, 1.12 }, { 0, -0.04, 0 }, brass, METAL),
+		piece("BracerR", "RightLowerArm", { 1.08, 0.56, 1.08 }, { 0, -0.16, 0 }, leatherDark),
+		piece("BracerStrapR", "RightLowerArm", { 1.12, 0.08, 1.12 }, { 0, -0.04, 0 }, brass, METAL),
+		-- Steel knee cops, boot cuffs and soles
+		piece("KneeCopL", "LeftLowerLeg", { 0.12, 0.52, 0.52 }, { 0, 0.42, -0.53 }, steel, with(METAL, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		piece("KneeCopR", "RightLowerLeg", { 0.12, 0.52, 0.52 }, { 0, 0.42, -0.53 }, steel, with(METAL, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		piece("BootCuffL", "LeftLowerLeg", { 1.08, 0.34, 1.08 }, { 0, -0.4, 0 }, boot),
+		piece("BootCuffR", "RightLowerLeg", { 1.08, 0.34, 1.08 }, { 0, -0.4, 0 }, boot),
+		piece("BootSoleL", "LeftFoot", { 1.08, 0.08, 1.25 }, { 0, -0.12, -0.08 }, leatherDark),
+		piece("BootSoleR", "RightFoot", { 1.08, 0.08, 1.25 }, { 0, -0.12, -0.08 }, leatherDark),
+	}, "rbxassetid://138460230106830"))
+end
+
+-- 28. KESTREL (Common Marksman - Causeway Scout, Call of the Rift) -------------------------------
+-- docs/hero-roster-expansion-concept.md: a causeway lookout on a Slim body. A russet leather
+-- ranger vest laced over cream linen sleeves, cinched with a belt, a short split tunic skirt over
+-- olive leggings, an olive half-cloak over her left shoulder pinned with a brass lookout whistle
+-- on a cord, a hip quiver with fletched arrows on her right, leather bracers and soft boots. Hair:
+-- a high copper ponytail bound with a dark tie (tools/make_kestrel_hair_ugc.py, textured). Face:
+-- our own freckled decal. The bow is the BOW weapon, not costume.
+do
+	local skin, hair, linen, russet, russetDark = { 246, 212, 182 }, { 184, 80, 38 }, { 236, 226, 204 }, { 150, 72, 40 }, { 104, 50, 30 }
+	local olive, oliveDark, leather, brass = { 98, 108, 60 }, { 68, 76, 42 }, { 92, 60, 38 }, { 200, 160, 78 }
+	local legging, boot, fletch, tie = { 74, 70, 54 }, { 86, 58, 38 }, { 236, 228, 210 }, { 52, 36, 28 }
+	local FABRIC = { Material = "Fabric" }
+	table.insert(COSTUMES, costume("hero_kestrel", "Slim", {
+		Skin = skin, UpperTorso = linen, LowerTorso = russet, UpperArm = linen, LowerArm = linen, Hand = leather,
+		UpperLeg = legging, LowerLeg = legging, Foot = boot,
+	}, {
+		-- Hair mesh: centred on the export's bounding box and turned 180 degrees to undo the
+		-- importer's rotation; textured, so the colour comes from the texture. Fit pass: scaled to
+		-- 92% about the head and lowered a little so it hugs the head.
+		piece("HairMesh", "Head", { 1.494, 1.976, 1.8 }, { -0.00092, -0.1183, 0.2038 }, hair, with(LOOSE, {
+			Rotation = { 0, 180, 0 },
+			Mesh = { MeshId = "rbxassetid://72576048712277", TextureId = "rbxassetid://88123507492046", Scale = { 0.0092, 0.0092, 0.0092 } },
+		})),
+		piece("PonytailTie", "Head", { 0.12, 0.2, 0.2 }, { 0, 0.685, 0.564 }, tie, with(LOOSE, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		-- Russet vest laced over the linen shirt, cinched at the waist
+		piece("VestL", "UpperTorso", { 0.8, 1.3, 1.06 }, { -0.62, -0.12, 0 }, russet),
+		piece("VestR", "UpperTorso", { 0.8, 1.3, 1.06 }, { 0.62, -0.12, 0 }, russet),
+		piece("VestBack", "UpperTorso", { 2.06, 1.3, 0.12 }, { 0, -0.12, 0.5 }, russet),
+		piece("LaceA", "UpperTorso", { 0.34, 0.04, 0.05 }, { 0, 0.2, -0.54 }, russetDark, { Rotation = { 0, 0, 30 } }),
+		piece("LaceB", "UpperTorso", { 0.34, 0.04, 0.05 }, { 0, -0.1, -0.54 }, russetDark, { Rotation = { 0, 0, -30 } }),
+		piece("ShirtNeck", "UpperTorso", { 0.34, 0.34, 0.04 }, { 0, 0.64, -0.51 }, skin, { Rotation = { 0, 0, 45 } }),
+		piece("Waist", "UpperTorso", { 2.04, 0.3, 1.04 }, { 0, -0.64, 0 }, russetDark),
+		-- Olive half-cloak over her left shoulder, pinned by the brass whistle
+		piece("HalfCloak", "UpperTorso", { 1.1, 1.9, 0.1 }, { -0.5, -0.2, 0.6 }, olive, with(LOOSE, FABRIC, { Rotation = { -5, 0, 4 } })),
+		piece("CloakShoulderL", "LeftUpperArm", { 1.12, 0.36, 1.12 }, { 0, 0.4, 0 }, olive, FABRIC),
+		piece("CloakHem", "UpperTorso", { 1.12, 0.06, 0.12 }, { 0, -0.95, 0 }, oliveDark, with(LOOSE, FABRIC, { RelativeTo = "HalfCloak" })),
+		piece("WhistleCord", "UpperTorso", { 0.04, 0.5, 0.04 }, { -0.42, 0.42, -0.56 }, tie, { Rotation = { 0, 0, -20 } }),
+		piece("Whistle", "UpperTorso", { 0.1, 0.24, 0.1 }, { -0.33, 0.16, -0.58 }, brass, with(METAL, { Shape = "Cylinder", Rotation = { 0, 0, 90 } })),
+		-- Belt, short split tunic skirt and a hip quiver
+		piece("Belt", "LowerTorso", { 2.08, 0.2, 1.08 }, { 0, 0.06, 0 }, leather),
+		piece("BeltBuckle", "LowerTorso", { 0.22, 0.18, 0.06 }, { 0, 0.06, -0.56 }, brass, METAL),
+		piece("SkirtFrontL", "LowerTorso", { 0.84, 0.9, 0.08 }, { -0.5, -0.45, -0.56 }, russet, with(LOOSE, FABRIC, { Rotation = { 6, 0, -6 } })),
+		piece("SkirtFrontR", "LowerTorso", { 0.84, 0.9, 0.08 }, { 0.5, -0.45, -0.56 }, russet, with(LOOSE, FABRIC, { Rotation = { 6, 0, 6 } })),
+		piece("SkirtBack", "LowerTorso", { 2.08, 0.9, 0.08 }, { 0, -0.45, 0.58 }, russet, with(LOOSE, FABRIC, { Rotation = { -7, 0, 0 } })),
+		piece("SkirtSideL", "LowerTorso", { 0.08, 0.9, 1.12 }, { -1.06, -0.45, 0 }, russet, with(LOOSE, FABRIC, { Rotation = { 0, 0, -7 } })),
+		piece("SkirtSideR", "LowerTorso", { 0.08, 0.9, 1.12 }, { 1.06, -0.45, 0 }, russet, with(LOOSE, FABRIC, { Rotation = { 0, 0, 7 } })),
+		piece("Quiver", "LowerTorso", { 0.34, 0.95, 0.34 }, { 1.14, -0.3, 0.3 }, leather, with(LOOSE, { Shape = "Cylinder", Rotation = { 0, 0, 80 } })),
+		piece("QuiverRim", "LowerTorso", { 0.38, 0.06, 0.38 }, { 0, 0.48, 0 }, brass, with(LOOSE, METAL, { RelativeTo = "Quiver" })),
+		piece("FletchA", "LowerTorso", { 0.08, 0.26, 0.08 }, { 1.08, 0.28, 0.26 }, fletch, with(LOOSE, WEDGE)),
+		piece("FletchB", "LowerTorso", { 0.08, 0.26, 0.08 }, { 1.2, 0.3, 0.36 }, fletch, with(LOOSE, WEDGE)),
+		-- Leather bracers, soft boots
+		piece("BracerL", "LeftLowerArm", { 1.1, 0.56, 1.1 }, { 0, -0.18, 0 }, leather),
+		piece("BracerR", "RightLowerArm", { 1.1, 0.56, 1.1 }, { 0, -0.18, 0 }, leather),
+		piece("BracerTrimL", "LeftLowerArm", { 1.12, 0.06, 1.12 }, { 0, 0.1, 0 }, brass, METAL),
+		piece("BracerTrimR", "RightLowerArm", { 1.12, 0.06, 1.12 }, { 0, 0.1, 0 }, brass, METAL),
+		piece("BootL", "LeftLowerLeg", { 1.08, 0.62, 1.08 }, { 0, -0.3, 0 }, boot),
+		piece("BootR", "RightLowerLeg", { 1.08, 0.62, 1.08 }, { 0, -0.3, 0 }, boot),
+		piece("BootFoldL", "LeftLowerLeg", { 1.12, 0.12, 1.12 }, { 0, 0.02, 0 }, russetDark),
+		piece("BootFoldR", "RightLowerLeg", { 1.12, 0.12, 1.12 }, { 0, 0.02, 0 }, russetDark),
+		piece("BootSoleL", "LeftFoot", { 1.04, 0.07, 1.22 }, { 0, -0.13, -0.08 }, tie),
+		piece("BootSoleR", "RightFoot", { 1.04, 0.07, 1.22 }, { 0, -0.13, -0.08 }, tie),
+	}, "rbxassetid://105134902969461"))
+end
+
+-- 29. CORVIN (Uncommon Striker - Alleyway Fixer, Call of the Rift) -------------------------------
+-- docs/hero-roster-expansion-concept.md: a back-alley runner on a Standard body. A charcoal
+-- cropped vest over soot-black wraps, a slate-teal scarf wound at the throat with a tail down his
+-- back, crossed belts with a throwing-knife sheath, buckled forearm bracers over wrapped hands,
+-- dark trousers wrapped at the shin and soft-soled boots. Hair: tousled ash-brown with bangs over
+-- one eye (tools/make_corvin_hair_ugc.py, textured). Face: our own sly half-grin decal. The
+-- daggers are the DAGGERS weapon, not costume.
+do
+	local skin, hair, wraps, charcoal, charcoalDark = { 232, 192, 156 }, { 100, 86, 76 }, { 34, 32, 34 }, { 64, 64, 70 }, { 44, 44, 50 }
+	local teal, tealDark, leather, steel = { 72, 110, 116 }, { 48, 78, 84 }, { 66, 46, 34 }, { 170, 178, 186 }
+	local trousers, boot = { 46, 44, 46 }, { 38, 32, 30 }
+	local FABRIC = { Material = "Fabric" }
+	table.insert(COSTUMES, costume("hero_corvin", "Standard", {
+		Skin = skin, UpperTorso = wraps, LowerTorso = trousers, UpperArm = wraps, LowerArm = skin, Hand = wraps,
+		UpperLeg = trousers, LowerLeg = trousers, Foot = boot,
+	}, {
+		-- Hair mesh: centred on the export's bounding box and turned 180 degrees to undo the
+		-- importer's rotation; textured, so the colour comes from the texture. Fit pass: scaled to
+		-- 92% about the head and lowered a little so it hugs the head.
+		piece("HairMesh", "Head", { 1.6, 1.374, 1.603 }, { 0.01187, 0.2892, 0.06967 }, hair, with(LOOSE, {
+			Rotation = { 0, 180, 0 },
+			Mesh = { MeshId = "rbxassetid://98709437865886", TextureId = "rbxassetid://74345463663470", Scale = { 0.0092, 0.0092, 0.0092 } },
+		})),
+		-- Charcoal cropped vest, open at the front over the wraps
+		piece("VestL", "UpperTorso", { 0.74, 1.16, 1.08 }, { -0.66, 0.2, 0 }, charcoal, FABRIC),
+		piece("VestR", "UpperTorso", { 0.74, 1.16, 1.08 }, { 0.66, 0.2, 0 }, charcoal, FABRIC),
+		piece("VestBack", "UpperTorso", { 2.08, 1.16, 0.12 }, { 0, 0.2, 0.5 }, charcoal, FABRIC),
+		piece("VestEdgeL", "UpperTorso", { 0.06, 1.16, 0.06 }, { -0.3, 0.2, -0.56 }, charcoalDark),
+		piece("VestEdgeR", "UpperTorso", { 0.06, 1.16, 0.06 }, { 0.3, 0.2, -0.56 }, charcoalDark),
+		piece("WrapBandA", "UpperTorso", { 2.04, 0.08, 1.04 }, { 0, -0.48, 0 }, charcoalDark, { Rotation = { 0, 0, 6 } }),
+		piece("WrapBandB", "UpperTorso", { 2.04, 0.08, 1.04 }, { 0, -0.66, 0 }, charcoalDark, { Rotation = { 0, 0, -5 } }),
+		-- Slate-teal scarf at the throat with a tail down the back
+		piece("ScarfWrap", "UpperTorso", { 1.36, 0.3, 1.1 }, { 0, 0.74, 0 }, teal, with(LOOSE, FABRIC)),
+		piece("ScarfKnot", "UpperTorso", { 0.26, 0.24, 0.16 }, { 0.26, 0.6, -0.58 }, tealDark, FABRIC),
+		piece("ScarfTail", "UpperTorso", { 0.34, 1.3, 0.06 }, { 0.3, 0.0, 0.62 }, teal, with(LOOSE, FABRIC, { Rotation = { -8, 0, -6 } })),
+		piece("ScarfTailEnd", "UpperTorso", { 0.36, 0.08, 0.07 }, { 0, -0.62, 0 }, tealDark, with(LOOSE, FABRIC, { RelativeTo = "ScarfTail" })),
+		-- Crossed belts with a knife sheath on the back
+		piece("BeltA", "LowerTorso", { 2.1, 0.14, 1.1 }, { 0, 0.08, 0 }, leather, { Rotation = { 0, 0, 5 } }),
+		piece("BeltB", "LowerTorso", { 2.1, 0.14, 1.1 }, { 0, -0.04, 0 }, leather, { Rotation = { 0, 0, -6 } }),
+		piece("BeltBuckle", "LowerTorso", { 0.2, 0.18, 0.06 }, { -0.3, 0.06, -0.57 }, steel, METAL),
+		piece("Sheath", "LowerTorso", { 0.7, 0.16, 0.12 }, { 0.2, 0.0, 0.6 }, leather, with(LOOSE, { Rotation = { 0, 0, 20 } })),
+		piece("SheathHilt", "LowerTorso", { 0.24, 0.1, 0.1 }, { 0.42, 0, 0 }, steel, with(LOOSE, METAL, { RelativeTo = "Sheath" })),
+		piece("HipWrapL", "LowerTorso", { 0.1, 0.6, 0.7 }, { -1.02, -0.38, 0.05 }, charcoalDark, with(WEDGE, LOOSE, FABRIC, { Rotation = { 180, 0, 0 } })),
+		-- Wraps on the upper arms, buckled bracers on the forearms
+		piece("ArmWrapL", "LeftUpperArm", { 1.06, 0.1, 1.06 }, { 0, -0.2, 0 }, charcoalDark, { Rotation = { 0, 0, 8 } }),
+		piece("ArmWrapR", "RightUpperArm", { 1.06, 0.1, 1.06 }, { 0, -0.2, 0 }, charcoalDark, { Rotation = { 0, 0, -8 } }),
+		piece("BracerL", "LeftLowerArm", { 1.08, 0.6, 1.08 }, { 0, -0.12, 0 }, leather),
+		piece("BracerR", "RightLowerArm", { 1.08, 0.6, 1.08 }, { 0, -0.12, 0 }, leather),
+		piece("BracerBuckleL", "LeftLowerArm", { 0.06, 0.14, 0.2 }, { -0.56, -0.06, 0 }, steel, METAL),
+		piece("BracerBuckleR", "RightLowerArm", { 0.06, 0.14, 0.2 }, { 0.56, -0.06, 0 }, steel, METAL),
+		piece("BracerStrapL", "LeftLowerArm", { 1.1, 0.08, 1.1 }, { 0, -0.06, 0 }, charcoalDark),
+		piece("BracerStrapR", "RightLowerArm", { 1.1, 0.08, 1.1 }, { 0, -0.06, 0 }, charcoalDark),
+		-- Shin wraps, soft-soled boots
+		piece("ShinWrapL", "LeftLowerLeg", { 1.06, 0.5, 1.06 }, { 0, -0.2, 0 }, wraps, FABRIC),
+		piece("ShinWrapR", "RightLowerLeg", { 1.06, 0.5, 1.06 }, { 0, -0.2, 0 }, wraps, FABRIC),
+		piece("ShinBandL", "LeftLowerLeg", { 1.08, 0.06, 1.08 }, { 0, -0.1, 0 }, charcoalDark, { Rotation = { 0, 0, 6 } }),
+		piece("ShinBandR", "RightLowerLeg", { 1.08, 0.06, 1.08 }, { 0, -0.1, 0 }, charcoalDark, { Rotation = { 0, 0, -6 } }),
+		piece("BootSoleL", "LeftFoot", { 1.06, 0.07, 1.22 }, { 0, -0.13, -0.08 }, charcoalDark),
+		piece("BootSoleR", "RightFoot", { 1.06, 0.07, 1.22 }, { 0, -0.13, -0.08 }, charcoalDark),
+	}, "rbxassetid://127068012685424"))
+end
+
+-- 30. TAMSIN (Rare Healer - Velmari Lamp-Sister, Call of the Rift) -------------------------------
+-- docs/hero-roster-expansion-concept.md: a Velmari lampkeeper on a Slim body. A pale sage dress
+-- under a parchment hooded cloak with teal trim (the hood down behind her neck), a corset belt
+-- with a leather apothecary satchel and a small glass vial at the hip, a little phosphor lamp on
+-- a chain at her right side, teal-trimmed bell cuffs and soft boots. Hair: a soft, wavy
+-- silver-mint bob (tools/make_tamsin_hair_ugc.py, textured). Face: our own warm decal. The tome is
+-- the TOME weapon, not costume.
+do
+	local skin, hair, sage, sageDark, parchment = { 250, 226, 206 }, { 180, 218, 206 }, { 168, 190, 160 }, { 120, 140, 116 }, { 226, 214, 180 }
+	local teal, leather, brass, glow, glass = { 60, 140, 138 }, { 110, 76, 50 }, { 196, 160, 90 }, { 120, 255, 214 }, { 180, 240, 228 }
+	local boot = { 96, 74, 56 }
+	local FABRIC = { Material = "Fabric" }
+	table.insert(COSTUMES, costume("hero_tamsin", "Slim", {
+		Skin = skin, UpperTorso = sage, LowerTorso = sage, UpperArm = sage, LowerArm = sage, Hand = skin,
+		UpperLeg = sage, LowerLeg = boot, Foot = boot,
+	}, {
+		-- Hair mesh: centred on the export's bounding box and turned 180 degrees to undo the
+		-- importer's rotation; textured, so the colour comes from the texture. Fit pass: scaled to
+		-- 92% about the head and lowered a little so it hugs the head.
+		piece("HairMesh", "Head", { 1.638, 1.459, 1.616 }, { 0.00023, 0.1855, 0.07721 }, hair, with(LOOSE, {
+			Rotation = { 0, 180, 0 },
+			Mesh = { MeshId = "rbxassetid://80649413016874", TextureId = "rbxassetid://100915316733858", Scale = { 0.0092, 0.0092, 0.0092 } },
+		})),
+		-- Parchment hooded cloak: the hood rolled down, the cloak to the calf, teal trim
+		piece("HoodRoll", "UpperTorso", { 1.4, 0.4, 0.48 }, { 0, 0.86, 0.44 }, parchment, with(LOOSE, FABRIC, { Rotation = { -15, 0, 0 } })),
+		piece("HoodTrim", "UpperTorso", { 1.42, 0.06, 0.5 }, { 0, -0.2, 0 }, teal, with(LOOSE, FABRIC, { RelativeTo = "HoodRoll" })),
+		piece("CloakBack", "UpperTorso", { 2.2, 3.6, 0.1 }, { 0, -1.06, 0.64 }, parchment, with(LOOSE, FABRIC, { Rotation = { -5, 0, 0 } })),
+		piece("CloakTrim", "UpperTorso", { 2.22, 0.08, 0.12 }, { 0, -1.8, 0 }, teal, with(LOOSE, FABRIC, { RelativeTo = "CloakBack" })),
+		piece("CloakFrontL", "UpperTorso", { 0.46, 1.5, 0.1 }, { -0.8, 0.02, -0.56 }, parchment, with(LOOSE, FABRIC)),
+		piece("CloakFrontR", "UpperTorso", { 0.46, 1.5, 0.1 }, { 0.8, 0.02, -0.56 }, parchment, with(LOOSE, FABRIC)),
+		piece("CloakEdgeL", "UpperTorso", { 0.06, 1.5, 0.11 }, { -0.56, 0.02, -0.56 }, teal, with(LOOSE, FABRIC)),
+		piece("CloakEdgeR", "UpperTorso", { 0.06, 1.5, 0.11 }, { 0.56, 0.02, -0.56 }, teal, with(LOOSE, FABRIC)),
+		piece("CloakClasp", "UpperTorso", { 0.06, 0.2, 0.2 }, { 0, 0.62, -0.6 }, brass, with(METAL, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		piece("ShoulderL", "LeftUpperArm", { 1.08, 0.18, 1.08 }, { 0, 0.48, 0 }, parchment, FABRIC),
+		piece("ShoulderR", "RightUpperArm", { 1.08, 0.18, 1.08 }, { 0, 0.48, 0 }, parchment, FABRIC),
+		-- Corset belt, the sage skirt to mid-calf, the satchel and a vial
+		piece("Corset", "UpperTorso", { 2.04, 0.42, 1.04 }, { 0, -0.6, 0 }, sageDark),
+		piece("Belt", "LowerTorso", { 2.06, 0.2, 1.06 }, { 0, 0.06, 0 }, leather),
+		piece("SkirtFront", "LowerTorso", { 1.9, 2.0, 0.08 }, { 0, -1.1, -0.56 }, sage, with(LOOSE, FABRIC, { Rotation = { 6, 0, 0 } })),
+		piece("SkirtBack", "LowerTorso", { 2.1, 2.0, 0.08 }, { 0, -1.1, 0.58 }, sage, with(LOOSE, FABRIC, { Rotation = { -7, 0, 0 } })),
+		piece("SkirtSideL", "LowerTorso", { 0.08, 2.0, 1.12 }, { -1.06, -1.1, 0 }, sage, with(LOOSE, FABRIC, { Rotation = { 0, 0, -7 } })),
+		piece("SkirtSideR", "LowerTorso", { 0.08, 2.0, 1.12 }, { 1.06, -1.1, 0 }, sage, with(LOOSE, FABRIC, { Rotation = { 0, 0, 7 } })),
+		piece("HemFront", "LowerTorso", { 1.92, 0.1, 0.1 }, { 0, -0.96, 0 }, teal, with(LOOSE, FABRIC, { RelativeTo = "SkirtFront" })),
+		piece("Satchel", "LowerTorso", { 0.5, 0.46, 0.26 }, { -0.7, -0.24, -0.6 }, leather, LOOSE),
+		piece("SatchelFlap", "LowerTorso", { 0.52, 0.18, 0.28 }, { 0, 0.16, -0.01 }, boot, with(LOOSE, { RelativeTo = "Satchel" })),
+		piece("SatchelBuckle", "LowerTorso", { 0.1, 0.1, 0.04 }, { 0, 0.12, -0.16 }, brass, with(LOOSE, METAL, { RelativeTo = "Satchel" })),
+		piece("Vial", "LowerTorso", { 0.14, 0.26, 0.14 }, { -0.3, -0.22, -0.62 }, glass, with(LOOSE, { Material = "Glass", Shape = "Cylinder", Rotation = { 0, 0, 90 } })),
+		-- A little phosphor lamp on a chain at her right hip
+		piece("LampChain", "LowerTorso", { 0.04, 0.26, 0.04 }, { 0.78, -0.12, -0.7 }, brass, METAL),
+		piece("LampCap", "LowerTorso", { 0.1, 0.26, 0.26 }, { 0.78, -0.28, -0.7 }, brass, with(LOOSE, METAL, { Shape = "Cylinder", Rotation = { 0, 0, 90 } })),
+		piece("LampGlow", "LowerTorso", { 0.24, 0.3, 0.24 }, { 0.78, -0.48, -0.7 }, glow, with(LOOSE, NEON)),
+		piece("LampBase", "LowerTorso", { 0.28, 0.05, 0.28 }, { 0.78, -0.65, -0.7 }, brass, with(LOOSE, METAL)),
+		-- Teal-trimmed bell cuffs, soft boots
+		piece("CuffL", "LeftLowerArm", { 1.12, 0.22, 1.12 }, { 0, -0.24, 0 }, parchment, FABRIC),
+		piece("CuffR", "RightLowerArm", { 1.12, 0.22, 1.12 }, { 0, -0.24, 0 }, parchment, FABRIC),
+		piece("CuffTrimL", "LeftLowerArm", { 1.14, 0.05, 1.14 }, { 0, -0.36, 0 }, teal, FABRIC),
+		piece("CuffTrimR", "RightLowerArm", { 1.14, 0.05, 1.14 }, { 0, -0.36, 0 }, teal, FABRIC),
+		piece("BootSoleL", "LeftFoot", { 1.04, 0.07, 1.22 }, { 0, -0.13, -0.08 }, leather),
+		piece("BootSoleR", "RightFoot", { 1.04, 0.07, 1.22 }, { 0, -0.13, -0.08 }, leather),
+	}, "rbxassetid://87022940085339"))
+end
+
+-- 31. ORIN (Superior Scholar - Kairnfolk Storm-Cantor, Call of the Rift) -------------------------
+-- docs/hero-roster-expansion-concept.md: a highland storm mage on a Standard body. A long deep
+-- storm-slate coat split at the back, hammered copper shoulder guards, a braided wool sash across
+-- the chest in highland blue, a broad belt with a copper buckle and a hanging rune-stone, copper
+-- cuff bands, wool leg wraps and heavy boots. Hair: swept-back storm-grey with two braids
+-- ending in copper beads (tools/make_orin_hair_ugc.py, textured). Face: our own decal with pale
+-- electric-blue eyes. The staff is the STAFF weapon, not costume.
+do
+	local skin, hair, slate, slateDark, copper = { 214, 166, 128 }, { 138, 140, 146 }, { 58, 66, 80 }, { 38, 44, 56 }, { 196, 116, 64 }
+	local copperDark, wool, woolDark, leather, rune = { 140, 78, 42 }, { 70, 110, 160 }, { 46, 76, 116 }, { 82, 58, 40 }, { 120, 200, 255 }
+	local trousers, boot = { 70, 70, 76 }, { 52, 40, 32 }
+	local FABRIC = { Material = "Fabric" }
+	table.insert(COSTUMES, costume("hero_orin", "Standard", {
+		Skin = skin, UpperTorso = slate, LowerTorso = slate, UpperArm = slate, LowerArm = slate, Hand = leather,
+		UpperLeg = trousers, LowerLeg = woolDark, Foot = boot,
+	}, {
+		-- Hair mesh: centred on the export's bounding box and turned 180 degrees to undo the
+		-- importer's rotation; textured, so the colour comes from the texture. Fit pass: scaled to
+		-- 92% about the head and lowered a little so it hugs the head.
+		piece("HairMesh", "Head", { 1.588, 1.61, 1.579 }, { -0.009338, 0.2176, 0.1367 }, hair, with(LOOSE, {
+			Rotation = { 0, 180, 0 },
+			Mesh = { MeshId = "rbxassetid://73981542114204", TextureId = "rbxassetid://79355992208267", Scale = { 0.0092, 0.0092, 0.0092 } },
+		})),
+		piece("BeadL", "Head", { 0.12, 0.12, 0.12 }, { -0.718, -0.584, 0.304 }, copper, with(LOOSE, METAL, { Shape = "Ball" })),
+		piece("BeadR", "Head", { 0.12, 0.12, 0.12 }, { 0.718, -0.584, 0.304 }, copper, with(LOOSE, METAL, { Shape = "Ball" })),
+		-- High coat collar and the braided wool sash across the chest
+		piece("CoatCollar", "UpperTorso", { 1.5, 0.34, 1.12 }, { 0, 0.78, 0.02 }, slateDark, with(LOOSE, FABRIC)),
+		piece("CoatPlacket", "UpperTorso", { 0.12, 1.6, 0.06 }, { 0.22, 0, -0.53 }, slateDark),
+		piece("Sash", "UpperTorso", { 0.34, 2.2, 1.1 }, { 0, -0.05, 0 }, wool, with(LOOSE, FABRIC, { Rotation = { 0, 0, 38 } })),
+		piece("SashBraid", "UpperTorso", { 0.08, 2.2, 1.12 }, { 0, -0.05, 0 }, woolDark, with(LOOSE, FABRIC, { Rotation = { 0, 0, 38 } })),
+		-- Hammered copper shoulder guards, two plates each
+		piece("GuardL", "LeftUpperArm", { 1.24, 0.42, 1.24 }, { -0.06, 0.38, 0 }, copper, with(METAL, { Rotation = { 0, 0, 10 } })),
+		piece("GuardLowerL", "LeftUpperArm", { 1.2, 0.26, 1.2 }, { -0.08, 0.1, 0 }, copperDark, with(METAL, { Rotation = { 0, 0, 10 } })),
+		piece("GuardR", "RightUpperArm", { 1.24, 0.42, 1.24 }, { 0.06, 0.38, 0 }, copper, with(METAL, { Rotation = { 0, 0, -10 } })),
+		piece("GuardLowerR", "RightUpperArm", { 1.2, 0.26, 1.2 }, { 0.08, 0.1, 0 }, copperDark, with(METAL, { Rotation = { 0, 0, -10 } })),
+		-- Belt, copper buckle, a rune-stone; the long coat skirt split at the back
+		piece("Belt", "LowerTorso", { 2.1, 0.24, 1.1 }, { 0, 0.04, 0 }, leather),
+		piece("BeltBuckle", "LowerTorso", { 0.3, 0.26, 0.06 }, { 0, 0.04, -0.58 }, copper, METAL),
+		piece("RuneCord", "LowerTorso", { 0.04, 0.3, 0.04 }, { 0.66, -0.16, -0.58 }, woolDark, LOOSE),
+		piece("RuneStone", "LowerTorso", { 0.2, 0.26, 0.08 }, { 0.66, -0.38, -0.6 }, rune, with(LOOSE, NEON)),
+		piece("CoatFrontL", "LowerTorso", { 0.96, 2.2, 0.1 }, { -0.5, -1.2, -0.56 }, slate, with(LOOSE, FABRIC, { Rotation = { 5, 0, -4 } })),
+		piece("CoatFrontR", "LowerTorso", { 0.96, 2.2, 0.1 }, { 0.5, -1.2, -0.56 }, slate, with(LOOSE, FABRIC, { Rotation = { 5, 0, 4 } })),
+		piece("CoatBackL", "LowerTorso", { 1.0, 2.3, 0.1 }, { -0.52, -1.24, 0.58 }, slate, with(LOOSE, FABRIC, { Rotation = { -6, 0, 3 } })),
+		piece("CoatBackR", "LowerTorso", { 1.0, 2.3, 0.1 }, { 0.52, -1.24, 0.58 }, slate, with(LOOSE, FABRIC, { Rotation = { -6, 0, -3 } })),
+		piece("CoatSideL", "LowerTorso", { 0.1, 2.2, 1.12 }, { -1.06, -1.2, 0 }, slate, with(LOOSE, FABRIC, { Rotation = { 0, 0, -5 } })),
+		piece("CoatSideR", "LowerTorso", { 0.1, 2.2, 1.12 }, { 1.06, -1.2, 0 }, slate, with(LOOSE, FABRIC, { Rotation = { 0, 0, 5 } })),
+		piece("CoatHemFL", "LowerTorso", { 0.98, 0.08, 0.12 }, { 0, -1.08, 0 }, copperDark, with(LOOSE, FABRIC, { RelativeTo = "CoatFrontL" })),
+		piece("CoatHemFR", "LowerTorso", { 0.98, 0.08, 0.12 }, { 0, -1.08, 0 }, copperDark, with(LOOSE, FABRIC, { RelativeTo = "CoatFrontR" })),
+		-- Copper cuff bands, wool leg wraps and heavy boots
+		piece("CuffL", "LeftLowerArm", { 1.1, 0.24, 1.1 }, { 0, -0.3, 0 }, slateDark, FABRIC),
+		piece("CuffR", "RightLowerArm", { 1.1, 0.24, 1.1 }, { 0, -0.3, 0 }, slateDark, FABRIC),
+		piece("CuffBandL", "LeftLowerArm", { 1.12, 0.07, 1.12 }, { 0, -0.18, 0 }, copper, METAL),
+		piece("CuffBandR", "RightLowerArm", { 1.12, 0.07, 1.12 }, { 0, -0.18, 0 }, copper, METAL),
+		piece("LegWrapL", "LeftLowerLeg", { 1.08, 0.06, 1.08 }, { 0, 0.1, 0 }, wool, { Rotation = { 0, 0, 8 } }),
+		piece("LegWrapR", "RightLowerLeg", { 1.08, 0.06, 1.08 }, { 0, 0.1, 0 }, wool, { Rotation = { 0, 0, -8 } }),
+		piece("BootL", "LeftLowerLeg", { 1.1, 0.5, 1.1 }, { 0, -0.36, 0 }, boot),
+		piece("BootR", "RightLowerLeg", { 1.1, 0.5, 1.1 }, { 0, -0.36, 0 }, boot),
+		piece("BootSoleL", "LeftFoot", { 1.08, 0.08, 1.25 }, { 0, -0.12, -0.08 }, slateDark),
+		piece("BootSoleR", "RightFoot", { 1.08, 0.08, 1.25 }, { 0, -0.12, -0.08 }, slateDark),
+	}, "rbxassetid://117846419523002"))
+end
+
+-- 32. PELL (Common Vanguard - Observatory Page, A Star's Arrival) --------------------------------
+-- docs/hero-roster-expansion-concept.md: a Halcyr observatory squire on a Heavy body. A
+-- vellum-white surcoat with a lapis star over lapis-navy plate, brass collar and belt rings, navy
+-- plate pauldrons with brass rims, plate vambraces and greaves, and the surcoat's split skirt with
+-- a brass hem. Hair: neat dark navy with a side part (tools/make_pell_hair_ugc.py, textured). Face:
+-- our own resolute decal. The sword and shield are the SWORD_SHIELD weapon, not costume.
+do
+	local skin, hair, vellum, vellumShade, lapis = { 244, 210, 176 }, { 38, 48, 94 }, { 238, 232, 216 }, { 206, 198, 180 }, { 40, 58, 120 }
+	local lapisDark, brass, star, leather = { 26, 38, 84 }, { 226, 190, 106 }, { 120, 160, 255 }, { 70, 50, 36 }
+	local FABRIC = { Material = "Fabric" }
+	table.insert(COSTUMES, costume("hero_pell", "Heavy", {
+		Skin = skin, UpperTorso = lapis, LowerTorso = lapis, UpperArm = lapis, LowerArm = lapis, Hand = lapisDark,
+		UpperLeg = lapisDark, LowerLeg = lapis, Foot = lapisDark,
+	}, {
+		-- Hair mesh: centred on the export's bounding box and turned 180 degrees to undo the
+		-- importer's rotation; textured, so the colour comes from the texture. Fit pass: scaled to
+		-- 92% about the head and lowered a little so it hugs the head.
+		piece("HairMesh", "Head", { 1.537, 1.182, 1.548 }, { 0.01992, 0.3191, 0.06797 }, hair, with(LOOSE, {
+			Rotation = { 0, 180, 0 },
+			Mesh = { MeshId = "rbxassetid://133204031882171", TextureId = "rbxassetid://76519730425322", Scale = { 0.0092, 0.0092, 0.0092 } },
+		})),
+		-- Vellum surcoat over the plate: front and back panels, a lapis star, a brass collar ring
+		piece("SurcoatFront", "UpperTorso", { 1.5, 1.36, 0.08 }, { 0, -0.1, -0.54 }, vellum, FABRIC),
+		piece("SurcoatBack", "UpperTorso", { 1.5, 1.36, 0.08 }, { 0, -0.1, 0.54 }, vellum, FABRIC),
+		piece("StarV", "UpperTorso", { 0.12, 0.56, 0.04 }, { 0, 0.02, -0.6 }, star, NEON),
+		piece("StarH", "UpperTorso", { 0.4, 0.12, 0.04 }, { 0, 0.08, -0.6 }, star, NEON),
+		piece("StarDiag", "UpperTorso", { 0.22, 0.22, 0.04 }, { 0, 0.08, -0.6 }, lapis, { Rotation = { 0, 0, 45 } }),
+		piece("CollarRing", "UpperTorso", { 1.3, 0.16, 1.1 }, { 0, 0.74, 0 }, brass, METAL),
+		piece("Gorget", "UpperTorso", { 1.1, 0.12, 1.06 }, { 0, 0.6, 0 }, lapisDark, METAL),
+		-- Navy plate pauldrons with brass rims
+		piece("PauldronL", "LeftUpperArm", { 1.26, 0.52, 1.26 }, { -0.06, 0.36, 0 }, lapis, with(METAL, LOOSE, { Rotation = { 0, 0, 8 } })),
+		piece("PauldronRimL", "LeftUpperArm", { 1.3, 0.07, 1.3 }, { -0.08, 0.1, 0 }, brass, with(METAL, { Rotation = { 0, 0, 8 } })),
+		piece("PauldronR", "RightUpperArm", { 1.26, 0.52, 1.26 }, { 0.06, 0.36, 0 }, lapis, with(METAL, LOOSE, { Rotation = { 0, 0, -8 } })),
+		piece("PauldronRimR", "RightUpperArm", { 1.3, 0.07, 1.3 }, { 0.08, 0.1, 0 }, brass, with(METAL, { Rotation = { 0, 0, -8 } })),
+		-- Brass-ringed belt and the surcoat's split skirt with a brass hem
+		piece("Belt", "LowerTorso", { 2.12, 0.24, 1.12 }, { 0, 0.04, 0 }, leather),
+		piece("BeltRing", "LowerTorso", { 0.06, 0.3, 0.3 }, { 0, 0.04, -0.6 }, brass, with(METAL, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		piece("SkirtFrontL", "LowerTorso", { 0.74, 1.0, 0.08 }, { -0.4, -0.6, -0.56 }, vellum, with(LOOSE, FABRIC, { Rotation = { 5, 0, -3 } })),
+		piece("SkirtFrontR", "LowerTorso", { 0.74, 1.0, 0.08 }, { 0.4, -0.6, -0.56 }, vellum, with(LOOSE, FABRIC, { Rotation = { 5, 0, 3 } })),
+		piece("SkirtBack", "LowerTorso", { 1.6, 1.0, 0.08 }, { 0, -0.6, 0.58 }, vellum, with(LOOSE, FABRIC, { Rotation = { -5, 0, 0 } })),
+		piece("HemFL", "LowerTorso", { 0.76, 0.07, 0.1 }, { 0, -0.48, 0 }, brass, with(LOOSE, METAL, { RelativeTo = "SkirtFrontL" })),
+		piece("HemFR", "LowerTorso", { 0.76, 0.07, 0.1 }, { 0, -0.48, 0 }, brass, with(LOOSE, METAL, { RelativeTo = "SkirtFrontR" })),
+		piece("HemBack", "LowerTorso", { 1.62, 0.07, 0.1 }, { 0, -0.48, 0 }, brass, with(LOOSE, METAL, { RelativeTo = "SkirtBack" })),
+		piece("Tasset", "LowerTorso", { 2.1, 0.3, 1.1 }, { 0, -0.2, 0 }, lapisDark, with(LOOSE, METAL)),
+		-- Plate vambraces and greaves, brass-trimmed; sabatons
+		piece("VambraceL", "LeftLowerArm", { 1.1, 0.62, 1.1 }, { 0, -0.12, 0 }, vellumShade, METAL),
+		piece("VambraceR", "RightLowerArm", { 1.1, 0.62, 1.1 }, { 0, -0.12, 0 }, vellumShade, METAL),
+		piece("VambraceTrimL", "LeftLowerArm", { 1.12, 0.06, 1.12 }, { 0, 0.18, 0 }, brass, METAL),
+		piece("VambraceTrimR", "RightLowerArm", { 1.12, 0.06, 1.12 }, { 0, 0.18, 0 }, brass, METAL),
+		piece("KneeL", "LeftLowerLeg", { 0.12, 0.56, 0.56 }, { 0, 0.42, -0.54 }, brass, with(METAL, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		piece("KneeR", "RightLowerLeg", { 0.12, 0.56, 0.56 }, { 0, 0.42, -0.54 }, brass, with(METAL, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		piece("GreaveL", "LeftLowerLeg", { 1.08, 0.7, 1.08 }, { 0, -0.2, 0 }, vellumShade, METAL),
+		piece("GreaveR", "RightLowerLeg", { 1.08, 0.7, 1.08 }, { 0, -0.2, 0 }, vellumShade, METAL),
+		piece("SabatonL", "LeftFoot", { 1.08, 0.2, 1.22 }, { 0, 0.0, -0.08 }, lapis, METAL),
+		piece("SabatonR", "RightFoot", { 1.08, 0.2, 1.22 }, { 0, 0.0, -0.08 }, lapis, METAL),
+	}, "rbxassetid://107908669186805"))
+end
+
+-- 33. MIRA (Common Striker - Comet-Step Runner, A Star's Arrival) --------------------------------
+-- docs/hero-roster-expansion-concept.md: a Solmere star-dancer on a Slim body. A midnight-indigo
+-- hooded tunic with star-pink trim (the hood down), a silver waist sash knotted at her hip with
+-- two tails, a short split tunic skirt over dark leggings, star-pink trimmed shoulder caps,
+-- wrapped fingerless gloves, a small silver star at the collar and light boots. Hair: a sleek
+-- lavender-black bob (tools/make_mira_hair_ugc.py, textured). Face: our own sharp violet-eyed decal
+-- with a star mark. The daggers are the DAGGERS weapon, not costume.
+do
+	local skin, hair, indigo, indigoDark, pink = { 186, 128, 92 }, { 52, 38, 76 }, { 40, 36, 86 }, { 26, 24, 58 }, { 255, 138, 212 }
+	local silver, wrap, legging, boot = { 210, 214, 226 }, { 70, 64, 100 }, { 30, 28, 44 }, { 50, 44, 70 }
+	local FABRIC = { Material = "Fabric" }
+	table.insert(COSTUMES, costume("hero_mira", "Slim", {
+		Skin = skin, UpperTorso = indigo, LowerTorso = indigo, UpperArm = indigo, LowerArm = skin, Hand = wrap,
+		UpperLeg = legging, LowerLeg = legging, Foot = boot,
+	}, {
+		-- Hair mesh: centred on the export's bounding box and turned 180 degrees to undo the
+		-- importer's rotation; textured, so the colour comes from the texture. Fit pass: scaled to
+		-- 92% about the head and lowered a little so it hugs the head.
+		piece("HairMesh", "Head", { 1.621, 1.482, 1.556 }, { 0.002438, 0.168, 0.07386 }, hair, with(LOOSE, {
+			Rotation = { 0, 180, 0 },
+			Mesh = { MeshId = "rbxassetid://128954837394481", TextureId = "rbxassetid://118141528963524", Scale = { 0.0092, 0.0092, 0.0092 } },
+		})),
+		-- Hood rolled down behind the neck, star-pink trim; the tunic's V-neck and a silver star
+		piece("HoodRoll", "UpperTorso", { 1.34, 0.38, 0.46 }, { 0, 0.86, 0.44 }, indigo, with(LOOSE, FABRIC, { Rotation = { -15, 0, 0 } })),
+		piece("HoodTrim", "UpperTorso", { 1.36, 0.06, 0.48 }, { 0, -0.19, 0 }, pink, with(LOOSE, FABRIC, { RelativeTo = "HoodRoll" })),
+		piece("VNeck", "UpperTorso", { 0.36, 0.36, 0.04 }, { 0, 0.64, -0.51 }, skin, { Rotation = { 0, 0, 45 } }),
+		piece("TrimL", "UpperTorso", { 0.06, 0.6, 0.05 }, { -0.16, 0.5, -0.52 }, pink, { Rotation = { 0, 0, -18 } }),
+		piece("TrimR", "UpperTorso", { 0.06, 0.6, 0.05 }, { 0.16, 0.5, -0.52 }, pink, { Rotation = { 0, 0, 18 } }),
+		piece("CollarStar", "UpperTorso", { 0.16, 0.16, 0.05 }, { 0.42, 0.42, -0.53 }, silver, with(METAL, { Rotation = { 0, 0, 45 } })),
+		piece("Corset", "UpperTorso", { 2.04, 0.36, 1.04 }, { 0, -0.62, 0 }, indigoDark),
+		-- Silver sash knotted at her left hip with two tails
+		piece("Sash", "LowerTorso", { 2.08, 0.22, 1.08 }, { 0, 0.06, 0 }, silver, FABRIC),
+		piece("SashKnot", "LowerTorso", { 0.22, 0.22, 0.2 }, { -0.7, 0.06, -0.54 }, silver, FABRIC),
+		piece("SashTailA", "LowerTorso", { 0.16, 0.8, 0.05 }, { -0.74, -0.36, -0.6 }, silver, with(LOOSE, FABRIC, { Rotation = { 0, 0, 8 } })),
+		piece("SashTailB", "LowerTorso", { 0.14, 0.64, 0.05 }, { -0.58, -0.3, -0.6 }, silver, with(LOOSE, FABRIC, { Rotation = { 0, 0, -10 } })),
+		-- Short split tunic skirt with a star-pink hem
+		piece("SkirtFrontL", "LowerTorso", { 0.84, 0.8, 0.08 }, { -0.5, -0.4, -0.56 }, indigo, with(LOOSE, FABRIC, { Rotation = { 6, 0, -8 } })),
+		piece("SkirtFrontR", "LowerTorso", { 0.84, 0.8, 0.08 }, { 0.5, -0.4, -0.56 }, indigo, with(LOOSE, FABRIC, { Rotation = { 6, 0, 8 } })),
+		piece("SkirtBack", "LowerTorso", { 2.08, 0.8, 0.08 }, { 0, -0.4, 0.58 }, indigo, with(LOOSE, FABRIC, { Rotation = { -8, 0, 0 } })),
+		piece("SkirtSideL", "LowerTorso", { 0.08, 0.8, 1.12 }, { -1.06, -0.4, 0 }, indigo, with(LOOSE, FABRIC, { Rotation = { 0, 0, -8 } })),
+		piece("SkirtSideR", "LowerTorso", { 0.08, 0.8, 1.12 }, { 1.06, -0.4, 0 }, indigo, with(LOOSE, FABRIC, { Rotation = { 0, 0, 8 } })),
+		piece("HemFL", "LowerTorso", { 0.86, 0.07, 0.1 }, { 0, -0.38, 0 }, pink, with(LOOSE, FABRIC, { RelativeTo = "SkirtFrontL" })),
+		piece("HemFR", "LowerTorso", { 0.86, 0.07, 0.1 }, { 0, -0.38, 0 }, pink, with(LOOSE, FABRIC, { RelativeTo = "SkirtFrontR" })),
+		piece("HemBack", "LowerTorso", { 2.1, 0.07, 0.1 }, { 0, -0.38, 0 }, pink, with(LOOSE, FABRIC, { RelativeTo = "SkirtBack" })),
+		-- Shoulder caps, wrapped forearms and fingerless gloves
+		piece("ShoulderL", "LeftUpperArm", { 1.08, 0.2, 1.08 }, { 0, 0.46, 0 }, indigoDark, FABRIC),
+		piece("ShoulderR", "RightUpperArm", { 1.08, 0.2, 1.08 }, { 0, 0.46, 0 }, indigoDark, FABRIC),
+		piece("ShoulderTrimL", "LeftUpperArm", { 1.1, 0.05, 1.1 }, { 0, 0.35, 0 }, pink, FABRIC),
+		piece("ShoulderTrimR", "RightUpperArm", { 1.1, 0.05, 1.1 }, { 0, 0.35, 0 }, pink, FABRIC),
+		piece("WrapL", "LeftLowerArm", { 1.06, 0.6, 1.06 }, { 0, -0.2, 0 }, wrap, FABRIC),
+		piece("WrapR", "RightLowerArm", { 1.06, 0.6, 1.06 }, { 0, -0.2, 0 }, wrap, FABRIC),
+		piece("WrapBandL", "LeftLowerArm", { 1.08, 0.05, 1.08 }, { 0, -0.1, 0 }, silver, { Rotation = { 0, 0, 10 } }),
+		piece("WrapBandR", "RightLowerArm", { 1.08, 0.05, 1.08 }, { 0, -0.1, 0 }, silver, { Rotation = { 0, 0, -10 } }),
+		-- Light boots with a pink band
+		piece("BootL", "LeftLowerLeg", { 1.06, 0.56, 1.06 }, { 0, -0.32, 0 }, boot),
+		piece("BootR", "RightLowerLeg", { 1.06, 0.56, 1.06 }, { 0, -0.32, 0 }, boot),
+		piece("BootBandL", "LeftLowerLeg", { 1.08, 0.05, 1.08 }, { 0, -0.06, 0 }, pink),
+		piece("BootBandR", "RightLowerLeg", { 1.08, 0.05, 1.08 }, { 0, -0.06, 0 }, pink),
+		piece("BootSoleL", "LeftFoot", { 1.04, 0.07, 1.22 }, { 0, -0.13, -0.08 }, indigoDark),
+		piece("BootSoleR", "RightFoot", { 1.04, 0.07, 1.22 }, { 0, -0.13, -0.08 }, indigoDark),
+	}, "rbxassetid://87048254153529"))
+end
+
+-- 34. WREN (Common Scholar - Chart-Scribe Apprentice, A Star's Arrival) --------------------------
+-- docs/hero-roster-expansion-concept.md: an apprentice star-scribe on a Standard body, his mantle
+-- a size too big. An oversized indigo scholar mantle (a wide collar cape over the shoulders and a
+-- long back panel), vellum cuffs, a cream shirt with a loose star-gold tie, a belt with a brass
+-- inkwell pouch and a rolled star chart, a quill behind the belt, dark trousers and scuffed
+-- shoes. Hair: tousled sandy-blond (tools/make_wren_hair_ugc.py, textured). Face: our own wide
+-- amber-eyed decal. The staff is the STAFF weapon, not costume.
+do
+	local skin, hair, indigo, indigoDark, vellum = { 248, 218, 188 }, { 204, 168, 106 }, { 50, 60, 120 }, { 34, 40, 88 }, { 236, 226, 200 }
+	local shirt, gold, leather, brass, ink = { 242, 236, 220 }, { 245, 206, 98 }, { 104, 72, 46 }, { 200, 160, 80 }, { 30, 34, 60 }
+	local chart, trousers, shoe = { 222, 206, 160 }, { 60, 56, 70 }, { 78, 54, 38 }
+	local FABRIC = { Material = "Fabric" }
+	table.insert(COSTUMES, costume("hero_wren", "Standard", {
+		Skin = skin, UpperTorso = shirt, LowerTorso = trousers, UpperArm = indigo, LowerArm = indigo, Hand = skin,
+		UpperLeg = trousers, LowerLeg = trousers, Foot = shoe,
+	}, {
+		-- Hair mesh: centred on the export's bounding box and turned 180 degrees to undo the
+		-- importer's rotation; textured, so the colour comes from the texture. Fit pass: scaled to
+		-- 92% about the head and lowered a little so it hugs the head.
+		piece("HairMesh", "Head", { 1.633, 1.389, 1.632 }, { -4.6e-05, 0.3285, 0.06663 }, hair, with(LOOSE, {
+			Rotation = { 0, 180, 0 },
+			Mesh = { MeshId = "rbxassetid://83692974015794", TextureId = "rbxassetid://129529877276655", Scale = { 0.0092, 0.0092, 0.0092 } },
+		})),
+		-- Oversized mantle: a wide cape collar over the shoulders, the long back, star-gold trim
+		piece("MantleCollar", "UpperTorso", { 2.5, 0.5, 1.36 }, { 0, 0.62, 0.04 }, indigo, with(LOOSE, FABRIC)),
+		piece("MantleTrim", "UpperTorso", { 2.52, 0.06, 1.38 }, { 0, -0.24, 0 }, gold, with(LOOSE, FABRIC, { RelativeTo = "MantleCollar" })),
+		piece("MantleBack", "UpperTorso", { 2.3, 3.2, 0.1 }, { 0, -0.9, 0.62 }, indigo, with(LOOSE, FABRIC, { Rotation = { -5, 0, 0 } })),
+		piece("MantleBackHem", "UpperTorso", { 2.32, 0.08, 0.12 }, { 0, -1.6, 0 }, gold, with(LOOSE, FABRIC, { RelativeTo = "MantleBack" })),
+		piece("MantleFrontL", "UpperTorso", { 0.5, 1.4, 0.1 }, { -0.78, -0.12, -0.58 }, indigo, with(LOOSE, FABRIC)),
+		piece("MantleFrontR", "UpperTorso", { 0.5, 1.4, 0.1 }, { 0.78, -0.12, -0.58 }, indigo, with(LOOSE, FABRIC)),
+		piece("MantleClasp", "UpperTorso", { 0.06, 0.2, 0.2 }, { 0, 0.46, -0.62 }, brass, with(METAL, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		-- Loose star-gold tie on the shirt
+		piece("TieKnot", "UpperTorso", { 0.18, 0.14, 0.06 }, { 0, 0.62, -0.54 }, gold, FABRIC),
+		piece("TieTail", "UpperTorso", { 0.16, 0.56, 0.04 }, { 0.04, 0.3, -0.53 }, gold, with(FABRIC, { Rotation = { 0, 0, 8 } })),
+		-- Belt, inkwell pouch with a brass cap, a rolled star chart and a quill
+		piece("Belt", "LowerTorso", { 2.08, 0.22, 1.08 }, { 0, 0.04, 0 }, leather),
+		piece("BeltBuckle", "LowerTorso", { 0.24, 0.2, 0.06 }, { 0, 0.04, -0.56 }, brass, METAL),
+		piece("InkPouch", "LowerTorso", { 0.36, 0.36, 0.26 }, { 0.66, -0.12, -0.6 }, leather, LOOSE),
+		piece("Inkwell", "LowerTorso", { 0.16, 0.18, 0.16 }, { 0.66, 0.1, -0.62 }, ink, with(LOOSE, { Material = "Glass", Shape = "Cylinder", Rotation = { 0, 0, 90 } })),
+		piece("InkwellCap", "LowerTorso", { 0.06, 0.18, 0.18 }, { 0.66, 0.21, -0.62 }, brass, with(LOOSE, METAL, { Shape = "Cylinder", Rotation = { 0, 0, 90 } })),
+		piece("Quill", "LowerTorso", { 0.06, 0.6, 0.12 }, { 0.84, 0.18, -0.56 }, vellum, with(LOOSE, WEDGE, { Rotation = { 0, 0, -15 } })),
+		piece("ChartRoll", "LowerTorso", { 0.9, 0.2, 0.2 }, { -0.5, -0.1, 0.62 }, chart, with(LOOSE, { Shape = "Cylinder", Rotation = { 0, 0, 20 } })),
+		piece("ChartTie", "LowerTorso", { 0.06, 0.22, 0.22 }, { 0, 0, 0 }, indigoDark, with(LOOSE, { Shape = "Cylinder", RelativeTo = "ChartRoll" })),
+		piece("ShirtTail", "LowerTorso", { 2.04, 0.5, 1.04 }, { 0, -0.3, 0 }, shirt, with(LOOSE, FABRIC)),
+		-- Vellum cuffs, a size too wide
+		piece("CuffL", "LeftLowerArm", { 1.2, 0.36, 1.2 }, { 0, -0.3, 0 }, vellum, with(LOOSE, FABRIC)),
+		piece("CuffR", "RightLowerArm", { 1.2, 0.36, 1.2 }, { 0, -0.3, 0 }, vellum, with(LOOSE, FABRIC)),
+		piece("CuffTrimL", "LeftLowerArm", { 1.22, 0.05, 1.22 }, { 0, -0.12, 0 }, gold, with(LOOSE, FABRIC)),
+		piece("CuffTrimR", "RightLowerArm", { 1.22, 0.05, 1.22 }, { 0, -0.12, 0 }, gold, with(LOOSE, FABRIC)),
+		-- Trouser cuffs and scuffed shoes
+		piece("TrouserCuffL", "LeftLowerLeg", { 1.08, 0.14, 1.08 }, { 0, -0.48, 0 }, indigoDark, FABRIC),
+		piece("TrouserCuffR", "RightLowerLeg", { 1.08, 0.14, 1.08 }, { 0, -0.48, 0 }, indigoDark, FABRIC),
+		piece("ShoeSoleL", "LeftFoot", { 1.06, 0.07, 1.22 }, { 0, -0.13, -0.08 }, leather),
+		piece("ShoeSoleR", "RightFoot", { 1.06, 0.07, 1.22 }, { 0, -0.13, -0.08 }, leather),
+	}, "rbxassetid://120309160875310"))
+end
+
+-- 35. DRAXEN (Uncommon Berserker - Meteorite Breaker, A Star's Arrival) --------------------------
+-- docs/hero-roster-expansion-concept.md: a star-forge smith on a Heavy body, sleeves torn off. A
+-- soot-black leather apron over a burnt-umber tunic, a crater-scarred dark-violet shoulder guard
+-- on his left with glowing meteorite cracks, brass-studded vambraces, a heavy belt with a hammer
+-- loop and a glowing star-iron shard, wrapped trousers and steel-capped boots. Hair: spiky dark
+-- auburn (tools/make_draxen_hair_ugc.py, textured). Face: our own fierce amber-eyed decal with a
+-- scar. The greataxe is the AXE weapon, not costume.
+do
+	local skin, hair, umber, apron, apronEdge = { 198, 146, 108 }, { 104, 38, 24 }, { 120, 60, 32 }, { 34, 30, 30 }, { 58, 50, 48 }
+	local violet, violetDark, ember, brass, leather = { 92, 60, 130 }, { 58, 36, 84 }, { 255, 122, 56 }, { 200, 156, 74 }, { 82, 54, 36 }
+	local trousers, boot, steel = { 64, 50, 44 }, { 44, 34, 30 }, { 140, 144, 150 }
+	local FABRIC = { Material = "Fabric" }
+	table.insert(COSTUMES, costume("hero_draxen", "Heavy", {
+		Skin = skin, UpperTorso = umber, LowerTorso = umber, UpperArm = skin, LowerArm = skin, Hand = leather,
+		UpperLeg = trousers, LowerLeg = trousers, Foot = boot,
+	}, {
+		-- Hair mesh: centred on the export's bounding box and turned 180 degrees to undo the
+		-- importer's rotation; textured, so the colour comes from the texture. Fit pass: scaled to
+		-- 92% about the head and lowered a little so it hugs the head.
+		piece("HairMesh", "Head", { 1.881, 1.147, 1.741 }, { -0.006992, 0.3914, 0.1261 }, hair, with(LOOSE, {
+			Rotation = { 0, 180, 0 },
+			Mesh = { MeshId = "rbxassetid://112922140304852", TextureId = "rbxassetid://139161657370406", Scale = { 0.0092, 0.0092, 0.0092 } },
+		})),
+		-- Soot apron (bib, neck strap, long skirt) over the umber tunic
+		piece("ApronBib", "UpperTorso", { 1.4, 1.2, 0.08 }, { 0, -0.2, -0.54 }, apron),
+		piece("ApronEdge", "UpperTorso", { 1.42, 0.06, 0.09 }, { 0, 0.4, -0.54 }, apronEdge),
+		piece("ApronStrapL", "UpperTorso", { 0.12, 0.5, 1.06 }, { -0.5, 0.56, 0 }, apron, { Rotation = { 0, 0, -10 } }),
+		piece("ApronStrapR", "UpperTorso", { 0.12, 0.5, 1.06 }, { 0.5, 0.56, 0 }, apron, { Rotation = { 0, 0, 10 } }),
+		piece("ApronSkirt", "LowerTorso", { 1.5, 2.0, 0.08 }, { 0, -1.0, -0.56 }, apron, with(LOOSE, { Rotation = { 4, 0, 0 } })),
+		piece("ApronPocket", "LowerTorso", { 0.6, 0.4, 0.06 }, { 0, -0.5, -0.04 }, apronEdge, with(LOOSE, { RelativeTo = "ApronSkirt" })),
+		piece("TunicCollar", "UpperTorso", { 1.3, 0.2, 1.04 }, { 0, 0.72, 0 }, umber, FABRIC),
+		piece("TunicSkirt", "LowerTorso", { 2.06, 0.7, 1.06 }, { 0, -0.36, 0 }, umber, with(LOOSE, FABRIC)),
+		-- Crater-scarred dark-violet shoulder guard (left), meteorite cracks glowing
+		piece("GuardL", "LeftUpperArm", { 1.34, 0.6, 1.34 }, { -0.08, 0.34, 0 }, violet, with(METAL, LOOSE, { Rotation = { 0, 0, 12 } })),
+		piece("GuardRimL", "LeftUpperArm", { 1.38, 0.08, 1.38 }, { -0.1, 0.04, 0 }, violetDark, with(METAL, { Rotation = { 0, 0, 12 } })),
+		piece("CrackA", "LeftUpperArm", { 0.04, 0.4, 0.06 }, { -0.74, 0.4, -0.2 }, ember, with(NEON, { Rotation = { 30, 0, 0 } })),
+		piece("CrackB", "LeftUpperArm", { 0.04, 0.3, 0.06 }, { -0.74, 0.36, 0.22 }, ember, with(NEON, { Rotation = { -40, 0, 0 } })),
+		piece("Crater", "LeftUpperArm", { 0.06, 0.24, 0.24 }, { -0.72, 0.5, 0.02 }, violetDark, with(METAL, { Shape = "Cylinder" })),
+		piece("StrapR", "RightUpperArm", { 1.06, 0.1, 1.06 }, { 0, 0.3, 0 }, leather),
+		-- Belt, hammer loop and a glowing star-iron shard
+		piece("Belt", "LowerTorso", { 2.1, 0.26, 1.12 }, { 0, 0.04, 0 }, leather),
+		piece("BeltBuckle", "LowerTorso", { 0.4, 0.3, 0.06 }, { 0, 0.04, -0.6 }, brass, METAL),
+		piece("HammerLoop", "LowerTorso", { 0.06, 0.3, 0.3 }, { 0.9, -0.1, -0.4 }, steel, with(LOOSE, METAL, { Shape = "Cylinder" })),
+		piece("ShardPouch", "LowerTorso", { 0.34, 0.34, 0.24 }, { -0.82, -0.1, -0.5 }, leather, LOOSE),
+		piece("StarShard", "LowerTorso", { 0.14, 0.24, 0.14 }, { 0, 0.22, 0 }, ember, with(LOOSE, NEON, { RelativeTo = "ShardPouch", Rotation = { 0, 45, 15 } })),
+		-- Brass-studded vambraces
+		piece("VambraceL", "LeftLowerArm", { 1.1, 0.64, 1.1 }, { 0, -0.12, 0 }, leather),
+		piece("VambraceR", "RightLowerArm", { 1.1, 0.64, 1.1 }, { 0, -0.12, 0 }, leather),
+		piece("StudsL", "LeftLowerArm", { 1.14, 0.06, 1.14 }, { 0, 0.04, 0 }, brass, METAL),
+		piece("StudsR", "RightLowerArm", { 1.14, 0.06, 1.14 }, { 0, 0.04, 0 }, brass, METAL),
+		piece("StudsLowL", "LeftLowerArm", { 1.14, 0.06, 1.14 }, { 0, -0.3, 0 }, brass, METAL),
+		piece("StudsLowR", "RightLowerArm", { 1.14, 0.06, 1.14 }, { 0, -0.3, 0 }, brass, METAL),
+		-- Wrapped trousers and steel-capped boots
+		piece("LegWrapL", "LeftLowerLeg", { 1.08, 0.06, 1.08 }, { 0, 0.2, 0 }, apronEdge, { Rotation = { 0, 0, 7 } }),
+		piece("LegWrapR", "RightLowerLeg", { 1.08, 0.06, 1.08 }, { 0, 0.2, 0 }, apronEdge, { Rotation = { 0, 0, -7 } }),
+		piece("BootL", "LeftLowerLeg", { 1.1, 0.5, 1.1 }, { 0, -0.36, 0 }, boot),
+		piece("BootR", "RightLowerLeg", { 1.1, 0.5, 1.1 }, { 0, -0.36, 0 }, boot),
+		piece("ToeCapL", "LeftFoot", { 1.08, 0.2, 0.42 }, { 0, -0.04, -0.46 }, steel, METAL),
+		piece("ToeCapR", "RightFoot", { 1.08, 0.2, 0.42 }, { 0, -0.04, -0.46 }, steel, METAL),
+		piece("BootSoleL", "LeftFoot", { 1.1, 0.08, 1.26 }, { 0, -0.12, -0.08 }, apron),
+		piece("BootSoleR", "RightFoot", { 1.1, 0.08, 1.26 }, { 0, -0.12, -0.08 }, apron),
+	}, "rbxassetid://82304167068966"))
+end
+
+-- 36. LYRA (Rare Marksman - Dusk-String Huntress, A Star's Arrival) ------------------------------
+-- docs/hero-roster-expansion-concept.md: a dusk archer on a Slim body. A deep twilight-plum coat,
+-- fitted and cinched, flaring from the belt to mid-thigh with silver crescent trim, a feathered
+-- capelet over the shoulders, midnight-blue trousers, a silver crescent at the throat, an arm
+-- guard on her bow arm and tall boots. Hair: long moon-silver, tied half-up with a silver crescent
+-- clip at the knot (tools/make_lyra_hair_ugc.py, textured). Face: our own cool violet-eyed decal.
+-- The bow is the BOW weapon, not costume.
+do
+	local skin, hair, plum, plumDark, silver = { 238, 214, 200 }, { 204, 210, 232 }, { 84, 46, 96 }, { 54, 28, 64 }, { 214, 220, 236 }
+	local feather, featherDark, midnight, boot, leather = { 120, 96, 150 }, { 70, 54, 96 }, { 30, 36, 72 }, { 40, 30, 50 }, { 72, 50, 60 }
+	local FABRIC = { Material = "Fabric" }
+	table.insert(COSTUMES, costume("hero_lyra", "Slim", {
+		Skin = skin, UpperTorso = plum, LowerTorso = plum, UpperArm = plum, LowerArm = plum, Hand = leather,
+		UpperLeg = midnight, LowerLeg = boot, Foot = boot,
+	}, {
+		-- Hair mesh: centred on the export's bounding box and turned 180 degrees to undo the
+		-- importer's rotation; textured, so the colour comes from the texture. Fit pass: scaled to
+		-- 92% about the head and lowered a little so it hugs the head.
+		piece("HairMesh", "Head", { 1.579, 2.857, 1.593 }, { 0.000414, -0.5593, 0.07933 }, hair, with(LOOSE, {
+			Rotation = { 0, 180, 0 },
+			Mesh = { MeshId = "rbxassetid://123235439893306", TextureId = "rbxassetid://125237995606042", Scale = { 0.0092, 0.0092, 0.0092 } },
+		})),
+		piece("CrescentClip", "Head", { 0.06, 0.22, 0.3 }, { 0, 0.518, 0.74 }, silver, with(LOOSE, METAL, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		-- Feathered capelet: layered feather plates over the shoulders and back
+		piece("CapeletBack", "UpperTorso", { 2.16, 0.9, 0.12 }, { 0, 0.42, 0.56 }, feather, with(LOOSE, FABRIC, { Rotation = { -6, 0, 0 } })),
+		piece("FeatherRowA", "UpperTorso", { 2.18, 0.2, 0.14 }, { 0, -0.36, 0.02 }, featherDark, with(LOOSE, WEDGE, { RelativeTo = "CapeletBack", Rotation = { 180, 0, 0 } })),
+		piece("CapeletFrontL", "UpperTorso", { 0.8, 0.66, 0.1 }, { -0.6, 0.46, -0.55 }, feather, with(LOOSE, FABRIC, { Rotation = { 0, 0, -8 } })),
+		piece("CapeletFrontR", "UpperTorso", { 0.8, 0.66, 0.1 }, { 0.6, 0.46, -0.55 }, feather, with(LOOSE, FABRIC, { Rotation = { 0, 0, 8 } })),
+		piece("FeatherShoulderL", "LeftUpperArm", { 1.12, 0.3, 1.12 }, { 0, 0.42, 0 }, featherDark, FABRIC),
+		piece("FeatherShoulderR", "RightUpperArm", { 1.12, 0.3, 1.12 }, { 0, 0.42, 0 }, featherDark, FABRIC),
+		piece("ThroatCrescent", "UpperTorso", { 0.06, 0.24, 0.24 }, { 0, 0.62, -0.6 }, silver, with(METAL, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		-- Fitted coat: a silver-trimmed placket and a cinched waist
+		piece("CoatPlacket", "UpperTorso", { 0.08, 1.2, 0.05 }, { 0.12, -0.2, -0.52 }, silver),
+		piece("Corset", "UpperTorso", { 2.04, 0.42, 1.04 }, { 0, -0.6, 0 }, plumDark),
+		piece("Belt", "LowerTorso", { 2.08, 0.2, 1.08 }, { 0, 0.06, 0 }, leather),
+		piece("BeltCrescent", "LowerTorso", { 0.05, 0.2, 0.2 }, { 0, 0.06, -0.57 }, silver, with(METAL, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		-- The coat's skirt flaring to mid-thigh, split at the front, silver crescent trim
+		piece("CoatSkirtL", "LowerTorso", { 0.8, 1.3, 0.08 }, { -0.56, -0.65, -0.56 }, plum, with(LOOSE, FABRIC, { Rotation = { 6, 0, -10 } })),
+		piece("CoatSkirtR", "LowerTorso", { 0.8, 1.3, 0.08 }, { 0.56, -0.65, -0.56 }, plum, with(LOOSE, FABRIC, { Rotation = { 6, 0, 10 } })),
+		piece("CoatSkirtBack", "LowerTorso", { 2.1, 1.4, 0.08 }, { 0, -0.7, 0.58 }, plum, with(LOOSE, FABRIC, { Rotation = { -8, 0, 0 } })),
+		piece("CoatSkirtSideL", "LowerTorso", { 0.08, 1.3, 1.12 }, { -1.06, -0.65, 0 }, plum, with(LOOSE, FABRIC, { Rotation = { 0, 0, -8 } })),
+		piece("CoatSkirtSideR", "LowerTorso", { 0.08, 1.3, 1.12 }, { 1.06, -0.65, 0 }, plum, with(LOOSE, FABRIC, { Rotation = { 0, 0, 8 } })),
+		piece("TrimL", "LowerTorso", { 0.82, 0.07, 0.1 }, { 0, -0.62, 0 }, silver, with(LOOSE, FABRIC, { RelativeTo = "CoatSkirtL" })),
+		piece("TrimR", "LowerTorso", { 0.82, 0.07, 0.1 }, { 0, -0.62, 0 }, silver, with(LOOSE, FABRIC, { RelativeTo = "CoatSkirtR" })),
+		piece("TrimBack", "LowerTorso", { 2.12, 0.07, 0.1 }, { 0, -0.67, 0 }, silver, with(LOOSE, FABRIC, { RelativeTo = "CoatSkirtBack" })),
+		-- Silver-trimmed cuffs, an arm guard on her bow arm (left), tall boots
+		piece("CuffL", "LeftLowerArm", { 1.1, 0.2, 1.1 }, { 0, -0.3, 0 }, plumDark, FABRIC),
+		piece("CuffR", "RightLowerArm", { 1.1, 0.2, 1.1 }, { 0, -0.3, 0 }, plumDark, FABRIC),
+		piece("CuffTrimR", "RightLowerArm", { 1.12, 0.05, 1.12 }, { 0, -0.2, 0 }, silver, FABRIC),
+		piece("ArmGuardL", "LeftLowerArm", { 1.12, 0.6, 1.12 }, { 0, -0.02, 0 }, leather),
+		piece("ArmGuardTrimL", "LeftLowerArm", { 1.14, 0.05, 1.14 }, { 0, 0.26, 0 }, silver, METAL),
+		piece("BootTopL", "LeftUpperLeg", { 1.08, 0.2, 1.08 }, { 0, -0.48, 0 }, boot),
+		piece("BootTopR", "RightUpperLeg", { 1.08, 0.2, 1.08 }, { 0, -0.48, 0 }, boot),
+		piece("BootTrimL", "LeftUpperLeg", { 1.1, 0.05, 1.1 }, { 0, -0.38, 0 }, silver),
+		piece("BootTrimR", "RightUpperLeg", { 1.1, 0.05, 1.1 }, { 0, -0.38, 0 }, silver),
+		piece("BootSoleL", "LeftFoot", { 1.04, 0.07, 1.22 }, { 0, -0.13, -0.08 }, plumDark),
+		piece("BootSoleR", "RightFoot", { 1.04, 0.07, 1.22 }, { 0, -0.13, -0.08 }, plumDark),
+	}, "rbxassetid://122111639011573"))
+end
+
+-- 37. CELESTE (Superior Healer - Vespers Cantor, A Star's Arrival) -------------------------------
+-- docs/hero-roster-expansion-concept.md: a choir oracle on a Slim body. Pearl-white vestments
+-- with a pale-celadon overdress, gold astrolabe trim (a ringed gold disc at the chest and a gold
+-- hem band), a sheer celestial stole over the shoulders with tails to the knee, wide bell sleeves
+-- with gold rims, a long skirt to the ankle and soft slippers. Hair: long, straight
+-- champagne-blond under a slim gold circlet with a pale-blue gem (tools/make_celeste_hair_ugc.py,
+-- textured). Face: our own serene sky-blue-eyed decal. The tome is the TOME weapon, not costume.
+do
+	local skin, hair, pearl, pearlShade, celadon = { 250, 228, 210 }, { 224, 196, 148 }, { 246, 242, 234 }, { 220, 214, 204 }, { 186, 214, 194 }
+	local gold, gem, stole, slipper = { 226, 188, 96 }, { 156, 214, 255 }, { 200, 226, 255 }, { 226, 210, 180 }
+	local FABRIC = { Material = "Fabric" }
+	local SHEER = { Material = "Glass" }
+	table.insert(COSTUMES, costume("hero_celeste", "Slim", {
+		Skin = skin, UpperTorso = pearl, LowerTorso = pearl, UpperArm = pearl, LowerArm = pearl, Hand = skin,
+		UpperLeg = pearl, LowerLeg = pearl, Foot = slipper,
+	}, {
+		-- Hair mesh: centred on the export's bounding box and turned 180 degrees to undo the
+		-- importer's rotation; textured, so the colour comes from the texture. Fit pass: scaled to
+		-- 92% about the head and lowered a little so it hugs the head.
+		piece("HairMesh", "Head", { 1.594, 2.903, 1.569 }, { 0, -0.5562, 0.07993 }, hair, with(LOOSE, {
+			Rotation = { 0, 180, 0 },
+			Mesh = { MeshId = "rbxassetid://86649098134688", TextureId = "rbxassetid://132805906456936", Scale = { 0.0092, 0.0092, 0.0092 } },
+		})),
+		-- Slim gold circlet over the brow with a pale-blue gem (three segments round the head)
+		piece("CircletFront", "Head", { 0.86, 0.06, 0.06 }, { 0, 0.36, -0.73 }, gold, with(LOOSE, METAL)),
+		piece("CircletL", "Head", { 0.06, 0.06, 0.9 }, { -0.74, 0.36, -0.24 }, gold, with(LOOSE, METAL, { Rotation = { 0, -14, 0 } })),
+		piece("CircletR", "Head", { 0.06, 0.06, 0.9 }, { 0.74, 0.36, -0.24 }, gold, with(LOOSE, METAL, { Rotation = { 0, 14, 0 } })),
+		piece("CircletGem", "Head", { 0.12, 0.16, 0.06 }, { 0, 0.36, -0.77 }, gem, with(LOOSE, NEON, { Rotation = { 0, 0, 45 } })),
+		-- Celadon overdress with the gold astrolabe at the chest
+		piece("Overdress", "UpperTorso", { 1.3, 1.5, 0.08 }, { 0, -0.04, -0.54 }, celadon, FABRIC),
+		piece("AstrolabeRing", "UpperTorso", { 0.05, 0.4, 0.4 }, { 0, 0.26, -0.6 }, gold, with(METAL, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		piece("AstrolabeCore", "UpperTorso", { 0.06, 0.22, 0.22 }, { 0, 0.26, -0.62 }, gem, with(NEON, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		piece("AstrolabeBar", "UpperTorso", { 0.5, 0.04, 0.04 }, { 0, 0.26, -0.64 }, gold, with(METAL, { Rotation = { 0, 0, 30 } })),
+		piece("Corset", "UpperTorso", { 2.04, 0.4, 1.04 }, { 0, -0.6, 0 }, celadon),
+		piece("WaistBand", "UpperTorso", { 2.06, 0.06, 1.06 }, { 0, -0.44, 0 }, gold, METAL),
+		-- Sheer celestial stole over the shoulders, its tails down the front
+		piece("StoleBack", "UpperTorso", { 2.1, 0.5, 0.08 }, { 0, 0.6, 0.56 }, stole, with(LOOSE, SHEER)),
+		piece("StoleTailL", "UpperTorso", { 0.3, 2.6, 0.05 }, { -0.5, -0.5, -0.62 }, stole, with(LOOSE, SHEER)),
+		piece("StoleTailR", "UpperTorso", { 0.3, 2.6, 0.05 }, { 0.5, -0.5, -0.62 }, stole, with(LOOSE, SHEER)),
+		piece("StoleStarL", "UpperTorso", { 0.12, 0.12, 0.04 }, { 0, -1.1, -0.03 }, gold, with(LOOSE, METAL, { RelativeTo = "StoleTailL", Rotation = { 0, 0, 45 } })),
+		piece("StoleStarR", "UpperTorso", { 0.12, 0.12, 0.04 }, { 0, -1.1, -0.03 }, gold, with(LOOSE, METAL, { RelativeTo = "StoleTailR", Rotation = { 0, 0, 45 } })),
+		-- Long pearl skirt to the ankle with a gold hem band
+		piece("Belt", "LowerTorso", { 2.06, 0.18, 1.06 }, { 0, 0.06, 0 }, gold, METAL),
+		piece("SkirtFront", "LowerTorso", { 1.9, 2.6, 0.08 }, { 0, -1.4, -0.56 }, pearl, with(LOOSE, FABRIC, { Rotation = { 5, 0, 0 } })),
+		piece("SkirtBack", "LowerTorso", { 2.1, 2.6, 0.08 }, { 0, -1.4, 0.6 }, pearl, with(LOOSE, FABRIC, { Rotation = { -6, 0, 0 } })),
+		piece("SkirtSideL", "LowerTorso", { 0.08, 2.6, 1.14 }, { -1.08, -1.4, 0 }, pearl, with(LOOSE, FABRIC, { Rotation = { 0, 0, -6 } })),
+		piece("SkirtSideR", "LowerTorso", { 0.08, 2.6, 1.14 }, { 1.08, -1.4, 0 }, pearl, with(LOOSE, FABRIC, { Rotation = { 0, 0, 6 } })),
+		piece("OverSkirt", "LowerTorso", { 1.2, 1.6, 0.06 }, { 0, -0.9, -0.62 }, celadon, with(LOOSE, FABRIC, { Rotation = { 5, 0, 0 } })),
+		piece("HemFront", "LowerTorso", { 1.92, 0.1, 0.1 }, { 0, -1.26, 0 }, gold, with(LOOSE, METAL, { RelativeTo = "SkirtFront" })),
+		piece("HemBack", "LowerTorso", { 2.12, 0.1, 0.1 }, { 0, -1.26, 0 }, gold, with(LOOSE, METAL, { RelativeTo = "SkirtBack" })),
+		piece("HemSideL", "LowerTorso", { 0.1, 0.1, 1.16 }, { 0, -1.26, 0 }, gold, with(LOOSE, METAL, { RelativeTo = "SkirtSideL" })),
+		piece("HemSideR", "LowerTorso", { 0.1, 0.1, 1.16 }, { 0, -1.26, 0 }, gold, with(LOOSE, METAL, { RelativeTo = "SkirtSideR" })),
+		-- Wide bell sleeves with gold rims; shoulder caps
+		piece("ShoulderL", "LeftUpperArm", { 1.08, 0.16, 1.08 }, { 0, 0.48, 0 }, pearlShade, FABRIC),
+		piece("ShoulderR", "RightUpperArm", { 1.08, 0.16, 1.08 }, { 0, 0.48, 0 }, pearlShade, FABRIC),
+		piece("BellL", "LeftLowerArm", { 1.3, 0.5, 1.3 }, { 0, -0.36, 0 }, pearl, with(LOOSE, FABRIC)),
+		piece("BellR", "RightLowerArm", { 1.3, 0.5, 1.3 }, { 0, -0.36, 0 }, pearl, with(LOOSE, FABRIC)),
+		piece("BellRimL", "LeftLowerArm", { 1.32, 0.05, 1.32 }, { 0, -0.6, 0 }, gold, with(LOOSE, METAL)),
+		piece("BellRimR", "RightLowerArm", { 1.32, 0.05, 1.32 }, { 0, -0.6, 0 }, gold, with(LOOSE, METAL)),
+		piece("SlipperToeL", "LeftFoot", { 1.04, 0.14, 0.4 }, { 0, -0.06, -0.46 }, gold, METAL),
+		piece("SlipperToeR", "RightFoot", { 1.04, 0.14, 0.4 }, { 0, -0.06, -0.46 }, gold, METAL),
+	}, "rbxassetid://115723484130001"))
 end
 
 HeroCostumes.List = table.freeze(COSTUMES)

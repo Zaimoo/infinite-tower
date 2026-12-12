@@ -2061,6 +2061,111 @@ local function playGildedFrenzy(ctx: Context)
 	shake(ctx, roarAt)
 end
 
+-- Roster expansion (docs/hero-roster-expansion-concept.md) --------------------------------
+
+-- Seeded points round `center` for strikes that should not all land on the same spot: the first
+-- on the centre, the rest spread out round it at up to `spread` studs.
+local function strikePoints(center: Vector3, count: number, spread: number, seed: number): { Vector3 }
+	local points = { center }
+	for i = 2, count do
+		local angle = seed * 2.4 + i * 2.39996 -- golden-angle spacing
+		local reach = spread * (0.55 + 0.45 * math.abs(math.sin(seed + i * 1.7)))
+		table.insert(points, center + Vector3.new(math.cos(angle) * reach, 0, math.sin(angle) * reach))
+	end
+	return points
+end
+
+-- THUNDERHEAD (Orin's Highland Tempest): a hammered-copper storm ring opens high over the aim
+-- point while the ground below darkens; then one thunderbolt per server damage tick cracks down
+-- out of the ring (a forked lightning beam, a bright lance core and a flash where it lands, with a
+-- shockwave and sparks), the first on the aim point and the rest rolling out across the zone. The
+-- last strike throws a shockwave over the skill radius and leaves the ground scorched.
+local function playThunderhead(ctx: Context)
+	local args, recipe, palette, pool = ctx.Args, ctx.Recipe, ctx.Palette, ctx.Pool
+	local cue = args.Cue
+	local aim: Vector3 = cue.Aim
+	local archetype = args.WeaponType and SkillVfxCatalog.WeaponArchetype[args.WeaponType]
+	local profile = ArchetypeCombatSkills.GetSkillProfile(args.HeroId, archetype)
+	local ticks, gap = HeroActionTiming.Ticks(profile.Skill)
+	local waves = VfxMath.WaveTimes(ctx.ArriveAt, ticks, gap)
+	local lastWave = waves[#waves]
+	local radius = recipe.Radius or 20
+	local height = recipe.RainHeight or 26
+	local impact = recipe.Impact or 3.2
+	local linger = recipe.Linger or 2
+	local cloud = aim + Vector3.new(0, height, 0)
+	local accent = palette.Accent or palette.Secondary
+
+	-- The storm ring: a copper glyph turning overhead, a dark disc under it and a shadow on the floor.
+	VfxPrimitives.Glyph(pool, function(): CFrame
+		return CFrame.new(cloud) * CFrame.Angles(math.pi / 2, 0, 0)
+	end, radius * 0.42, palette, ctx.StartAt, lastWave + 0.35)
+	VfxPrimitives.Disc(pool, { CFrame = CFrame.new(cloud + Vector3.new(0, 0.6, 0)) * VfxPrimitives.FLAT, Radius = radius * 0.5, Color = accent, StartAt = ctx.StartAt, EndAt = lastWave + 0.4, Grow = 0.2, Transparency = 0.45 })
+	VfxPrimitives.Ring(pool, { Center = cloud, From = radius * 0.1, To = radius * 0.5, Color = palette.Secondary, StartAt = ctx.StartAt, EndAt = ctx.ArriveAt, Width = 0.7 })
+	VfxPrimitives.Disc(pool, { CFrame = CFrame.new(aim + Vector3.new(0, 0.12, 0)) * VfxPrimitives.FLAT, Radius = radius * 0.7, Color = accent, StartAt = ctx.StartAt, EndAt = lastWave + 0.3, Grow = 0.4, Transparency = 0.7 })
+
+	local seed = (cue.NetId % 97) * 0.37
+	local points = strikePoints(aim, #waves, radius * 0.45, seed)
+	for k, waveAt in waves do
+		local ground = points[k] or aim
+		local top = cloud + (ground - aim) * 0.35
+		-- The bolt: two forked beams and a lance core shooting down out of the cloud.
+		VfxPrimitives.Beam(pool, top, ground, palette.Core, waveAt - 0.04, 0.28, seed + k)
+		VfxPrimitives.Beam(pool, top + Vector3.new(0.8, 0, -0.6), ground, palette.Primary, waveAt - 0.02, 0.32, seed + k * 3.1)
+		VfxPrimitives.Lance(pool, top, ground, 0.9, palette, waveAt - 0.05, 0.05, 0.06, 0.18)
+		-- Where it lands: the layered hit, a ring and a spray of copper sparks.
+		pop(pool, palette, ground + Vector3.new(0, 1.2, 0), impact, waveAt, 3)
+		VfxPrimitives.Ring(pool, { Center = ground, From = 0.5, To = radius * 0.45, Color = palette.Primary, StartAt = waveAt, EndAt = waveAt + 0.35, Width = 0.6 })
+		VfxPrimitives.Motes(pool, ground + Vector3.new(0, 0.8, 0), palette.Secondary, waveAt, 8, 0.55)
+		VfxPrimitives.Flare(pool, fixed(top), 5, palette.Core, waveAt - 0.04, 0.2)
+		if args.Sfx then
+			args.Sfx("LightningArc", ground, math.max(0, waveAt - args.Now), 0.86 + 0.08 * k, 0.9)
+		end
+		local callback = args.Shake
+		local magnitude = recipe.Shake
+		if callback and magnitude then
+			VfxPrimitives.At(pool, waveAt, function()
+				callback(magnitude * (if k == #waves then 1 else 0.6))
+			end)
+		end
+	end
+	-- The last strike rolls a shockwave over the whole zone and leaves the floor scorched.
+	shockwave(pool, palette, aim, radius, lastWave + 0.02, 3)
+	VfxPrimitives.Disc(pool, { CFrame = CFrame.new(aim + Vector3.new(0, 0.2, 0)) * VfxPrimitives.FLAT, Radius = radius * 0.6, Color = palette.Primary, StartAt = lastWave, EndAt = lastWave + linger, Grow = 0.5, Transparency = 0.6 })
+end
+
+-- STARFALL (Wren's Fallen Almanac): a brass star-chart opens and turns over the aim point while
+-- its figure draws itself on the floor below; a blazing star-shard falls out of the chart onto
+-- the centre (the AREA travel time), lands in a big layered flash and a shockwave over the skill
+-- radius, and leaves a field of starfire glowing on the ground.
+local function playStarfall(ctx: Context)
+	local args, recipe, palette, pool = ctx.Args, ctx.Recipe, ctx.Palette, ctx.Pool
+	local aim: Vector3 = args.Cue.Aim
+	local radius = recipe.Radius or 20
+	local height = recipe.RainHeight or 30
+	local impact = recipe.Impact or 4.5
+	local linger = recipe.Linger or 3
+	local at = ctx.ArriveAt
+	local chart = aim + Vector3.new(0, height, 0)
+	VfxPrimitives.Glyph(pool, function(): CFrame
+		return CFrame.new(chart) * CFrame.Angles(math.pi / 2, 0, 0)
+	end, radius * 0.35, palette, ctx.StartAt - 0.25, at + 0.2)
+	VfxPrimitives.Ring(pool, { Center = chart, From = radius * 0.2, To = radius * 0.38, Color = palette.Secondary, StartAt = ctx.StartAt - 0.2, EndAt = at, Width = 0.5 })
+	VfxPrimitives.Sigil(pool, aim, radius * 0.6, palette, ctx.StartAt - 0.2, at + 0.5)
+	-- The star-shard falls, slightly slanted, with a long trail.
+	local from = chart + Vector3.new(4, 0, 3)
+	fly(pool, projectile(recipe, palette, (recipe.Scale or 1) * 2.2), from, fixed(aim + Vector3.new(0, 0.5, 0)), ctx.StartAt, at, 0)
+	VfxPrimitives.Flare(pool, fixed(from), 6, palette.Core, ctx.StartAt, 0.3)
+	-- Impact: the layered hit, a white flash, two shockwaves and starfire left burning.
+	pop(pool, palette, aim + Vector3.new(0, 2, 0), impact, at, 3)
+	VfxPrimitives.Flare(pool, fixed(aim + Vector3.new(0, 2, 0)), 10, palette.Core, at, 0.4)
+	shockwave(pool, palette, aim, radius, at, 3)
+	VfxPrimitives.Motes(pool, aim + Vector3.new(0, 1.5, 0), palette.Secondary, at + 0.05, 14, 1.1)
+	VfxPrimitives.Motes(pool, aim + Vector3.new(0, 1, 0), palette.Primary, at + 0.3, 10, 1.4)
+	VfxPrimitives.Disc(pool, { CFrame = CFrame.new(aim + Vector3.new(0, 0.2, 0)) * VfxPrimitives.FLAT, Radius = radius * 0.75, Color = palette.Primary, StartAt = at, EndAt = at + linger, Grow = 0.4, Transparency = 0.55 })
+	shake(ctx, at)
+end
+
 local PLAYERS: { [string]: (Context) -> () } = {
 	SHOT = playProjectile,
 	BOLT = playProjectile,
@@ -2102,6 +2207,8 @@ local PLAYERS: { [string]: (Context) -> () } = {
 	SINGULARITY = playSingularity,
 	TWIN_WICKS = playTwinWicks,
 	ROAD_HOME = playRoadHome,
+	THUNDERHEAD = playThunderhead,
+	STARFALL = playStarfall,
 }
 SkillVfx.Styles = table.freeze(table.clone(PLAYERS))
 
@@ -2564,6 +2671,8 @@ local CHARGERS: { [string]: (ChargeContext) -> boolean } = {
 	SANCTUARY = chargeGather,
 	TWIN_WICKS = chargeGather, -- Liora: the flames kindle over the tome
 	ROAD_HOME = chargeGather, -- Liora: light gathers at her feet as she lifts the lantern
+	THUNDERHEAD = chargeGather, -- Orin: the storm gathers on his staff as he raises it
+	STARFALL = chargeGather, -- Wren: starlight gathers as he opens the chart
 	WAKE = chargeGather, -- Han's crossed blades; the wake's circle closes in
 }
 SkillVfx.Chargers = table.freeze(table.clone(CHARGERS))
@@ -2697,6 +2806,9 @@ local STYLE_SFX: { [string]: StyleSfxSpec } = {
 	-- Healer (Tome): Sanctuary Miracle
 	SANCTUARY = { Cast = "HealerSkill", CastVolume = 0.96 },
 	TWIN_WICKS = { Cast = "LightChimeSparkle", CastPitch = 0.92, CastVolume = 0.88 },
+	-- Orin: the storm ring opens with a power-up; each bolt plays its own crack (playThunderhead).
+	THUNDERHEAD = { Cast = "AuraPowerUp", CastPitch = 0.9, CastVolume = 0.85, Impact = "ExplosiveWaveShock", ImpactVolume = 0.8 },
+	STARFALL = { Cast = "ScholarSkill", CastVolume = 0.9, Impact = "LargeExplosion", ImpactVolume = 0.9 },
 	ROAD_HOME = { Cast = "SanctuaryMiracle", CastPitch = 0.94, CastVolume = 0.95 },
 	SINGULARITY = {
 		Cast = "TeleportWarp",
@@ -2716,7 +2828,8 @@ local function emitChargeSfx(args: PlayArgs, recipe: Recipe, tierNum: number?)
 		return
 	end
 	local weapon = string.upper(tostring(args.WeaponType or ""))
-	local soundKey = STYLE_CHARGE_SFX[recipe.Style] or WEAPON_CHARGE_SFX[weapon] or "AbilityActivation"
+	local own = recipe.Sound and recipe.Sound.Charge
+	local soundKey = own or STYLE_CHARGE_SFX[recipe.Style] or WEAPON_CHARGE_SFX[weapon] or "AbilityActivation"
 	local scale = if (tierNum or 1) >= 2 then 0.78 else 0.55
 	if (tierNum or 1) < 3 then
 		scale *= WEAPON_ATTACK_VOLUME
@@ -2759,7 +2872,8 @@ local function emitStyleSfx(args: PlayArgs, recipe: Recipe, startAt: number, arr
 	if not sfx then
 		return
 	end
-	local spec = resolveWeaponStyleSfx(recipe.Style, args.WeaponType)
+	-- A hero's own sounds (SkillVfxCatalog TierRecipe.Sound) win over the style's.
+	local spec: StyleSfxSpec? = (recipe.Sound :: any) or resolveWeaponStyleSfx(recipe.Style, args.WeaponType)
 	if not spec then
 		return
 	end

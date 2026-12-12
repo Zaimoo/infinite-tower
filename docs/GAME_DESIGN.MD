@@ -445,10 +445,10 @@ The permanent standard banner features **at least one character for each rarity 
 - **10-Pull Guarantee:** Every 10x pull includes at least one **Rare** or higher hero.
 - **First 10-pull (new Masters):** no special guarantee. The old showcase rule (a new Master's first Call of the Rift 10x raised to Superior, `FirstTenPullMinTier`) was removed; the first 10x uses the normal Rare-or-better floor. `OnboardingService.ShowcaseFirstPull` stays as a stub that always returns false.
 - **Drop Rates:**
-  - `Common (75.14%)`: **Gide** or **Shurn**
-  - `Uncommon (18.0%)`: **Aaron**
-  - `Rare (4.7%)`: **Catio**
-  - `Superior (1.65%)`: **Aeli**
+  - `Common (75.14%)`: **Gide**, **Shurn**, **Bram** or **Kestrel** (18.785% each)
+  - `Uncommon (18.0%)`: **Aaron** or **Corvin** (9.0% each)
+  - `Rare (4.7%)`: **Catio** or **Tamsin** (2.35% each)
+  - `Superior (1.65%)`: **Aeli** or **Orin** (0.825% each)
   - `Legendary (0.33%)`: **Ignis** or **Diran**
   - `Exalted (0.15%)`: **Edis Callen** or **Vane** (0.075% each)
   - `Mythical (0.03%)`: **Han** (the same Gems per copy as Astrea, by the same rule)
@@ -456,19 +456,22 @@ The permanent standard banner features **at least one character for each rarity 
 **Han's rework.** Han used to be this banner's Common and the starter hero. He is now its Mythical, and **Gide** is the Common and the starter: a new Master begins with Gide in squad slot 1 (locked) and Catio on the bench. Hans summoned before the rework keep their saved Common rarity and stats, and only take the new look. Old-save migrations pin Han to Common for the same reason (`ProfileMigrations.LEGACY_RARITY`). His base stats and kit are unchanged; only the rarity multiplier differs.
 
 #### 2. Limited Time Banner: "A Star's Arrival" (Rarity Tiers 1–7)
-The inaugural limited-time rate-up banner features exactly **one character for each rarity from Common to Mythical** (7 total heroes):
+The inaugural limited-time rate-up banner features **at least one character for each rarity from Common to Mythical**:
 - **Summon Cost:** `200 Gems` per single pull (`1,800 Gems` for 10x pull).
 - **Pity System:** Guaranteed **Legendary or higher** hero within **100 summons** (`MaxPity = 100`, `PityMinTier = 5`). The pity pull is split by the banner's Legendary/Exalted/Mythical rates (with God's Blessing luck): about 77% Legendary (Archon or Valeria), 19% Exalted (Solaris or Rhyman, evenly) and 4% Astrea. Any natural Legendary+ pull resets the counter.
 - **No 50/50 and no guaranteed Astrea:** Astrea only comes from her own rate, whether natural or as the 4% share of a pity pull. Pulling another Legendary+ hero carries nothing over. (The old 50/50, which made the next pity Astrea after any other Legendary+ hero, was removed; `DataManager.SyncProfile` strips its `HeroLimitedFeaturedGuarantee` flag from saves.)
 - **10-Pull Guarantee:** Every 10x pull includes at least one **Rare** or higher hero.
 - **Drop Rates:**
-  - `Common (61.14%)`: **Jenna**
-  - `Uncommon (24.0%)`: **Velkist**
-  - `Rare (9.5%)`: **Eolka**
-  - `Superior (3.8%)`: **Morrigan**
+  - `Common (61.14%)`: **Jenna**, **Pell**, **Mira** or **Wren** (15.285% each)
+  - `Uncommon (24.0%)`: **Velkist** or **Draxen** (12.0% each)
+  - `Rare (9.5%)`: **Eolka** or **Lyra** (4.75% each)
+  - `Superior (3.8%)`: **Morrigan** or **Celeste** (1.9% each)
   - `Legendary (1.2%)`: **Sovereign Archon** or **Valeria**
   - `Exalted (0.30%)`: **Solaris** or **Rhyman** (0.15% each)
   - `Mythical (0.06%)`: **Astrea (Featured Starlight Mythical)**
+
+#### Roster expansion (Common to Superior)
+Eleven heroes fill both Gem banners to **4 Common, 2 Uncommon, 2 Rare and 2 Superior** each (`docs/hero-roster-expansion-concept.md`): **Bram**, **Kestrel**, **Corvin**, **Tamsin** and **Orin** on Call of the Rift, and **Pell**, **Mira**, **Wren**, **Draxen**, **Lyra** and **Celeste** on A Star's Arrival. Tier rates, pity, soft pity and the 10-pull floor are unchanged. Each tier's rate is now split between more heroes, so every existing Common to Superior hero is rarer per pull (Gide 37.6% → 18.8%, Aeli 1.65% → 0.825%) and duplicates of a chosen hero take longer. Tamsin (Rare) and Celeste (Superior) are the first Healers below Legendary, which gives early squads sustain and God's Blessing synergy without a Common Healer trivialising Biome 1. Every kit keeps its archetype's numbers; Orin, Corvin and Celeste reshape theirs without changing the total (§4.4, *Roster expansion kits*). Their stats follow the rarity rules, with `NativeLabor` set from the current formula.
 
 #### Banner fairness (economy Step 10, behind keys)
 Two global `EconomyTuning` keys, both off by default, change the two Gem banners (`BannerFairness.luau`; `docs/balance/ECONOMY_IMPLEMENTATION_PLAN.md` §13). Off, the rules above are live.
@@ -538,6 +541,17 @@ Every summoned hero rolls a `QualityScalar` $q \in [0.90, 1.15]$ applied to thei
 | **A Star's Arrival** | **Solaris** | **Exalted (6) / 1★** | Scholar | `240` / `55` | `130,754` / `29,965` | `22` / `86.9` |
 | **A Star's Arrival** | **Rhyman** | **Exalted (6) / 1★** | Berserker | `360` / `58` | `196,132` / `31,599` | `20` / `79.0` |
 | **A Star's Arrival** | **Astrea** | **Mythical (7) / 1★** | Marksman | `230` / `48` | `507,491` / `105,911` | `23` / `137.4` |
+| **Call of the Rift** | **Bram** | **Common (1) / 1★** | Vanguard | `430` / `24` | `430` / `24` | `14` / `14.0` |
+| **Call of the Rift** | **Kestrel** | **Common (1) / 1★** | Marksman | `210` / `35` | `210` / `35` | `14` / `14.0` |
+| **Call of the Rift** | **Corvin** | **Uncommon (2) / 1★** | Striker | `290` / `42` | `1,175` / `170` | `15` / `22.7` |
+| **Call of the Rift** | **Tamsin** | **Rare (3) / 1★** | Healer | `270` / `26` | `4,429` / `426` | `18` / `41.2` |
+| **Call of the Rift** | **Orin** | **Superior (4) / 1★** | Scholar | `230` / `50` | `7,639` / `1,661` | `20` / `34.6` |
+| **A Star's Arrival** | **Pell** | **Common (1) / 1★** | Vanguard | `440` / `23` | `440` / `23` | `14` / `14.0` |
+| **A Star's Arrival** | **Mira** | **Common (1) / 1★** | Striker | `270` / `35` | `270` / `35` | `13` / `13.0` |
+| **A Star's Arrival** | **Wren** | **Common (1) / 1★** | Scholar | `215` / `44` | `215` / `44` | `18` / `18.0` |
+| **A Star's Arrival** | **Draxen** | **Uncommon (2) / 1★** | Berserker | `340` / `42` | `1,377` / `170` | `20` / `30.2` |
+| **A Star's Arrival** | **Lyra** | **Rare (3) / 1★** | Marksman | `220` / `41` | `3,609` / `673` | `16` / `36.6` |
+| **A Star's Arrival** | **Celeste** | **Superior (4) / 1★** | Healer | `270` / `30` | `8,968` / `996` | `19` / `32.8` |
 | **Battle Pass** (free Lv.50) | **Liora** | **Exalted (6) / 1★** | Healer | `300` / `44` | `163,440` / `23,971` | `20` / `79.0` |
 
 *Passive traits were removed: their stat bonuses had been off since the stat rework, so the labels only promised effects that never happened. Schema v7 drops the saved `PassiveTrait` name (§8.3).*
@@ -763,6 +777,19 @@ Each hero's kit is resolved by `HeroId` in `ArchetypeCombatSkills.HeroProfiles` 
 | 24 | **Rook** (`hero_rook`) | Immortal (mirror) | Berserker | Gilt Cleave | Last Stand | Gilded Frenzy |
 | 25 | **Liora** (`hero_liora`) | Exalted (Battle Pass) | Healer | Wayfarer's Spark | Twin Wicks | The Road Home |
 | 26 | **Halcyon** (`hero_halcyon`) | Mythical (Battle Pass) | Vanguard | Harbor Cut | Beacon Bash | The Last Lighthouse |
+| 27 | **Bram** (`hero_bram`) | Common | Vanguard | Watchman's Cut | Gatebreaker Shove | Palisade Stand |
+| 28 | **Kestrel** (`hero_kestrel`) | Common | Marksman | Featherline Shot | Split-Shaft Volley | Watchfire Rain |
+| 29 | **Corvin** (`hero_corvin`) | Uncommon | Striker | Gutter Flick | Cross-Street Feint | Cobblestone Flurry |
+| 30 | **Tamsin** (`hero_tamsin`) | Rare | Healer | Lampfire Bolt | Oil-Wick Balm | Lampkeeper's Vigil |
+| 31 | **Orin** (`hero_orin`) | Superior | Scholar | Copper-Arc Spark | Forked Cairn-Bolt | Highland Tempest |
+| 32 | **Pell** (`hero_pell`) | Common | Vanguard | Starplate Slash | Astrolabe Bash | Halcyr Ward |
+| 33 | **Mira** (`hero_mira`) | Common | Striker | Comet Nick | Shooting-Star Cross | Meteor Dash |
+| 34 | **Wren** (`hero_wren`) | Common | Scholar | Star-Ink Dart | Constellation Snap | Fallen Almanac |
+| 35 | **Draxen** (`hero_draxen`) | Uncommon | Berserker | Sky-Iron Hew | Crater Drop | Starfall Rupture |
+| 36 | **Lyra** (`hero_lyra`) | Rare | Marksman | Dusk-Feather Arrow | Moon-Pierce Volley | Lunar Hail |
+| 37 | **Celeste** (`hero_celeste`) | Superior | Healer | Vesper Chime | Twin Star-Hymn | Starlight Sanctuary |
+
+**Roster expansion kits** (`ArchetypeCombatSkills`, `tests/roster-expansion.spec.luau`): the nine Commons, Uncommons and Rares are their archetype's kit under their own names and descriptions. Three heroes reshape theirs at the same total. *Highland Tempest* (Orin) drops the Scholar's `3.50x` (and its splash) as **3 thunderbolts** `0.2s` apart over a `1.25s` cast. *Cross-Street Feint* (Corvin) lands the Striker's `1.60x` as **2 cuts** `0.08s` apart. *Twin Star-Hymn* (Celeste) is `TWIN_MEND` at **4%**: it mends the two most wounded living allies for 4% Max HP each instead of one for 8% (Liora's is 5% each). Every one of the eleven has its own idle and attack clips (each keeps its weapon's Release beat, and Orin's strikes and Corvin's cuts fall on their ticks), its own Skill VFX palette, and per-tier sounds (`SkillVfxCatalog` `Sound`). Two new Skill styles draw what the shared ones can't: `THUNDERHEAD` (a copper storm ring over the target with a bolt per tick) and `STARFALL` (a brass star-chart that drops a star-shard).
 
 **Rhyman's kit** has two mechanics of its own (`HeroSkillEffects`). *Reaver's Whirl* is a spin (`WHIRLWIND`): the target takes the `1.50x` Special hit as `3` cuts `0.12s` apart, and every other mob within `9 studs` of Rhyman, in any direction, takes `0.90x` ATK split across the same three cuts. *Headsman's Verdict* is an execute (`Effect = "EXECUTE"`, cast `1.3s`): he leaps and lands one blow on his target alone, with no splash. Any mob it hits dies outright, whatever its remaining HP or shields: normal mobs, Elites, floor Alphas and raid adds. **Raid bosses and Biome Bosses are immune** and take `6.00x` ATK instead (`HeroSkillEffects.Executes`). In a duel the enemy hero also takes the `6.00x` hit, never an execute. On the client the whirl is the `WHIRL` style (crescents sweeping a full circle, one third per tick) and the execute is `EXECUTE` (a blade of light from above, a tall vertical cut and a crack in the floor past the target, with the target marked during the leap).
 

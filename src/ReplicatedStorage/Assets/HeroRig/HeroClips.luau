@@ -1061,6 +1061,18 @@ local OVERRIDE_WEAPON: { [string]: string } = {
 	hero_rook = "AXE",
 	hero_liora = "TOME",
 	hero_halcyon = "SWORD_SHIELD",
+	-- Roster expansion (docs/hero-roster-expansion-concept.md)
+	hero_bram = "SWORD_SHIELD",
+	hero_kestrel = "BOW",
+	hero_corvin = "DAGGERS",
+	hero_tamsin = "TOME",
+	hero_orin = "STAFF",
+	hero_pell = "SWORD_SHIELD",
+	hero_mira = "DAGGERS",
+	hero_wren = "STAFF",
+	hero_draxen = "AXE",
+	hero_lyra = "BOW",
+	hero_celeste = "TOME",
 }
 
 -- `draw` (bow clips): when the draw hand takes the string and reaches full draw (Clip.Draw).
@@ -2690,6 +2702,546 @@ do
 			{ 0.88, merge(beacon, { Neck = { 18, 0, 0 }, RootOffset = { 0, -0.3, 0 } }) },
 			{ 1, stand },
 		}, { PoseHit = 0.46 }),
+	}
+end
+
+-- Roster expansion (docs/hero-roster-expansion-concept.md) ------------------------------------
+-- Eleven Common-Superior heroes, each with their own idle stance and attack clips built from
+-- their weapon's poses. Every attack keeps its weapon's shared Release (so the server lands the
+-- hit on the same beat as before) unless noted, and sets a Charge where the wind-up VFX start.
+
+-- Bram (SWORD_SHIELD), the gate watchman. Idle: a watchman at his post, shield up and square,
+-- the sword resting on his shoulder. Watchman's Cut: a short, honest downward chop from the
+-- shoulder. Gatebreaker Shove: he digs his back foot in and shoves the shield forward like a
+-- gate swinging shut. Palisade Stand: he slams the shield rim into the ground and braces behind
+-- it, sword raised over its top as the palisade rises round the squad.
+do
+	local p = WeaponPoses.SWORD_SHIELD
+	local post: Pose = merge(STANCE, {
+		Waist = { -2, -6, 0 }, Neck = { 0, 6, 0 },
+		LeftShoulder = { 40, -24, -10 }, LeftElbow = { 85, 0, 0 },
+		RightShoulder = { 120, 10, 30 }, RightElbow = { 120, 0, 0 },
+		LeftHip = { 8, 0, -10 }, LeftKnee = { -12, 0, 0 }, LeftAnkle = { 4, 0, 10 },
+		RightHip = { -4, 0, 10 }, RightKnee = { -10, 0, 0 }, RightAnkle = { 12, 0, -10 },
+		RootOffset = { 0, -0.06, 0 },
+	})
+	local shoulderCock = merge(p.High, { Waist = { 4, 18, 0 }, RightShoulder = { 150, 10, 30 }, RightElbow = { 70, 0, 0 } })
+	local chop = merge(p.Cut, { Waist = { -16, -12, 0 }, RightShoulder = { 60, -6, 4 }, RightElbow = { 8, 0, 0 }, RootOffset = { 0, -0.18, -0.06 } })
+	local dig = merge(ATTACK_STANCE, { Waist = { 6, 24, 0 }, Neck = { -2, -18, 0 }, LeftShoulder = { 40, -45, -12 }, LeftElbow = { 105, 0, 0 },
+		RightShoulder = { 30, 0, 22 }, RightElbow = { 60, 0, 0 }, RightHip = { -26, 0, 8 }, RightKnee = { -34, 0, 0 }, RootOffset = { 0, -0.24, 0.1 } })
+	local shove = merge(p.Bash, { Waist = { -16, -30, 0 }, Neck = { 8, 22, 0 }, LeftShoulder = { 92, 26, -5 }, LeftElbow = { 8, 0, 0 },
+		LeftHip = { 36, 0, -6 }, LeftKnee = { -44, 0, 0 }, RightHip = { -26, 0, 6 }, RootOffset = { 0, -0.34, -0.22 } })
+	local brace: Pose = { LeftHip = { 48, 0, -14 }, RightHip = { -22, 0, 14 }, LeftKnee = { -60, 0, 0 }, RightKnee = { -44, 0, 0 }, LeftAnkle = { 12, 0, 0 }, RightAnkle = { 32, 0, 0 }, RootOffset = { 0, -0.6, 0 } }
+	local planted = merge(brace, { Waist = { -18, -6, 0 }, Neck = { 10, 4, 0 }, LeftShoulder = { 62, 10, -8 }, LeftElbow = { 30, 0, 0 }, RightShoulder = { 140, 0, 24 }, RightElbow = { 40, 0, 0 } })
+	Overrides.hero_bram = {
+		Idle = breathe(post, 3.4),
+		AttackBasic = signature(0.75, {
+			{ 0, p.Guard },
+			{ 0.3, shoulderCock },
+			{ 0.62, chop, true },
+			{ 0.8, merge(chop, { Waist = { -12, -10, 0 } }) },
+			{ 1, p.Guard },
+		}, { Release = 0.62 }),
+		AttackSpecial = signature(0.85, {
+			{ 0, p.Guard },
+			{ 0.2, dig },
+			{ 0.45, merge(dig, { Waist = { 8, 30, 0 }, RootOffset = { 0, -0.28, 0.14 } }) },
+			{ 0.6, shove, true },
+			{ 0.76, merge(shove, { Waist = { -14, -28, 0 } }) },
+			{ 1, p.Guard },
+		}, { Release = 0.6, Charge = 0.2 }),
+		AttackSkill = signature(1.1, {
+			{ 0, p.Guard },
+			{ 0.18, merge(p.High, { LeftShoulder = { 110, 10, -10 }, LeftElbow = { 30, 0, 0 }, RootOffset = { 0, 0.16, 0 } }) },
+			{ 0.62, planted, true },
+			{ 0.84, merge(planted, { Waist = { -14, -6, 0 }, RootOffset = { 0, -0.56, 0 } }) },
+			{ 1, p.Guard },
+		}, { Release = 0.62, Charge = 0.18 }),
+	}
+end
+
+-- Kestrel (BOW), the causeway scout. Idle: a lookout's easy stance, weight on her back leg, the
+-- bow low in her left hand and her right hand shading her eyes. Featherline Shot: a quick, light
+-- draw and a clean loose. Split-Shaft Volley: a half-step back and a fuller draw that she holds
+-- before loosing three shafts. Watchfire Rain: she puts two fingers to her lips for the whistle
+-- (Charge), raises the bow to the sky and looses the red flare, holding the follow-through.
+do
+	local p = WeaponPoses.BOW
+	local lookout: Pose = merge(STANCE, {
+		Waist = { 0, -10, 2 }, Neck = { -6, 12, 0 },
+		LeftShoulder = { 18, 0, -12 }, LeftElbow = { 30, 0, 0 },
+		RightShoulder = { 150, 0, 40 }, RightElbow = { 120, 0, 0 },
+		LeftHip = { 10, -6, -4 }, LeftKnee = { -8, 0, 0 }, LeftAnkle = { 2, 0, 4 },
+		RightHip = { -6, 8, 4 }, RightKnee = { -16, 0, 0 }, RightAnkle = { 14, 0, -4 },
+		RootOffset = { 0, -0.05, 0 },
+	})
+	local back = merge(p.Crouch, { RootOffset = { 0, -0.14, 0.12 } })
+	local whistle = merge(p.Carry, { Waist = { 4, -10, 0 }, Neck = { 10, 6, 0 }, RightShoulder = { 120, -30, 20 }, RightElbow = { 145, 0, 0 } })
+	Overrides.hero_kestrel = {
+		Idle = breathe(lookout, 3.6),
+		AttackBasic = signature(0.8, {
+			{ 0, p.Ready },
+			{ 0.2, p.Set },
+			{ 0.56, p.Anchor },
+			{ 0.72, p.Loose, true },
+			{ 0.86, merge(p.Loose, { Waist = { 2, -28, 0 } }) },
+			{ 1, p.Ready },
+		}, { Release = 0.72, Nock = 0.9 }, { Set = 0.2, Full = 0.56 }),
+		AttackSpecial = signature(0.95, {
+			{ 0, p.Ready },
+			{ 0.18, merge(p.Set, back) },
+			{ 0.48, merge(p.Anchor, back) },
+			{ 0.68, merge(merge(p.Anchor, back), { Waist = { 2, -34, 0 } }) },
+			{ 0.78, merge(merge(p.Loose, back), { RootOffset = { 0, -0.1, 0.18 } }), true },
+			{ 0.9, merge(p.Loose, back) },
+			{ 1, p.Ready },
+		}, { Release = 0.78, Nock = 0.94, Charge = 0.18 }, { Set = 0.18, Full = 0.48 }),
+		AttackSkill = signature(1.1, {
+			{ 0, p.Ready },
+			{ 0.18, whistle },
+			{ 0.42, merge(p.SkySet, { RootOffset = { 0, 0.06, 0 } }) },
+			{ 0.62, merge(p.SkyAnchor, { RootOffset = { 0, 0.08, 0 } }) },
+			{ 0.72, merge(p.SkyLoose, { Waist = { 16, -28, 0 }, RootOffset = { 0, 0.02, 0.1 } }), true },
+			{ 0.88, merge(p.SkyLoose, { Waist = { 12, -28, 0 } }) },
+			{ 1, p.Ready },
+		}, { Release = 0.72, Nock = 0.92, Charge = 0.18 }, { Set = 0.42, Full = 0.62 }),
+	}
+end
+
+-- Corvin (DAGGERS), the alley fixer. Idle: a loose, slouched street stance, one blade spinning
+-- low by his hip and the other hand tucked near his scarf. Gutter Flick: a backhand flick from
+-- the hip. Cross-Street Feint: a fake to the left, then two quick cuts crossing back (two server
+-- ticks). Cobblestone Flurry: he drops low and whirls through a ring of slashes round the target.
+do
+	local p = WeaponPoses.DAGGERS
+	local slouch: Pose = merge(STANCE, {
+		Waist = { 4, -14, 4 }, Neck = { -6, 14, -4 },
+		LeftShoulder = { 30, 0, -10 }, LeftElbow = { 120, 0, 0 }, LeftWrist = { -20, 0, 0 },
+		RightShoulder = { 6, 0, 14 }, RightElbow = { 40, 0, 0 }, RightWrist = { -50, 0, 0 },
+		LeftHip = { 4, 0, -6 }, LeftKnee = { -10, 0, 0 }, LeftAnkle = { 2, 0, 6 },
+		RightHip = { -2, 10, 6 }, RightKnee = { -16, 0, 0 }, RightAnkle = { 12, 0, -6 },
+		RootOffset = { 0, -0.06, 0 },
+	})
+	local hip = merge(p.Crouched, { Waist = { -2, 30, 0 }, Neck = { 0, -20, 0 }, RightShoulder = { 10, 30, 30 }, RightElbow = { 100, 0, 0 }, RightWrist = { -60, 0, 0 } })
+	local flick = merge(p.Crouched, { Waist = { -8, -26, 0 }, Neck = { 4, 18, 0 }, RightShoulder = { 88, -40, -20 }, RightElbow = { 10, 0, 0 }, RightWrist = { -40, 0, 0 }, RootOffset = { 0, -0.18, -0.1 } })
+	local feint = merge(p.Crouched, { Waist = { -4, 34, 0 }, Neck = { 0, -20, 0 }, LeftShoulder = { 70, -20, -30 }, LeftElbow = { 30, 0, 0 }, RootOffset = { 0, -0.2, 0 } })
+	local crossA = merge(p.Crouched, { Waist = { -12, -36, 0 }, Neck = { 4, 24, 0 }, RightShoulder = { 92, 24, 0 }, RightElbow = { 8, 0, 0 }, RootOffset = { 0, -0.26, -0.14 } })
+	local crossB = merge(p.Crouched, { Waist = { -12, 36, 0 }, Neck = { 4, -24, 0 }, LeftShoulder = { 92, -24, 0 }, LeftElbow = { 8, 0, 0 }, RootOffset = { 0, -0.26, -0.16 } })
+	local low = merge(p.Crouched, { LeftHip = { 40, 0, -10 }, RightHip = { 30, 0, 10 }, LeftKnee = { -70, 0, 0 }, RightKnee = { -66, 0, 0 }, RootOffset = { 0, -0.55, 0 } })
+	Overrides.hero_corvin = {
+		Idle = breathe(slouch, 2.8),
+		AttackBasic = signature(0.55, {
+			{ 0, p.Crouched },
+			{ 0.14, hip },
+			{ 0.3, flick, true },
+			{ 0.55, merge(flick, { Waist = { -6, -20, 0 } }) },
+			{ 1, p.Crouched },
+		}, { Release = 0.3 }),
+		AttackSpecial = signature(0.7, {
+			{ 0, p.Crouched },
+			{ 0.15, feint },
+			{ 0.42, merge(feint, { Waist = { -4, 40, 0 }, RootOffset = { 0, -0.24, 0.04 } }) },
+			-- The two damage ticks, 0.08s apart.
+			{ 0.6, crossA, true },
+			{ 0.72, crossB, true },
+			{ 0.86, merge(crossB, { Waist = { -10, 30, 0 } }) },
+			{ 1, p.Crouched },
+		}, { Release = 0.6, Charge = 0.15 }),
+		AttackSkill = signature(1.0, {
+			{ 0, p.Crouched },
+			{ 0.1, merge(low, { LeftShoulder = { 30, 20, 10 }, RightShoulder = { 30, -20, -10 }, LeftElbow = { 115, 0, 0 }, RightElbow = { 115, 0, 0 } }) },
+			{ 0.28, merge(low, { Root = { 0, 90, 0 }, Waist = { -10, -30, 0 }, RightShoulder = { 90, 30, 40 }, RightElbow = { 8, 0, 0 } }), true },
+			{ 0.46, merge(low, { Root = { 0, -170, 0 }, Waist = { -10, 30, 0 }, LeftShoulder = { 90, -30, -40 }, LeftElbow = { 8, 0, 0 } }), true },
+			{ 0.62, merge(low, { Root = { 0, -60, 0 }, Waist = { -10, -30, 0 }, RightShoulder = { 90, 30, 40 }, RightElbow = { 8, 0, 0 } }), true },
+			{ 0.8, merge(p.Crouched, { Waist = { -18, 0, 0 }, LeftShoulder = { 100, 0, 20 }, RightShoulder = { 100, 0, -20 }, LeftElbow = { 4, 0, 0 }, RightElbow = { 4, 0, 0 }, RootOffset = { 0, -0.36, -0.18 } }), true },
+			{ 0.9, merge(p.Crouched, { Waist = { -14, 0, 0 }, RootOffset = { 0, -0.3, -0.12 } }) },
+			{ 1, p.Crouched },
+		}, { Release = 0.8, Charge = 0.1 }),
+	}
+end
+
+-- Tamsin (TOME), the Velmari lamp-sister. Idle: an attentive healer's stance, the grimoire
+-- floating over her left palm and her right hand cupped at her side as if shielding a flame.
+-- Lampfire Bolt: she flicks a lamp-spark forward from her cupped hand. Oil-Wick Balm: she cups
+-- both hands round a flame before her chest (Charge) and blows it out toward the wounded ally.
+-- Lampkeeper's Vigil: she raises both hands high, lifting the gill-wheel of light over the squad.
+do
+	local p = WeaponPoses.TOME
+	local keeper: Pose = merge(p.Read, {
+		Waist = { -2, -4, 0 }, Neck = { -6, 6, 0 },
+		RightShoulder = { 24, 10, 18 }, RightElbow = { 80, 0, 0 }, RightWrist = { 20, 0, 0 },
+		LeftHip = { 6, 0, -4 }, LeftKnee = { -8, 0, 0 }, RightHip = { -4, 6, 4 }, RightKnee = { -14, 0, 0 }, RightAnkle = { 12, 0, 0 },
+	})
+	local flick = merge(p.Release, { Waist = { -8, -10, 0 }, RightShoulder = { 88, 4, 6 }, RightElbow = { 8, 0, 0 }, RootOffset = { 0, -0.08, -0.06 } })
+	local cupped = merge(p.Channel, { Waist = { 4, 4, 0 }, Neck = { 6, 0, 0 }, RightShoulder = { 60, 30, 10 }, RightElbow = { 110, 0, 0 } })
+	local blow = merge(p.Release, { Waist = { -12, -4, 0 }, Neck = { -6, 0, 0 }, RightShoulder = { 80, 20, 8 }, RightElbow = { 30, 0, 0 }, RootOffset = { 0, -0.1, -0.08 } })
+	local vigil = merge(ATTACK_STANCE, { Waist = { 12, 0, 0 }, Neck = { 16, 0, 0 }, LeftShoulder = { 140, 0, -30 }, LeftElbow = { 24, 0, 0 }, LeftWrist = { -110.0, 40.0, 50.0 },
+		RightShoulder = { 150, 0, 30 }, RightElbow = { 20, 0, 0 }, RootOffset = { 0, 0.06, 0 } })
+	Overrides.hero_tamsin = {
+		Idle = floatIdle(keeper, 3.4),
+		AttackBasic = signature(0.8, {
+			{ 0, p.Read },
+			{ 0.3, merge(p.Channel, { RightShoulder = { 40, 20, 20 }, RightElbow = { 100, 0, 0 } }) },
+			{ 0.55, flick, true },
+			{ 0.78, merge(flick, { Waist = { -6, -8, 0 } }) },
+			{ 1, p.Read },
+		}, { Release = 0.55 }),
+		AttackSpecial = signature(0.95, {
+			{ 0, p.Read },
+			{ 0.16, cupped },
+			{ 0.45, merge(cupped, { Waist = { 6, 4, 0 }, Neck = { 8, 0, 0 } }) },
+			{ 0.65, blow, true },
+			{ 0.84, merge(blow, { Waist = { -8, -4, 0 } }) },
+			{ 1, p.Read },
+		}, { Release = 0.65, Charge = 0.16 }),
+		AttackSkill = signature(1.2, {
+			{ 0, p.Read },
+			{ 0.12, merge(p.Channel, { Waist = { -6, 0, 0 }, RootOffset = { 0, -0.16, 0 } }) },
+			{ 0.4, merge(vigil, { RootOffset = { 0, 0, 0 } }) },
+			{ 0.65, vigil, true },
+			{ 0.86, merge(vigil, { Waist = { 10, 0, 0 } }) },
+			{ 1, p.Read },
+		}, { Release = 0.65, Charge = 0.12 }),
+	}
+end
+
+-- Orin (STAFF), the Kairnfolk storm-cantor. Idle: a highland mage braced against the wind,
+-- staff planted beside him, left hand open and crackling. Copper-Arc Spark: a quick jab of the
+-- staff tip. Forked Cairn-Bolt: he sweeps the staff across and points through the fork. Highland
+-- Tempest: he raises the staff overhead in both hands (Charge, the storm gathers), then chants and
+-- strikes it down three times as the bolts fall (one beat per server tick from the Release).
+do
+	local p = WeaponPoses.STAFF
+	local braced: Pose = merge(STANCE, {
+		Waist = { -4, -8, 0 }, Neck = { -2, 8, 0 },
+		RightShoulder = { 14, 0, 24 }, RightElbow = { 40, 0, 0 }, RightWrist = { 40, -30, 0 },
+		LeftShoulder = { 40, 0, -26 }, LeftElbow = { 60, 0, 0 }, LeftWrist = { -20, 0, 0 },
+		LeftHip = { 10, 0, -12 }, LeftKnee = { -16, 0, 0 }, LeftAnkle = { 8, 0, 12 },
+		RightHip = { 2, 0, 12 }, RightKnee = { -12, 0, 0 }, RightAnkle = { 8, 0, -12 },
+		RootOffset = { 0, -0.1, 0 },
+	})
+	local jab = merge(p.Cast, { Waist = { -10, -14, 0 }, RightShoulder = { 86, -4, 6 }, RightElbow = { 4, 0, 0 }, RootOffset = { 0, -0.14, -0.08 } })
+	local sweep = merge(p.Cast, { Waist = { 4, 30, 0 }, Neck = { 0, -20, 0 }, RightShoulder = { 80, 50, 30 }, RightElbow = { 30, 0, 0 } })
+	local point = merge(p.Cast, { Waist = { -12, -24, 0 }, Neck = { 4, 16, 0 }, RightShoulder = { 92, -20, -6 }, RightElbow = { 4, 0, 0 }, LeftShoulder = { 90, 0, -10 }, LeftElbow = { 10, 0, 0 }, RootOffset = { 0, -0.18, -0.1 } })
+	local overhead = merge(p.Raised, { Waist = { 14, 0, 0 }, RightShoulder = { 175, 0, 6 }, LeftShoulder = { 165, 0, -10 }, LeftElbow = { 26, 0, 0 }, RootOffset = { 0, 0.14, 0 } })
+	local strike = merge(p.Cast, { Waist = { -20, 0, 0 }, RightShoulder = { 70, 0, 4 }, LeftShoulder = { 72, 0, -10 }, LeftElbow = { 20, 0, 0 }, LeftHip = { 34, 0, -8 }, LeftKnee = { -40, 0, 0 }, RightHip = { -14, 0, 8 }, RootOffset = { 0, -0.3, -0.1 } })
+	local reraise = merge(p.Raised, { Waist = { 6, 0, 0 }, RightShoulder = { 140, 0, 6 }, LeftShoulder = { 130, 0, -10 }, RootOffset = { 0, -0.06, 0 } })
+	Overrides.hero_orin = {
+		Idle = breathe(braced, 3.4),
+		AttackBasic = signature(0.8, {
+			{ 0, p.Stand },
+			{ 0.32, merge(p.Stand, { Waist = { 4, 12, 0 }, RightShoulder = { 40, 10, 20 }, RightElbow = { 80, 0, 0 } }) },
+			{ 0.62, jab, true },
+			{ 0.8, merge(jab, { Waist = { -8, -10, 0 } }) },
+			{ 1, p.Stand },
+		}, { Release = 0.62 }),
+		AttackSpecial = signature(0.9, {
+			{ 0, p.Stand },
+			{ 0.2, sweep },
+			{ 0.45, merge(sweep, { Waist = { 6, 36, 0 } }) },
+			{ 0.65, point, true },
+			{ 0.84, merge(point, { Waist = { -10, -20, 0 } }) },
+			{ 1, p.Stand },
+		}, { Release = 0.65, Charge = 0.2 }),
+		-- Stretched to the 1.25s cast, the strikes fall 0.2s apart (Ticks = 3, TickSeconds = 0.2).
+		AttackSkill = signature(1.25, {
+			{ 0, p.Stand },
+			{ 0.15, merge(p.Raised, { Waist = { 6, 0, 0 }, RootOffset = { 0, -0.1, 0 } }) },
+			{ 0.42, overhead },
+			{ 0.55, strike, true },
+			{ 0.63, reraise },
+			{ 0.71, strike, true },
+			{ 0.79, reraise },
+			{ 0.87, strike, true },
+			{ 1, p.Stand },
+		}, { Release = 0.55, Charge = 0.15 }),
+	}
+end
+
+-- Pell (SWORD_SHIELD), the observatory page. Idle: a squire at attention, shield square on his
+-- arm and the sword held upright before his face in salute. Starplate Slash: a textbook
+-- rising diagonal. Astrolabe Bash: a turning shield bash that spins the astrolabe boss. Halcyr
+-- Ward: he raises the shield high to the stars (Charge), then grounds it as the ward opens.
+do
+	local p = WeaponPoses.SWORD_SHIELD
+	local attention: Pose = merge(STANCE, {
+		Waist = { 0, -4, 0 }, Neck = { -4, 4, 0 },
+		LeftShoulder = { 30, -22, -8 }, LeftElbow = { 80, 0, 0 },
+		RightShoulder = { 60, 30, 20 }, RightElbow = { 110, 0, 0 },
+		LeftHip = { 4, 0, -3 }, LeftKnee = { -4, 0, 0 }, RightHip = { -2, 0, 3 }, RightKnee = { -4, 0, 0 },
+	})
+	local low = merge(ATTACK_STANCE, { Waist = { -6, -26, 0 }, RightShoulder = { 20, -30, 30 }, RightElbow = { 20, 0, 0 } })
+	local rise = merge(ATTACK_STANCE, { Waist = { -2, 26, 0 }, Neck = { 0, -18, 0 }, RightShoulder = { 140, 20, 10 }, RightElbow = { 10, 0, 0 }, RootOffset = { 0, -0.1, -0.08 } })
+	local turn = merge(p.Guard, { Waist = { 4, 40, 0 }, Neck = { 0, -28, 0 }, LeftShoulder = { 30, -50, -10 }, LeftElbow = { 110, 0, 0 }, RootOffset = { 0, -0.16, 0.06 } })
+	local bash = merge(p.Bash, { Waist = { -12, -40, 0 }, Neck = { 8, 26, 0 }, LeftShoulder = { 92, 30, -5 }, LeftElbow = { 12, 0, 0 }, LeftHip = { 32, 0, -6 }, LeftKnee = { -40, 0, 0 }, RootOffset = { 0, -0.3, -0.18 } })
+	local skyward = merge(p.Guard, { Waist = { 12, 0, 0 }, Neck = { 14, 0, 0 }, LeftShoulder = { 160, 0, -10 }, LeftElbow = { 20, 0, 0 }, RightShoulder = { 30, 0, 20 }, RightElbow = { 40, 0, 0 }, RootOffset = { 0, 0.12, 0 } })
+	local grounded = merge(ATTACK_STANCE, { Waist = { -18, 0, 0 }, LeftShoulder = { 70, 10, -10 }, LeftElbow = { 30, 0, 0 }, RightShoulder = { 110, 0, 20 }, RightElbow = { 40, 0, 0 },
+		LeftHip = { 40, 0, -10 }, LeftKnee = { -52, 0, 0 }, RightHip = { -16, 0, 10 }, RightKnee = { -40, 0, 0 }, RootOffset = { 0, -0.48, 0 } })
+	Overrides.hero_pell = {
+		Idle = breathe(attention, 3.2),
+		AttackBasic = signature(0.75, {
+			{ 0, p.Guard },
+			{ 0.3, low },
+			{ 0.62, rise, true },
+			{ 0.8, merge(rise, { Waist = { 0, 22, 0 } }) },
+			{ 1, p.Guard },
+		}, { Release = 0.62 }),
+		AttackSpecial = signature(0.85, {
+			{ 0, p.Guard },
+			{ 0.2, turn },
+			{ 0.42, merge(turn, { Waist = { 6, 50, 0 } }) },
+			{ 0.6, bash, true },
+			{ 0.78, merge(bash, { Waist = { -10, -34, 0 } }) },
+			{ 1, p.Guard },
+		}, { Release = 0.6, Charge = 0.2 }),
+		AttackSkill = signature(1.1, {
+			{ 0, p.Guard },
+			{ 0.18, merge(p.Guard, { Waist = { -8, 0, 0 }, RootOffset = { 0, -0.2, 0 } }) },
+			{ 0.42, skyward },
+			{ 0.62, grounded, true },
+			{ 0.84, merge(grounded, { Waist = { -14, 0, 0 } }) },
+			{ 1, p.Guard },
+		}, { Release = 0.62, Charge = 0.18 }),
+	}
+end
+
+-- Mira (DAGGERS), the comet-step runner. Idle: a dancer's light ready stance up on the balls of
+-- her feet, one blade raised by her cheek and the other low behind her. Comet Nick: a skipping
+-- step-in cut. Shooting-Star Cross: she leaps and carves an X on the way down. Meteor Dash: she
+-- crouches (Charge), then whirls round the target in a ring of slashes and lands in a low split.
+do
+	local p = WeaponPoses.DAGGERS
+	local dancer: Pose = merge(STANCE, {
+		Waist = { 2, -12, 0 }, Neck = { -2, 12, 0 },
+		RightShoulder = { 70, 20, 30 }, RightElbow = { 120, 0, 0 }, RightWrist = { -30, 0, 0 },
+		LeftShoulder = { -20, 0, -20 }, LeftElbow = { 30, 0, 0 }, LeftWrist = { -40, 0, 0 },
+		LeftHip = { 10, -8, -4 }, LeftKnee = { -14, 0, 0 }, LeftAnkle = { 18, 0, 4 },
+		RightHip = { -6, 8, 4 }, RightKnee = { -10, 0, 0 }, RightAnkle = { 22, 0, -4 },
+		RootOffset = { 0, 0.02, 0 },
+	})
+	local skip = merge(p.Crouched, { Waist = { 4, 18, 0 }, RightShoulder = { 60, 30, 30 }, RightElbow = { 110, 0, 0 }, RootOffset = { 0, 0.06, 0.04 } })
+	local nick = merge(p.Crouched, { Waist = { -10, -26, 0 }, Neck = { 4, 18, 0 }, RightShoulder = { 96, -10, -10 }, RightElbow = { 6, 0, 0 }, RootOffset = { 0, -0.2, -0.16 } })
+	local leap = merge(p.Crouched, { Waist = { 12, 0, 0 }, Neck = { 8, 0, 0 }, LeftShoulder = { 160, 0, -40 }, RightShoulder = { 160, 0, 40 }, LeftElbow = { 18, 0, 0 }, RightElbow = { 18, 0, 0 },
+		LeftHip = { 40, 0, -6 }, LeftKnee = { -70, 0, 0 }, RightHip = { 10, 0, 6 }, RightKnee = { -50, 0, 0 }, RootOffset = { 0, 0.3, 0 } })
+	local xcut = merge(p.Crouched, { Waist = { -20, 0, 0 }, Neck = { 10, 0, 0 }, LeftShoulder = { 50, 0, 40 }, RightShoulder = { 50, 0, -40 }, LeftElbow = { 8, 0, 0 }, RightElbow = { 8, 0, 0 }, RootOffset = { 0, -0.36, -0.18 } })
+	local crouch = merge(p.Crouched, { LeftHip = { 40, 0, -8 }, RightHip = { 30, 0, 8 }, LeftKnee = { -70, 0, 0 }, RightKnee = { -64, 0, 0 }, RootOffset = { 0, -0.5, 0 } })
+	local split = merge(p.Crouched, { Waist = { -16, 0, 0 }, LeftShoulder = { 90, 0, -70 }, RightShoulder = { 90, 0, 70 }, LeftElbow = { 6, 0, 0 }, RightElbow = { 6, 0, 0 },
+		LeftHip = { 70, 0, -6 }, LeftKnee = { -60, 0, 0 }, RightHip = { -40, 0, 6 }, RightKnee = { -10, 0, 0 }, RootOffset = { 0, -0.7, 0 } })
+	Overrides.hero_mira = {
+		Idle = breathe(dancer, 2.6),
+		AttackBasic = signature(0.55, {
+			{ 0, p.Crouched },
+			{ 0.14, skip },
+			{ 0.3, nick, true },
+			{ 0.55, merge(nick, { Waist = { -6, -20, 0 } }) },
+			{ 1, p.Crouched },
+		}, { Release = 0.3 }),
+		AttackSpecial = signature(0.7, {
+			{ 0, p.Crouched },
+			{ 0.15, merge(p.Crouched, { RootOffset = { 0, -0.3, 0 } }) },
+			{ 0.4, leap },
+			{ 0.6, xcut, true },
+			{ 0.76, merge(xcut, { Waist = { -18, 0, 0 } }) },
+			{ 1, p.Crouched },
+		}, { Release = 0.6, Charge = 0.15 }),
+		AttackSkill = signature(1.0, {
+			{ 0, p.Crouched },
+			{ 0.1, crouch },
+			{ 0.26, merge(crouch, { Root = { 0, 120, 0 }, Waist = { -6, -30, 0 }, RightShoulder = { 90, 30, 50 }, RightElbow = { 8, 0, 0 }, RootOffset = { 0, -0.2, 0 } }), true },
+			{ 0.42, merge(crouch, { Root = { 0, -120, 0 }, Waist = { -6, 30, 0 }, LeftShoulder = { 90, -30, -50 }, LeftElbow = { 8, 0, 0 }, RootOffset = { 0, -0.2, 0 } }), true },
+			{ 0.58, merge(crouch, { Root = { 0, 0, 0 }, Waist = { -6, -30, 0 }, RightShoulder = { 90, 30, 50 }, RightElbow = { 8, 0, 0 }, RootOffset = { 0, -0.2, 0 } }), true },
+			{ 0.8, split, true },
+			{ 0.92, merge(split, { Waist = { -12, 0, 0 } }) },
+			{ 1, p.Crouched },
+		}, { Release = 0.8, Charge = 0.1 }),
+	}
+end
+
+-- Wren (STAFF), the chart-scribe apprentice. Idle: an eager apprentice, staff tucked in the
+-- crook of his arm while he squints at an open chart in his left hand. Star-Ink Dart: he flicks
+-- the staff like a quill. Constellation Snap: he traces a quick figure in the air, then snaps the
+-- staff forward. Fallen Almanac: he flings the chart open overhead with both hands (Charge, the
+-- brass star-chart spins up), then brings the staff down to drop the star.
+do
+	local p = WeaponPoses.STAFF
+	local reading: Pose = merge(STANCE, {
+		Waist = { -6, -6, 0 }, Neck = { 14, 8, 0 },
+		RightShoulder = { 20, 0, 18 }, RightElbow = { 90, 0, 0 }, RightWrist = { 30, -20, 0 },
+		LeftShoulder = { 50, 10, -10 }, LeftElbow = { 100, 0, 0 }, LeftWrist = { -30, 0, 0 },
+		LeftHip = { 4, 0, -4 }, LeftKnee = { -6, 0, 0 }, RightHip = { -4, 4, 4 }, RightKnee = { -14, 0, 0 }, RightAnkle = { 14, 0, 0 },
+	})
+	local quill = merge(p.Cast, { Waist = { -8, -12, 0 }, RightShoulder = { 96, -10, 0 }, RightElbow = { 10, 0, 0 }, RightWrist = { 20, 0, 0 }, RootOffset = { 0, -0.1, -0.06 } })
+	local trace = merge(p.Cast, { Waist = { 4, 16, 0 }, RightShoulder = { 120, 30, 20 }, RightElbow = { 30, 0, 0 } })
+	local trace2 = merge(p.Cast, { Waist = { 4, -10, 0 }, RightShoulder = { 110, -20, -10 }, RightElbow = { 40, 0, 0 } })
+	local snap = merge(p.Cast, { Waist = { -14, -16, 0 }, RightShoulder = { 88, 0, 0 }, RightElbow = { 0, 0, 0 }, LeftShoulder = { 30, 0, -30 }, LeftElbow = { 40, 0, 0 }, RootOffset = { 0, -0.16, -0.1 } })
+	local fling = merge(p.Raised, { Waist = { 14, 0, 0 }, Neck = { 18, 0, 0 }, LeftShoulder = { 170, 0, -24 }, LeftElbow = { 10, 0, 0 }, RightShoulder = { 165, 0, 24 }, RightElbow = { 14, 0, 0 }, RootOffset = { 0, 0.18, 0 } })
+	local drop = merge(p.Cast, { Waist = { -22, 0, 0 }, Neck = { 8, 0, 0 }, RightShoulder = { 80, 0, 4 }, LeftShoulder = { 40, 0, -30 }, LeftElbow = { 30, 0, 0 },
+		LeftHip = { 36, 0, -8 }, LeftKnee = { -44, 0, 0 }, RightHip = { -14, 0, 8 }, RootOffset = { 0, -0.34, -0.1 } })
+	Overrides.hero_wren = {
+		Idle = breathe(reading, 3.0),
+		AttackBasic = signature(0.8, {
+			{ 0, p.Stand },
+			{ 0.32, merge(p.Stand, { Waist = { 4, 10, 0 }, RightShoulder = { 60, 10, 20 }, RightElbow = { 90, 0, 0 } }) },
+			{ 0.62, quill, true },
+			{ 0.8, merge(quill, { Waist = { -6, -10, 0 } }) },
+			{ 1, p.Stand },
+		}, { Release = 0.62 }),
+		AttackSpecial = signature(0.9, {
+			{ 0, p.Stand },
+			{ 0.2, trace },
+			{ 0.42, trace2 },
+			{ 0.65, snap, true },
+			{ 0.84, merge(snap, { Waist = { -10, -12, 0 } }) },
+			{ 1, p.Stand },
+		}, { Release = 0.65, Charge = 0.2 }),
+		AttackSkill = signature(1.2, {
+			{ 0, p.Stand },
+			{ 0.15, merge(p.Stand, { Waist = { -8, 0, 0 }, RootOffset = { 0, -0.14, 0 } }) },
+			{ 0.45, fling },
+			{ 0.7, drop, true },
+			{ 0.88, merge(drop, { Waist = { -18, 0, 0 } }) },
+			{ 1, p.Stand },
+		}, { Release = 0.7, Charge = 0.15 }),
+	}
+end
+
+-- Draxen (AXE), the meteorite breaker. Idle: a smith at the anvil, the greataxe head resting on
+-- his right shoulder, chest out, his left fist on his hip. Sky-Iron Hew: a short, brutal
+-- downward hew. Crater Drop: he hops and drops the axe head into the ground. Starfall Rupture: he
+-- swings the axe up in a full circle overhead (Charge, star-iron glowing) and slams it down,
+-- splitting the ground into crystal spires.
+do
+	local p = WeaponPoses.AXE
+	local smith = merge(p.Rest, {
+		Waist = { -2, 10, 0 }, Neck = { -4, -8, 0 },
+		LeftShoulder = { 10, 0, -40 }, LeftElbow = { 90, 0, 0 },
+		LeftHip = { 8, 0, -12 }, LeftKnee = { -14, 0, 0 }, LeftAnkle = { 8, 0, 12 },
+		RightHip = { 6, 0, 12 }, RightKnee = { -12, 0, 0 }, RightAnkle = { 8, 0, -12 },
+		RootOffset = { 0, -0.1, 0 },
+	})
+	local hew = merge(p.Chop, { Waist = { -26, 40, 0 }, Neck = { 14, -30, 0 }, RootOffset = { 0, -0.3, -0.06 } })
+	local hop = merge(p.High, { LeftHip = { 30, 0, -8 }, LeftKnee = { -50, 0, 0 }, RightHip = { 20, 0, 8 }, RightKnee = { -44, 0, 0 }, RootOffset = { 0, 0.3, 0 } })
+	local crater = merge(p.Slam, { Waist = { -38, 30, 0 }, LeftHip = { 50, 0, -10 }, RightHip = { 14, 0, 10 }, LeftKnee = { -66, 0, 0 }, RightKnee = { -60, 0, 0 }, RootOffset = { 0, -0.62, 0 } })
+	local circle = merge(p.SweepBack, { Waist = { 10, -40, 0 }, RootOffset = { 0, -0.1, 0 } })
+	local rupture = merge(p.Slam, { Waist = { -44, 0, 0 }, Neck = { 18, 0, 0 }, LeftHip = { 56, 0, -12 }, RightHip = { 10, 0, 12 }, LeftKnee = { -72, 0, 0 }, RightKnee = { -66, 0, 0 }, RootOffset = { 0, -0.7, 0 } })
+	Overrides.hero_draxen = {
+		Idle = breathe(smith, 3.2),
+		AttackBasic = signature(0.85, {
+			{ 0, p.Rest },
+			{ 0.2, p.Windup },
+			{ 0.45, merge(p.High, { Waist = { 10, 20, 0 } }) },
+			{ 0.65, hew, true },
+			{ 0.8, merge(hew, { Waist = { -22, 44, 0 } }) },
+			{ 1, p.Rest },
+		}, { Release = 0.65 }),
+		AttackSpecial = signature(0.9, {
+			{ 0, p.Rest },
+			{ 0.2, merge(p.Windup, { RootOffset = { 0, -0.24, 0 } }) },
+			{ 0.48, hop },
+			{ 0.68, crater, true },
+			{ 0.84, merge(crater, { Waist = { -34, 30, 0 } }) },
+			{ 1, p.Rest },
+		}, { Release = 0.68, Charge = 0.2 }),
+		AttackSkill = signature(1.15, {
+			{ 0, p.Rest },
+			{ 0.18, circle },
+			{ 0.36, merge(p.High, { Waist = { 16, 0, 0 }, RootOffset = { 0, 0.22, 0 } }) },
+			{ 0.62, rupture, true },
+			{ 0.84, merge(rupture, { Waist = { -40, 0, 0 } }) },
+			{ 1, p.Rest },
+		}, { Release = 0.62, Charge = 0.18 }),
+	}
+end
+
+-- Lyra (BOW), the dusk-string huntress. Idle: a calm huntress side-on, the bow lowered across
+-- her body with an arrow resting on the string, her chin turned to the horizon. Dusk-Feather
+-- Arrow: a smooth, unhurried draw. Moon-Pierce Volley: she drops to one knee for a long, steady
+-- draw and a piercing loose. Lunar Hail: she arches back and draws to the moon (Charge), looses
+-- high, and lowers the bow watching the hail fall.
+do
+	local p = WeaponPoses.BOW
+	local calm: Pose = merge(STANCE, {
+		Waist = { 0, -16, 0 }, Neck = { -2, 22, 0 },
+		LeftShoulder = { 30, 0, -10 }, LeftElbow = { 40, 0, 0 },
+		RightShoulder = { 30, 30, 10 }, RightElbow = { 80, 0, 0 },
+		LeftHip = { 6, -10, -4 }, LeftKnee = { -4, 0, 0 }, LeftAnkle = { 4, 0, 4 },
+		RightHip = { -4, 8, 4 }, RightKnee = { -12, 0, 0 }, RightAnkle = { 10, 0, -4 },
+		RootOffset = { 0, -0.04, 0 },
+	})
+	local kneel: Pose = { LeftHip = { 70, 0, -6 }, RightHip = { -20, 0, 6 }, LeftKnee = { -80, 0, 0 }, RightKnee = { -95, 0, 0 }, LeftAnkle = { 10, 0, 0 }, RightAnkle = { 70, 0, 0 }, RootOffset = { 0, -0.75, 0 } }
+	Overrides.hero_lyra = {
+		Idle = breathe(calm, 3.8),
+		AttackBasic = signature(0.8, {
+			{ 0, p.Ready },
+			{ 0.24, p.Set },
+			{ 0.6, p.Anchor },
+			{ 0.72, p.Loose, true },
+			{ 0.88, merge(p.Loose, { Waist = { 4, -26, 0 } }) },
+			{ 1, p.Ready },
+		}, { Release = 0.72, Nock = 0.9 }, { Set = 0.24, Full = 0.6 }),
+		AttackSpecial = signature(0.95, {
+			{ 0, p.Ready },
+			{ 0.18, merge(p.Set, kneel) },
+			{ 0.5, merge(p.Anchor, kneel) },
+			{ 0.7, merge(merge(p.Anchor, kneel), { Waist = { 4, -34, 0 }, RootOffset = { 0, -0.78, 0.02 } }) },
+			{ 0.78, merge(merge(p.Loose, kneel), { RootOffset = { 0, -0.7, 0.1 } }), true },
+			{ 0.9, merge(p.Loose, kneel) },
+			{ 1, p.Ready },
+		}, { Release = 0.78, Nock = 0.94, Charge = 0.18 }, { Set = 0.18, Full = 0.5 }),
+		AttackSkill = signature(1.1, {
+			{ 0, p.Ready },
+			{ 0.2, merge(p.SkySet, { Waist = { 14, -30, 0 }, RootOffset = { 0, -0.1, 0 } }) },
+			{ 0.42, merge(p.SkySet, { Waist = { 22, -30, 0 }, RootOffset = { 0, 0.04, 0 } }) },
+			{ 0.62, merge(p.SkyAnchor, { Waist = { 24, -30, 0 }, RootOffset = { 0, 0.06, 0 } }) },
+			{ 0.72, merge(p.SkyLoose, { Waist = { 20, -30, 0 }, RootOffset = { 0, 0.02, 0.1 } }), true },
+			{ 0.88, merge(p.SkyLoose, { Waist = { 8, -24, 0 } }) },
+			{ 1, p.Ready },
+		}, { Release = 0.72, Nock = 0.92, Charge = 0.2 }, { Set = 0.42, Full = 0.62 }),
+	}
+end
+
+-- Celeste (TOME), the vespers cantor. Idle: a serene choir stance, the grimoire floating before
+-- her chest and her right hand resting over her heart. Vesper Chime: she rings an invisible bell
+-- with a light flick. Twin Star-Hymn: she opens both arms wide as she sings (Charge), sending
+-- the two motes out to the wounded. Starlight Sanctuary: she lifts both hands high and turns her
+-- face up as the pillar of starlight falls on the squad.
+do
+	local p = WeaponPoses.TOME
+	local choir: Pose = merge(p.Read, {
+		Waist = { 0, 0, 0 }, Neck = { -6, 0, 0 },
+		RightShoulder = { 40, 40, 10 }, RightElbow = { 120, 0, 0 }, RightWrist = { 0, 0, 0 },
+		LeftHip = { 4, 0, -3 }, LeftKnee = { -4, 0, 0 }, RightHip = { -2, 0, 3 }, RightKnee = { -6, 0, 0 },
+	})
+	local chime = merge(p.Release, { Waist = { -6, -8, 0 }, RightShoulder = { 100, 10, 20 }, RightElbow = { 30, 0, 0 }, RightWrist = { 30, 0, 0 } })
+	local open = merge(p.Channel, { Waist = { 8, 0, 0 }, Neck = { 10, 0, 0 }, RightShoulder = { 70, 0, 70 }, RightElbow = { 10, 0, 0 } })
+	local sing = merge(p.Release, { Waist = { 4, 0, 0 }, Neck = { 6, 0, 0 }, RightShoulder = { 90, 0, 40 }, RightElbow = { 10, 0, 0 }, RootOffset = { 0, 0.04, 0 } })
+	local radiant = merge(STANCE, { Waist = { 14, 0, 0 }, Neck = { 20, 0, 0 }, LeftShoulder = { 150, 0, -26 }, LeftElbow = { 16, 0, 0 }, LeftWrist = { -110.0, 40.0, 50.0 },
+		RightShoulder = { 155, 0, 26 }, RightElbow = { 14, 0, 0 }, RootOffset = { 0, 0.1, 0 } })
+	Overrides.hero_celeste = {
+		Idle = floatIdle(choir, 3.6),
+		AttackBasic = signature(0.8, {
+			{ 0, p.Read },
+			{ 0.3, merge(p.Channel, { RightShoulder = { 60, 20, 30 }, RightElbow = { 80, 0, 0 } }) },
+			{ 0.55, chime, true },
+			{ 0.78, merge(chime, { Waist = { -4, -6, 0 } }) },
+			{ 1, p.Read },
+		}, { Release = 0.55 }),
+		AttackSpecial = signature(0.95, {
+			{ 0, p.Read },
+			{ 0.16, open },
+			{ 0.45, merge(open, { Waist = { 10, 0, 0 }, Neck = { 14, 0, 0 } }) },
+			{ 0.65, sing, true },
+			{ 0.85, merge(sing, { Waist = { 2, 0, 0 } }) },
+			{ 1, p.Read },
+		}, { Release = 0.65, Charge = 0.16 }),
+		AttackSkill = signature(1.2, {
+			{ 0, p.Read },
+			{ 0.12, merge(p.Channel, { Waist = { -4, 0, 0 }, Neck = { -6, 0, 0 }, RootOffset = { 0, -0.1, 0 } }) },
+			{ 0.42, radiant },
+			{ 0.65, merge(radiant, { Waist = { 16, 0, 0 }, RootOffset = { 0, 0.14, 0 } }), true },
+			{ 0.86, merge(radiant, { Waist = { 12, 0, 0 } }) },
+			{ 1, p.Read },
+		}, { Release = 0.65, Charge = 0.12 }),
 	}
 end
 

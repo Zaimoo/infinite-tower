@@ -205,7 +205,7 @@ do
 	local HeroCostumes = require(ReplicatedStorage.Assets.HeroRig.HeroCostumes)
 	local HeroCatalog = require(ReplicatedStorage.Shared.Config.HeroCatalog)
 
-	check(#HeroCostumes.List == 26, "26 hero costumes")
+	check(#HeroCostumes.List == 37, "37 hero costumes")
 	for heroId in HeroCatalog.Seeds do
 		check(HeroCostumes.ById[heroId] ~= nil, `costume exists for {heroId}`)
 	end
