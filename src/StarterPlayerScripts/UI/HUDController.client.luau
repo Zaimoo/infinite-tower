@@ -1607,7 +1607,7 @@ WindowManager.Register("Index", { -- Hero/Artifact Index and the Store share one
 WindowManager.Register("FacilityPanel", {
 	IsOpen = function() return g("IsFacilityPanelOpen") ~= nil and g("IsFacilityPanelOpen")() end,
 	Close = function() if g("CloseFacilityPanel") then g("CloseFacilityPanel")() end end,
-	HudCurrency = true,
+	HudCurrency = false, -- the panel shows its own Gold and Gems in its footer
 })
 WindowManager.Register("Tower", {
 	IsOpen = function() return g("IsTowerSelectorOpen") ~= nil and g("IsTowerSelectorOpen")() end,

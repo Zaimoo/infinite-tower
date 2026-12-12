@@ -46,6 +46,7 @@ local Theme = require(script.Parent:WaitForChild("Theme"))
 local Portrait = require(script.Parent:WaitForChild("Portrait"))
 local Components = require(script.Parent:WaitForChild("Components"))
 local WindowScale = require(script.Parent.Parent:WaitForChild("WindowScale"))
+local ModalFit = require(script.Parent.Parent:WaitForChild("ModalFit"))
 
 local AssignHeroRole = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TycoonGachaRemotes"):WaitForChild("AssignHeroRole") :: RemoteFunction
 
@@ -58,6 +59,20 @@ local Tones = Grimoire.Tones
 local TEXT = Grimoire.Text
 local INK = Grimoire.Ink
 local CLOSE_ACTION = "FacilityPanelClose"
+
+-- Window design size. The layout is fluid between MIN and MAX, and ModalFit scales it into the safe
+-- area by width AND height, so a short phone screen gets a smaller window that still has room for
+-- the body instead of a full-size header over a sliver of content.
+local MIN_SIZE = Vector2.new(820, 400)
+local MAX_SIZE = Vector2.new(1120, 720)
+local COMPACT_HEIGHT = 560 -- below this design height the header shrinks to one compact row
+local FOOTER_HEIGHT = 40
+local NEXT_WIDTH = 330
+
+local function designSize(avail: Vector2): Vector2
+	local s = math.min(1, avail.X / MIN_SIZE.X, avail.Y / MIN_SIZE.Y)
+	return Vector2.new(math.clamp(avail.X / s, MIN_SIZE.X, MAX_SIZE.X), math.clamp(avail.Y / s, MIN_SIZE.Y, MAX_SIZE.Y))
+end
 
 local FACILITIES = {
 	GuardPost = { Title = "OUTSKIRTS GUARD POST", Tag = "FACILITY_GUARD_POST", Worker = "Adventurer", Icon = "Camp", Tone = "Teal", Branch = "Outskirts",
@@ -1036,7 +1051,7 @@ local function FacilityWorkersPreviewStage(props: {
 	})
 end
 
-local function FacilityPanel(props: { Facility: string, Profile: any, Width: number, OnClose: () -> () })
+local function FacilityPanel(props: { Facility: string, Profile: any, Screen: Vector2, OnClose: () -> () })
 	local info = FACILITIES[props.Facility]
 	local hovered, setHovered = React.useState(nil :: string?)
 	local confirming, setConfirming = React.useState(nil :: string?)
@@ -1064,10 +1079,10 @@ local function FacilityPanel(props: { Facility: string, Profile: any, Width: num
 	local labor = awakeLabor(profile, assigned, info.Tag)
 	local value, figure, breakdown = bonusFor(props.Facility, profile, level, labor)
 	local levelCfg = (FacilityConfig.UpgradeTable :: any)[props.Facility][level]
-	-- Always two columns. Below MIN_WIDTH the window is laid out at MIN_WIDTH and scaled down to fit,
+	-- Always two columns. Below MIN_SIZE the window is laid out at MIN_SIZE and scaled down to fit,
 	-- instead of restacking into one scrolling column.
-	local MIN_WIDTH = 820
-	local fit = math.clamp(props.Width / MIN_WIDTH, 0.4, 1)
+	local windowPosition, fit, design = ModalFit.Calculate(props.Screen, 0, MIN_SIZE.X, MIN_SIZE.Y, { MaxScale = 1, DesignSize = designSize })
+	local compact = design.Y < COMPACT_HEIGHT
 	local full = #assigned >= maxWorkers
 	local tone = Tones[info.Tone] or Tones.Violet
 
@@ -1121,14 +1136,21 @@ local function FacilityPanel(props: { Facility: string, Profile: any, Width: num
 	local nextText = if nxt
 		then string.format("NEXT: %s · %s Gold%s", string.upper(nxt.Name), Components.Abbreviate(nxt.Gold), if nxt.FloorGate > (profile.HighestClearedFloor or 0) then string.format(" · Floor %d", nxt.FloorGate) else "")
 		else "ALL NODES BUILT"
-	local header = e("Frame", { Position = UDim2.fromOffset(20, 14), Size = UDim2.new(1, -96, 0, 96), BackgroundTransparency = 1, ZIndex = 24 }, {
-		Icon = IconAt(info.Icon, 76, { Position = UDim2.fromOffset(0, 8), ZIndex = 25 }),
-		Title = Heavy({ Position = UDim2.fromOffset(90, 2), Size = UDim2.new(1, -90, 0, 34), MaxSize = 30, TextXAlignment = Enum.TextXAlignment.Left, Text = info.Title, ZIndex = 25 }),
-		Level = Components.Pill({ Position = UDim2.fromOffset(90, 42), Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, Radius = 14,
-			Top = tone.Top, Bottom = tone.Bottom, Rail = tone.Rail, ZIndex = 25 }, 14,
-			{ AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 26), TextScaled = false, TextSize = 14, Outline = 2, Gold = false, ZIndex = 27,
-				Text = string.format("LV.%d · %s", level, string.upper(levelCfg and levelCfg.VisualTitle or "Unbuilt")) }),
-		Blurb = Body({ Position = UDim2.fromOffset(90, 77), Size = UDim2.new(1, -90, 0, 16), TextSize = 13, TextColor3 = TEXT.Muted, Text = info.Blurb, ZIndex = 25 }),
+	-- Compact (short screens): a 56 px header with a smaller icon and no blurb, so the body keeps its room.
+	local levelText = string.format("LV.%d · %s", level, string.upper(levelCfg and levelCfg.VisualTitle or "Unbuilt"))
+	local headerHeight = if compact then 56 else 96
+	local iconSize = if compact then 48 else 76
+	local textX = iconSize + 14
+	local pillHeight = if compact then 22 else 26
+	local header = e("Frame", { Position = UDim2.fromOffset(20, 14), Size = UDim2.new(1, -96, 0, headerHeight), BackgroundTransparency = 1, ZIndex = 24 }, {
+		Icon = IconAt(info.Icon, iconSize, { Position = UDim2.fromOffset(0, if compact then 4 else 8), ZIndex = 25 }),
+		Title = Heavy({ Position = UDim2.fromOffset(textX, if compact then 0 else 2), Size = UDim2.new(1, -textX, 0, if compact then 28 else 34), MaxSize = if compact then 24 else 30,
+			TextXAlignment = Enum.TextXAlignment.Left, Text = info.Title, ZIndex = 25 }),
+		Level = Components.Pill({ Position = UDim2.fromOffset(textX, if compact then 32 else 42), Size = UDim2.fromOffset(0, pillHeight), AutomaticSize = Enum.AutomaticSize.X, Radius = pillHeight / 2 + 1,
+			Top = tone.Top, Bottom = tone.Bottom, Rail = tone.Rail, ZIndex = 25 }, if compact then 12 else 14,
+			{ AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, pillHeight), TextScaled = false, TextSize = if compact then 12 else 14, Outline = 2, Gold = false, ZIndex = 27,
+				Text = levelText }),
+		Blurb = if compact then nil else Body({ Position = UDim2.fromOffset(textX, 77), Size = UDim2.new(1, -textX, 0, 16), TextSize = 13, TextColor3 = TEXT.Muted, Text = info.Blurb, ZIndex = 25 }),
 	})
 
 	-- Bonus panel -------------------------------------------------------------
@@ -1335,7 +1357,9 @@ local function FacilityPanel(props: { Facility: string, Profile: any, Width: num
 	})
 
 	-- Layout: always two columns (bonus, stage and workers left; the hero picker right).
-	local body = e("Frame", { Position = UDim2.fromOffset(20, 118), Size = UDim2.new(1, -40, 1, -166), BackgroundTransparency = 1, ZIndex = 23 }, {
+	local bodyTop = 14 + headerHeight + 8
+	local bodyBottom = 12 + FOOTER_HEIGHT + 8
+	local body = e("Frame", { Position = UDim2.fromOffset(20, bodyTop), Size = UDim2.new(1, -40, 1, -(bodyTop + bodyBottom)), BackgroundTransparency = 1, ZIndex = 23 }, {
 		Left = e("ScrollingFrame", { Size = UDim2.new(0.44, -8, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0,
 			ScrollBarThickness = 4, ScrollBarImageColor3 = Color3.fromRGB(240, 196, 110),
 			AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), ZIndex = 23 }, {
@@ -1347,10 +1371,21 @@ local function FacilityPanel(props: { Facility: string, Profile: any, Width: num
 		}),
 	})
 
-	-- Footer: the Fortress Tree link and the status line.
-	local footer = e("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 20, 1, -12), Size = UDim2.new(1, -40, 0, 36), BackgroundTransparency = 1, ZIndex = 24 }, {
-		Status = Body({ Size = UDim2.new(1, -340, 1, 0), TextSize = 14, TextColor3 = if isError then TEXT.Bad else TEXT.Muted, Text = message, ZIndex = 25 }),
-		Next = button({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(330, 36), ZIndex = 25,
+	-- Footer: Gold and Gems, the status line and the Fortress Tree link. The window draws its own
+	-- currency (HudCurrency = false) so the HUD bar never sits over the window on small screens.
+	local currencyWidth = Components.CurrencyBarWidth
+	local footer = e("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 20, 1, -12), Size = UDim2.new(1, -40, 0, FOOTER_HEIGHT), BackgroundTransparency = 1, ZIndex = 24 }, {
+		Currency = e("Frame", { Size = UDim2.fromOffset(currencyWidth, FOOTER_HEIGHT), BackgroundTransparency = 1, ZIndex = 25 }, {
+			Bar = e(Components.CurrencyBar, {
+				Gold = profile.Currencies and profile.Currencies.Gold or 0,
+				Gems = profile.Currencies and profile.Currencies.Gems or 0,
+				Position = UDim2.fromScale(0, 1),
+				Width = currencyWidth,
+			}),
+		}),
+		Status = Body({ Position = UDim2.fromOffset(currencyWidth + 12, 0), Size = UDim2.new(1, -(currencyWidth + NEXT_WIDTH + 24), 1, 0), TextSize = 13, TextWrapped = true,
+			TextColor3 = if isError then TEXT.Bad else TEXT.Muted, Text = message, ZIndex = 25 }),
+		Next = button({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(NEXT_WIDTH, FOOTER_HEIGHT), ZIndex = 25,
 			[React.Event.Activated] = function()
 				props.OnClose()
 				if _G.OpenFacilityHUD then _G.OpenFacilityHUD("FortressTree") end
@@ -1369,15 +1404,13 @@ local function FacilityPanel(props: { Facility: string, Profile: any, Width: num
 			Class = "TextButton", Text = "", AutoButtonColor = false, Selectable = false, Active = true, -- swallows clicks so they don't reach the scrim
 			ref = function(rbx: Instance?) if rbx then rbx:SetAttribute("NoFeel", true) end end,
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			-- Sized at 1/fit and scaled by fit, so on narrow screens it still fills the screen minus
-			-- 24 px but lays out as if MIN_WIDTH wide.
-			Size = UDim2.new(1 / fit, -24 / fit, 1 / fit, -24 / fit),
+			-- Laid out at the design size and scaled by fit into the safe area (ModalFit).
+			Position = windowPosition,
+			Size = UDim2.fromOffset(design.X, design.Y),
 			Radius = 16,
 			Rail = tone.Rail,
 			ZIndex = 21,
 		}, {
-			Max = e("UISizeConstraint", { MaxSize = Vector2.new(1120, 720) }),
 			Fit = e(WindowScale, { Scale = fit, Window = "FacilityPanel" }),
 			Header = header,
 			Close = Panel({
