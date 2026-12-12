@@ -220,4 +220,57 @@ test("desktop keeps the Next Goal card in the top zone", function()
 	assert(res.GoalTop == 92 and res.GoalGap == 16 and res.RightTop == 92 + 122 + 16, `desktop goal top {res.GoalTop}, rail top {res.RightTop}`)
 end)
 
+test("touch actions clear jump, each other and the landscape thumbstick", function()
+	-- CoreUISafeInsets sizes, including Studio's iPhone 7, iPhone 17 Pro and iPad.
+	for _, size in { { 666, 316 }, { 750, 323 }, { 640, 280 }, { 320, 510 }, { 401, 720 },
+		{ 960, 542 }, { 1179, 761 }, { 820, 1122 } } do
+		local w, h = size[1], size[2]
+		local controls = Layout.TouchControls(w, h, nil)
+		for name, rect in controls do
+			assert(rect.W >= 44 and rect.H >= 44, name)
+			assert(rect.X >= 0 and rect.X + rect.W <= w and rect.Y >= 0 and rect.Y + rect.H <= h, name)
+			if w > h then assert(rect.X >= w * 0.4, name .. " enters movement area") end
+			for other, box in controls do
+				assert(name == other or not Layout.Intersects(rect, box), `{name} overlaps {other} at {w}x{h}`)
+			end
+		end
+	end
+end)
+
+test("touch controls follow native jump when it moves or resizes", function()
+	local jump = { X = 620, Y = 210, W = 88, H = 88 }
+	local controls = Layout.TouchControls(750, 323, jump)
+	assert(controls.Sprint.X + controls.Sprint.W / 2 == jump.X + jump.W / 2)
+	assert(controls.Sprint.Y + controls.Sprint.H < jump.Y)
+	assert(controls.Recall.X + controls.Recall.W < jump.X)
+end)
+
+test("short landscape phones keep the goal clear of sprint even on tower floors", function()
+	for _, w in { 568, 600, 666, 705, 750 } do
+		local header = Layout.TouchHeader(w, 280)
+		local controls = Layout.TouchControls(w, 280, nil)
+		local goal = { X = w - 12 - header.GoalWidth, Y = 16, W = header.GoalWidth, H = 96 }
+		assert(not header.Stacked and not Layout.Intersects(goal, controls.Sprint))
+		assert(header.BannerTop >= 64 or (w - header.BannerWidth) / 2 >= 214)
+	end
+end)
+
+test("mobile menu leaves the stick, jump and sprint usable", function()
+	for _, size in { { 666, 316 }, { 705, 280 }, { 750, 323 }, { 360, 560 }, { 401, 720 }, { 960, 542 }, { 1179, 761 } } do
+		local w, h = size[1], size[2]
+		local controls = Layout.TouchControls(w, h, nil)
+		for _, top in if w < 600 then { 60, 148 } else { 12 } do
+			local menu = Layout.TouchMenu(w, h, top, controls.Jump)
+			assert(menu.X + menu.W <= w and menu.Y + menu.H <= h)
+			assert(not Layout.Intersects(menu, controls.Jump))
+			assert(not Layout.Intersects(menu, controls.Sprint))
+			if w > h then
+				assert(menu.X >= w * 0.4)
+			else
+				assert(menu.Y + menu.H <= h * 0.6)
+			end
+		end
+	end
+end)
+
 print(string.format("hud-layout.spec: %d passed", passed))

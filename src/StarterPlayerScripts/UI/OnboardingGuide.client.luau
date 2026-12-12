@@ -485,7 +485,7 @@ local HUD_BUTTONS: { [string]: { string } } = {
 	Tower = { "TowerRailButton" },
 	Dispatch = { "AssignSquadButton" },
 	Squad = { "SquadRailButton", "GuideSquadHudSlot1", "SquadDrawerToggle" },
-	Upgrades = { "FortressRailButton" },
+	Upgrades = { "FortressRailButton", "TouchMenuButton" },
 	Hub = { "HubRailButton" },
 }
 -- Targets that live on a tower floor (the rest are on the plot or in the hub).
@@ -684,11 +684,20 @@ local function watchPresses(object: GuiObject?, goalId: string)
 end
 
 local function setDim(visible: boolean, lock: boolean)
+	-- Keep the teaching cue, but never cover touch movement with an input sink.
+	local playingTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch and not Store.ModalFocus
+	skip.Visible = visible and lock
+	if skip.Visible then
+		skip.Parent = if playingTouch then gui else dimGui
+		skip.AnchorPoint = if playingTouch then Vector2.new(0.5, 0) else Vector2.new(1, 1)
+		skip.Position = if playingTouch then UDim2.new(0.5, 0, 0, math.round(gui.AbsoluteSize.Y * 0.42)) else UDim2.new(1, -16, 1, -16)
+		skip.Size = UDim2.fromOffset(132, if playingTouch then 44 else 36)
+	end
+	if playingTouch then visible = false end
 	locked = visible and lock
 	for _, panel in panels do
 		panel.Active = locked
 	end
-	skip.Visible = visible and lock
 	if visible == dimShown then return end
 	dimShown = visible
 	local goalTransparency = if visible then DIM else 1

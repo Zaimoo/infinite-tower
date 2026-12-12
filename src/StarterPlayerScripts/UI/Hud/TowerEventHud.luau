@@ -107,7 +107,7 @@ local function goldTitle(props: { [string]: any })
 end
 
 -- The tooltip: title, scope, description, effect lines and the stamping footnote.
-local function tooltip(state: State)
+local function tooltip(state: State, width: number)
 	local event = state.Event
 	local rows: { [string]: any } = {
 		Layout = e("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }),
@@ -140,7 +140,7 @@ local function tooltip(state: State)
 	return Components.Glass({
 		AnchorPoint = Vector2.new(1, 1),
 		Position = UDim2.new(1, 0, 0, -8),
-		Size = UDim2.fromOffset(270, 0),
+		Size = UDim2.fromOffset(width, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 0.15,
 		ZIndex = 5,
@@ -167,7 +167,7 @@ local function goButton(props: { [string]: any })
 	return e("TextButton", base, { Corner = e("UICorner", { CornerRadius = UDim.new(0, 6) }) })
 end
 
-function TowerEventHud.Badge(props: { Compact: boolean, Bottom: number, Width: number?, Height: number? })
+function TowerEventHud.Badge(props: { Compact: boolean, Bottom: number, Width: number?, Height: number?, TooltipWidth: number? })
 	local state = TowerEventHud.useTowerEvent()
 	local hover, setHover = React.useState(false)
 	local strokeRef = React.useRef(nil)
@@ -235,7 +235,7 @@ function TowerEventHud.Badge(props: { Compact: boolean, Bottom: number, Width: n
 		CompactGo = if props.Compact and state.Phase ~= "CALM" and event then goButton({
 			AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 0, 0, -4), Size = UDim2.fromOffset(52, 22),
 		}) else nil,
-		Tooltip = if hover then tooltip(state) else nil,
+		Tooltip = if hover then tooltip(state, props.TooltipWidth or 270) else nil,
 	})
 end
 
