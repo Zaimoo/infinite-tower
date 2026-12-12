@@ -1164,7 +1164,7 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 		}) else nil,
 		-- Close buttons go through WindowManager, which shrinks the panel out and then calls the
 		-- _G.Close* function that clears the state (the same path Backspace takes).
-		Facility = if facilityOpen then e(FacilityPanel, { Facility = facilityOpen, Profile = profile, Width = screen.X,
+		Facility = if facilityOpen then e(FacilityPanel, { Facility = facilityOpen, Profile = profile, Screen = screen,
 			OnClose = function() WindowManager.Close("FacilityPanel") end,
 		}) else nil,
 		Shop = if shopOpen then e(ShopPanel, { Profile = profile, Width = screen.X, OnClose = function() WindowManager.Close("Index") end }) else nil,
