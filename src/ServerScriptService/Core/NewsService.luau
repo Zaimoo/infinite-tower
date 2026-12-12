@@ -1,17 +1,15 @@
 --!strict
 -- ServerScriptService/Core/NewsService.luau
--- Server-wide headlines and the Wanted list (docs/first-session-and-social-plan.md B0 and B1,
--- GDD §4.6.1). Every server-wide moment goes through Post: NewsRules merges bursts, orders by
--- priority and sends at most one headline every NewsRules.MIN_GAP seconds to every client.
--- The Wanted list is every open public bounty (CombatSimulation.PublicBounties), pushed when it
--- changes; a client's Hunt request travels it to the thief's floor through the normal travel checks.
+-- Server-wide headlines (docs/first-session-and-social-plan.md B0 and B1, GDD §4.6.1). Every
+-- server-wide moment goes through Post: NewsRules merges bursts, orders by priority and sends at most
+-- one headline every NewsRules.MIN_GAP seconds to every client. A bounty headline's Hunt request is
+-- checked against the open public bounties (CombatSimulation.PublicBounties) and travels the hunter
+-- to the thief's floor through the normal travel checks.
 --
 -- Remotes (ReplicatedStorage.Remotes.NewsRemotes):
 --   NewsFeed (server -> client): one NewsRules.Item
---   Wanted (server -> client): { { ThiefUserId, ThiefName, ItemName, FloorId, EndsAt } }
 --   NewsRequest (client -> server): ("HUNT", thiefUserId) or ("SEEN_UPDATE", updateId) once an UPDATE alert
 --     was shown (AnnouncementService checks the id and saves it)
---   Boards (server -> client): this week's { Week, Thieves, Hunters } from NotorietyService (B6)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -32,11 +30,6 @@ local deps: Dependencies? = nil
 local queue: { NewsRules.Item } = {}
 local lastSentAt = -math.huge
 local feedRemote: RemoteEvent? = nil
-local wantedRemote: RemoteEvent? = nil
-local lastWantedSignature = ""
-local lastWanted: { any } = {}
-local boardsRemote: RemoteEvent? = nil
-local lastBoards: any = nil
 local lastHunt: { [Player]: number } = {}
 
 local HUNT_COOLDOWN = 2
@@ -58,18 +51,6 @@ local function bounties(): { any }
 	return if combat and combat.PublicBounties then combat.PublicBounties() else {}
 end
 
-local function pushWanted(force: boolean?)
-	local list = bounties()
-	local parts = {}
-	for _, b in list do table.insert(parts, `{b.ThiefUserId}:{b.FloorId}:{b.ItemName}:{math.floor(b.EndsAt)}`) end
-	local signature = table.concat(parts, ",")
-	lastWanted = list
-	if (force or signature ~= lastWantedSignature) and wantedRemote then
-		lastWantedSignature = signature
-		wantedRemote:FireAllClients(list)
-	end
-end
-
 local function hunt(player: Player, thiefUserId: any)
 	local d = deps
 	if not d or type(thiefUserId) ~= "number" or thiefUserId ~= thiefUserId then return end
@@ -78,7 +59,7 @@ local function hunt(player: Player, thiefUserId: any)
 	lastHunt[player] = now
 	if thiefUserId == player.UserId then return end
 	local target: any = nil
-	for _, b in lastWanted do
+	for _, b in bounties() do
 		if b.ThiefUserId == thiefUserId then target = b end
 	end
 	if not target then
@@ -92,12 +73,6 @@ local function hunt(player: Player, thiefUserId: any)
 	end
 	-- The normal travel checks apply (unlocks, boss lock, carried relics, raid entry...).
 	d.VisitFloor(player, target.FloorId)
-end
-
--- The weekly Top Thieves / Top Hunters boards (B6), to everyone now and to each player who joins.
-function NewsService.PushBoards(boards: any)
-	lastBoards = boards
-	if boardsRemote then boardsRemote:FireAllClients(boards) end
 end
 
 function NewsService.Init(dependencies: Dependencies)
@@ -118,8 +93,6 @@ function NewsService.Init(dependencies: Dependencies)
 		return created
 	end
 	feedRemote = event("NewsFeed")
-	wantedRemote = event("Wanted")
-	boardsRemote = event("Boards")
 	event("NewsRequest").OnServerEvent:Connect(function(player: Player, action: any, value: any)
 		if action == "HUNT" then
 			hunt(player, value)
@@ -127,20 +100,11 @@ function NewsService.Init(dependencies: Dependencies)
 			deps.SeenUpdate(player, value)
 		end
 	end)
-	Players.PlayerAdded:Connect(function(player)
-		task.defer(function()
-			if player.Parent ~= Players then return end
-			if wantedRemote then wantedRemote:FireClient(player, lastWanted) end
-			if boardsRemote and lastBoards then boardsRemote:FireClient(player, lastBoards) end
-		end)
-	end)
 	Players.PlayerRemoving:Connect(function(player) lastHunt[player] = nil end)
 
 	task.spawn(function()
-		local tick = 0
 		while true do
 			task.wait(0.5)
-			tick += 1
 			local item = NewsRules.Next(queue, lastSentAt, os.clock(), Workspace:GetServerTimeNow())
 			if item and feedRemote then
 				lastSentAt = os.clock()
@@ -150,7 +114,6 @@ function NewsService.Init(dependencies: Dependencies)
 					Tier = item.Tier, FloorId = item.FloorId, EndsAt = item.EndsAt, Count = item.Count,
 				})
 			end
-			if tick % 4 == 0 then pushWanted() end -- every 2 s
 		end
 	end)
 end

@@ -8,8 +8,8 @@
 -- user id, value = that week's total. Totals are written for changed players every 60 s and when
 -- they leave (not on every act, to stay inside the write budget). Each board reads its top 10 once
 -- per LeaderboardRules.REFRESH_INTERVAL (5 min, the same cadence as the world monuments, staggered
--- with them) and pushes both boards to every client (NewsRemotes.Boards); a failed read keeps the
--- last good rows. Studio uses its own scope.
+-- with them) and draws both on the Notoriety board in the Hall of Masters (NotorietyBoard); a failed
+-- read keeps the last good rows. Studio uses its own scope.
 -- DataManager calls Refresh once a profile loads and Forget before it drops one.
 
 local DataStoreService = game:GetService("DataStoreService")
@@ -19,10 +19,10 @@ local RunService = game:GetService("RunService")
 
 local LeaderboardRules = require(ReplicatedStorage.Shared.Util.LeaderboardRules)
 local NotorietyRules = require(ReplicatedStorage.Shared.Util.NotorietyRules)
+local NotorietyBoard = require(script.Parent:WaitForChild("NotorietyBoard"))
 
 export type Dependencies = {
 	GetProfile: (Player) -> any,
-	PushBoards: (any) -> (),
 }
 
 local NotorietyService = {}
@@ -181,7 +181,7 @@ local function runBoard(board: string, field: string, kind: LeaderboardRules.Ref
 		local nextBoards = if boards.Week == week then table.clone(boards) else { Week = week, Thieves = {}, Hunters = {} }
 		if rows then nextBoards[field] = rows end
 		boards = nextBoards
-		if deps then deps.PushBoards(boards) end
+		NotorietyBoard.Render(boards)
 		task.wait(LeaderboardRules.REFRESH_INTERVAL)
 	end
 end
@@ -207,6 +207,7 @@ function NotorietyService.Init(dependencies: Dependencies)
 			for player in dirty do flush(player) end
 		end
 	end)
+	NotorietyBoard.Build()
 	task.spawn(runBoard, "Thefts", "Thieves", "Thieves")
 	task.spawn(runBoard, "Hunts", "Hunters", "Hunters")
 end
