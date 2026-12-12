@@ -44,8 +44,7 @@ CombatTuning.Keys = table.freeze({
 	BossEnrageSeconds = table.freeze({ Default = 0, Min = 0, Max = 600, Step = 9, Note = "Enrage after this many seconds; 0 = off" }),
 	-- Step 10 (C10).
 	BossMercy = table.freeze({ Default = false, Step = 10, Note = "+5% ATK and HP per attempt after the 3rd, up to +15%" }),
-	-- Step 12 (C9), the Attunement headroom, lives in EconomyTuning (AttunementHeadroom): it is global and the client
-	-- reads it too. ECONOMY_IMPLEMENTATION_PLAN.md Step 5.
+	-- Step 12 (C9) was the Rift Attunement headroom, removed with Rift Attunement.
 } :: { [string]: Spec })
 
 -- Keys the client needs: the telegraph renderer, the enrage timer, the Recall button and the squad panel's "Recalled" pause.

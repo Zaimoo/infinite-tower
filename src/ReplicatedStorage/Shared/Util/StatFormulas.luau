@@ -9,8 +9,6 @@ local PitBalanceConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitFo
 
 local B = require(ReplicatedStorage.Shared.Config.StatBalance)
 local ReforgeRules = require(ReplicatedStorage.Shared.Util.ReforgeRules)
-local TowerFloorConfig = require(ReplicatedStorage.Shared.Config.TowerFloorConfig)
-local EconomyTuning = require(ReplicatedStorage.Shared.Config.EconomyTuning)
 local FacilityConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("FacilityConfig"))
 local StatFormulas = {}
 
@@ -162,7 +160,7 @@ end
 
 -- Canonical four-stat snapshot. Legacy base fields are never multiplied again.
 -- trainingMultiplier: from The Training Grounds (GDD Section 4.3.2.C)
--- hpMultiplier: optional separate HP factor (Rift Attunement caps ATK and HP apart); defaults to trainingMultiplier.
+-- hpMultiplier: optional separate HP factor; defaults to trainingMultiplier.
 function StatFormulas.GetCombatSnapshot(hero: any, artifact: any?, inOverdrive: boolean?, _inBloodPact: boolean?, trainingMultiplier: number?, hpMultiplier: number?): any
  local seed=HeroCatalog.Seeds[hero.TemplateId]
  local stars=B.Integer(hero.Stars,1,PitBalanceConfig.MaxStars) and hero.Stars or 1
@@ -171,8 +169,7 @@ function StatFormulas.GetCombatSnapshot(hero: any, artifact: any?, inOverdrive: 
  local growth=B.HeroPromotionMultiplier^(stars-1)*B.LevelMultiplier^(level-1)*B.HeroRarityCombat(StatFormulas.GetHeroRarity(hero))
  local power,speed=0,0
  if artifact then power,speed=ArtifactCatalog.CalculateEffectiveStats(artifact.Star,artifact.Rarity,nil,artifact.TemplateId) end
- -- Weapon Reforge enchantment (GDD §7.6): Keen multiplies damage, Vigor HP, Swift adds attack speed. Applied before
- -- Rift Attunement, which reads this snapshot, so the cap still holds.
+ -- Weapon Reforge enchantment (GDD §7.6): Keen multiplies damage, Vigor HP, Swift adds attack speed.
  local enchantmentATK,enchantmentHP,enchantmentSpeed=ReforgeRules.Bonuses(artifact)
  speed+=enchantmentSpeed
  local mult = trainingMultiplier or 1.0
@@ -189,68 +186,6 @@ function StatFormulas.GetCombatSnapshot(hero: any, artifact: any?, inOverdrive: 
   ATK=damage,HP=health,WeaponPower=power}
 end
 
--- Rift Attunement (Phase 6): in the tower, one hero's power is capped by how far its Master has climbed, so a lucky or premium
--- pull is felt without skipping a biome. The pull itself (hero, star, rarity) is never changed, and labor is not capped.
--- The cap is AttunementHeadroom x an on-curve hero two floors ahead of the highest floor reached, and rises with every new floor.
--- Economy Step 3 (EconomyTuning AttunementPerHero): the reference is already one on-curve hero, two floors ahead even
--- past Floor 50 (TowerFloorConfig extrapolates), so it is not divided by the squad size. Live clamps at Floor 50.
--- Combat Step 12 (economy Step 5): the headroom is EconomyTuning AttunementHeadroom (global, live 1.25). With UnifiedCurve and
--- AttunementPerHero on, 1.13 keeps the cap about 2.6x an on-curve hero through Floor 35; the accelerating top biomes make
--- two floors ahead a bigger step, up to about 3.9x on Floor 50 (tools/econ-model --verify).
-function StatFormulas.GetAttunementHeadroom(): number
- return EconomyTuning.Read("AttunementHeadroom") :: number
-end
-StatFormulas.AttunementFloorsAhead = 2
-local attunementCaps: { [string]: { number } } = {} -- one table per setting combination (curve x reference x headroom)
-function StatFormulas.GetAttunementCap(maxFloorReached: number?): number
- local floor=math.clamp(math.floor(maxFloorReached or 1),1,TowerFloorConfig.FloorCount)
- local perHero=EconomyTuning.Read("AttunementPerHero")==true
- local headroom=StatFormulas.GetAttunementHeadroom()
- local key=(if perHero then "h" else "m")..(if B.UnifiedCurveOn() then "u" else "l")..tostring(headroom)
- local caps=attunementCaps[key]
- if not caps then
-  -- Climbing never lowers the cap, even where the sawtooth or a bigger expected squad would: take the running maximum.
-  local built,best={},0
-  for f=1,TowerFloorConfig.FloorCount do
-   local reference
-   if perHero then
-    reference=TowerFloorConfig.AttunementReferencePower(f+StatFormulas.AttunementFloorsAhead)
-   else
-    reference=TowerFloorConfig.AttunementReferencePower(math.min(TowerFloorConfig.FloorCount,f+StatFormulas.AttunementFloorsAhead))/B.ExpectedSquadSize(f)
-   end
-   best=math.max(best,headroom*reference)
-   built[f]=best
-  end
-  caps=built
-  attunementCaps[key]=built
- end
- return caps[floor]
-end
--- HP's share of a hero's power from its own archetype shape (seed HP, ATK and interval, before weapon and training).
-function StatFormulas.GetAttunementHPShare(templateId: string?): number
- local seed=templateId and HeroCatalog.Seeds[templateId]
- local h,a=seed and seed.BaseHP_1Star or 280,seed and seed.BaseATK_1Star or 35
- local dmg=10*a/B.ScheduledInterval(seed and seed.AttackInterval or 1)
- return if dmg+h>0 then h/(dmg+h) else .5
-end
--- Splits `cap` between the damage term (10 x DPS) and HP so one inflated stat never drains the other. Each side gets
--- the hero's archetype share of the cap, and whatever one side does not use flows to the other. Returns the factors to
--- apply to ATK and HP (1 and 1 when under the cap). The attuned power still lands exactly on the cap.
-function StatFormulas.SplitAttunement(damagePower: number, hp: number, cap: number?, hpShare: number): (number, number)
- if not cap or damagePower+hp<=cap or damagePower+hp<=0 then return 1,1 end
- local hpBudget,dmgBudget=cap*hpShare,cap*(1-hpShare)
- if hp<hpBudget then dmgBudget=cap-hp elseif damagePower<dmgBudget then hpBudget=cap-damagePower end
- return (if damagePower>0 then math.min(1,dmgBudget/damagePower) else 1),(if hp>0 then math.min(1,hpBudget/hp) else 1)
-end
--- The ATK and HP multipliers to apply for one hero: the Training Grounds multiplier, each reduced if the hero would
--- exceed `cap`. Damage and HP are capped apart (SplitAttunement), so a huge weapon cannot shrink the hero's HP.
-function StatFormulas.GetAttunedMultipliers(hero: any, artifact: any?, trainingMultiplier: number?, cap: number?): (number, number)
- local mult=trainingMultiplier or 1
- if not cap then return mult,mult end
- local v=StatFormulas.GetCombatSnapshot(hero,artifact,false,false,mult)
- local atkF,hpF=StatFormulas.SplitAttunement(10*v.AttackDamage/v.TickInterval,v.Health,cap,StatFormulas.GetAttunementHPShare(hero.TemplateId))
- return mult*atkF,mult*hpF
-end
 function StatFormulas.GetEffectiveCombatStats(hero: any, inBloodPact: boolean?, inOverdrive: boolean?, artifact: any?, trainingMultiplier: number?, hpMultiplier: number?): (number,number,number,number)
  local v=StatFormulas.GetCombatSnapshot(hero,artifact,inOverdrive,inBloodPact,trainingMultiplier,hpMultiplier)
  return v.AttackDamage,v.Health,v.DPS,v.AttackInterval
@@ -330,16 +265,11 @@ function StatFormulas.GetSquadPower(profile: any, trainingMultiplier: number?): 
 	return total, perHero
 end
 
--- The floor selector compares against the power the deployed heroes can bring into the tower.
+-- The floor selector compares against the power the deployed heroes bring into the tower: their full Squad Power
+-- (no per-hero cap since Rift Attunement was removed).
 function StatFormulas.GetTowerSquadPower(profile: any): number
 	if not profile then return 0 end
-	if not profile.SquadPowerByHero then return profile.SquadPower or 0 end
-	local cap = StatFormulas.GetAttunementCap(profile.MaxFloorReached)
-	local total = 0
-	for _, power in pairs(profile.SquadPowerByHero) do
-		total += math.min(power, cap)
-	end
-	return math.round(total)
+	return math.round(profile.SquadPower or 0)
 end
 
 -- Worker slots for a support facility: level table plus Fortress Tree perk slots. 0 while locked.

@@ -4301,7 +4301,7 @@ test("Denser floors: extra 4-member camps sit on spare terraces, apart from ever
 			end
 		end
 		assert(extras == expected[id], string.format("floor %d has %d extra camps, expected %d", id, extras, expected[id]))
-		-- Clients and the Attunement reference read the extra Regulars from TowerFloorConfig.
+		-- Clients read the extra Regulars from TowerFloorConfig.
 		local FloorConfig = require(nodes["ReplicatedStorage.Shared.Config.TowerFloorConfig"])
 		assert((FloorConfig.FloorExtraCampRegulars[id] or 0) == 4 * extras, string.format("TowerFloorConfig.FloorExtraCampRegulars[%d] should be %d", id, 4 * extras))
 	end

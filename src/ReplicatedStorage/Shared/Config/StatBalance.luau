@@ -193,7 +193,7 @@ function B.AnchorAt(floor: number, live: boolean?): {DPS: number, HP: number, Mi
 	return {DPS=a.DPS*(b.DPS/a.DPS)^t,HP=a.HP*(b.HP/a.HP)^t,MinHP=a.MinHP*(b.MinHP/a.MinHP)^t,
 		SquadPower=a.SquadPower*(b.SquadPower/a.SquadPower)^t,Size=a.Size}
 end
--- The anchor rows of the active curve (read-only), for checks and the Attunement reference.
+-- The anchor rows of the active curve (read-only), for checks.
 function B.ActiveAnchors(): { any }
 	return if B.UnifiedCurveOn() then unifiedAnchors else anchors
 end

@@ -31,10 +31,6 @@ EconomyTuning.ATTRIBUTE_PREFIX = "EconomyTuning_"
 EconomyTuning.Keys = table.freeze({
 	-- Step 2 (E1): one F1-F50 anchor curve and an on-curve RecommendedPower.
 	UnifiedCurve = table.freeze({ Default = false, Step = 2, Scope = "Global", AtStart = true, Note = "Unified F1-F50 stat curve: every floor harder, accelerating from F35" }),
-	-- Step 3 (E1): the Attunement cap references the on-curve hero two floors ahead.
-	AttunementPerHero = table.freeze({ Default = false, Step = 3, Scope = "Global", AtStart = true, Note = "Per-hero Attunement reference" }),
-	-- Step 5 (combat Step 12, C9): Rift Attunement headroom (live 1.25).
-	AttunementHeadroom = table.freeze({ Default = 1.25, Min = 1, Max = 5, Step = 5, Scope = "Global", AtStart = true, Note = "Rift Attunement headroom" }),
 	-- Step 7 (E4): combat XP grows with the floor. Off = live flat 25/65/150.
 	CombatXpCurve = table.freeze({ Default = false, Step = 7, Scope = "Player", Note = "Combat XP 7/20/35/65 x growth^(floor-1)" }),
 	CombatXpFloorGrowth = table.freeze({ Default = 1.033, Min = 1, Max = 1.1, Step = 7, Scope = "Player", Note = "Combat XP growth per floor" }),

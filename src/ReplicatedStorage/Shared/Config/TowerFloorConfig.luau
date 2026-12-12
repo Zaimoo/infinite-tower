@@ -115,8 +115,7 @@ local FLOOR_ENEMY_COUNTS: { [number]: { [string]: number } } = {
 }
 Config.FloorEnemyCounts = FLOOR_ENEMY_COUNTS
 -- Regulars in each floor's extra camps (TowerLayout EXTRA_CAMPS, 4 per camp; GDD §2.5 "Denser floors"). They are in
--- FLOOR_ENEMY_COUNTS above, but the live Attunement reference leaves them out, so denser floors never raise the hero
--- power cap. tower-layout-variants checks this table against the layout.
+-- FLOOR_ENEMY_COUNTS above. tower-layout-variants checks this table against the layout.
 Config.FloorExtraCampRegulars = table.freeze({
 	[2] = 4, [4] = 8, [5] = 8, [10] = 8, [14] = 8, [15] = 8, [19] = 8, [20] = 8,
 	[21] = 4, [22] = 12, [23] = 16, [24] = 16, [25] = 16, [26] = 8, [27] = 12, [28] = 12, [29] = 16, [30] = 16,
@@ -238,36 +237,6 @@ function Config.RecommendedPower(floorId: number): number
 	end
 	local earlyHP, earlyATK = StatBalance.EarlyReliefAt(floorId)
 	return roundPower(anchor.SquadPower * math.sqrt(earlyHP * earlyATK))
-end
-
--- Preserve the cap's original reference so changing the UI estimate does not also scale heroes.
--- Live: a whole floor's mob power x 0.28 (StatFormulas divides it by the expected squad size).
--- Economy Step 3 (E1, EconomyTuning AttunementPerHero): the on-curve per-hero power (SquadPower / Size) of the active
--- curve. Past Floor 50 it extrapolates the last anchor step, so the top floors keep the same headroom.
-function Config.AttunementReferencePower(floorId: number): number
-	if EconomyTuning.Read("AttunementPerHero") == true then
-		if floorId > Config.FloorCount then
-			local list = StatBalance.ActiveAnchors()
-			local last, prev = list[#list], list[#list - 1]
-			local perFloor = ((last.SquadPower / last.Size) / (prev.SquadPower / prev.Size)) ^ (1 / (last.Floor - prev.Floor))
-			return roundPower(last.SquadPower / last.Size * perFloor ^ (floorId - Config.FloorCount))
-		end
-		local anchor = StatBalance.AnchorAt(math.max(1, floorId))
-		return roundPower(anchor.SquadPower / anchor.Size)
-	end
-	local floor = Config.Get(floorId)
-	if not floor then return 0 end
-	local total = 0
-	for _, encounter in ipairs(floor.Encounters) do
-		local enemy = assert(MobCatalog.Get(encounter.EnemyId))
-		local role = if enemy.Alpha then "ALPHA" else enemy.Role
-		local stats = assert(StatBalance.GetFloorStats(floorId, role))
-		total += (stats.MaxHP + 10 * stats.ATK) * encounter.Count
-	end
-	-- The core camps only: the denser-floor extra camps add Regulars, not headroom.
-	local regular = assert(StatBalance.GetFloorStats(floorId, "REGULAR"))
-	total -= (regular.MaxHP + 10 * regular.ATK) * (Config.FloorExtraCampRegulars[floorId] or 0)
-	return roundPower(total * 0.28)
 end
 
 -- Drop odds use three anchors: Floor 1, the start of Biome 3, and Floor 50.

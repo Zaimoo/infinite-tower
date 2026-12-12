@@ -136,8 +136,6 @@ local function getDataManager(): any
 	return _G.DataManager
 end
 
--- Training Grounds multipliers for ATK and HP, each reduced by Rift Attunement when a hero out-powers what its Master's
--- highest floor allows. Damage and HP are capped apart, so a huge weapon never shrinks the hero's HP.
 -- Step 10 (C10): the mercy buff after three failed boss or Alpha attempts on the squad's floor (MercyRules,
 -- CombatTuning BossMercy). Also publishes the bonus for the HUD chip.
 local function mercyMultiplier(player: Player): number
@@ -154,12 +152,11 @@ local function mercyMultiplier(player: Player): number
 	if player:GetAttribute(MercyRules.ATTRIBUTE) ~= shown then player:SetAttribute(MercyRules.ATTRIBUTE, shown) end
 	return MercyRules.Multiplier(level)
 end
--- ATK and HP multipliers (attunement, training, mercy), and the mercy part alone.
-local function attunedMultiplier(player: Player, profile: any, hero: any, artifact: any?): (number, number, number)
+-- ATK and HP multipliers (Training Grounds and mercy), and the mercy part alone.
+local function combatMultiplier(player: Player): (number, number, number)
 	local training = getDataManager().GetTrainingMultiplier and getDataManager().GetTrainingMultiplier(player) or 1.0
-	local atk, hp = StatFormulas.GetAttunedMultipliers(hero, artifact, training, StatFormulas.GetAttunementCap(profile.MaxFloorReached))
 	local mercy = mercyMultiplier(player)
-	return atk * mercy, hp * mercy, mercy
+	return training * mercy, training * mercy, mercy
 end
 
 --============================================================================
@@ -179,7 +176,7 @@ local SPRINT_FOLLOW_BUFFER = 1.05
 local SPRINT_VELOCITY_THRESHOLD = 22.0
 local LEASH_DISTANCE = 160.0
 local LEASH_VERTICAL_TELEPORT_DISTANCE = 45.0
--- Effective combat stats come from the profile (level, stars, weapon, training, attunement cap). They
+-- Effective combat stats come from the profile (level, stars, weapon, training). They
 -- change rarely, so each hero re-derives them at most this often instead of every sim tick.
 local STAT_REFRESH_SECONDS = 1.0
 
@@ -342,7 +339,7 @@ local NextRivalUserId = -1000
 type Rival = {
 	IsRival: boolean, UserId: number, DisplayName: string, Name: string, Parent: Instance, Character: Model?,
 	Position: Vector3, FloorId: number, RoomGeneration: number, Heroes: { SimHero }, Gone: boolean?,
-	MaxFloorReached: number, -- stands in for a profile's, in the duel's attunement cap
+	MaxFloorReached: number, -- stands in for a profile's
 }
 local function isRival(owner: any): boolean
 	return type(owner) == "table" and owner.IsRival == true
@@ -592,7 +589,7 @@ function CombatSimulation.RefreshPlayerHeroStats(player: Player)
 	for uuid, simHero in pairs(state.DeployedHeroes) do
 		local hero = profile.Heroes[uuid]
 		if hero then
-			local atkMult, hpMult = attunedMultiplier(player, profile, hero, StatFormulas.GetEquippedArtifact(profile,hero))
+			local atkMult, hpMult = combatMultiplier(player)
 			local atk, hp, _, interval = StatFormulas.GetEffectiveCombatStats(hero, false, false, StatFormulas.GetEquippedArtifact(profile,hero), atkMult, hpMult)
 			if simHero.Level ~= hero.Level or simHero.Stars ~= hero.Stars or simHero.MaxHP ~= hp then
 				-- Nameplate data only: the players viewing this hero's floor get a fresh roster (coalesced).
@@ -665,7 +662,7 @@ function CombatSimulation.RebuildPlayerSquad(player: Player)
 	for uuid, slotIndex in pairs(desiredUUIDs) do
 		local heroData = profile.Heroes[uuid]
 		local artifact = heroData.EquippedArtifactUUID and profile.Artifacts and profile.Artifacts[heroData.EquippedArtifactUUID]
-		local atkMult, hpMult = attunedMultiplier(player, profile, heroData, artifact)
+		local atkMult, hpMult = combatMultiplier(player)
 		local effATK, effHP, _, effInterval = StatFormulas.GetEffectiveCombatStats(heroData, false, false, artifact, atkMult, hpMult)
 		local existing = masterState.DeployedHeroes[uuid]
 		if existing then
@@ -1477,7 +1474,7 @@ local function pickDuelPrize(duel: Duel, winnerSide: LootDuel.Side): { any }
 	return LootDuel.PickPrize(pool)
 end
 
--- A duel side's power as it will fight (after the Attunement clamp): Squad Power's 10 x DPS + HP.
+-- A duel side's power as it will fight: Squad Power's 10 x DPS + HP.
 local function duelSidePower(squad: DuelSquad): number
 	local total = 0
 	for _, h in squad.Heroes do
@@ -1591,14 +1588,6 @@ local function startDuel(owner: Player, contest: LootDuel.Contest?): (boolean, s
 		PrizeRelics = nil,
 	}
 
-	local duelCap = math.huge
-	for _, side in { "A", "B" } :: { LootDuel.Side } do
-		local squad = duelSquad(duel, side)
-		local sideProfile = if squad.Rival then nil else getDataManager().GetProfile(squad.Player)
-		local maxFloor = if squad.Rival then (squad.Player :: any).MaxFloorReached else sideProfile and sideProfile.MaxFloorReached
-		duelCap = math.min(duelCap, StatFormulas.GetAttunementCap(maxFloor))
-	end
-
 	local frame = DuelArena.Frame(center, forward)
 	for _, side in { "A", "B" } :: { LootDuel.Side } do
 		local squad = duelSquad(duel, side)
@@ -1612,20 +1601,7 @@ local function startDuel(owner: Player, contest: LootDuel.Contest?): (boolean, s
 			squad.Saved[h] = { HP = h.CurrentHP, State = h.State, Stamina = h.Stamina, BarrierHP = h.BarrierHP,
 				BarrierExpires = h.BarrierExpires, AttackCount = h.AttackCount, FloorId = h.FloorId,
 				ATK = h.EffectiveATK, MaxHP = h.MaxHP }
-			-- Rift Attunement in a duel: both squads are held to the lower of the two Masters' caps, so a premium
-			-- squad cannot simply out-power a Master who has climbed less. Restored from Saved when the duel ends.
-			local tick = math.ceil(math.max(TICK_INTERVAL, h.AttackInterval) / TICK_INTERVAL - 1e-10) * TICK_INTERVAL
-			-- Damage and HP are capped apart (StatFormulas.SplitAttunement), as in the tower.
-			local atkF, hpF = StatFormulas.SplitAttunement(10 * (h.EffectiveATK / tick), h.MaxHP, duelCap,
-				StatFormulas.GetAttunementHPShare(h.TemplateId))
-			if atkF < 1 or hpF < 1 then
-				h.EffectiveATK = math.max(1, math.round(h.EffectiveATK * atkF))
-				h.MaxHP = math.max(1, math.round(h.MaxHP * hpF))
-				h.BaseMaxHP = h.MaxHP
-				h.CurrentHP = math.min(h.MaxHP, math.max(1, math.round(h.CurrentHP * hpF)))
-			else
-				h.BaseMaxHP = h.MaxHP
-			end
+			h.BaseMaxHP = h.MaxHP
 			if contest.Kind == "CARRY" then
 				-- Carry duels start at full HP (restored from Saved afterwards), so nobody can ambush a
 				-- carrier whose squad a boss or a camp has just worn down.
@@ -1957,7 +1933,7 @@ local function finishDuel(duel: Duel)
 			HeroNavigation.Clear(h)
 			local saved = squad.Saved[h]
 			if saved then
-				h.EffectiveATK, h.MaxHP = saved.ATK, saved.MaxHP -- undo the duel's attunement clamp
+				h.EffectiveATK, h.MaxHP = saved.ATK, saved.MaxHP -- undo anything the duel changed
 				h.BaseMaxHP = saved.MaxHP
 				h.MaxHPBuffMult, h.MaxHPBuffExpires = nil, nil
 			end
@@ -3116,7 +3092,7 @@ local function stepHeroSimulation(simHero: SimHero, dt: number, now: number)
 		local currentHero = profile and profile.Heroes[simHero.HeroUUID]
 		if currentHero then
 			local artifact = StatFormulas.GetEquippedArtifact(profile, currentHero)
-			local atkMult, hpMult, mercy = attunedMultiplier(simHero.Owner, profile, currentHero, artifact)
+			local atkMult, hpMult, mercy = combatMultiplier(simHero.Owner)
 			local effATK, effHP, _, interval = StatFormulas.GetEffectiveCombatStats(currentHero, false, false, artifact, atkMult, hpMult)
 			simHero.AttackInterval = interval
 			simHero.EffectiveATK = effATK
@@ -3908,7 +3884,7 @@ Encounters=EncounterRuntime.new({Tower=Tower,Heroes=ActiveHeroesByNetId,Mobs=Act
         dm.SyncProfile(p)
         TowerRuns.AddEarnings(p, bossGold, bossGems, 0)
         TowerRuns.RecordFloorClear(p, mob.FloorId, firstClear)
-        CombatSimulation.RefreshPlayerHeroStats(p) -- a new highest floor raises the Rift Attunement cap
+        CombatSimulation.RefreshPlayerHeroStats(p) -- the clear can end the floor's mercy buff
        end
 
        -- One contested relic roll per boss kill, tagged to the killer: guaranteed on a first clear, the boss's drop
