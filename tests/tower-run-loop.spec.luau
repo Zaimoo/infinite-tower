@@ -79,6 +79,13 @@ local Floors = require(nodes["ReplicatedStorage.Shared.Config.TowerFloorConfig"]
 local Balance = require(nodes["ReplicatedStorage.Shared.Config.StatBalance"])
 local Hardcore = require(nodes["ReplicatedStorage.Shared.Config.TowerHardcoreConfig"])
 
+test("Tower recommendations use full Squad Power at every progression level", function()
+	for _, floor in { 1, 10, 50 } do
+		local profile = { MaxFloorReached = floor, SquadPower = 987654321 }
+		assert(StatFormulas.GetTowerSquadPower(profile) == profile.SquadPower)
+	end
+end)
+
 test("Floor 1 fits starter Han and the first-pull Superior carries the first biome; a lone Rare does not", function()
 	local han = { TemplateId = "hero_han", Stars = 1, Level = 1, QualityScalar = 1.05 }
 	local dagger = { Star = 1, Rarity = 1, TemplateId = "art_rusty_daggers" }

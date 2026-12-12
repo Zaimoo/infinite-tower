@@ -272,8 +272,7 @@ function StatFormulas.GetSquadPower(profile: any, trainingMultiplier: number?): 
 	return total, perHero
 end
 
--- The floor selector compares against the power the deployed heroes bring into the tower: their full Squad Power
--- (no per-hero cap since Rift Attunement was removed).
+-- Compare floor recommendations against full Squad Power.
 function StatFormulas.GetTowerSquadPower(profile: any): number
 	if not profile then return 0 end
 	return math.round(profile.SquadPower or 0)
