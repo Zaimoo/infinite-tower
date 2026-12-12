@@ -18,6 +18,7 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local GildedGrimoire = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("GildedGrimoire"))
+local HudLayoutMath = require(ReplicatedStorage.Shared.Util:WaitForChild("HudLayoutMath"))
 local NewsRules = require(ReplicatedStorage.Shared.Util:WaitForChild("NewsRules"))
 local UIFeel = require(script.Parent:WaitForChild("UIFeel"))
 
@@ -94,48 +95,84 @@ end
 
 --== Headline banner ==========================================================================
 
+-- Banner metrics. Phones and short windows (HudLayoutMath.IsCompact) get a compact chip, so a
+-- headline doesn't cover the middle of a landscape phone screen.
+type Metrics = {
+	W: number, H: number, Radius: number, Avatar: number, Inset: number, TextX: number,
+	HeadY: number, HeadH: number, HeadSize: number, DetailY: number, DetailH: number, DetailSize: number,
+	HuntW: number, HuntH: number, HuntSize: number, HuntPad: number,
+}
+local FULL: Metrics = {
+	W = 440, H = 64, Radius = 10, Avatar = 48, Inset = 8, TextX = 66,
+	HeadY = 9, HeadH = 24, HeadSize = 17, DetailY = 35, DetailH = 20, DetailSize = 13,
+	HuntW = 72, HuntH = 32, HuntSize = 14, HuntPad = 10,
+}
+local COMPACT: Metrics = {
+	W = 320, H = 46, Radius = 8, Avatar = 34, Inset = 6, TextX = 48,
+	HeadY = 5, HeadH = 18, HeadSize = 14, DetailY = 24, DetailH = 16, DetailSize = 12,
+	HuntW = 60, HuntH = 30, HuntSize = 12, HuntPad = 8,
+}
+
 local banner = Instance.new("Frame")
 banner.Name = "Banner"
 banner.AnchorPoint = Vector2.new(0.5, 0)
 banner.Position = UDim2.new(0.5, 0, 0.18, 36) -- under the toast band and the floor bar
-banner.Size = UDim2.fromOffset(440, 64)
 banner.BackgroundColor3 = PANEL
 banner.BackgroundTransparency = 0.12
 banner.Visible = false
 banner.Parent = gui
-corner(banner, 10)
+local bannerCorner = Instance.new("UICorner")
+bannerCorner.Parent = banner
 local bannerStroke = Instance.new("UIStroke")
 bannerStroke.Color = GOLD
 bannerStroke.Thickness = 1.5
 bannerStroke.Transparency = 0.2
 bannerStroke.Parent = banner
-local bannerScale = Instance.new("UISizeConstraint")
-bannerScale.MaxSize = Vector2.new(440, 64)
-bannerScale.Parent = banner
 
 local avatar = Instance.new("ImageLabel")
 avatar.Name = "Avatar"
 avatar.BackgroundColor3 = INK
-avatar.Position = UDim2.fromOffset(8, 8)
-avatar.Size = UDim2.fromOffset(48, 48)
 avatar.Parent = banner
-corner(avatar, 24)
+local avatarCorner = Instance.new("UICorner")
+avatarCorner.CornerRadius = UDim.new(0.5, 0)
+avatarCorner.Parent = avatar
 
-local headlineLabel = label(banner, GildedGrimoire.Fonts.Title, 17, GOLD)
+local headlineLabel = label(banner, GildedGrimoire.Fonts.Title, FULL.HeadSize, GOLD)
 headlineLabel.Name = "Headline"
-headlineLabel.Position = UDim2.fromOffset(66, 9)
-headlineLabel.Size = UDim2.new(1, -150, 0, 24)
-local detailLabel = label(banner, GildedGrimoire.Fonts.Body, 13, Color3.fromRGB(238, 244, 251))
+local detailLabel = label(banner, GildedGrimoire.Fonts.Body, FULL.DetailSize, Color3.fromRGB(238, 244, 251))
 detailLabel.Name = "Detail"
-detailLabel.Position = UDim2.fromOffset(66, 35)
-detailLabel.Size = UDim2.new(1, -150, 0, 20)
 
 local huntButton = button(banner, "HUNT", BLOOD)
 huntButton.Name = "Hunt"
 huntButton.AnchorPoint = Vector2.new(1, 0.5)
-huntButton.Position = UDim2.new(1, -10, 0.5, 0)
-huntButton.Size = UDim2.fromOffset(72, 32)
 huntButton.Visible = false
+
+local metrics = FULL
+-- Text runs up to the Hunt button when it shows, else nearly to the edge.
+local function fitText()
+	local right = if huntButton.Visible then metrics.HuntW + metrics.HuntPad * 2 else metrics.HuntPad
+	headlineLabel.Size = UDim2.new(1, -(metrics.TextX + right), 0, metrics.HeadH)
+	detailLabel.Size = UDim2.new(1, -(metrics.TextX + right), 0, metrics.DetailH)
+end
+local function applyLayout()
+	local screen = gui.AbsoluteSize
+	metrics = if HudLayoutMath.IsCompact(screen.X, screen.Y) then COMPACT else FULL
+	local m = metrics
+	banner.Size = UDim2.fromOffset(math.max(240, math.min(m.W, screen.X - 24)), m.H)
+	bannerCorner.CornerRadius = UDim.new(0, m.Radius)
+	avatar.Position = UDim2.fromOffset(m.Inset, m.Inset)
+	avatar.Size = UDim2.fromOffset(m.Avatar, m.Avatar)
+	headlineLabel.Position = UDim2.fromOffset(m.TextX, m.HeadY)
+	headlineLabel.TextSize = m.HeadSize
+	detailLabel.Position = UDim2.fromOffset(m.TextX, m.DetailY)
+	detailLabel.TextSize = m.DetailSize
+	huntButton.Position = UDim2.new(1, -m.HuntPad, 0.5, 0)
+	huntButton.Size = UDim2.fromOffset(m.HuntW, m.HuntH)
+	huntButton.TextSize = m.HuntSize
+	fitText()
+end
+applyLayout()
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyLayout)
 
 local current: any = nil
 local shownUntil = 0
@@ -149,6 +186,7 @@ local function showHeadline(item: any)
 	local spec = NewsRules.Kinds[item.Kind]
 	local canHunt = spec ~= nil and spec.Hunt == true and item.ActorUserId ~= player.UserId
 	huntButton.Visible = canHunt
+	fitText()
 	bannerStroke.Color = if spec and spec.Hunt then BLOOD else GOLD
 	shownUntil = os.clock() + NewsRules.SHOW_SECONDS + (if canHunt then 3 else 0)
 	banner.Visible = true

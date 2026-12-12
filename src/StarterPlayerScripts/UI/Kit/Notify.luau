@@ -18,6 +18,7 @@ local StatBalance = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChil
 local Rules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("UiKitRules"))
 local TowerRun = require(ReplicatedStorage.Shared.Util.TowerRun)
 local GrimoireIcons = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("GrimoireIcons"))
+local HudLayoutMath = require(ReplicatedStorage.Shared.Util:WaitForChild("HudLayoutMath"))
 local UIFeel = require(script.Parent.Parent:WaitForChild("UIFeel"))
 local Tokens = require(script.Parent:WaitForChild("Tokens"))
 
@@ -94,24 +95,55 @@ local function remove(id: number, immediate: boolean?)
 	t:Play()
 end
 
-local MAX_TEXT = 340 -- px; longer lines wrap rather than run across the screen
+-- Card metrics. Phones and short windows (HudLayoutMath.IsCompact) get smaller cards, so an
+-- announcement with a detail line doesn't take half of a landscape phone screen.
+type Metrics = {
+	MaxText: number, -- px; longer lines wrap rather than run across the screen
+	TextInset: number, -- px of card chrome beside the text (padding, icon, gap)
+	Pad: number, PadY: number, Gap: number, Radius: number, Stroke: number,
+	AccentX: number, AccentY: number, AccentW: number,
+	Icon: number, IconLines: number, Title: number, Body: number, Text: number,
+}
+local FULL: Metrics = {
+	MaxText = 340, TextInset = 96, Pad = 18, PadY = Tokens.Space.S, Gap = 10, Radius = Tokens.Radius.Panel, Stroke = 2.5,
+	AccentX = 6, AccentY = 8, AccentW = 4,
+	Icon = 26, IconLines = 32, Title = 14, Body = Tokens.Type.Body, Text = 16,
+}
+local COMPACT: Metrics = {
+	MaxText = 250, TextInset = 72, Pad = 12, PadY = 5, Gap = 7, Radius = 10, Stroke = 2,
+	AccentX = 5, AccentY = 6, AccentW = 3,
+	Icon = 20, IconLines = 24, Title = 13, Body = Tokens.Type.Caption, Text = 13, -- Tokens.Label floors text at 13
+}
+
+local function metricsFor(): Metrics
+	local screen = if gui then gui.AbsoluteSize else Vector2.zero
+	if screen.X <= 0 then
+		local camera = workspace.CurrentCamera
+		screen = if camera then camera.ViewportSize else Vector2.new(1280, 720)
+	end
+	return if HudLayoutMath.IsCompact(screen.X, screen.Y) then COMPACT else FULL
+end
 
 local function build(toast: Rules.Toast, iconName: string?)
 	local color = Tokens.Severity[toast.Kind] or Tokens.Severity.info
 	local title, lines = parts(toast)
 	local stackFrame = root()
+	local m = metricsFor()
 	local frame = New("Frame", { Name = "Toast_" .. toast.Kind, AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.fromOffset(0, 0), ZIndex = 2 })
-	Tokens.Paint(frame, Tokens.Surface.Hud, Tokens.Radius.Panel, 2.5, 0.3)
-	local accent = New("Frame", { Name = "Accent", BackgroundColor3 = color, BorderSizePixel = 0, Position = UDim2.fromOffset(6, 8), Size = UDim2.new(0, 4, 1, -16), ZIndex = 3 }, frame)
+	Tokens.Paint(frame, Tokens.Surface.Hud, m.Radius, m.Stroke, 0.3)
+	local accent = New("Frame", {
+		Name = "Accent", BackgroundColor3 = color, BorderSizePixel = 0,
+		Position = UDim2.fromOffset(m.AccentX, m.AccentY), Size = UDim2.new(0, m.AccentW, 1, -2 * m.AccentY), ZIndex = 3,
+	}, frame)
 	New("UICorner", { CornerRadius = UDim.new(1, 0) }, accent)
 	-- Layout lives in its own frame: Paint's rail is a child too and must not be laid out.
 	local content = New("Frame", { Name = "Content", BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.fromOffset(0, 0), ZIndex = 3 }, frame)
 	New("UIPadding", {
-		PaddingLeft = UDim.new(0, 18), PaddingRight = UDim.new(0, 18),
-		PaddingTop = UDim.new(0, Tokens.Space.S), PaddingBottom = UDim.new(0, Tokens.Space.S),
+		PaddingLeft = UDim.new(0, m.Pad), PaddingRight = UDim.new(0, m.Pad),
+		PaddingTop = UDim.new(0, m.PadY), PaddingBottom = UDim.new(0, m.PadY),
 	}, content)
-	New("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }, content)
-	local icon = GrimoireIcons.Create(iconName or Tokens.SeverityIcon[toast.Kind] or "Spark", if lines then 32 else 26, content, 4)
+	New("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, m.Gap), SortOrder = Enum.SortOrder.LayoutOrder }, content)
+	local icon = GrimoireIcons.Create(iconName or Tokens.SeverityIcon[toast.Kind] or "Spark", if lines then m.IconLines else m.Icon, content, 4)
 	icon.LayoutOrder = 1
 	local details = New("Frame", {
 		Name = "Details", LayoutOrder = 2, BackgroundTransparency = 1,
@@ -125,7 +157,7 @@ local function build(toast: Rules.Toast, iconName: string?)
 		})
 		local limit = New("UISizeConstraint", {}, label)
 		local function fit()
-			limit.MaxSize = Vector2.new(math.max(120, math.min(MAX_TEXT, stackFrame.AbsoluteSize.X - 96)), math.huge)
+			limit.MaxSize = Vector2.new(math.max(120, math.min(m.MaxText, stackFrame.AbsoluteSize.X - m.TextInset)), math.huge)
 		end
 		fit()
 		local resized = stackFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
@@ -136,13 +168,13 @@ local function build(toast: Rules.Toast, iconName: string?)
 	local detail: TextLabel? = nil
 	if lines then
 		-- Headline in the kind's colour, small caps weight; what happened in plain white under it.
-		label = line("Title", string.upper(title), 14, "Title", color, 0)
+		label = line("Title", string.upper(title), m.Title, "Title", color, 0)
 		for index, body in lines do
-			local row = line("Line" .. index, body, Tokens.Type.Body, "Body", Tokens.Text.White, index)
+			local row = line("Line" .. index, body, m.Body, "Body", Tokens.Text.White, index)
 			if index == 1 then detail = row end
 		end
 	else
-		label = line("Text", title, 16, "Body", if toast.Kind == "error" or toast.Kind == "warn" then color else Tokens.Text.White, 0)
+		label = line("Text", title, m.Text, "Body", if toast.Kind == "error" or toast.Kind == "warn" then color else Tokens.Text.White, 0)
 	end
 	local scale = New("UIScale", { Scale = if UIFeel.ReducedMotion() then 1 else 0.6 }, frame)
 	frame.Parent = stackFrame
