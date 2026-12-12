@@ -123,11 +123,11 @@ HeroCostumes.MESHES = table.freeze({
 	["rbxassetid://108241760573426"] = "",
 	-- Roster expansion hair (docs/hero-roster-expansion-concept.md), all strand-textured.
 	-- Bram's short cropped brown crop, our own: tools/make_bram_hair_ugc.py (assets/hair/bram_hair_ugc.blend),
-	-- textured with assets/hair/bram_hair_texture.png (model 109017888752260).
-	["rbxassetid://90708448451460"] = "rbxassetid://96585506567449",
+	-- textured with assets/hair/bram_hair_texture.png (model 98302101289712).
+	["rbxassetid://127741638412294"] = "rbxassetid://96585506567449",
 	-- Kestrel's high copper ponytail, our own: tools/make_kestrel_hair_ugc.py (assets/hair/kestrel_hair_ugc.blend),
-	-- textured with assets/hair/kestrel_hair_texture.png (model 139471120247211).
-	["rbxassetid://134849677464358"] = "rbxassetid://88123507492046",
+	-- textured with assets/hair/kestrel_hair_texture.png (model 85965388547387).
+	["rbxassetid://72576048712277"] = "rbxassetid://88123507492046",
 	-- Corvin's messy ash-brown hair over one eye, our own: tools/make_corvin_hair_ugc.py (assets/hair/corvin_hair_ugc.blend),
 	-- textured with assets/hair/corvin_hair_texture.png (model 135882369855292).
 	["rbxassetid://98709437865886"] = "rbxassetid://74345463663470",
@@ -135,11 +135,11 @@ HeroCostumes.MESHES = table.freeze({
 	-- textured with assets/hair/tamsin_hair_texture.png (model 103079757385288).
 	["rbxassetid://80649413016874"] = "rbxassetid://100915316733858",
 	-- Orin's swept-back storm grey with braids, our own: tools/make_orin_hair_ugc.py (assets/hair/orin_hair_ugc.blend),
-	-- textured with assets/hair/orin_hair_texture.png (model 99232539463992).
-	["rbxassetid://97813621536439"] = "rbxassetid://74864419994835",
+	-- textured with assets/hair/orin_hair_texture.png (model 83401378072139).
+	["rbxassetid://73981542114204"] = "rbxassetid://79355992208267",
 	-- Pell's neat side-parted navy, our own: tools/make_pell_hair_ugc.py (assets/hair/pell_hair_ugc.blend),
-	-- textured with assets/hair/pell_hair_texture.png (model 119191437014763).
-	["rbxassetid://89237153493904"] = "rbxassetid://76519730425322",
+	-- textured with assets/hair/pell_hair_texture.png (model 110361735166877).
+	["rbxassetid://133204031882171"] = "rbxassetid://76519730425322",
 	-- Mira's sleek indigo bob, our own: tools/make_mira_hair_ugc.py (assets/hair/mira_hair_ugc.blend),
 	-- textured with assets/hair/mira_hair_texture.png (model 128258131179773).
 	["rbxassetid://128954837394481"] = "rbxassetid://118141528963524",
@@ -147,8 +147,8 @@ HeroCostumes.MESHES = table.freeze({
 	-- textured with assets/hair/wren_hair_texture.png (model 135103495306686).
 	["rbxassetid://83692974015794"] = "rbxassetid://129529877276655",
 	-- Draxen's rust-red spikes swept back, our own: tools/make_draxen_hair_ugc.py (assets/hair/draxen_hair_ugc.blend),
-	-- textured with assets/hair/draxen_hair_texture.png (model 139589882001633).
-	["rbxassetid://114775642416802"] = "rbxassetid://139161657370406",
+	-- textured with assets/hair/draxen_hair_texture.png (model 120471339528010).
+	["rbxassetid://112922140304852"] = "rbxassetid://139161657370406",
 	-- Lyra's long silver half-up, our own: tools/make_lyra_hair_ugc.py (assets/hair/lyra_hair_ugc.blend),
 	-- textured with assets/hair/lyra_hair_texture.png (model 84866946779356).
 	["rbxassetid://123235439893306"] = "rbxassetid://125237995606042",
@@ -2206,9 +2206,9 @@ do
 		-- Hair mesh: centred on the export's bounding box and turned 180 degrees to undo the
 		-- importer's rotation; textured, so the colour comes from the texture. Fit pass: scaled to
 		-- 92% about the head and lowered a little so it hugs the head.
-		piece("HairMesh", "Head", { 1.456, 1.157, 1.517 }, { -0.001702, 0.3071, 0.04704 }, hair, with(LOOSE, {
+		piece("HairMesh", "Head", { 1.576, 1.059, 1.574 }, { 0.0109, 0.4239, 0.08692 }, hair, with(LOOSE, {
 			Rotation = { 0, 180, 0 },
-			Mesh = { MeshId = "rbxassetid://90708448451460", TextureId = "rbxassetid://96585506567449", Scale = { 0.0092, 0.0092, 0.0092 } },
+			Mesh = { MeshId = "rbxassetid://127741638412294", TextureId = "rbxassetid://96585506567449", Scale = { 0.0092, 0.0092, 0.0092 } },
 		})),
 		-- Riveted brigandine: front, back and side panels, three rows of brass rivets, a moss collar
 		piece("BrigFront", "UpperTorso", { 2.06, 1.12, 0.12 }, { 0, 0.06, -0.52 }, slate, METAL),
@@ -2269,11 +2269,11 @@ do
 		-- Hair mesh: centred on the export's bounding box and turned 180 degrees to undo the
 		-- importer's rotation; textured, so the colour comes from the texture. Fit pass: scaled to
 		-- 92% about the head and lowered a little so it hugs the head.
-		piece("HairMesh", "Head", { 1.49, 2.034, 1.684 }, { 0.00253, -0.1042, 0.1274 }, hair, with(LOOSE, {
+		piece("HairMesh", "Head", { 1.494, 1.976, 1.8 }, { -0.00092, -0.1183, 0.2038 }, hair, with(LOOSE, {
 			Rotation = { 0, 180, 0 },
-			Mesh = { MeshId = "rbxassetid://134849677464358", TextureId = "rbxassetid://88123507492046", Scale = { 0.0092, 0.0092, 0.0092 } },
+			Mesh = { MeshId = "rbxassetid://72576048712277", TextureId = "rbxassetid://88123507492046", Scale = { 0.0092, 0.0092, 0.0092 } },
 		})),
-		piece("PonytailTie", "Head", { 0.12, 0.2, 0.2 }, { 0, 0.648, 0.6 }, tie, with(LOOSE, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
+		piece("PonytailTie", "Head", { 0.12, 0.2, 0.2 }, { 0, 0.685, 0.564 }, tie, with(LOOSE, { Shape = "Cylinder", Rotation = { 0, 90, 0 } })),
 		-- Russet vest laced over the linen shirt, cinched at the waist
 		piece("VestL", "UpperTorso", { 0.8, 1.3, 1.06 }, { -0.62, -0.12, 0 }, russet),
 		piece("VestR", "UpperTorso", { 0.8, 1.3, 1.06 }, { 0.62, -0.12, 0 }, russet),
@@ -2442,7 +2442,7 @@ end
 -- docs/hero-roster-expansion-concept.md: a highland storm mage on a Standard body. A long deep
 -- storm-slate coat split at the back, hammered copper shoulder guards, a braided wool sash across
 -- the chest in highland blue, a broad belt with a copper buckle and a hanging rune-stone, copper
--- cuff bands, wool leg wraps and heavy boots. Hair: swept-back storm-grey with two thin braids
+-- cuff bands, wool leg wraps and heavy boots. Hair: swept-back storm-grey with two braids
 -- ending in copper beads (tools/make_orin_hair_ugc.py, textured). Face: our own decal with pale
 -- electric-blue eyes. The staff is the STAFF weapon, not costume.
 do
@@ -2457,12 +2457,12 @@ do
 		-- Hair mesh: centred on the export's bounding box and turned 180 degrees to undo the
 		-- importer's rotation; textured, so the colour comes from the texture. Fit pass: scaled to
 		-- 92% about the head and lowered a little so it hugs the head.
-		piece("HairMesh", "Head", { 1.471, 1.584, 1.482 }, { -0.002392, 0.2058, 0.1002 }, hair, with(LOOSE, {
+		piece("HairMesh", "Head", { 1.588, 1.61, 1.579 }, { -0.009338, 0.2176, 0.1367 }, hair, with(LOOSE, {
 			Rotation = { 0, 180, 0 },
-			Mesh = { MeshId = "rbxassetid://97813621536439", TextureId = "rbxassetid://74864419994835", Scale = { 0.0092, 0.0092, 0.0092 } },
+			Mesh = { MeshId = "rbxassetid://73981542114204", TextureId = "rbxassetid://79355992208267", Scale = { 0.0092, 0.0092, 0.0092 } },
 		})),
-		piece("BeadL", "Head", { 0.12, 0.12, 0.12 }, { -0.689, -0.584, 0.351 }, copper, with(LOOSE, METAL, { Shape = "Ball" })),
-		piece("BeadR", "Head", { 0.12, 0.12, 0.12 }, { 0.689, -0.584, 0.351 }, copper, with(LOOSE, METAL, { Shape = "Ball" })),
+		piece("BeadL", "Head", { 0.12, 0.12, 0.12 }, { -0.718, -0.584, 0.304 }, copper, with(LOOSE, METAL, { Shape = "Ball" })),
+		piece("BeadR", "Head", { 0.12, 0.12, 0.12 }, { 0.718, -0.584, 0.304 }, copper, with(LOOSE, METAL, { Shape = "Ball" })),
 		-- High coat collar and the braided wool sash across the chest
 		piece("CoatCollar", "UpperTorso", { 1.5, 0.34, 1.12 }, { 0, 0.78, 0.02 }, slateDark, with(LOOSE, FABRIC)),
 		piece("CoatPlacket", "UpperTorso", { 0.12, 1.6, 0.06 }, { 0.22, 0, -0.53 }, slateDark),
@@ -2517,9 +2517,9 @@ do
 		-- Hair mesh: centred on the export's bounding box and turned 180 degrees to undo the
 		-- importer's rotation; textured, so the colour comes from the texture. Fit pass: scaled to
 		-- 92% about the head and lowered a little so it hugs the head.
-		piece("HairMesh", "Head", { 1.44, 1.166, 1.489 }, { -0.006302, 0.3112, 0.04497 }, hair, with(LOOSE, {
+		piece("HairMesh", "Head", { 1.537, 1.182, 1.548 }, { 0.01992, 0.3191, 0.06797 }, hair, with(LOOSE, {
 			Rotation = { 0, 180, 0 },
-			Mesh = { MeshId = "rbxassetid://89237153493904", TextureId = "rbxassetid://76519730425322", Scale = { 0.0092, 0.0092, 0.0092 } },
+			Mesh = { MeshId = "rbxassetid://133204031882171", TextureId = "rbxassetid://76519730425322", Scale = { 0.0092, 0.0092, 0.0092 } },
 		})),
 		-- Vellum surcoat over the plate: front and back panels, a lapis star, a brass collar ring
 		piece("SurcoatFront", "UpperTorso", { 1.5, 1.36, 0.08 }, { 0, -0.1, -0.54 }, vellum, FABRIC),
@@ -2697,9 +2697,9 @@ do
 		-- Hair mesh: centred on the export's bounding box and turned 180 degrees to undo the
 		-- importer's rotation; textured, so the colour comes from the texture. Fit pass: scaled to
 		-- 92% about the head and lowered a little so it hugs the head.
-		piece("HairMesh", "Head", { 1.526, 1.32, 1.783 }, { -0.01053, 0.4253, 0.1015 }, hair, with(LOOSE, {
+		piece("HairMesh", "Head", { 1.881, 1.147, 1.741 }, { -0.006992, 0.3914, 0.1261 }, hair, with(LOOSE, {
 			Rotation = { 0, 180, 0 },
-			Mesh = { MeshId = "rbxassetid://114775642416802", TextureId = "rbxassetid://139161657370406", Scale = { 0.0092, 0.0092, 0.0092 } },
+			Mesh = { MeshId = "rbxassetid://112922140304852", TextureId = "rbxassetid://139161657370406", Scale = { 0.0092, 0.0092, 0.0092 } },
 		})),
 		-- Soot apron (bib, neck strap, long skirt) over the umber tunic
 		piece("ApronBib", "UpperTorso", { 1.4, 1.2, 0.08 }, { 0, -0.2, -0.54 }, apron),
