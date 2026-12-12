@@ -1302,7 +1302,8 @@ function Promo.Render(self: any)
 	else
 		local stoneColor = C.TextMuted
 		if rule then
-			local reqGold, reqStones = StatFormulas.GetPromotionGoldCost(recipient.Stars, StatFormulas.GetHeroRarity(recipient)), rule.PromotionStone or 1
+			local rarity = StatFormulas.GetHeroRarity(recipient)
+			local reqGold, reqStones = StatFormulas.GetPromotionGoldCost(recipient.Stars, rarity), StatFormulas.GetPromotionStoneCost(recipient.Stars, rarity)
 			self.CostLabel.Text = string.format(
 				'<font color="%s">GOLD: %s / %s</font>',
 				if goldOwned >= reqGold then "#39ff14" else "#ff5f55",

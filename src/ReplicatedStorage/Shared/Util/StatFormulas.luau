@@ -57,6 +57,13 @@ function StatFormulas.GetPromotionGoldCost(currentStars: number, rarity: number?
 	return if cost then math.round(cost.Gold * B.RarityGoldFactor(rarity)) else 9999999
 end
 
+-- Promotion Stone cost from `currentStars`, scaled by the hero's inherent rarity (StatBalance.RarityStoneFactor),
+-- rounded up so every tier above Common costs more than the base.
+function StatFormulas.GetPromotionStoneCost(currentStars: number, rarity: number?): number
+	local cost = PitBalanceConfig.Promotion[currentStars]
+	return if cost then math.ceil(cost.PromotionStone * B.RarityStoneFactor(rarity) - 1e-7) else 9999999
+end
+
 -- Inherent rarity tier (Phase 4 §7). Saves without the field fall back to the template's rarity.
 function StatFormulas.GetHeroRarity(hero: any): number
 	local rarity = hero and hero.Rarity

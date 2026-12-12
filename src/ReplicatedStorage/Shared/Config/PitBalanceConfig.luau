@@ -28,6 +28,8 @@ Config.Synthesis = {
 Config.Promotion = {
 	CombatMultiplier = 1.5, -- matches StatBalance.HeroPromotionMultiplier (heroes are summoned at 1★)
 	LaborMultiplier = 1.35,
+	-- Base costs (a Common hero). Gold scales by StatBalance.RarityGoldFactor and Promotion Stones by
+	-- RarityStoneFactor (StatFormulas.GetPromotionGoldCost / GetPromotionStoneCost).
 	[1] = { Gold = 1500, PromotionStone = 1 },
 	[2] = { Gold = 7500, PromotionStone = 3 },
 	[3] = { Gold = 35000, PromotionStone = 8 },
