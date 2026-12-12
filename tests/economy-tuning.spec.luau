@@ -34,8 +34,8 @@ local function economy(config,target,warn)
 end
 
 test("Every key defaults to today's live behaviour",function()
-	assert(Tuning.Default("UnifiedCurve")==false and Tuning.Default("AttunementPerHero")==false)
-	assert(Tuning.Default("AttunementHeadroom")==1.25,"StatFormulas' live headroom")
+	assert(Tuning.Default("UnifiedCurve")==false and Tuning.Default("ReanchorGemScale")==1)
+	assert(Tuning.Keys.AttunementPerHero==nil and Tuning.Keys.AttunementHeadroom==nil,"Rift Attunement was removed")
 	assert(Tuning.Default("CombatXpCurve")==false and Tuning.Default("RestedXpBonus")==0)
 	assert(Tuning.Default("WishlistSpark")==0 and Tuning.Default("GuardPostFrontierShare")==0)
 	for key,spec in Tuning.Keys do
@@ -48,7 +48,7 @@ test("Every key defaults to today's live behaviour",function()
 end)
 
 test("Bad config values fall back to the default and warn once",function()
-	assert(select(1,Tuning.Sanitize("AttunementHeadroom",0.5))==1.25,"below Min")
+	assert(select(1,Tuning.Sanitize("ReanchorGemScale",-1))==1,"below Min")
 	assert(select(1,Tuning.Sanitize("RestedXpBonus",0/0))==0,"NaN")
 	assert(select(1,Tuning.Sanitize("UnifiedCurve","true"))==false,"string for a boolean")
 	local warnings={}
@@ -77,7 +77,7 @@ test("Global keys ignore experiment arms and are mirrored for the client",functi
 	assert(s:Get("UnifiedCurve",p)==true and s:Get("PassV3",p)==true,"the universe value for everyone")
 	for key in mine.Reads do assert(not Tuning.IsGlobal(key),"a global key never enrolls anyone: "..key) end
 	assert(Tuning.Read("UnifiedCurve",nil,target)==true,"mirrored")
-	assert(Tuning.Read("AttunementHeadroom",nil,target)==1.25,"unset keys mirror their default")
+	assert(Tuning.Read("ReanchorGemScale",nil,target)==1,"unset keys mirror their default")
 	assert(Tuning.Read("UnifiedCurve",nil,holder("empty"))==false,"default before the server publishes")
 end)
 
@@ -85,7 +85,7 @@ test("No ConfigService means the defaults, still mirrored",function()
 	local target=holder("ReplicatedStorage")
 	local s=economy(fakeConfig("error",{}),target,function() end)
 	assert(s:LoadGlobal()==false and s:Get("UnifiedCurve")==false)
-	assert(target.Attributes[Tuning.AttributeName("AttunementHeadroom")]==1.25)
+	assert(target.Attributes[Tuning.AttributeName("ReanchorGemScale")]==1)
 end)
 
 test("AtStart keys keep the first loaded value; other keys refresh",function()

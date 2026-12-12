@@ -115,7 +115,7 @@ test("reforge: save repair drops damaged enchantments and pending rolls", functi
 	assert(fresh.Reforge.Pity == 0 and fresh.Reforge.Pending == nil, "old saves gain the state")
 end)
 
-test("reforge: enchantments change hero stats, and Rift Attunement still caps the result", function()
+test("reforge: enchantments change hero stats", function()
 	local hero = { TemplateId = "hero_han", Stars = 3, Level = 10, QualityScalar = 1 }
 	local plain = { Star = 3, Rarity = 6, TemplateId = "art_rusty_daggers" }
 	local function with(id: string, grade: number): any
@@ -129,10 +129,8 @@ test("reforge: enchantments change hero stats, and Rift Attunement still caps th
 	local swift = Stats.GetCombatSnapshot(hero, with("SWIFT", 6))
 	assert(swift.AttackInterval < base.AttackInterval, "Swift shortens the attack interval")
 	assert(Rules.GaugeMultiplier(with("FOCUS", 6)) == 1.25 and Rules.GaugeMultiplier(plain) == 1)
-	local cap = Stats.GetAttunementCap(10)
-	local atk, hp = Stats.GetAttunedMultipliers(hero, with("KEEN", 6), 1, cap)
-	local capped = Stats.GetCombatSnapshot(hero, with("KEEN", 6), false, false, atk, hp)
-	assert(10 * capped.AttackDamage / capped.TickInterval + capped.Health <= cap * 1.001, "the cap still holds with an enchantment")
+	local trained = Stats.GetCombatSnapshot(hero, with("KEEN", 6), false, false, 1.4)
+	assert(math.abs(trained.AttackDamage / keen.AttackDamage - 1.4) < 0.01, "training stacks on the enchantment, uncapped")
 end)
 
 test("reforge: auto-roll filter sanitization, target matching, and paywall GamePass metadata", function()

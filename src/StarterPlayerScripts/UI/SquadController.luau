@@ -277,15 +277,6 @@ function SquadController.new(screenGui: ScreenGui, getProfile: () -> any, remote
 		Position = UDim2.fromOffset(44, 15), Size = UDim2.new(1, -52, 0, 22), TextSize = 19,
 		TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.new(1, 1, 1), Text = "0", ZIndex = Z + 4,
 	})
-	-- Rift Attunement (GDD §2.5): in the tower each hero counts for at most the cap, so the tower total can be lower.
-	self.AttunedLabel = label(badge, "Body", {
-		Position = UDim2.fromOffset(44, 3), Size = UDim2.new(1, -54, 0, 13), TextSize = 10,
-		TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = TEXT.Muted, Text = "", ZIndex = Z + 4,
-	})
-	self.TowerPowerLabel = label(badge, "Body", {
-		Position = UDim2.fromOffset(44, 19), Size = UDim2.new(1, -54, 0, 16), TextSize = 11,
-		TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = TEXT.Muted, Text = "", ZIndex = Z + 4,
-	})
 
 	-- Active squad panel
 	local squadPanel = new("Frame", {
@@ -920,10 +911,6 @@ function SquadController.Refresh(self: any)
 	end
 
 	self.PowerLabel.Text = abbreviate(profile.SquadPower or 0)
-	local towerPower = StatFormulas.GetTowerSquadPower(profile)
-	self.AttunedLabel.Text = "ATTUNED TO " .. abbreviate(StatFormulas.GetAttunementCap(profile.MaxFloorReached))
-	self.TowerPowerLabel.Text = "Tower " .. abbreviate(towerPower)
-	self.TowerPowerLabel.TextColor3 = if towerPower < (profile.SquadPower or 0) then TEXT.Gold else TEXT.Muted
 	self.SquadHeader.Text = string.format("ACTIVE SQUAD  %d/%d", deployed, open)
 	self.SquadHint.Text = if not unlocked then "Summon your first hero to change your squad."
 		elseif self.ChoosingSlot then string.format("Choosing a hero for Slot %d…", self.ChoosingSlot)

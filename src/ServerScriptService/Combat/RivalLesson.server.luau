@@ -25,7 +25,6 @@ local HeroNavigation = require(Core:WaitForChild("HeroNavigation"))
 
 local RIVAL_NAME = "Rival Master"
 -- The Rival's squad: one Common hero at level 1, so a new Master's showcase hero wins comfortably.
--- The duel also holds both squads to the player's Rift Attunement cap (the rival's MaxFloorReached).
 local ROSTER = { { TemplateId = "hero_shurn", Level = 1 } }
 local RELIC_TIER = "MANA_GEODE"
 local FLOORS = { min = 2, max = 4 } -- the lesson happens on the first of these floors a player visits
