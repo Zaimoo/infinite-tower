@@ -17,9 +17,7 @@ Global keys apply to every player. "At start" keys are read when a server starts
 
 | Key | Scope | Live (default) | Publish | Step | Notes |
 | --- | --- | --- | --- | ---: | --- |
-| `UnifiedCurve` | Global, at start | `false` | `true` | 2 | Publish together with the next two keys. |
-| `AttunementPerHero` | Global, at start | `false` | `true` | 3 | |
-| `AttunementHeadroom` | Global, at start | `1.25` | `1.13` | 5 | Keeps the cap `<= 2.5x` an on-curve hero (peak `2.48x` on F1). Only valid with Steps 2 and 3 on. |
+| `UnifiedCurve` | Global, at start | `false` | `true` | 2 | Controls tower enemy scaling. |
 | `CombatXpCurve` | Player | `false` | `true` | 7 | |
 | `CombatXpFloorGrowth` | Player | `1.033` | `1.033` | 7 | Already at the v3 value. |
 | `RestedXpBonus` | Player | `0` | `2` | 8 | `+200%` combat XP while Rested. |
@@ -59,7 +57,7 @@ The weapon donor rule (Option A, Step 6), the Alpha XP fix and the clean new pro
 
 ## 3. Order
 
-1. **Progression set, together, at a server restart:** `UnifiedCurve`, `AttunementPerHero`, `AttunementHeadroom = 1.13`. They change mob stats and the Attunement cap, which only make sense as a set.
+1. **Progression.** Publish `UnifiedCurve` first. Servers read the new tower enemy curve at startup.
 2. **Economy keys with no combat effect:** Steps 7–13. They can go one by one as experiments. `PassV3` waits for a season rollover.
 3. **Combat set:** Steps 2 and 3 first, then 5, 6, 8, 9 and 10, then 7 (`SignatureDamageScale` capped at `0.5`).
 

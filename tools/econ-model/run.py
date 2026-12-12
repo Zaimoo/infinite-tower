@@ -111,9 +111,6 @@ VERIFY_CASUAL_MAX_BIOME_DAYS_TO_F35 = 14
 VERIFY_GRINDER_MIN_F50_DAY = 18
 VERIFY_BIOME_DPS_BAND = (5.0, 6.5)  # Floors 5-35; Biomes 8-10 accelerate (VERIFY_TOP_BIOME_JUMPS)
 VERIFY_TOP_BIOME_JUMPS = {40: (9.5, 11.0), 45: (14.0, 16.5), 50: (20.0, 23.0)}
-# The cap is headroom x an on-curve hero two floors ahead: ~2.6x through Floor 35, up to ~3.9x where Biome 10 climbs x1.85 a floor.
-VERIFY_MAX_ATTUNEMENT_VS_HERO = 4.0  # against the permanent-banner squad's average hero
-VERIFY_MAX_ATTUNEMENT_VS_CURVE_HERO = 3.95  # combat Step 12 (C9): against the on-curve hero (SquadPower / Size)
 
 
 def _days(prog: Dict, persona: str) -> Dict[int, int | None]:
@@ -147,7 +144,7 @@ def verify_combat(combat: Dict) -> None:
     assert v4["DiagAvg"]["Kite only"] <= avg[(1.0, "Average")], "v4: kiting alone beats Average play"
     assert v4["DiagAvg"]["Recall reflex"] < avg[(1.0, "Skilled")] - 0.25, "v4: Recall on every telegraph is near Skilled"
     assert v4["SkillWorth"] is not None and 0.20 <= v4["SkillWorth"] <= 0.35, f"v4 skill worth {v4['SkillWorth']}"
-    assert avg[(1.6, "No input")] >= 0.95, "v4: the Attunement-cap squad does not clear without input"
+    assert avg[(1.6, "No input")] >= 0.95, "v4: the 1.6x power squad does not clear without input"
 
 
 def verify_live_baseline(live: Dict, prop: Dict) -> None:
@@ -175,15 +172,13 @@ def verify_live_baseline(live: Dict, prop: Dict) -> None:
         assert round(row["GemsPerMin"]) == egem, f"F{fl} Gems/min mismatch: {row['GemsPerMin']} vs {egem}"
         assert round(row["StonesPerMin"], 2) == est, f"F{fl} Stones/min mismatch: {row['StonesPerMin']} vs {est}"
 
-    # 2. Floor 9 -> 10 15.10x HP cliff & Floor 10 1.36-hit boss lethality & 14.86x Attunement overshoot
+    # 2. Floor 9 -> 10 15.10x HP cliff & Floor 10 1.36-hit boss lethality
     f9 = diff["Floors"][8]
     f10 = diff["Floors"][9]
     assert f9["RegHP"] == 10628 and f10["RegHP"] == 160495, f"F9/F10 RegHP mismatch: {f9['RegHP']} -> {f10['RegHP']}"
     assert round(f10["HPStep"], 2) == 15.10, f"F10 HPStep mismatch: {f10['HPStep']}"
     assert round(f10["WeakestSurvivalHits"], 2) == 1.36, f"F10 survival mismatch: {f10['WeakestSurvivalHits']}"
     assert f10["RecommendedPower"] == 510000, f"F10 RecPower mismatch: {f10['RecommendedPower']}"
-    # 14.86x in the v2 audit; 9.21x since economy Step 4 raised the permanent-banner seeds the ratio divides by.
-    assert round(f10["AttCapVsAvgHero"], 2) == 9.21, f"F10 AttCap mismatch: {f10['AttCapVsAvgHero']}"
 
     # 3. Weapon donors: the v2 audit's factorial bug (5,040 copies to 7★) was fixed by economy Step 6 (Option A, 22 copies)
     assert econ["Mythical7StarSingleWeapon"]["Copies1Star"] == 22
@@ -206,10 +201,6 @@ def verify_live_baseline(live: Dict, prop: Dict) -> None:
         assert lo <= r <= hi, f"Proposed F{a}->F{b} squad DPS jump {r:.2f}x outside {lo}-{hi}x"
     p_steps = [f["HPStep"] for f in p_diff["Floors"][1:]]
     assert min(p_steps) > 1.0, "Proposed: a unified floor is easier than the one below"
-    worst_att = max(f["AttCapVsAvgHero"] for f in p_diff["Floors"])
-    assert worst_att <= VERIFY_MAX_ATTUNEMENT_VS_HERO, f"Proposed Attunement cap reaches {worst_att:.2f}x an average hero"
-    worst_curve = max(f["AttCapVsCurveHero"] for f in p_diff["Floors"])
-    assert worst_curve <= VERIFY_MAX_ATTUNEMENT_VS_CURVE_HERO, f"Proposed Attunement cap reaches {worst_curve:.2f}x an on-curve hero"
 
     # 6. Proposed retention guardrails: session flow, pacing windows, Casual cadence, Grinder runway, Battle Pass
     for fl_row in prop["retention"]["FlowStages"]:
@@ -490,10 +481,6 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
     gated_total = sum(gate_counts.values())
     l_jumps = [r for _, _, r in ld["BiomeDpsJumps"]]
     p_jumps = [r for _, _, r in pd["BiomeDpsJumps"]]
-    l_att = [f["AttCapVsAvgHero"] for f in ld["Floors"]]
-    p_att = [f["AttCapVsAvgHero"] for f in pd["Floors"]]
-    p_curve = [f["AttCapVsCurveHero"] for f in pd["Floors"]]
-    prop_cfg_headroom = f"{I.PROPOSED_ATTUNEMENT_HEADROOM:.2f}"
     f50_gold_min = pe["FloorTable"][-1]["GoldPerMin"]
     l_f50_gold_min = le["FloorTable"][-1]["GoldPerMin"]
     han_cut = lp["HanMonteCarlo"]["P90Pulls"] / max(1, pp["HanMonteCarlo"]["P90Pulls"])
@@ -532,7 +519,6 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         f"| **Worst single-floor HP step** | #1 Difficulty | **F{ld['MaxFloorStep'][0]}: `{ld['MaxFloorStep'][1]:.2f}x`** | **F{pd['MaxFloorStep'][0]}: `{pd['MaxFloorStep'][1]:.2f}x`** | Floor 10 brick wall removed |",
         f"| **Squad DPS growth per biome** | #1 Difficulty | `{min(l_jumps):.2f}x–{max(l_jumps):.2f}x` | **`{min(p_jumps):.2f}x–{max(p_jumps):.2f}x`** | No `F40→F45` 31x cliff; every biome feels the same size |",
         f"| **Weakest hero vs Boss basic hits** | #1 Difficulty | **F{ld['MinBossWeakestHits'][0]}: `{ld['MinBossWeakestHits'][1]:.2f}`** | **F{pd['MinBossWeakestHits'][0]}: `{pd['MinBossWeakestHits'][1]:.2f}`** | Recall `[E]` and healing become tactical |",
-        f"| **Rift Attunement cap vs on-curve hero** | #1 Balance | `{min(l_att):.1f}x–{max(l_att):.1f}x` | **`{min(p_att):.1f}x–{max(p_att):.1f}x`** | The reference is one on-curve hero 2 floors ahead and the headroom is `{prop_cfg_headroom}` (combat Step 12), so the cap stays `<= 2.5x` an on-curve hero (`{max(p_curve):.2f}x` at most); the range here is against the permanent-banner squad's average hero |",
         f"| **Core reaches F20 / F30 / F50** | #1 Pacing | D{ldays['Core'][20]} / D{ldays['Core'][30]} / D{ldays['Core'][50]} | **D{pdays['Core'][20]} / D{pdays['Core'][30]} / D{pdays['Core'][50]}** | Plan: D5–7 / D14–18 / D42–55 |",
         f"| **Grinder content runway (F50)** | #1 Retention | D{ldays['Grinder'][50]} | **D{pdays['Grinder'][50]}** | Under one 28-day season: needs post-F50 endgame |",
         f"| **Casual reaches F20 / F40** | #1 Retention | D{ldays['Casual'][20]} / D{ldays['Casual'][40]} | **D{pdays['Casual'][20]} / D{pdays['Casual'][40]}** | Plan: D10–14 / D45–55 (F40 still late) |",
@@ -601,14 +587,14 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         "",
         "---",
         "",
-        "## 2. 50-Floor Difficulty, Survivability & Rift Attunement Audit",
+        "## 2. 50-Floor Difficulty & Survivability Audit",
         "",
         "### 2.1 Checkpoint Comparison (`Live` vs `Proposed` Continuous Sawtooth Curve)",
         "",
         "Boss/Apex TTK is the same on every boss floor by construction: enemy HP is defined as a multiple of on-curve squad DPS. What a player feels is how far they are off that curve, which Section 4 models.",
         "",
-        "| Floor | Live Reg HP (`Step`) | Proposed Reg HP (`Step`) | Live Boss/Apex TTK (75%) | Prop Boss/Apex TTK (75%) | Live Weakest Survival | Prop Weakest Survival | Live Attunement Cap | Prop Attunement Cap |",
-        "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| Floor | Live Reg HP (`Step`) | Proposed Reg HP (`Step`) | Live Boss/Apex TTK (75%) | Prop Boss/Apex TTK (75%) | Live Weakest Survival | Prop Weakest Survival |",
+        "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for idx in [0, 4, 8, 9, 10, 14, 19, 24, 29, 34, 39, 44, 49]:
         lf = ld["Floors"][idx]
@@ -616,13 +602,10 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         lines.append(
             f"| **F{lf['Floor']}** | `{_fmt(lf['RegHP'])}` (`{lf['HPStep']:.2f}x`) | `{_fmt(pf['RegHP'])}` (`{pf['HPStep']:.2f}x`) | "
             f"{lf['ApexTTK75']:.1f}s | {pf['ApexTTK75']:.1f}s | "
-            f"`{lf['WeakestSurvivalHits']:.2f}` hits | **`{pf['WeakestSurvivalHits']:.2f}` hits** | "
-            f"`{lf['AttCapVsAvgHero']:.2f}x` | **`{pf['AttCapVsAvgHero']:.2f}x`** |"
+            f"`{lf['WeakestSurvivalHits']:.2f}` hits | **`{pf['WeakestSurvivalHits']:.2f}` hits** |"
         )
 
     lines += [
-        "",
-        "Attunement Cap is the cap divided by an on-curve permanent-banner hero **on the same floor**: how much stronger than the curve a lucky or bought hero can be. In `proposed` the reference is the on-curve **per-hero** power two floors ahead (live sums a whole floor's mobs), and Floors 49–50 extrapolate past Floor 50 instead of clamping.",
         "",
         "### 2.2 Biome-to-Biome Squad DPS Growth & `Call of the Rift` Seed Parity",
         "",
@@ -808,7 +791,6 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         "| `TowerFloorConfig.luau:37` | `UnlockAllFloorsForTesting` | `true` | **`false`** *(Launch Blocker)* | Blocker |",
         "| `WeaponPromotion.luau:8` | `IsDonorFor` star check | `donor.Star == target.Star` (`5,040` copies to `7★`) | **`(donor.Star or 1) == 1`** *(Option A: `22` copies to `7★`)* | #1 & #2 |",
         f"| `StatBalance.luau:100-190` | `ExpectedSquads` & `CurveStartFloor` | Split `legacyAnchors` → `F10` `15.1x` cliff, `F40→F45` `31.4x` DPS jump | **Unified `F1..F50` anchors (`inputs.py` proposed squads): `{min(p_jumps):.1f}x–{max(p_jumps):.1f}x` per biome, `<= {pd['MaxFloorStep'][1]:.2f}x` per floor, `>= {pd['MinBossWeakestHits'][1]:.2f}` Boss hits** | #1 |",
-        f"| `TowerFloorConfig.luau:179` & `StatFormulas.luau:198` | `AttunementReferencePower` | Sums a floor's mob power ÷ squad size; clamps at F50 (`{min(l_att):.1f}x–{max(l_att):.1f}x` hero) | **On-curve per-hero power at `f+2`, extrapolated past F50; headroom `1.25` -> `{prop_cfg_headroom}`** (`{min(p_att):.1f}x–{max(p_att):.1f}x` hero) | #1 |",
         "| `HeroCatalog.luau:64-115` & `DataManager:1040` | Banner seeds, 50/50, Soft Pity & Spark | `Catio/Ignis/Diran <0.5x` DPS; 50/50 only at pull 100; `P90 = 3,428` | **Seed DPS parity + 50/50 on all Legendary+ + Soft Pity (`90`/`75`) + `300`-pull Spark** | #1 |",
         "| `RelicConfig.luau:171` & `TowerFloorConfig:251` | Relic Gold/Gems & Kill Gems | `474x` Gold inflation; `96–305` pulls/hr | **`149x` Gold curve; `12–52` pulls/hr + boosted First-Clear/Quest/Login Gems** | #1 |",
         "| `CombatSimulation.server.luau:1144` | `awardParticipationXP` | Flat `25/65/150` (`ALPHA` = `25` bug) | **`7/20/35/65 x 1.033^(f-1)`** (Regular `7` at F1 → `35` at F50) + `5x` Boss first-clear XP | #1 |",
@@ -825,7 +807,7 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         "",
         "## 7. Model Limitations (read before trusting a number)",
         "",
-        "1. **Rarity does not substitute for XP.** Anchors are fixed (rarity, star, level) slots, so a payer's extra Exalted does not lower the levels they need. One rarity tier is worth about 3.5 stars of combat power, so payer acceleration (the Light Payer row) is **understated**, capped in practice by Rift Attunement. Next step: a power-based requirement model.",
+        "1. **Rarity does not substitute for XP.** Anchors are fixed (rarity, star, level) slots, so a payer's extra Exalted does not lower the levels they need. One rarity tier is worth about 3.5 stars of combat power, so payer acceleration (the Light Payer row) is **understated**. Next step: a power-based requirement model.",
         "2. **Floor clear time is a constant 3.5 min per floor.** It gates F1–F10. Replace it with `TowerTelemetry` `tower_floor_clear` durations after the first playtest.",
         "3. **Retention and conversion are assumptions (§5.3).** The model ranks designs by blockers removed; it cannot predict D7.",
         "4. **GamePass, Mirror, Anvil and Server Blessing hours are design guesses**, marked *assumed* in §5.",
@@ -835,7 +817,7 @@ def generate_markdown_report(live: Dict, prop: Dict, combat: Dict | None = None)
         "## 8. Team Sign-Off Checklist",
         "",
         "- [x] **Weapon donor rule:** Option A (`1..6` of `1★` same-rarity duplicates = `22` copies to `7★`).",
-        "- [ ] **Difficulty & Attunement:** unified `F1..F50` anchors (about 5.9x per biome to Floor 35, accelerating to about 21.5x on Biome 10, no sawtooth) and per-hero Attunement reference (headroom unchanged at `1.25`). Accept that the plan's `3.5x–5.0x` band is not reachable with the current F50 squad.",
+        "- [ ] **Difficulty:** unified `F1..F50` anchors (about 5.9x per biome to Floor 35, accelerating to about 21.5x on Biome 10, no sawtooth). Accept that the plan's `3.5x–5.0x` band is not reachable with the current F50 squad.",
         f"- [ ] **Pacing (XP is the binding gate):** combat XP `7/20/35/65 x 1.033^(f-1)` and the +200% Rested pool. Core F50 ≈ D{pdays['Core'][50]}; Casual F40 ≈ D{pdays['Casual'][40]}, replacing the plan's D45–55 target with the 14-day biome cadence rule.",
         f"- [ ] **Post-F50 endgame before launch:** Grinders run out on D{pdays['Grinder'][50]}.",
         "- [ ] **Gem re-anchoring + `300`-pull Spark:** move Gems from per-minute spam into first-clears, quests, the non-resetting calendar and the Spark.",

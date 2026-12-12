@@ -1,4 +1,4 @@
-"""Module 2: 50-Floor Difficulty, Survivability, Seed Parity & Rift Attunement Model."""
+"""Module 2: 50-Floor Difficulty, Survivability & Seed Parity Model."""
 from __future__ import annotations
 
 import math
@@ -155,43 +155,6 @@ def recommended_power(floor_id: int, cfg: I.ModelConfig, legacy: List[Dict], anc
     return round_power(sq_pow * math.sqrt(hp_r * atk_r))
 
 
-def attunement_reference_power(floor_id: int, cfg: I.ModelConfig, legacy: List[Dict], anchors: List[Dict]) -> int:
-    """Matches TowerFloorConfig.AttunementReferencePower (live vs fixed squad_power mode)."""
-    if cfg.attunement_mode == "live_mob_sum":
-        counts = I.ENCOUNTER_COUNTS_BY_INDEX[(floor_id - 1) % 5]
-        total = 0.0
-        for role, cnt in counts.items():
-            if cnt > 0:
-                m_hp, m_atk = get_floor_stats(floor_id, role, cfg, legacy, anchors)
-                total += (m_hp + 10.0 * m_atk) * cnt
-        return round_power(total * 0.28)
-    # Proposed fix: reference the on-curve per-hero power (SquadPower / Size) at that floor. Past Floor 50 the
-    # F45->F50 anchor growth is extrapolated, so the last floors keep the same headroom instead of collapsing.
-    if floor_id > I.FLOOR_COUNT:
-        last, prev = anchors[-1], anchors[-2]
-        per_floor = ((last["SquadPower"] / last["Size"]) / (prev["SquadPower"] / prev["Size"])) ** (1.0 / (last["Floor"] - prev["Floor"]))
-        return round_power(last["SquadPower"] / last["Size"] * per_floor ** (floor_id - I.FLOOR_COUNT))
-    interp = _interp_anchor(floor_id, cfg, legacy, anchors)
-    return round_power(interp["SquadPower"] / interp["Size"])
-
-
-def build_attunement_caps(cfg: I.ModelConfig, legacy: List[Dict], anchors: List[Dict]) -> Dict[int, float]:
-    """Matches StatFormulas.GetAttunementCap running-maximum table."""
-    caps: Dict[int, float] = {}
-    best = 0.0
-    for f in range(1, I.FLOOR_COUNT + 1):
-        if cfg.attunement_mode == "live_mob_sum":
-            # Live: StatFormulas.GetAttunementCap clamps to Floor 50 and divides a whole-floor mob sum by squad size
-            ahead = min(I.FLOOR_COUNT, f + I.ATTUNEMENT_FLOORS_AHEAD)
-            ref = attunement_reference_power(ahead, cfg, legacy, anchors)
-            per_hero = ref / _interp_anchor(f, cfg, legacy, anchors)["Size"]
-        else:
-            per_hero = attunement_reference_power(f + I.ATTUNEMENT_FLOORS_AHEAD, cfg, legacy, anchors)
-        best = max(best, cfg.attunement_headroom * per_hero)
-        caps[f] = best
-    return caps
-
-
 def compute_permanent_banner_squad_power(floor_id: int, cfg: I.ModelConfig) -> int | None:
     """Actual SquadPower at anchor floors when fielding Call of the Rift's real hero seeds."""
     row = next((r for r in cfg.expected_squads if r[0] == floor_id), None)
@@ -218,7 +181,6 @@ def compute_permanent_banner_squad_power(floor_id: int, cfg: I.ModelConfig) -> i
 
 def analyze_difficulty(cfg: I.ModelConfig) -> Dict:
     legacy, anchors = build_anchors(cfg)
-    caps = build_attunement_caps(cfg, legacy, anchors)
     rows = []
     prev_reg_hp = None
     max_intra_step = 0.0
@@ -250,9 +212,6 @@ def analyze_difficulty(cfg: I.ModelConfig) -> Dict:
 
         rec_pow = recommended_power(f, cfg, legacy, anchors)
         perm_sq_pow = compute_permanent_banner_squad_power(f, cfg)
-        avg_hero_pow = (perm_sq_pow or interp["SquadPower"]) / interp["Size"]
-        att_ratio = caps[f] / avg_hero_pow
-        att_vs_curve = caps[f] / (interp["SquadPower"] / interp["Size"])
 
         rows.append({
             "Floor": f,
@@ -273,9 +232,6 @@ def analyze_difficulty(cfg: I.ModelConfig) -> Dict:
             "HanSquadPower": interp["SquadPower"],
             "PermBannerSquadPower": perm_sq_pow,
             "RecVsPermRatio": (rec_pow / perm_sq_pow) if perm_sq_pow else None,
-            "AttunementCap": caps[f],
-            "AttCapVsAvgHero": att_ratio,
-            "AttCapVsCurveHero": att_vs_curve,
         })
 
     # Biome-to-biome anchor DPS jumps

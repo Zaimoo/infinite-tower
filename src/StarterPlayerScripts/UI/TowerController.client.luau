@@ -902,7 +902,7 @@ local function visitFloor(recallSquad: boolean?, floorId: number?)
 		Kit.Confirm.Ask({
 			Tier = "Soft",
 			Title = string.format("Try Floor %d?", floorToVisit),
-			Body = string.format("Your squad has %s Tower Power. The suggested power for this floor is %s.",
+			Body = string.format("Your Squad Power is %s. The suggested power for this floor is %s.",
 				StatBalance.Format(mine), StatBalance.Format(recommended)),
 			ConfirmText = "Visit anyway",
 			SessionKey = "VISIT_UNDERPOWERED",

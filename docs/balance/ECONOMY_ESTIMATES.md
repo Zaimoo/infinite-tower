@@ -20,7 +20,6 @@ v3 is a review of v2's model and proposed tuning. Five problems were found and f
 | **Worst single-floor HP step** | #1 Difficulty | **F10: `15.10x`** | **F46: `1.85x`** | Floor 10 brick wall removed |
 | **Squad DPS growth per biome** | #1 Difficulty | `3.13x–31.39x` | **`5.79x–21.51x`** | No `F40→F45` 31x cliff; every biome feels the same size |
 | **Weakest hero vs Boss basic hits** | #1 Difficulty | **F10: `0.99`** | **F50: `2.51`** | Recall `[E]` and healing become tactical |
-| **Rift Attunement cap vs on-curve hero** | #1 Balance | `4.3x–19.8x` | **`1.6x–3.9x`** | The reference is one on-curve hero 2 floors ahead and the headroom is `1.13` (combat Step 12), so the cap stays `<= 2.5x` an on-curve hero (`3.89x` at most); the range here is against the permanent-banner squad's average hero |
 | **Core reaches F20 / F30 / F50** | #1 Pacing | D4 / D11 / D100 | **D6 / D14 / D63** | Plan: D5–7 / D14–18 / D42–55 |
 | **Grinder content runway (F50)** | #1 Retention | D31 | **D30** | Under one 28-day season: needs post-F50 endgame |
 | **Casual reaches F20 / F40** | #1 Retention | D21 / D114 | **D15 / D65** | Plan: D10–14 / D45–55 (F40 still late) |
@@ -75,29 +74,27 @@ Target: **`TowerFlowRatio >= 75%`**, meaning at least 45 minutes of each hour ar
 
 ---
 
-## 2. 50-Floor Difficulty, Survivability & Rift Attunement Audit
+## 2. 50-Floor Difficulty & Survivability Audit
 
 ### 2.1 Checkpoint Comparison (`Live` vs `Proposed` Continuous Sawtooth Curve)
 
 Boss/Apex TTK is the same on every boss floor by construction: enemy HP is defined as a multiple of on-curve squad DPS. What a player feels is how far they are off that curve, which Section 4 models.
 
-| Floor | Live Reg HP (`Step`) | Proposed Reg HP (`Step`) | Live Boss/Apex TTK (75%) | Prop Boss/Apex TTK (75%) | Live Weakest Survival | Prop Weakest Survival | Live Attunement Cap | Prop Attunement Cap |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **F1** | `380` (`1.00x`) | `4,334` (`1.00x`) | 5.2s | 21.5s | `52.74` hits | **`3.35` hits** | `7.11x` | **`2.71x`** |
-| **F5** | `3,412` (`1.72x`) | `24,050` (`1.53x`) | 18.7s | 43.9s | `8.64` hits | **`3.06` hits** | `9.26x` | **`2.43x`** |
-| **F9** | `10,628` (`1.50x`) | `98,047` (`1.42x`) | 4.8s | 21.5s | `13.65` hits | **`4.45` hits** | `10.66x` | **`1.74x`** |
-| **F10** | `160,495` (`15.10x`) | `139,320` (`1.42x`) | 58.5s | 43.9s | `0.99` hits | **`3.10` hits** | `7.53x` | **`2.50x`** |
-| **F11** | `154,040` (`0.96x`) | `198,444` (`1.42x`) | 23.0s | 21.5s | `1.79` hits | **`4.55` hits** | `5.82x` | **`2.29x`** |
-| **F15** | `1.09M` (`1.66x`) | `816,837` (`1.42x`) | 58.5s | 43.9s | `1.66` hits | **`3.40` hits** | `6.87x` | **`2.49x`** |
-| **F20** | `3.76M` (`1.45x`) | `4.88M` (`1.43x`) | 58.5s | 43.9s | `2.42` hits | **`3.84` hits** | `5.55x` | **`2.53x`** |
-| **F25** | `11.78M` (`1.42x`) | `30.90M` (`1.45x`) | 58.5s | 43.9s | `2.42` hits | **`3.87` hits** | `4.97x` | **`2.35x`** |
-| **F30** | `84.86M` (`1.68x`) | `182.42M` (`1.43x`) | 58.5s | 43.9s | `1.78` hits | **`3.65` hits** | `4.80x` | **`2.16x`** |
-| **F35** | `485.22M` (`1.60x`) | `1.07B` (`1.43x`) | 58.5s | 43.9s | `1.94` hits | **`3.93` hits** | `4.40x` | **`2.50x`** |
-| **F40** | `2.63B` (`1.58x`) | `10.99B` (`1.59x`) | 58.5s | 43.9s | `1.86` hits | **`4.01` hits** | `6.77x` | **`2.70x`** |
-| **F45** | `82.50B` (`2.25x`) | `167.12B` (`1.72x`) | 58.5s | 43.9s | `2.64` hits | **`3.31` hits** | `5.60x` | **`3.37x`** |
-| **F50** | `1.39T` (`1.99x`) | `3.59T` (`1.85x`) | 58.5s | 43.9s | `2.66` hits | **`2.51` hits** | `4.54x` | **`3.46x`** |
-
-Attunement Cap is the cap divided by an on-curve permanent-banner hero **on the same floor**: how much stronger than the curve a lucky or bought hero can be. In `proposed` the reference is the on-curve **per-hero** power two floors ahead (live sums a whole floor's mobs), and Floors 49–50 extrapolate past Floor 50 instead of clamping.
+| Floor | Live Reg HP (`Step`) | Proposed Reg HP (`Step`) | Live Boss/Apex TTK (75%) | Prop Boss/Apex TTK (75%) | Live Weakest Survival | Prop Weakest Survival |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **F1** | `380` (`1.00x`) | `4,334` (`1.00x`) | 5.2s | 21.5s | `52.74` hits | **`3.35` hits** |
+| **F5** | `3,412` (`1.72x`) | `24,050` (`1.53x`) | 18.7s | 43.9s | `8.64` hits | **`3.06` hits** |
+| **F9** | `10,628` (`1.50x`) | `98,047` (`1.42x`) | 4.8s | 21.5s | `13.65` hits | **`4.45` hits** |
+| **F10** | `160,495` (`15.10x`) | `139,320` (`1.42x`) | 58.5s | 43.9s | `0.99` hits | **`3.10` hits** |
+| **F11** | `154,040` (`0.96x`) | `198,444` (`1.42x`) | 23.0s | 21.5s | `1.79` hits | **`4.55` hits** |
+| **F15** | `1.09M` (`1.66x`) | `816,837` (`1.42x`) | 58.5s | 43.9s | `1.66` hits | **`3.40` hits** |
+| **F20** | `3.76M` (`1.45x`) | `4.88M` (`1.43x`) | 58.5s | 43.9s | `2.42` hits | **`3.84` hits** |
+| **F25** | `11.78M` (`1.42x`) | `30.90M` (`1.45x`) | 58.5s | 43.9s | `2.42` hits | **`3.87` hits** |
+| **F30** | `84.86M` (`1.68x`) | `182.42M` (`1.43x`) | 58.5s | 43.9s | `1.78` hits | **`3.65` hits** |
+| **F35** | `485.22M` (`1.60x`) | `1.07B` (`1.43x`) | 58.5s | 43.9s | `1.94` hits | **`3.93` hits** |
+| **F40** | `2.63B` (`1.58x`) | `10.99B` (`1.59x`) | 58.5s | 43.9s | `1.86` hits | **`4.01` hits** |
+| **F45** | `82.50B` (`2.25x`) | `167.12B` (`1.72x`) | 58.5s | 43.9s | `2.64` hits | **`3.31` hits** |
+| **F50** | `1.39T` (`1.99x`) | `3.59T` (`1.85x`) | 58.5s | 43.9s | `2.66` hits | **`2.51` hits** |
 
 ### 2.2 Biome-to-Biome Squad DPS Growth & `Call of the Rift` Seed Parity
 
@@ -424,7 +421,6 @@ Every input below is an **assumption** (`inputs.FUNNEL_STORE_ASSUMPTIONS` / `RET
 | `TowerFloorConfig.luau:37` | `UnlockAllFloorsForTesting` | `true` | **`false`** *(Launch Blocker)* | Blocker |
 | `WeaponPromotion.luau:8` | `IsDonorFor` star check | `donor.Star == target.Star` (`5,040` copies to `7★`) | **`(donor.Star or 1) == 1`** *(Option A: `22` copies to `7★`)* | #1 & #2 |
 | `StatBalance.luau:100-190` | `ExpectedSquads` & `CurveStartFloor` | Split `legacyAnchors` → `F10` `15.1x` cliff, `F40→F45` `31.4x` DPS jump | **Unified `F1..F50` anchors (`inputs.py` proposed squads): `5.8x–21.5x` per biome, `<= 1.85x` per floor, `>= 2.51` Boss hits** | #1 |
-| `TowerFloorConfig.luau:179` & `StatFormulas.luau:198` | `AttunementReferencePower` | Sums a floor's mob power ÷ squad size; clamps at F50 (`4.3x–19.8x` hero) | **On-curve per-hero power at `f+2`, extrapolated past F50; headroom `1.25` -> `1.13`** (`1.6x–3.9x` hero) | #1 |
 | `HeroCatalog.luau:64-115` & `DataManager:1040` | Banner seeds, 50/50, Soft Pity & Spark | `Catio/Ignis/Diran <0.5x` DPS; 50/50 only at pull 100; `P90 = 3,428` | **Seed DPS parity + 50/50 on all Legendary+ + Soft Pity (`90`/`75`) + `300`-pull Spark** | #1 |
 | `RelicConfig.luau:171` & `TowerFloorConfig:251` | Relic Gold/Gems & Kill Gems | `474x` Gold inflation; `96–305` pulls/hr | **`149x` Gold curve; `12–52` pulls/hr + boosted First-Clear/Quest/Login Gems** | #1 |
 | `CombatSimulation.server.luau:1144` | `awardParticipationXP` | Flat `25/65/150` (`ALPHA` = `25` bug) | **`7/20/35/65 x 1.033^(f-1)`** (Regular `7` at F1 → `35` at F50) + `5x` Boss first-clear XP | #1 |
@@ -441,7 +437,7 @@ Put `CombatXpFloorGrowth`, `RestedXpBonus`, `GuardPostFrontierShare` and `GemsPe
 
 ## 7. Model Limitations (read before trusting a number)
 
-1. **Rarity does not substitute for XP.** Anchors are fixed (rarity, star, level) slots, so a payer's extra Exalted does not lower the levels they need. One rarity tier is worth about 3.5 stars of combat power, so payer acceleration (the Light Payer row) is **understated**, capped in practice by Rift Attunement. Next step: a power-based requirement model.
+1. **Rarity does not substitute for XP.** Anchors are fixed (rarity, star, level) slots, so a payer's extra Exalted does not lower the levels they need. One rarity tier is worth about 3.5 stars of combat power, so payer acceleration (the Light Payer row) is **understated**. Next step: a power-based requirement model.
 2. **Floor clear time is a constant 3.5 min per floor.** It gates F1–F10. Replace it with `TowerTelemetry` `tower_floor_clear` durations after the first playtest.
 3. **Retention and conversion are assumptions (§5.3).** The model ranks designs by blockers removed; it cannot predict D7.
 4. **GamePass, Mirror, Anvil and Server Blessing hours are design guesses**, marked *assumed* in §5.
@@ -451,7 +447,7 @@ Put `CombatXpFloorGrowth`, `RestedXpBonus`, `GuardPostFrontierShare` and `GemsPe
 ## 8. Team Sign-Off Checklist
 
 - [x] **Weapon donor rule:** Option A (`1..6` of `1★` same-rarity duplicates = `22` copies to `7★`).
-- [ ] **Difficulty & Attunement:** unified `F1..F50` anchors (about 5.9x per biome to Floor 35, accelerating to about 21.5x on Biome 10, no sawtooth) and per-hero Attunement reference (headroom unchanged at `1.25`). Accept that the plan's `3.5x–5.0x` band is not reachable with the current F50 squad.
+- [ ] **Difficulty:** unified `F1..F50` anchors (about 5.9x per biome to Floor 35, accelerating to about 21.5x on Biome 10, no sawtooth). Accept that the plan's `3.5x–5.0x` band is not reachable with the current F50 squad.
 - [ ] **Pacing (XP is the binding gate):** combat XP `7/20/35/65 x 1.033^(f-1)` and the +200% Rested pool. Core F50 ≈ D63; Casual F40 ≈ D65, replacing the plan's D45–55 target with the 14-day biome cadence rule.
 - [ ] **Post-F50 endgame before launch:** Grinders run out on D30.
 - [ ] **Gem re-anchoring + `300`-pull Spark:** move Gems from per-minute spam into first-clears, quests, the non-resetting calendar and the Spark.

@@ -111,7 +111,7 @@ FIRST_CLEAR_FLOOR_GEMS_PER_FLOOR = 2
 FIRST_CLEAR_BIOME_BOSS_GEMS_PER_TIER = 300
 
 # ==============================================================================
-# 2. STAT BALANCE, HEROES, PIT & RIFT ATTUNEMENT
+# 2. STAT BALANCE, HEROES & PIT
 # ==============================================================================
 
 # src/ReplicatedStorage/Shared/Config/StatBalance.luau:5-56
@@ -177,13 +177,6 @@ ROLE_MULTIPLIERS_LIVE = {
     "BOSS": (25.0, 0.165),
 }
 TOWER_DIFFICULTY_LIVE = {"HP": 1.35, "ATK": 1.20, "AtkTaperFrom": 40}
-
-# src/ReplicatedStorage/Shared/Util/StatFormulas.luau:194-195
-ATTUNEMENT_HEADROOM = 1.25
-# Combat Step 12 / economy Step 5 (EconomyTuning AttunementHeadroom): with the unified curve and the per-hero reference
-# on, 1.13 keeps the cap <= 2.5x an on-curve hero on every floor (peak 2.48x on F1; 1.25 peaks at 2.74x).
-PROPOSED_ATTUNEMENT_HEADROOM = 1.13
-ATTUNEMENT_FLOORS_AHEAD = 2
 
 # src/ReplicatedStorage/Shared/Config/PitBalanceConfig.luau:13-39
 PIT_SYNTHESIS = {
@@ -601,13 +594,11 @@ COMBAT_PERSONAS = {
 @dataclass
 class ModelConfig:
     name: str
-    # Difficulty & Attunement
+    # Difficulty
     unified_curve: bool
     expected_squads: List[Tuple[int, List[Tuple[int, int, int]], Tuple[int, int]]]
     role_multipliers: Dict[str, Tuple[float, float]]
     tower_difficulty: Dict[str, float]
-    attunement_mode: str  # "live_mob_sum" vs "squad_power"
-    attunement_headroom: float
     banner_seeds: Dict[str, Dict[int, List[Tuple[int, int, float, float]]]]
     # Economy & Gems
     biome_relic_payouts: List[List[Tuple[int, int, int]]]
@@ -653,8 +644,6 @@ def get_preset(name: str) -> ModelConfig:
             expected_squads=copy.deepcopy(EXPECTED_SQUADS_LIVE),
             role_multipliers=copy.deepcopy(ROLE_MULTIPLIERS_LIVE),
             tower_difficulty=copy.deepcopy(TOWER_DIFFICULTY_LIVE),
-            attunement_mode="live_mob_sum",
-            attunement_headroom=ATTUNEMENT_HEADROOM,
             banner_seeds=copy.deepcopy(BANNER_HERO_SEEDS_LIVE),
             biome_relic_payouts=copy.deepcopy(BIOME_RELIC_PAYOUTS_LIVE),
             kill_gems_by_role=copy.deepcopy(KILL_GEMS_BY_ROLE_LIVE),
@@ -797,8 +786,6 @@ def get_preset(name: str) -> ModelConfig:
                 "BOSS": (22.0, 0.155),
             },
             tower_difficulty={"HP": 1.15, "ATK": 1.10, "AtkTaperFrom": 35},
-            attunement_mode="squad_power",
-            attunement_headroom=PROPOSED_ATTUNEMENT_HEADROOM,  # cap <= 2.5x an on-curve hero (economy Step 5)
             banner_seeds=proposed_seeds,
             biome_relic_payouts=proposed_relics,
             kill_gems_by_role=copy.deepcopy(KILL_GEMS_BY_ROLE_LIVE),  # GemReanchor leaves kill Gems alone (sent squads)
