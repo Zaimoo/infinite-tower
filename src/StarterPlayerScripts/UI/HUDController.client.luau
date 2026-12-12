@@ -19,6 +19,7 @@ local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local HudLayoutMath = require(Shared:WaitForChild("Util"):WaitForChild("HudLayoutMath"))
 local FacilityConfig = require(Shared:WaitForChild("Config"):WaitForChild("FacilityConfig"))
 local SettingsConfig = require(Shared:WaitForChild("Config"):WaitForChild("SettingsConfig"))
 local TowerFloorConfig = require(Shared:WaitForChild("Config"):WaitForChild("TowerFloorConfig"))
@@ -383,8 +384,7 @@ local function applyFocusMode(isFocused: boolean, _options: { [string]: any }?)
 		local topBarRight = PlayerGui:FindFirstChild("TopBarRightScreenGui") :: ScreenGui?
 		if topBarRight then topBarRight.Enabled = false end
 
-		local touchGui = PlayerGui:FindFirstChild("TouchGui")
-		if touchGui and touchGui:IsA("ScreenGui") then touchGui.Enabled = false end
+		GuiService.TouchControlsEnabled = false
 
 		-- React HUD Rails & Squad Drawer (keeps Currencies visible in Overlay)
 		Store.SetModalFocus(true)
@@ -398,8 +398,7 @@ local function applyFocusMode(isFocused: boolean, _options: { [string]: any }?)
 		local topBarRight = PlayerGui:FindFirstChild("TopBarRightScreenGui") :: ScreenGui?
 		if topBarRight then topBarRight.Enabled = true end
 
-		local touchGui = PlayerGui:FindFirstChild("TouchGui")
-		if touchGui and touchGui:IsA("ScreenGui") then touchGui.Enabled = true end
+		GuiService.TouchControlsEnabled = true
 
 		-- React HUD Rails & Squad Drawer
 		Store.SetModalFocus(false)
@@ -1056,9 +1055,14 @@ local function setBannerMode(boss: boolean, force: boolean?)
 	if bannerBossMode == boss and not force then return end
 	bannerBossMode = boss
 	local barHeight = if boss then BOSS_BAR_HEIGHT else FLOOR_BAR_HEIGHT
-	local width = math.min(hudGui.AbsoluteSize.X - 32, if boss then BOSS_BANNER_WIDTH else FLOOR_BANNER_WIDTH)
+	local w = hudGui.AbsoluteSize.X
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	-- Reserve both ends of the touch header for navigation and the current goal.
+	local header = HudLayoutMath.TouchHeader(w, hudGui.AbsoluteSize.Y)
+	local width = math.min(if touch then header.BannerWidth else w - 32, if boss then BOSS_BANNER_WIDTH else FLOOR_BANNER_WIDTH)
+	bossBanner.Position = UDim2.new(0.5, 0, 0, if touch then header.BannerTop else 14)
 	bossBanner.Size = UDim2.fromOffset(math.max(160, width), 58)
-	bossTitleLabel.TextSize = if boss then 20 else 15
+	bossTitleLabel.TextSize = if touch and width < 260 then 13 elseif boss then 20 else 15
 	bossTitleGradient.Enabled = boss
 	novaBarBg.Size = UDim2.new(1, 0, 0, barHeight)
 	novaCastLabel.Position = UDim2.fromOffset(0, BANNER_TITLE_HEIGHT + 2 + barHeight + 3)
@@ -1066,6 +1070,9 @@ local function setBannerMode(boss: boolean, force: boolean?)
 	bossHpTrail.Visible = boss
 end
 setBannerMode(false, true)
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+	setBannerMode(bannerBossMode == true, true)
+end)
 hudGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 	setBannerMode(bannerBossMode == true, true)
 end)
@@ -2433,10 +2440,6 @@ do
 				end
 			end
 			modalBackdrop.Visible = any
-			local touch = PlayerGui:FindFirstChild("TouchGui")
-			if touch and touch:IsA("ScreenGui") then
-				touch.Enabled = not any
-			end
 		end)
 	end
 
@@ -2587,7 +2590,7 @@ do
 		topBarRightGui.Name = "TopBarRightScreenGui"
 		topBarRightGui.ResetOnSpawn = false
 		topBarRightGui.IgnoreGuiInset = true
-		topBarRightGui.ScreenInsets = Enum.ScreenInsets.None
+		topBarRightGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 		topBarRightGui.DisplayOrder = 10
 		topBarRightGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 		topBarRightGui.Parent = PlayerGui
@@ -2708,7 +2711,7 @@ do
 		local vp = if cam then cam.ViewportSize else Vector2.new(1280, 720)
 		-- Open by default only on roomy screens: on phones (narrower than 700 px or shorter than
 		-- 480 px, so every phone in landscape) it would cover the Next Goal card and the Right Rail.
-		local autoShow = vp.X >= 700 and vp.Y >= 480
+		local autoShow = UserInputService.PreferredInput ~= Enum.PreferredInput.Touch and vp.X >= 700 and vp.Y >= 480
 		applyPlayerListState(autoShow)
 	end
 
@@ -2718,6 +2721,7 @@ do
 		applyPlayerListState(nextState)
 	end)
 	Players.PlayerAdded:Connect(refreshPeopleAuto)
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshPeopleAuto)
 	Players.PlayerRemoving:Connect(function()
 		task.defer(refreshPeopleAuto)
 	end)

@@ -274,7 +274,7 @@ end
 
 -- Running boosts as compact cards of one shared width, side by side from Left and stacking upward
 -- in rows when MaxWidth runs out (HudLayoutMath.BoostGrid). The strip is only as big as its cards.
-function BoostStrip.Strip(props: { Left: number, Bottom: number, MaxWidth: number?, Profile: any?, OnActivated: () -> () })
+function BoostStrip.Strip(props: { Left: number, Bottom: number, Top: number?, MaxWidth: number?, Profile: any?, OnActivated: () -> () })
 	BoostStrip.useClock()
 	local cards = BoostStrip.Cards(props.Profile, props.OnActivated)
 	if #cards == 0 then return nil end
@@ -295,8 +295,8 @@ function BoostStrip.Strip(props: { Left: number, Bottom: number, MaxWidth: numbe
 	for _, c in cards do children[c.Name] = card(c) end
 	return e("Frame", {
 		Name = "BoostStrip",
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, props.Left, 1, -props.Bottom),
+		AnchorPoint = Vector2.new(0, if props.Top then 0 else 1),
+		Position = if props.Top then UDim2.fromOffset(props.Left, props.Top) else UDim2.new(0, props.Left, 1, -props.Bottom),
 		Size = UDim2.fromOffset(grid.Width, grid.Height),
 		BackgroundTransparency = 1,
 		Active = false,

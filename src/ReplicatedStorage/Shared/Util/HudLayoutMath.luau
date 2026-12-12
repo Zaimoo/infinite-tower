@@ -234,6 +234,61 @@ function HudLayoutMath.GoalCardSize(input: GoalCardInputs): (number, number)
 	return width, height
 end
 
+-- Stack the header only when there is room above the stick. Short phones keep
+-- a single row of buttons and can drop the floor title below it.
+function HudLayoutMath.TouchHeader(width: number, height: number)
+	local stacked = width < 600 and height > width
+	local smallWide = width < 600 and not stacked
+	return {
+		Stacked = stacked,
+		SmallWide = smallWide,
+		GoalWidth = if stacked then math.clamp(width - 166, 140, 260) else 200,
+		BannerTop = if smallWide then 68 else 14,
+		BannerWidth = if stacked then width - 32 elseif smallWide then math.floor(width * 0.44) else width - 440,
+	}
+end
+
+-- Native controls share the HUD's safe-area coordinates. Reserve both bottom corners,
+-- including the space a dynamic stick needs when a player picks their thumb back up.
+function HudLayoutMath.TouchControls(width: number, height: number, nativeJump: Rect?)
+	local large = math.min(width, height) >= 500
+	local jump = nativeJump or (if large
+		then { X = width - 170, Y = height - 210, W = 120, H = 120 }
+		else { X = width - 95, Y = height - 90, W = 70, H = 70 })
+	local size = if jump.W >= 100 then 76 else 60
+	local gap = 12
+	local sprint = {
+		X = math.round(jump.X + (jump.W - size) / 2),
+		Y = jump.Y - gap - size,
+		W = size, H = size,
+	}
+	local x = jump.X - gap - 68
+	local y = math.round(jump.Y + (jump.H - 52) / 2)
+	return {
+		Jump = jump,
+		Sprint = sprint,
+		Overdrive = { X = x, Y = y - 64, W = 68, H = 52 },
+		Recall = { X = x, Y = y, W = 68, H = 52 },
+	}
+end
+
+-- Below the header, to the right of the dynamic stick's landscape activation
+-- zone. In portrait the stick spans the full width of the lower 40% instead.
+function HudLayoutMath.TouchMenu(width: number, height: number, top: number, jump: Rect): Rect
+	local portrait = height > width
+	local left = if portrait then 8 else math.ceil(width * 0.4) + 6
+	local right = if portrait then width - 8 else jump.X - 8
+	local w = math.clamp(right - left, 236, 330)
+	local bottom = if portrait then math.floor(height * 0.6) - 6 else height - 8
+	local y = math.min(top + (if HudLayoutMath.TouchHeader(width, height).Stacked then 116 else 64), bottom - 96)
+	return {
+		X = math.max(left, math.floor((width - w) / 2)),
+		Y = y,
+		W = w,
+		H = math.clamp(bottom - y, 96, 342),
+	}
+end
+
 function HudLayoutMath.Solve(input: Inputs): BottomLayout
 	local screenX = math.max(280, math.floor(input.ScreenX))
 	local screenY = math.max(280, math.floor(input.ScreenY))

@@ -1,7 +1,8 @@
 --!strict
 -- StarterPlayerScripts/Input/MasterController.client.luau
--- Handles [Click/Tap] targeting, [Q] Overdrive, [E] Recall, [Shift] Sprint, and [F] facility HUD prompts.
+-- Handles [Click/Tap] targeting, [Q] Overdrive, [E] Recall, [Shift/L3/Touch] Sprint, and [F] facility HUD prompts.
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -38,7 +39,21 @@ local function isGameplayBlocked(): boolean
 		or (_G.IsTowerSelectorOpen ~= nil and _G.IsTowerSelectorOpen() == true)
 end
 
+-- The HUD toggles this intent. Keep it armed while the thumb lifts to reposition the stick.
+local function clearTouchSprint()
+	if LocalPlayer:GetAttribute("TouchSprint") == true then
+		LocalPlayer:SetAttribute("TouchSprint", false)
+	end
+end
+
+UserInputService.WindowFocusReleased:Connect(clearTouchSprint)
+GuiService.MenuOpened:Connect(clearTouchSprint)
+LocalPlayer.CharacterAdded:Connect(clearTouchSprint)
+
 UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+	if UserInputService.PreferredInput ~= Enum.PreferredInput.Touch then
+		clearTouchSprint()
+	end
 	if UserInputService.PreferredInput ~= Enum.PreferredInput.Gamepad then
 		gamepadSprintToggle = false
 		wasMovingWithPadSprint = false
@@ -46,6 +61,7 @@ UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
 end)
 
 LocalPlayer.CharacterRemoving:Connect(function()
+	clearTouchSprint()
 	gamepadSprintToggle = false
 	wasMovingWithPadSprint = false
 	lastAppliedSpeed = nil
@@ -63,6 +79,7 @@ local function stepSprint(dt: number)
 	local stunned = char:GetAttribute("IsRelicStunned") == true
 	local blocked = stunned or isGameplayBlocked()
 	if blocked then
+		clearTouchSprint()
 		gamepadSprintToggle = false
 		wasMovingWithPadSprint = false
 	elseif gamepadSprintToggle then
@@ -75,11 +92,12 @@ local function stepSprint(dt: number)
 		end
 	end
 
-	local shiftDown = not blocked
+	local sprinting = not blocked
 		and (
 			UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
 			or UserInputService:IsKeyDown(Enum.KeyCode.RightShift)
 			or gamepadSprintToggle
+			or (UserInputService.PreferredInput == Enum.PreferredInput.Touch and LocalPlayer:GetAttribute("TouchSprint") == true)
 		)
 
 	if stunned then
@@ -91,7 +109,7 @@ local function stepSprint(dt: number)
 		local relicMultAttr = char:GetAttribute("RelicSpeedMultiplier")
 		local relicMult = if type(relicMultAttr) == "number" then math.clamp(relicMultAttr, 0.35, 1.0) else 1.0
 		local effectiveBase = BASE_WALKSPEED * relicMult
-		local targetSpeed = if shiftDown then effectiveBase * SPRINT_MULTIPLIER else effectiveBase
+		local targetSpeed = if sprinting then effectiveBase * SPRINT_MULTIPLIER else effectiveBase
 		local currentSpeed = if lastAppliedSpeed ~= nil and math.abs(hum.WalkSpeed - lastAppliedSpeed) < 0.25
 			then lastAppliedSpeed
 			else hum.WalkSpeed
@@ -106,16 +124,16 @@ local function stepSprint(dt: number)
 		lastAppliedSpeed = nextSpeed
 	end
 
-	if shiftDown ~= lastReplicatedSprint or char ~= lastReplicatedCharacter then
-		lastReplicatedSprint = shiftDown
+	if sprinting ~= lastReplicatedSprint or char ~= lastReplicatedCharacter then
+		lastReplicatedSprint = sprinting
 		lastReplicatedCharacter = char
-		char:SetAttribute("IsSprinting", shiftDown)
-		LocalPlayer:SetAttribute("IsSprinting", shiftDown)
+		char:SetAttribute("IsSprinting", sprinting)
+		LocalPlayer:SetAttribute("IsSprinting", sprinting)
 		if not SprintStateRemote then
 			SprintStateRemote = CombatRemotes:FindFirstChild("SprintState") :: RemoteEvent?
 		end
 		if SprintStateRemote then
-			SprintStateRemote:FireServer(shiftDown)
+			SprintStateRemote:FireServer(sprinting)
 		end
 	end
 end

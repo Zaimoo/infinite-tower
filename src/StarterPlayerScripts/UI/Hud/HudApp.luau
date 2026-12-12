@@ -30,6 +30,7 @@ local Store = require(script.Parent:WaitForChild("Store"))
 local WindowManager = require(script.Parent.Parent:WaitForChild("WindowManager"))
 local Whistles = require(script.Parent:WaitForChild("Whistles"))
 local Components = require(script.Parent:WaitForChild("Components"))
+local TouchHud = require(script.Parent:WaitForChild("TouchHud"))
 local HeroIndex = require(script.Parent:WaitForChild("HeroIndex"))
 local BackpackPanel = require(script.Parent:WaitForChild("BackpackPanel"))
 local FacilityPanel = require(script.Parent:WaitForChild("FacilityPanel"))
@@ -354,15 +355,23 @@ end
 -- bar has no room for the row (a narrow phone), it sits just under the bar instead.
 local TRAVEL_GAP = 8
 local TOPBAR_SETTINGS_RESERVE = 118 -- Settings gear + People toggle beside Roblox's topbar
+local function travelPillSize(count: number, compact: boolean, screenX: number, inBar: boolean): (number, number)
+	local w, h = HudLayoutMath.TravelPillSize(compact, inBar, screenX, count, TRAVEL_GAP)
+	if inBar and UserInputService.PreferredInput == Enum.PreferredInput.Touch then
+		local room = GuiService.TopbarInset.Width - TOPBAR_SETTINGS_RESERVE - 16 - (count - 1) * TRAVEL_GAP
+		return math.clamp(math.floor(room / count), 64, w), 44
+	end
+	return w, h
+end
 local function travelFitsTopbar(count: number, compact: boolean, screenX: number): boolean
 	local bar = GuiService.TopbarInset
-	local pillW, pillH = HudLayoutMath.TravelPillSize(compact, true, screenX, count, TRAVEL_GAP)
+	local pillW, pillH = travelPillSize(count, compact, screenX, true)
 	local rowW = count * pillW + (count - 1) * TRAVEL_GAP
 	return bar.Height >= pillH and (bar.Width - TOPBAR_SETTINGS_RESERVE) >= rowW + 16
 end
 local function travelRow(buttons: { any }, compact: boolean, screenX: number, below: number, pendingDest: string?, currentLocation: string?)
 	local inBar = travelFitsTopbar(#buttons, compact, screenX)
-	local pillW, pillH = HudLayoutMath.TravelPillSize(compact, inBar, screenX, #buttons, TRAVEL_GAP)
+	local pillW, pillH = travelPillSize(#buttons, compact, screenX, inBar)
 	local width = #buttons * pillW + (#buttons - 1) * TRAVEL_GAP
 	local bar = GuiService.TopbarInset
 	local centerX = if inBar then math.clamp(screenX / 2, bar.Min.X + TOPBAR_SETTINGS_RESERVE + width / 2 + 8, bar.Max.X - width / 2 - 8) else screenX / 2
@@ -420,7 +429,7 @@ local function travelRow(buttons: { any }, compact: boolean, screenX: number, be
 	return ReactRoblox.createPortal(e("ScreenGui", {
 		Name = "TravelRowGui",
 		IgnoreGuiInset = true,
-		ScreenInsets = Enum.ScreenInsets.None,
+		ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
 		DisplayOrder = 1,
 		ResetOnSpawn = false,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
@@ -447,6 +456,8 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 	local _, setTick = React.useState(0)
 	local screen, setScreen = React.useState(props.Root.AbsoluteSize)
 	local preferredInput, setPreferredInput = React.useState(UserInputService.PreferredInput)
+	local touch = preferredInput == Enum.PreferredInput.Touch
+	local touchGoalOpen, setTouchGoalOpen = React.useState(false)
 	local pendingDest, setPendingDest = React.useState(pendingTeleportDest)
 	-- Re-render when any window opens or closes (the HUD currency bar follows the top window).
 	local _, setWindowTick = React.useState(0)
@@ -720,13 +731,19 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 	local lockedRange = if lockedText then string.format("%d–%d", #rows + 1, TreeConfig.MaxSquadSlots) else nil
 
 	-- Danger (a hero Down, or a squad alert) opens the drawer; phones stay collapsed unless tapped.
-	local phone = screen.X < 700
+	local phone = touch or screen.X < 700
 	local danger = squadAlertShowing()
 	for _, r in rows do if r.State == "Down" then danger = true end end
 	local drawerOpen = userOpen or (autoOpen and not phone)
 	local raidChip = RaidHud.ChipVisible(raid.Phase, raid.InRaid)
-	local goalCompact = HudLayoutMath.IsCompact(screen.X, screen.Y)
-	local goalWidth, goalHeight = Components.GoalCardSize(goal, Store.GuideV2, goalCompact, screen.X, Store.GoalCollapsed)
+	local goalCompact = touch or HudLayoutMath.IsCompact(screen.X, screen.Y)
+	local header = HudLayoutMath.TouchHeader(screen.X, screen.Y)
+	local goalCollapsed = if touch then not touchGoalOpen else Store.GoalCollapsed
+	local goalWidth, goalHeight = Components.GoalCardSize(goal, Store.GuideV2, goalCompact, screen.X, goalCollapsed)
+	if touch and goal then
+		goalWidth = header.GoalWidth
+		if goalCollapsed then goalHeight = 44 end
+	end
 	local layout = HudLayoutMath.Solve({
 		ScreenX = screen.X,
 		ScreenY = screen.Y,
@@ -740,9 +757,9 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 		DrawerExpanded = drawerOpen or layoutOpen,
 		HasRaidChip = raidChip,
 		RaidChipHeight = RaidHud.ChipHeight,
-		Touch = preferredInput == Enum.PreferredInput.Touch,
+		Touch = touch,
 	})
-	local compact = layout.Compact
+	local compact = touch or layout.Compact
 	local tileWidth = layout.TileWidth
 	local cardHeight = layout.CardHeight
 	React.useEffect(function()
@@ -978,7 +995,8 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 	end
 
 	-- Single layout owner (HudLayoutMath): guarantees non-overlapping bottom/side zones on all screens.
-	local travelBelow = if isFloorBossBannerVisible() then 96 else 8
+	local floorBanner = isFloorBossBannerVisible()
+	local travelBelow = if floorBanner and (not touch or header.Stacked) then 96 else 8
 	local travelShown = not (_G.IsDuelActive and _G.IsDuelActive())
 	local travelInBar = travelFitsTopbar(#travelButtons, compact, screen.X)
 	local _, travelPillH = HudLayoutMath.TravelPillSize(compact, travelInBar, screen.X, #travelButtons, TRAVEL_GAP)
@@ -986,12 +1004,19 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 	local leftTop = math.max(layout.LeftTop, topSafeClear)
 	local leftBottom = layout.LeftBottom
 	local goalTop = math.max(layout.GoalTop, topSafeClear)
+	local touchTop = if floorBanner and header.Stacked then math.max(80, topSafeClear) else topSafeClear
+	if touch then
+		goalTop = if header.Stacked then touchTop + 58 else touchTop + 4
+	end
 	local rightTop = goalTop + (if goalHeight > 0 then goalHeight + layout.GoalGap else 0)
 	local rightBottom = layout.RightBottom
 	Store.DrawerRight = layout.Rects.Drawer.X + layout.Rects.Drawer.W + (if layout.AssignMode == "BesideDrawer" then 8 + layout.AssignWidth else 0)
 	Store.DrawerTop = layout.CurrencyBottom + layout.CurrencyHeight
 	local leftSize = railSize(#leftButtons, leftBottom - leftTop)
 	local viewSquadTop = if travelShown and not travelInBar then travelBelow + travelPillH + 10 else travelBelow + 6
+	if touch then
+		viewSquadTop = if header.Stacked then goalTop + goalHeight + 8 elseif floorBanner then header.BannerTop + 68 else touchTop + 60
+	end
 	local rightSize = railSize(#rightButtons, rightBottom - rightTop)
 
 	local breakdown = {}
@@ -1007,28 +1032,47 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 	end
 
 	local modalFocus = Store.ModalFocus
+	local desktopHud = not modalFocus and not touch
+	local function openPotions()
+		if _G.OpenBackpack then _G.OpenBackpack("Potions") end
+	end
 
 	return e("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, {
+		Touch = if touch and not modalFocus then e(TouchHud, {
+			Screen = screen, Top = touchTop, Stacked = header.Stacked,
+			CurrencyInMenu = header.SmallWide or (floorBanner and not header.Stacked),
+			Left = leftButtons, Right = rightButtons, Profile = profile,
+			Rows = rows, LockedText = lockedText, LockedRange = lockedRange, Breakdown = breakdown,
+			RaidChip = raidChip, InRaid = raid.InRaid, OnPotions = openPotions,
+			Assign = {
+				Name = "AssignSquadButton", Icon = "Tower",
+				Label = if Store.SquadAssignment then `F{Store.SquadAssignment}` else "Send",
+				Accent = Color3.fromRGB(56, 189, 248),
+				OnActivated = function() call("OpenTowerSelector", "ASSIGN") end,
+			},
+		}) else nil,
 		Goal = if not modalFocus then e(Components.NextGoalCard, {
 			Goal = goal, Top = goalTop, GuideAction = if Store.GuideV2 then Store.GuideAction else nil, GuideVisible = Store.GuideVisible,
-			Compact = goalCompact, Width = goalWidth, Height = goalHeight, Collapsed = Store.GoalCollapsed,
-			OnToggle = function() Store.SetGoalCollapsed(not Store.GoalCollapsed) end,
+			Compact = goalCompact, Width = goalWidth, Height = goalHeight, Collapsed = goalCollapsed,
+			OnToggle = function()
+				if touch then setTouchGoalOpen(not touchGoalOpen) else Store.SetGoalCollapsed(not Store.GoalCollapsed) end
+			end,
 		}) else nil,
 		Travel = if not modalFocus and travelShown then travelRow(travelButtons, compact, screen.X, travelBelow, pendingDest, currentLocation) else nil,
-		LeftRail = if not modalFocus then rail("LeftRail", "Left", leftTop, leftBottom, leftSize, leftBottom - leftTop, leftButtons, screen.Y) else nil,
-		RightRail = if modalFocus then nil
+		LeftRail = if desktopHud then rail("LeftRail", "Left", leftTop, leftBottom, leftSize, leftBottom - leftTop, leftButtons, screen.Y) else nil,
+		RightRail = if not desktopHud then nil
 			elseif raid.InRaid then e(RaidHud.Leaderboard, { Top = rightTop, Bottom = rightBottom, Compact = compact })
 			else rail("RightRail", "Right", rightTop, rightBottom, rightSize, rightBottom - rightTop, rightButtons, screen.Y),
 		-- Raid: Leave sits bottom centre, just above the Squad Status card (it tracks the drawer's slide).
 		RaidLeave = if not modalFocus and raid.InRaid then e(RaidHud.LeaveButton, {
-			Bottom = L.Edge + layout.DrawerHeight + 12,
+			Bottom = if touch then screen.Y - viewSquadTop - RaidHud.LeaveSize.Y else L.Edge + layout.DrawerHeight + 12,
 		}) else nil,
-		RaidChip = if not modalFocus and raidChip then e(RaidHud.HubChip, {
+		RaidChip = if desktopHud and raidChip then e(RaidHud.HubChip, {
 			Bottom = layout.RaidChipBottom,
 			Compact = compact,
 			Width = layout.EventWidth,
 		}) else nil,
-		Status = if not modalFocus and profile then e(Components.SquadDrawer, {
+		Status = if desktopHud and profile then e(Components.SquadDrawer, {
 			Rows = rows, LockedText = lockedText, LockedRange = lockedRange, Compact = compact, TileWidth = tileWidth,
 			CardWidth = layout.CardWidth, CardHeight = cardHeight,
 			StripSlotSize = layout.StripSlotSize, StripGap = layout.StripGap, CollapsedWidth = layout.DrawerCollapsedWidth,
@@ -1048,7 +1092,7 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 				ChipWidth = layout.CurrencyChipWidth,
 			}),
 		}) else nil,
-		DockedAssign = if not modalFocus and profile and layout.AssignMode == "RightDock" then e(Components.RailButton, {
+		DockedAssign = if desktopHud and profile and layout.AssignMode == "RightDock" then e(Components.RailButton, {
 			Name = "AssignSquadButton",
 			AnchorPoint = Vector2.new(1, 1),
 			Position = UDim2.new(1, -L.Edge, 1, -L.Edge + 2),
@@ -1060,7 +1104,7 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 			OnActivated = function() call("OpenTowerSelector", "ASSIGN") end,
 		}) else nil,
 		-- The sent squad's bar and sheet (SquadBar, GDD §4.6). Hidden under windows, in duels and with no squad sent.
-		ViewSquad = if not modalFocus and hasSquadHeroes and Store.SquadAssignment ~= nil and not (_G.IsDuelActive and _G.IsDuelActive()) then e(SquadBar.Bar, {
+		ViewSquad = if not modalFocus and not (touch and raid.InRaid) and hasSquadHeroes and Store.SquadAssignment ~= nil and not (_G.IsDuelActive and _G.IsDuelActive()) then e(SquadBar.Bar, {
 			SquadAssignment = Store.SquadAssignment,
 			Ledger = Store.SquadLedger,
 			LedgerReceivedAt = Store.SquadLedgerReceivedAt,
@@ -1070,27 +1114,27 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 			PreferredInput = preferredInput,
 			SatchelCapacity = RelicSatchel.Capacity(profile and profile.FortressTree),
 			Top = viewSquadTop,
-			SheetBottom = layout.Rects.Drawer.Y - 8,
-			SheetWidth = math.min(SquadBar.SHEET_WIDTH, screen.X - 24),
+			SheetBottom = if touch then math.min(screen.Y - 12, viewSquadTop + 300) else layout.Rects.Drawer.Y - 8,
+			SheetWidth = math.min(if touch then 320 else SquadBar.SHEET_WIDTH, screen.X - 24),
 			OnToggleView = function() call("ToggleViewSquad") end,
 			OnVisit = function() call("TowerVisitSquad") end,
 			OnRecall = function() call("TowerRecallSquad") end,
 		}) else nil,
-		TowerEvent = if not modalFocus then e(TowerEventHud.Badge, {
+		TowerEvent = if desktopHud then e(TowerEventHud.Badge, {
 			Compact = compact,
 			Bottom = layout.EventBottom,
 			Width = layout.EventWidth,
 			Height = layout.EventHeight,
 		}) else nil,
 		-- Running potion boosts (GDD §4.9): compact cards beside the currency bar (or above it on narrow screens).
-		Boosts = if not modalFocus and profile then e(BoostStrip.Strip, {
+		Boosts = if desktopHud and profile then e(BoostStrip.Strip, {
 			Left = layout.BoostLeft,
 			Bottom = layout.BoostBottom,
 			MaxWidth = layout.BoostMaxWidth,
 			Profile = profile,
-			OnActivated = function() if _G.OpenBackpack then _G.OpenBackpack("Potions") end end,
+			OnActivated = openPotions,
 		}) else nil,
-		Power = if not modalFocus and profile then e(Components.SquadPowerBadge, {
+		Power = if desktopHud and profile then e(Components.SquadPowerBadge, {
 			Power = profile.SquadPower or 0,
 			Breakdown = breakdown,
 			Compact = compact,
