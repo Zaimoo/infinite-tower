@@ -186,7 +186,7 @@ test("rewards: live codes are validated entry by entry and overlay the built-ins
 		STONES = { Reward = { PromotionStones = 3 }, Expires = MONDAY },
 		lower = { Reward = { Gems = 1 } },
 		TYPO = { Reward = { Gems = 1 }, Expire = "2026-01-05" },
-		HUGE = { Reward = { Gems = 1000000 } },
+		HUGE = { Reward = { Gems = 1000001 } },
 		FRACTION = { Reward = { Gold = 1.5 } },
 		NEGATIVE = { Reward = { Gold = -5 } },
 		HEROES = { Reward = { Heroes = 1 } },
@@ -199,6 +199,8 @@ test("rewards: live codes are validated entry by entry and overlay the built-ins
 	local count = 0
 	for _ in live do count += 1 end
 	assert(count == 2 and #problems == 9, "every bad entry is skipped with a reason")
+	local atCap = CodeRules.Parse({ HANIMBONGTOWERMASTER = { Reward = { Gems = 1000000 } } })
+	assert(atCap.HANIMBONGTOWERMASTER and atCap.HANIMBONGTOWERMASTER.Reward.Gems == 1000000, "a code at the Gems cap loads")
 	local _, notTable = CodeRules.Parse("WINTER25")
 	assert(#notTable == 1, "a non-object value loads nothing")
 

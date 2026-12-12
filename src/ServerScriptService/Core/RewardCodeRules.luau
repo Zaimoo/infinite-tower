@@ -21,7 +21,7 @@ export type Code = { Reward: Reward, Expires: number? }
 local RewardCodeRules = {}
 
 -- Highest amount one code may pay per currency. Catches a mistyped extra zero; raise on purpose.
-RewardCodeRules.MaxReward = table.freeze({ Gold = 10_000_000, Gems = 10_000, PromotionStones = 100 })
+RewardCodeRules.MaxReward = table.freeze({ Gold = 10_000_000, Gems = 1_000_000, PromotionStones = 100 })
 
 local ENTRY_FIELDS = { Reward = true, Expires = true }
 
