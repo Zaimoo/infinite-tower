@@ -401,7 +401,7 @@ end)
 
 print("All Forge spec tests passed successfully!")
 
-test("Promotion Gold scales with rarity for weapons and heroes; donors, Gems and stones do not", function()
+test("Promotion Gold scales with rarity for weapons and heroes; donors and Gems do not", function()
 	assertEqual(Balance.RarityGoldFactor(1), 1)
 	assertEqual(Balance.RarityGoldFactor(6), 25)
 	assertEqual(Balance.RarityGoldFactor(7), 60)
@@ -429,4 +429,33 @@ test("Promotion Gold scales with rarity for weapons and heroes; donors, Gems and
 	p.Currencies.Gold = 30000
 	assert(Promotion.Promote(p, "target", d))
 	assertEqual(p.Currencies.Gold, 0)
+end)
+
+test("Hero Promotion Stones scale up with the hero's rarity tier", function()
+	local factors = { 1, 1.25, 1.5, 2, 3, 4, 5 }
+	for tier, factor in ipairs(factors) do
+		assertEqual(Balance.RarityStoneFactor(tier), factor)
+	end
+	assertEqual(Balance.RarityStoneFactor(11), 5) -- mirror heroes use the Mythical factor
+	assertEqual(Balance.RarityStoneFactor(nil), 1)
+	-- A Common pays the base table; each tier above pays more, rounded up per step.
+	assertEqual(Stats.GetPromotionStoneCost(1, 1), 1)
+	assertEqual(Stats.GetPromotionStoneCost(1, 2), 2)
+	assertEqual(Stats.GetPromotionStoneCost(6, 1), 85)
+	assertEqual(Stats.GetPromotionStoneCost(6, 3), 128)
+	assertEqual(Stats.GetPromotionStoneCost(6, 7), 425)
+	assertEqual(Stats.GetPromotionStoneCost(7, 1), 9999999)
+	local totals = {}
+	for tier = 1, 7 do
+		local total = 0
+		for star = 1, 6 do
+			local cost = Stats.GetPromotionStoneCost(star, tier)
+			if tier > 1 then assert(cost >= Stats.GetPromotionStoneCost(star, tier - 1), "stone cost fell with rarity") end
+			total += cost
+		end
+		totals[tier] = total
+	end
+	assertEqual(totals[1], 155)
+	assertEqual(totals[7], 775)
+	for tier = 2, 7 do assert(totals[tier] > totals[tier - 1], "full path did not rise with rarity at tier " .. tier) end
 end)
