@@ -17,6 +17,7 @@ local TowerRuns = require(script.Parent.Parent:WaitForChild("Combat"):WaitForChi
 local TowerRun = require(Shared.Util.TowerRun)
 local LootDuel = require(Shared.Util.LootDuel)
 local RelicSatchel = require(Shared.Util.RelicSatchel)
+local DiscoveryRules = require(Shared.Util.DiscoveryRules)
 
 local RemotesFolder = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("RelicPactRemotes")
 local RelicStateRemote = RemotesFolder:WaitForChild("RelicStateChanged") :: RemoteEvent
@@ -819,10 +820,15 @@ local function bankSatchel(carrier: Player, event: string): boolean
 	local totalStreakGems, totalStreakGold = 0, 0
 	local singleSpecName = ""
 	local bankedReports: { boolean } = {}
+	local newRelics = 0
 
 	for _, relic in ipairs(snapshot) do
 		local spec = RelicConfig[relic.TierId] or RelicConfig.MANA_GEODE
 		singleSpecName = spec.DisplayName
+		-- The Relic Index (GDD §5.5.1) counts every banked biome relic; the first bank of one adds it to the index.
+		if spec.BiomeIndex and DiscoveryRules.RecordRelic(profile, spec.TierId) then
+			newRelics += 1
+		end
 		local payout = RelicConfig.PayoutOf(spec)
 		-- GemScale: the biome's re-anchor Gem scale, capped at the banker's own progress (RelicConfig.GemScale).
 		local gemScale = RelicConfig.GemScale(spec, profile.HighestClearedFloor or 0)
@@ -908,6 +914,7 @@ local function bankSatchel(carrier: Player, event: string): boolean
 			StreakGems = totalStreakGems,
 			StreakGold = totalStreakGold,
 			PromotionStones = totalStones,
+			NewRelics = newRelics,
 		}
 	)
 	dm.SyncProfile(carrier)
