@@ -10,6 +10,10 @@
 --       - Left: artifact categories (All, 6 Archetypes, Echoes of the Rift banner) with collection bars.
 --       - Middle: artifact cards with 3D models/previews, star rating, rarity tint, owned counts.
 --       - Right: 3D preview, stats (Power, Dmg Multiplier, AtkSpd), description, wielders, forge recipe, and Blacksmith button.
+--   * RELIC INDEX (GDD §5.5.1):
+--       - Left: the ten biomes with collection bars (relics banked at least once / 4).
+--       - Middle: the biome's Geode, Urn, Core and Heart (silhouettes until banked), with banked counts.
+--       - Right: 3D model, tier, biome floors, description, who drops it, payout range, hauling rules, times banked.
 -- Client-only: catalog data plus the synced profile. Narrow screens show one column at a time with
 -- a back button. ButtonB / the close button closes it.
 
@@ -38,6 +42,8 @@ local Theme = require(script.Parent:WaitForChild("Theme"))
 local Components = require(script.Parent:WaitForChild("Components"))
 local WindowScale = require(script.Parent.Parent:WaitForChild("WindowScale"))
 local ArtifactPreview = require(script.Parent.Parent:WaitForChild("ArtifactPreview"))
+local RelicIndexRules = require(Shared:WaitForChild("Util"):WaitForChild("RelicIndexRules"))
+local RelicModelBuilder = require(ReplicatedStorage:WaitForChild("Assets"):WaitForChild("RelicModelBuilder"))
 
 local e = React.createElement
 local Panel = Components.Panel
@@ -141,6 +147,11 @@ local ARTIFACT_BADGE: { [string]: string } = {
 }
 
 type Filter = "All" | "Owned" | "Missing"
+type Mode = "HEROES" | "ARTIFACTS" | "RELICS"
+
+-- Relic tiers, as tones and short labels for the cards (Geode, Urn, Core, Heart).
+local RELIC_TIER_TONES = { "Cyan", "Bronze", "Violet", "Crimson" }
+local RELIC_TIER_TAGS = { "TIER I · GEODE", "TIER II · URN", "TIER III · CORE", "TIER IV · HEART" }
 
 local CLOSE_ACTION = "HeroIndexClose"
 
@@ -379,8 +390,54 @@ local function ArtifactPreviewBox(props: { TemplateId: string, Archetype: string
 	})
 end
 
-local function HeroIndex(props: { Profile: any, Width: number, OnClose: () -> (), InitialMode: ("HEROES" | "ARTIFACTS")? })
-	local indexMode, setIndexMode = React.useState((props.InitialMode or "HEROES") :: "HEROES" | "ARTIFACTS")
+-- 3D relic model (RelicModelBuilder) in a ViewportFrame. An undiscovered relic is a dark silhouette.
+local function RelicPreviewBox(props: { RelicId: string, Found: boolean, Size: UDim2, ZIndex: number })
+	local viewportRef = React.useRef(nil :: ViewportFrame?)
+	React.useEffect(function()
+		local viewport = viewportRef.current
+		if not viewport then return nil end
+		local ok, model = pcall(RelicModelBuilder.Build, props.RelicId)
+		if not ok or not model then return nil end
+		for _, object in model:GetDescendants() do
+			if object:IsA("ParticleEmitter") or object:IsA("Light") then object:Destroy() end
+		end
+		model:PivotTo(CFrame.Angles(0, math.rad(25), 0))
+		model.Parent = viewport
+		local _, size = model:GetBoundingBox()
+		local radius = math.max(size.X, size.Y, size.Z) * 0.5
+		local camera = Instance.new("Camera")
+		camera.FieldOfView = 30
+		local distance = radius / math.tan(math.rad(camera.FieldOfView * 0.5)) * 1.25
+		camera.CFrame = CFrame.lookAt(Vector3.new(0, radius * 0.35, distance), Vector3.zero)
+		camera.Parent = viewport
+		viewport.CurrentCamera = camera
+		return function()
+			model:Destroy()
+			camera:Destroy()
+		end
+	end, { props.RelicId })
+	return e("ViewportFrame", {
+		ref = viewportRef,
+		Size = props.Size,
+		BackgroundColor3 = Color3.fromRGB(9, 14, 23),
+		BackgroundTransparency = 0,
+		Ambient = Color3.fromRGB(150, 150, 165),
+		LightColor = Color3.fromRGB(255, 244, 225),
+		LightDirection = Vector3.new(-1, -1.4, -1),
+		ImageColor3 = if props.Found then Color3.new(1, 1, 1) else Color3.fromRGB(14, 16, 24),
+		ZIndex = props.ZIndex,
+	}, {
+		Corner = e("UICorner", { CornerRadius = UDim.new(0, 10) }),
+		Unknown = if not props.Found then e("TextLabel", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(40, 40), BackgroundTransparency = 1,
+			FontFace = Grimoire.Fonts.Number, Text = "?", TextSize = 34, TextColor3 = TEXT.Muted, TextStrokeColor3 = INK, TextStrokeTransparency = 0,
+			ZIndex = props.ZIndex + 1,
+		}) else nil,
+	})
+end
+
+local function HeroIndex(props: { Profile: any, Width: number, OnClose: () -> (), InitialMode: Mode? })
+	local indexMode, setIndexMode = React.useState((props.InitialMode or "HEROES") :: Mode)
 	local bannerKey, setBannerKey = React.useState("PERMANENT")
 	local selectedHero, setSelectedHero = React.useState(nil :: string?)
 	local heroFilter, setHeroFilter = React.useState("All" :: Filter)
@@ -388,6 +445,10 @@ local function HeroIndex(props: { Profile: any, Width: number, OnClose: () -> ()
 	local artifactCatKey, setArtifactCatKey = React.useState("ALL")
 	local selectedArtifact, setSelectedArtifact = React.useState(nil :: string?)
 	local artifactFilter, setArtifactFilter = React.useState("All" :: Filter)
+
+	local relicBiome, setRelicBiome = React.useState(1)
+	local selectedRelic, setSelectedRelic = React.useState(nil :: string?)
+	local relicFilter, setRelicFilter = React.useState("All" :: Filter)
 
 	local step, setStep = React.useState("banners") -- narrow layout only
 	local firstButton = React.useRef(nil)
@@ -737,24 +798,147 @@ local function HeroIndex(props: { Profile: any, Width: number, OnClose: () -> ()
 			if inTower then string.upper(TowerActionLock.ShortReason("FORGE")) else "OPEN FORGE SMELTER", 15)
 	end
 
+
+	-- =========================================================================
+	-- RELIC MODE CONTENT
+	-- =========================================================================
+	local relicBiomes = RelicIndexRules.Biomes(codex)
+	local totalRelicHave, totalRelicAll = 0, 0
+	for _, biome in relicBiomes do
+		totalRelicHave += biome.Found
+		totalRelicAll += biome.Total
+	end
+	local relicEntry = relicBiomes[math.clamp(relicBiome, 1, #relicBiomes)]
+	local selectedRelicEntry = relicEntry.Entries[1]
+	for _, entry in relicEntry.Entries do
+		if entry.Id == selectedRelic then selectedRelicEntry = entry end
+	end
+
+	local relicBiomeChildren: { [string]: any } = {}
+	for i, biome in relicBiomes do
+		local active = biome.Index == relicEntry.Index
+		local complete = biome.Found == biome.Total
+		local tone = Tones[RELIC_TIER_TONES[((i - 1) % #RELIC_TIER_TONES) + 1]] or Tones.Slate
+		relicBiomeChildren["Biome" .. i] = Panel({
+			Class = "TextButton", Text = "", AutoButtonColor = false, Selectable = true, LayoutOrder = i,
+			Size = UDim2.new(1, 0, 0, 96), Radius = 12,
+			Top = if active then tone.Top else Tones.Deep.Top, Bottom = tone.Bottom, Rail = if active then TEXT.Gold else tone.Rail,
+			[React.Event.Activated] = function()
+				setRelicBiome(biome.Index)
+				setSelectedRelic(nil)
+				if narrow then setStep("heroes") end
+			end,
+		}, {
+			Title = Heavy({ Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 22), MaxSize = 16, Outline = 2, Gold = active,
+				TextXAlignment = Enum.TextXAlignment.Left, Text = string.upper(biome.Name), ZIndex = 4 }),
+			Tag = Body({ Position = UDim2.fromOffset(12, 32), Size = UDim2.new(1, -24, 0, 14), TextSize = 11, TextColor3 = TEXT.Muted,
+				Text = string.upper(RelicIndexRules.FloorText(biome)) .. " · 4 RELICS", ZIndex = 4 }),
+			Owned = Body({ Position = UDim2.fromOffset(12, 50), Size = UDim2.new(1, -24, 0, 16), TextSize = 13, TextColor3 = if complete then TEXT.Gold else TEXT.Good,
+				Text = if complete then "Collection complete!" else string.format("Banked %d / %d", biome.Found, biome.Total), ZIndex = 4 }),
+			Bar = bar({ Position = UDim2.fromOffset(12, 72), Size = UDim2.new(1, -24, 0, 12), ZIndex = 4 }, biome.Found / math.max(1, biome.Total),
+				if complete then TEXT.Gold else TEXT.Good),
+		})
+	end
+
+	local relicCards: { [string]: any } = {}
+	local relicShown = 0
+	for i, entry in relicEntry.Entries do
+		local keep = relicFilter == "All" or (relicFilter == "Owned" and entry.Found) or (relicFilter == "Missing" and not entry.Found)
+		if keep then
+			relicShown += 1
+			local color = if entry.Found then entry.Spec.Color else Color3.fromRGB(90, 96, 112)
+			local isSel = entry.Id == selectedRelicEntry.Id
+			relicCards["R" .. i] = Panel({
+				Class = "TextButton", Text = "", AutoButtonColor = false, Selectable = true, LayoutOrder = i, Radius = 12,
+				Top = Tones.Deep.Top:Lerp(color, if isSel then 0.4 else 0.22), Bottom = Tones.Deep.Bottom, Rail = if isSel then TEXT.Gold else color,
+				[React.Event.Activated] = function()
+					setSelectedRelic(entry.Id)
+					if narrow then setStep("details") end
+				end,
+			}, {
+				Art = e("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.new(1, -20, 0, 110),
+					BackgroundTransparency = 1, ZIndex = 3 }, {
+					Ring = e("UIStroke", { Color = color, Thickness = 2.4, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+					Corner = e("UICorner", { CornerRadius = UDim.new(0, 10) }),
+					Preview = e(RelicPreviewBox, { RelicId = entry.Id, Found = entry.Found, Size = UDim2.fromScale(1, 1), ZIndex = 4 }),
+				}),
+				Count = if entry.Found then Panel({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -4, 0, 4), Size = UDim2.fromOffset(48, 24), Radius = 12,
+					Top = Color3.fromRGB(60, 170, 90), Bottom = Color3.fromRGB(20, 90, 44), Rail = TEXT.Good, ZIndex = 6 }, {
+					Text = Heavy({ Size = UDim2.fromScale(1, 1), MaxSize = 13, Outline = 1.8, Gold = false, Text = "x" .. Components.Abbreviate(entry.Banked), ZIndex = 8 }),
+				}) else nil,
+				Name = Heavy({ Position = UDim2.fromOffset(6, 126), Size = UDim2.new(1, -12, 0, 20), MaxSize = 15, Outline = 2, Gold = false,
+					Text = if entry.Found then entry.Spec.DisplayName else "Undiscovered", ZIndex = 4 }),
+				Tier = Body({ Position = UDim2.fromOffset(6, 148), Size = UDim2.new(1, -12, 0, 16), TextSize = 12, TextXAlignment = Enum.TextXAlignment.Center,
+					TextColor3 = color, Text = RELIC_TIER_TAGS[entry.Tier] or "", ZIndex = 4 }),
+			})
+		end
+	end
+	if relicShown == 0 then
+		relicCards.Empty = Body({ Size = UDim2.new(1, 0, 0, 40), TextSize = 14, TextColor3 = TEXT.Muted, TextXAlignment = Enum.TextXAlignment.Center,
+			Text = if relicFilter == "Owned" then "Bank a relic from this biome to add it here." else "You have banked every relic from this biome!" })
+	end
+
+	local relicDetail: { [string]: any } = {}
+	do
+		local entry = selectedRelicEntry
+		local spec = entry.Spec
+		local found = entry.Found
+		local color = if found then spec.Color else Color3.fromRGB(90, 96, 112)
+		local payout = RelicIndexRules.Payout(spec)
+		local function range(r: { Min: number, Max: number }): string
+			return if r.Min == r.Max then StatBalance.Format(r.Min) else StatBalance.Format(r.Min) .. "–" .. StatBalance.Format(r.Max)
+		end
+		relicDetail.Header = e("Frame", { LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 150), BackgroundTransparency = 1 }, {
+			Art = e("Frame", { Size = UDim2.fromOffset(140, 140), BackgroundTransparency = 1, ZIndex = 3 }, {
+				Corner = e("UICorner", { CornerRadius = UDim.new(0, 12) }),
+				Ring = e("UIStroke", { Color = color, Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+				Preview = e(RelicPreviewBox, { RelicId = entry.Id, Found = found, Size = UDim2.fromScale(1, 1), ZIndex = 4 }),
+			}),
+			Name = Heavy({ Position = UDim2.fromOffset(152, 2), Size = UDim2.new(1, -152, 0, 30), MaxSize = 22, TextXAlignment = Enum.TextXAlignment.Left,
+				Text = if found then spec.DisplayName else "Undiscovered relic", ZIndex = 3 }),
+			Tier = Components.Pill({ Position = UDim2.fromOffset(152, 38), Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, Radius = 13,
+				Top = color, Bottom = color:Lerp(Color3.new(0, 0, 0), 0.35), Rail = Color3.new(1, 1, 1), ZIndex = 3 }, 12,
+				{ AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 26), TextScaled = false, TextSize = 14, Outline = 2, Gold = false,
+					Text = RELIC_TIER_TAGS[entry.Tier] or "", ZIndex = 5 }),
+			Biome = Body({ Position = UDim2.fromOffset(152, 72), Size = UDim2.new(1, -152, 0, 32), TextSize = 13, TextWrapped = true, TextTruncate = Enum.TextTruncate.None,
+				Text = string.format("%s · %s", relicEntry.Name, RelicIndexRules.FloorText(relicEntry)), ZIndex = 3 }),
+			Banked = Body({ Position = UDim2.fromOffset(152, 104), Size = UDim2.new(1, -152, 0, 34), TextSize = 13, TextWrapped = true, TextTruncate = Enum.TextTruncate.None,
+				TextColor3 = if found then TEXT.Good else TEXT.Muted,
+				Text = if found then string.format("Banked x%s", Components.Abbreviate(entry.Banked)) else "Bank one to add it to your index", ZIndex = 3 }),
+		})
+		relicDetail.Payout = e("Frame", { LayoutOrder = 2, Size = UDim2.new(1, 0, 0, 52), BackgroundTransparency = 1 }, {
+			Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+			Gold = statTile(1, "GOLD", range(payout.Gold), TEXT.Gold),
+			Gems = statTile(2, "GEMS", range(payout.Gems), Color3.fromRGB(120, 210, 255)),
+			Stones = statTile(3, "PROMO STONES", tostring(payout.Stones), TEXT.Good),
+		})
+		relicDetail.Description = section(3, "DESCRIPTION", if found then spec.VisualDescription else "Bank this relic to reveal it.", 52)
+		relicDetail.Source = section(4, "DROPPED BY", RelicIndexRules.Sources[spec.BaseTierId] or "Any enemy.", 40)
+		relicDetail.Carry = section(5, "HAULING", RelicIndexRules.CarryText(spec), 54)
+		relicDetail.Note = section(6, "PAYOUT", "From the biome's first floor to its last, before the Market, Friend Boost, potions and your climb streak.", 54)
+	end
+
 	-- =========================================================================
 	-- COLUMNS ASSEMBLY
 	-- =========================================================================
-	local activeFilter = if indexMode == "HEROES" then heroFilter else artifactFilter
-	local setActiveFilter = if indexMode == "HEROES" then setHeroFilter else setArtifactFilter
+	local relics = indexMode == "RELICS"
+	local activeFilter = if indexMode == "HEROES" then heroFilter elseif relics then relicFilter else artifactFilter
+	local setActiveFilter = if indexMode == "HEROES" then setHeroFilter elseif relics then setRelicFilter else setArtifactFilter
 	local filterChips: { [string]: any } = { Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right,
 		Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }) }
 	for order, key in { "All", "Owned", "Missing" } do
+		-- Relics are banked, not owned: the middle chip reads FOUND.
+		local chipLabel = if relics and key == "Owned" then "FOUND" else string.upper(key)
 		filterChips[key] = button({ LayoutOrder = order, Size = UDim2.fromOffset(if key == "Missing" then 84 else 70, 26), ZIndex = 4,
-			[React.Event.Activated] = function() setActiveFilter(key :: Filter) end }, if activeFilter == key then "Gold" else "Slate", string.upper(key), 12)
+			[React.Event.Activated] = function() setActiveFilter(key :: Filter) end }, if activeFilter == key then "Gold" else "Slate", chipLabel, 12)
 	end
 
-	local leftTitle = if indexMode == "HEROES" then "BANNERS" else "CATEGORIES"
-	local leftScrollerContent = if indexMode == "HEROES" then heroBannerChildren else artifactCategoryChildren
-	local midTitle = if indexMode == "HEROES" then string.upper(heroEntry.Banner.Title) else string.upper(artifactEntry.Title)
-	local midCards = if indexMode == "HEROES" then heroCards else artifactCards
-	local rightTitle = if indexMode == "HEROES" then "HERO DETAILS" else "ARTIFACT DETAILS"
-	local rightDetail = if indexMode == "HEROES" then heroDetail else artifactDetail
+	local leftTitle = if indexMode == "HEROES" then "BANNERS" elseif relics then "BIOMES" else "CATEGORIES"
+	local leftScrollerContent = if indexMode == "HEROES" then heroBannerChildren elseif relics then relicBiomeChildren else artifactCategoryChildren
+	local midTitle = if indexMode == "HEROES" then string.upper(heroEntry.Banner.Title) elseif relics then string.upper(relicEntry.Name) else string.upper(artifactEntry.Title)
+	local midCards = if indexMode == "HEROES" then heroCards elseif relics then relicCards else artifactCards
+	local rightTitle = if indexMode == "HEROES" then "HERO DETAILS" elseif relics then "RELIC DETAILS" else "ARTIFACT DETAILS"
+	local rightDetail = if indexMode == "HEROES" then heroDetail elseif relics then relicDetail else artifactDetail
 
 	local leftCol = column(1, if narrow then UDim.new(1, 0) else UDim.new(0.22, -8), leftTitle, nil,
 		scroller(leftScrollerContent, e("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder })))
@@ -779,13 +963,16 @@ local function HeroIndex(props: { Profile: any, Width: number, OnClose: () -> ()
 		}
 	end
 
-	local windowTitle = if indexMode == "HEROES" then "HERO INDEX" else "ARTIFACT INDEX"
+	local windowTitle = if indexMode == "HEROES" then "HERO INDEX" elseif relics then "RELIC INDEX" else "ARTIFACT INDEX"
 	local collectedText = if indexMode == "HEROES"
 		then string.format("Collected %d / %d heroes", totalHeroHave, totalHeroAll)
+		elseif relics then string.format("Banked %d / %d relics", totalRelicHave, totalRelicAll)
 		else string.format("Collected %d / %d artifacts", totalArtifactHave, totalArtifactAll)
 	local collectedFraction = if indexMode == "HEROES"
 		then totalHeroHave / math.max(1, totalHeroAll)
+		elseif relics then totalRelicHave / math.max(1, totalRelicAll)
 		else totalArtifactHave / math.max(1, totalArtifactAll)
+	local tabWidth = if narrow then 84 else 106
 
 	return e("Frame", {
 		Size = UDim2.fromScale(1, 1),
@@ -814,13 +1001,15 @@ local function HeroIndex(props: { Profile: any, Width: number, OnClose: () -> ()
 			ModeTabs = e("Frame", {
 				AnchorPoint = Vector2.new(1, 0),
 				Position = UDim2.new(1, if narrow then -76 else -76, 0, 16),
-				Size = UDim2.fromOffset(240, 38),
+				Size = UDim2.fromOffset(3 * tabWidth + 16, 38),
 				BackgroundTransparency = 1,
 				ZIndex = 4,
 			}, {
-				Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), HorizontalAlignment = Enum.HorizontalAlignment.Right }),
+				Layout = e("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), HorizontalAlignment = Enum.HorizontalAlignment.Right,
+					SortOrder = Enum.SortOrder.LayoutOrder }),
 				Heroes = button({
-					Size = UDim2.fromOffset(112, 34),
+					LayoutOrder = 1,
+					Size = UDim2.fromOffset(tabWidth, 34),
 					ZIndex = 4,
 					[React.Event.Activated] = function()
 						setIndexMode("HEROES")
@@ -828,15 +1017,25 @@ local function HeroIndex(props: { Profile: any, Width: number, OnClose: () -> ()
 					end,
 				}, if indexMode == "HEROES" then "Gold" else "Slate", "HEROES", 13),
 				Artifacts = button({
-					Size = UDim2.fromOffset(112, 34),
+					LayoutOrder = 2,
+					Size = UDim2.fromOffset(tabWidth, 34),
 					ZIndex = 4,
 					[React.Event.Activated] = function()
 						setIndexMode("ARTIFACTS")
 						if narrow then setStep("banners") end
 					end,
 				}, if indexMode == "ARTIFACTS" then "Gold" else "Slate", "ARTIFACTS", 13),
+				Relics = button({
+					LayoutOrder = 3,
+					Size = UDim2.fromOffset(tabWidth, 34),
+					ZIndex = 4,
+					[React.Event.Activated] = function()
+						setIndexMode("RELICS")
+						if narrow then setStep("banners") end
+					end,
+				}, if relics then "Gold" else "Slate", "RELICS", 13),
 			}),
-			Back = if narrow and step ~= "banners" then button({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -326, 0, 16), Size = UDim2.fromOffset(96, 38), ZIndex = 5,
+			Back = if narrow and step ~= "banners" then button({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -(76 + 3 * tabWidth + 16 + 8), 0, 16), Size = UDim2.fromOffset(96, 38), ZIndex = 5,
 				[React.Event.Activated] = function() setStep(if step == "details" then "heroes" else "banners") end }, "Slate", "‹ BACK", 14) else nil,
 			Close = Panel({
 				Class = "TextButton", Text = "", AutoButtonColor = false, Selectable = true, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -18, 0, 16),

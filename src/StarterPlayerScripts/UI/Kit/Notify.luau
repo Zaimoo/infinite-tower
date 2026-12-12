@@ -242,6 +242,10 @@ function Notify.RelicReceipt(receipt: TowerRun.RelicReceipt)
 	if stones > 0 then
 		table.insert(lines, Rules.RewardLine(if stones == 1 then "Promotion Stone" else "Promotion Stones", stones))
 	end
+	local fresh = receipt.NewRelics
+	if type(fresh) == "number" and fresh > 0 then
+		table.insert(lines, if fresh == 1 then "New entry in the Relic Index!" else string.format("%d new entries in the Relic Index!", fresh))
+	end
 	Notify.Push("reward", "Banked " .. receipt.RelicName, { Lines = lines, Hold = 5 })
 end
 

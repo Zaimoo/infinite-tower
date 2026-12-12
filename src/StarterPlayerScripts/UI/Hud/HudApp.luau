@@ -476,7 +476,7 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 		end
 	end, {})
 	local indexOpen, setIndexOpen = React.useState(false)
-	local indexInitialMode, setIndexInitialMode = React.useState("HEROES" :: "HEROES" | "ARTIFACTS")
+	local indexInitialMode, setIndexInitialMode = React.useState("HEROES" :: "HEROES" | "ARTIFACTS" | "RELICS")
 	local facilityOpen, setFacilityOpen = React.useState(nil :: string?)
 	local shopOpen, setShopOpen = React.useState(false)
 	local rewardsOpen, setRewardsOpen = React.useState(false)
@@ -589,7 +589,7 @@ local function HudApp(props: { Root: GuiObject, Overlay: GuiObject? })
 			currentPassOpen = false
 			currentIndexOpen = true
 			call("OpenMasterModal", "INDEX")
-			if mode == "ARTIFACTS" or mode == "HEROES" then
+			if mode == "ARTIFACTS" or mode == "HEROES" or mode == "RELICS" then
 				setIndexInitialMode(mode :: any)
 			end
 			setFacilityOpen(nil)

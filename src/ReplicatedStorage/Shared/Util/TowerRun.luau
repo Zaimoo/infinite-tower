@@ -30,6 +30,7 @@ export type RelicReceipt = {
 	StreakGold: number,
 	StreakGems: number,
 	PromotionStones: number,
+	NewRelics: number?, -- relics banked for the first time (new Relic Index entries)
 }
 
 function TowerRun.New(startFloor: number, now: number): Run
