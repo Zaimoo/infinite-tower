@@ -10,8 +10,8 @@ Config.AssignedRespawnSeconds = 5.0
 Config.SanctuaryHealPerSecond = 0.10
 -- A wipe removes this fraction of the Gold and Gems earned since the last bank in the run.
 Config.WipeLossFraction = 0.25
--- Climb streak: each cleared floor in a row adds this to banked relic value, up to the cap.
-Config.StreakBonusPerFloor = 0.10
+-- Climb streak: each cleared floor in a row adds this to banked relic value, up to the cap (+5% a floor, so 20 floors to +100%).
+Config.StreakBonusPerFloor = 0.05
 Config.StreakBonusCap = 1.0
 -- Gems a brand-new profile starts with (one 10-pull with its guaranteed Rare).
 Config.StarterGems = 900

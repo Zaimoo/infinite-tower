@@ -77,7 +77,7 @@ function TowerRun.RecordFloorClear(run: Run, floorId: number): number
 	return run.Streak
 end
 
--- Banked relic value bonus: +10% per floor in the streak, capped at +100%.
+-- Banked relic value bonus: StreakBonusPerFloor (+5%) per floor in the streak, capped at StreakBonusCap (+100%).
 function TowerRun.StreakMultiplier(streak: number): number
 	return 1 + math.min(Hardcore.StreakBonusCap, Hardcore.StreakBonusPerFloor * math.max(0, streak))
 end
