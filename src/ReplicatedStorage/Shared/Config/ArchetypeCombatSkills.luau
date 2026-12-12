@@ -767,6 +767,121 @@ local HERO_KITS: { [string]: HeroKitOverride } = {
 			Description = "Every second, her lantern mends the most wounded ally within 40 studs for 1% Max HP.",
 		},
 	},
+	-- Roster expansion (docs/hero-roster-expansion-concept.md): the archetype budgets, re-shaped only where
+	-- noted. Commons, Uncommons and Rares are pure archetype kits with their own names and promises.
+	hero_bram = {
+		Archetype = "Vanguard",
+		Basic = { Name = "Watchman's Cut" },
+		Special = { Name = "Gatebreaker Shove" },
+		Skill = {
+			Name = "Palisade Stand",
+			Description = "Bram hammers his sword on his shield: an amber-iron ring taunts enemies within 25 studs for 4s, and a warded bastion shell gives him a barrier equal to 40% Max HP for 6s.",
+		},
+	},
+	hero_kestrel = {
+		Archetype = "Marksman",
+		Basic = { Name = "Featherline Shot" },
+		Special = { Name = "Split-Shaft Volley" },
+		Skill = {
+			Name = "Watchfire Rain",
+			Description = "Kestrel blows her lookout whistle and looses a red watchfire flare overhead; four waves of arrows rain on the painted sigil (16-stud radius) for 2.80x ATK and shred enemy defense by 20% for 5s.",
+		},
+	},
+	-- The Special's 1.60x lands as two quick cuts (a feint, then the real one).
+	hero_corvin = {
+		Archetype = "Striker",
+		Basic = { Name = "Gutter Flick" },
+		Special = { Name = "Cross-Street Feint", Ticks = 2, TickSeconds = 0.08 },
+		Skill = {
+			Name = "Cobblestone Flurry",
+			Description = "Corvin drops low and spins a flurry of cold steel crescents round the target, dealing 3.20x ATK burst damage to every enemy within 12 studs.",
+		},
+	},
+	hero_tamsin = {
+		Archetype = "Healer",
+		Basic = { Name = "Lampfire Bolt" },
+		Special = { Name = "Oil-Wick Balm" },
+		Skill = {
+			Name = "Lampkeeper's Vigil",
+			Description = "Tamsin unfurls a Velmari gill-wheel round the squad: every deployed hero recovers 35% Max HP under a seafoam column of lamplight, is cleansed of debuffs, and regenerates 3% HP/s for 4s.",
+		},
+	},
+	-- Budget-neutral twist: the Scholar's 3.50x (and its 0.60x splash) falls as three thunderbolts
+	-- 0.2s apart instead of one meteor. Same total damage; the cast holds him 0.05s longer.
+	hero_orin = {
+		Archetype = "Scholar",
+		Basic = { Name = "Copper-Arc Spark" },
+		Special = { Name = "Forked Cairn-Bolt" },
+		Skill = {
+			Name = "Highland Tempest",
+			Description = "Orin raises a hammered-copper storm ring over the target area and calls down three rolling thunderbolts, dealing 3.50x ATK over 3 strikes to every enemy within 20 studs.",
+			Ticks = 3,
+			TickSeconds = 0.2,
+			CastSeconds = 1.25,
+		},
+	},
+	hero_pell = {
+		Archetype = "Vanguard",
+		Basic = { Name = "Starplate Slash" },
+		Special = { Name = "Astrolabe Bash" },
+		Skill = {
+			Name = "Halcyr Ward",
+			Description = "Pell plants his feet and pulses an indigo-and-brass warding ring that taunts enemies within 25 studs for 4s, wrapping himself in a star-glass barrier equal to 40% Max HP for 6s.",
+		},
+	},
+	hero_mira = {
+		Archetype = "Striker",
+		Basic = { Name = "Comet Nick" },
+		Special = { Name = "Shooting-Star Cross" },
+		Skill = {
+			Name = "Meteor Dash",
+			Description = "Mira cuts a comet-tail ring of cyan and rose slashes round the target, dealing 3.20x ATK burst damage to every enemy within 12 studs.",
+		},
+	},
+	hero_wren = {
+		Archetype = "Scholar",
+		Basic = { Name = "Star-Ink Dart" },
+		Special = { Name = "Constellation Snap" },
+		Skill = {
+			Name = "Fallen Almanac",
+			Description = "Wren opens a spinning brass star-chart over the target area and drops a blazing star-shard on it, dealing 3.50x ATK to every enemy within 20 studs and leaving starfire on the ground for 3s.",
+		},
+	},
+	hero_draxen = {
+		Archetype = "Berserker",
+		Basic = { Name = "Sky-Iron Hew" },
+		Special = { Name = "Crater Drop" },
+		Skill = {
+			Name = "Starfall Rupture",
+			Description = "Draxen drives his greataxe into the floor and star-obsidian spikes erupt under every enemy within 18 studs, dealing 2.60x ATK blunt damage and yielding bonus shard drops.",
+		},
+	},
+	hero_lyra = {
+		Archetype = "Marksman",
+		Basic = { Name = "Dusk-Feather Arrow" },
+		Special = { Name = "Moon-Pierce Volley" },
+		Skill = {
+			Name = "Lunar Hail",
+			Description = "Lyra looses a silver moon-flare that opens a crescent sigil overhead; four waves of starlight arrows fall over a 16-stud radius for 2.80x ATK and shred enemy defense by 20% for 5s.",
+		},
+	},
+	-- Budget-neutral twist: the Healer Special's 8% heal is split 4% + 4% over the two most wounded allies
+	-- (Liora's TWIN_MEND at a lower share: she heals 5% + 5%).
+	hero_celeste = {
+		Archetype = "Healer",
+		Basic = { Name = "Vesper Chime" },
+		Special = {
+			Name = "Twin Star-Hymn",
+			Description = "A golden chime strikes the target for 1.20x ATK, and two starlight motes mend the two most wounded allies for 4% Max HP each.",
+			SecondaryEffect = "TWIN_MEND",
+			SecondaryParam = 0.04,
+			MendTargets = 2,
+		},
+		Skill = {
+			Name = "Starlight Sanctuary",
+			Description = "Celeste sings a silver-and-gold choir ring underfoot: every deployed hero recovers 35% Max HP under a column of starlight, is cleansed of debuffs, and regenerates 3% HP/s for 4s.",
+		},
+	},
 }
 
 local heroProfiles: { [string]: ArchetypeSkillProfile } = {}

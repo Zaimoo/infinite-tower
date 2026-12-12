@@ -2,8 +2,9 @@
 -- ReplicatedStorage/Shared/Config/HeroCatalog.luau
 -- Authoritative Hero Seed & Banner Configuration
 -- Features:
---   1. Permanent Banner: "Call of the Rift" (rarity tiers 1-7, exactly 1 character per tier)
---   2. Limited Time Banner: "A Star's Arrival" (rarity tiers 1-7, exactly 1 character per tier)
+--   1. Permanent Banner: "Call of the Rift" (rarity tiers 1-7; HeroesPoolByStar lists every hero of a tier)
+--   2. Limited Time Banner: "A Star's Arrival" (rarity tiers 1-7; tiers 1-4 hold 4/2/2/2 heroes,
+--      docs/hero-roster-expansion-concept.md)
 --   3. Inherent hero rarity (Phase 4 §7): fixed per template, multiplies base stats only.
 --      Every hero is summoned at 1★ (BaseStar); its rarity factor carries the power its tier used to get from stars.
 
@@ -49,10 +50,10 @@ HeroCatalog.PermanentBanner = {
 	TenPullMinTier = 3, -- every 10-pull includes a Rare or better hero
 	-- Retuned with the 100-gem relic economy: hours of play per copy match the old rates at the higher income.
 	Rates = {
-		[1] = 0.7514, -- 75.14% Common (Gide or Shurn)
-		[2] = 0.1800, -- 18.0% Uncommon Aaron
-		[3] = 0.0470, -- 4.7% Rare Catio
-		[4] = 0.0165, -- 1.65% Superior Aeli
+		[1] = 0.7514, -- 75.14% Common (Gide, Shurn, Bram or Kestrel)
+		[2] = 0.1800, -- 18.0% Uncommon (Aaron or Corvin)
+		[3] = 0.0470, -- 4.7% Rare (Catio or Tamsin)
+		[4] = 0.0165, -- 1.65% Superior (Aeli or Orin)
 		[5] = 0.0033, -- 0.33% Legendary (Ignis or Diran)
 		[6] = 0.0015, -- 0.15% Exalted (Edis or Vane): the tier's heroes split its rate evenly
 		-- 0.03% Mythical Han: the same Gems per copy as Astrea on A Star's Arrival (0.06% at twice the price).
@@ -71,8 +72,12 @@ HeroCatalog.PermanentBanner = {
 		[6] = "hero_edis",
 		[7] = "hero_han",
 	},
+	-- A tier's rate is split evenly between its heroes (HeroBannerOdds, DataManager).
 	HeroesPoolByStar = {
-		[1] = { "hero_gide", "hero_shurn" },
+		[1] = { "hero_gide", "hero_shurn", "hero_bram", "hero_kestrel" },
+		[2] = { "hero_aaron", "hero_corvin" },
+		[3] = { "hero_catio", "hero_tamsin" },
+		[4] = { "hero_aeli", "hero_orin" },
 		[5] = { "hero_ignis", "hero_diran" },
 		[6] = { "hero_edis", "hero_vane" },
 	},
@@ -91,10 +96,10 @@ HeroCatalog.LimitedBanner = {
 	FeaturedHeroId = "hero_astrea",
 	-- The 200-gem price does most of the offsetting; these rates are a light trim on top.
 	Rates = {
-		[1] = 0.6114, -- 61.14% Common Jenna
-		[2] = 0.2400, -- 24.0% Uncommon Velkist
-		[3] = 0.0950, -- 9.5% Rare Eolka
-		[4] = 0.0380, -- 3.8% Superior Morrigan
+		[1] = 0.6114, -- 61.14% Common (Jenna, Pell, Mira or Wren)
+		[2] = 0.2400, -- 24.0% Uncommon (Velkist or Draxen)
+		[3] = 0.0950, -- 9.5% Rare (Eolka or Lyra)
+		[4] = 0.0380, -- 3.8% Superior (Morrigan or Celeste)
 		[5] = 0.0120, -- 1.2% Legendary (Archon or Valeria)
 		[6] = 0.0030, -- 0.30% Exalted (Solaris or Rhyman): the tier's heroes split its rate evenly
 		[7] = 0.0006, -- 0.06% Mythical Astrea (Featured)
@@ -113,6 +118,10 @@ HeroCatalog.LimitedBanner = {
 		[7] = "hero_astrea",
 	},
 	HeroesPoolByStar = {
+		[1] = { "hero_jenna", "hero_pell", "hero_mira", "hero_wren" },
+		[2] = { "hero_velkist", "hero_draxen" },
+		[3] = { "hero_eolka", "hero_lyra" },
+		[4] = { "hero_morrigan", "hero_celeste" },
 		[5] = { "hero_archon", "hero_valeria" },
 		[6] = { "hero_solaris", "hero_rhyman" },
 	},
@@ -373,6 +382,108 @@ HeroCatalog.Seeds = {
 		PreferredFacility = "FACILITY_GUARD_POST",
 		Color = Color3.fromRGB(120, 190, 110),
 	},
+	-- Roster expansion (docs/hero-roster-expansion-concept.md): frontier delvers, Cloister watchmen and
+	-- lower-tower survivors. Pure archetype kits, stats inside their tier's existing band.
+	-- Bram, the Gatehouse Levy: a Cloister gate watchman.
+	hero_bram = {
+		HeroId = "hero_bram",
+		DisplayName = "Bram",
+		BannerOrigin = "STANDARD",
+		DropWeight = 60.0,
+		BaseStar = 1,
+		Rarity = 1,
+		Archetype = "Vanguard",
+		BaseHP_1Star = 430,
+		BaseATK_1Star = 24,
+		NativeHP = 430,
+		NativeATK = 24,
+		AttackInterval = 1.15,
+		AttackRange = 6,
+		BaseLabor_1Star = 14.0,
+		NativeLabor = 14.0,
+		PreferredFacility = "FACILITY_GUARD_POST",
+		Color = Color3.fromRGB(212, 154, 74),
+	},
+	-- Kestrel, the Causeway Scout: a Solmere causeway lookout with a brass whistle.
+	hero_kestrel = {
+		HeroId = "hero_kestrel",
+		DisplayName = "Kestrel",
+		BannerOrigin = "STANDARD",
+		DropWeight = 60.0,
+		BaseStar = 1,
+		Rarity = 1,
+		Archetype = "Marksman",
+		BaseHP_1Star = 210,
+		BaseATK_1Star = 35,
+		NativeHP = 210,
+		NativeATK = 35,
+		AttackInterval = 0.80,
+		AttackRange = 28,
+		BaseLabor_1Star = 14.0,
+		NativeLabor = 14.0,
+		PreferredFacility = "FACILITY_GUARD_POST",
+		Color = Color3.fromRGB(224, 122, 72),
+	},
+	-- Corvin, the Alleyway Fixer: a Cloister back-street knife.
+	hero_corvin = {
+		HeroId = "hero_corvin",
+		DisplayName = "Corvin",
+		BannerOrigin = "STANDARD",
+		DropWeight = 25.0,
+		BaseStar = 1,
+		Rarity = 2,
+		Archetype = "Striker",
+		BaseHP_1Star = 290,
+		BaseATK_1Star = 42,
+		NativeHP = 290,
+		NativeATK = 42,
+		AttackInterval = 0.78,
+		AttackRange = 6,
+		BaseLabor_1Star = 15.0,
+		NativeLabor = 22.7,
+		PreferredFacility = "FACILITY_TRAINING",
+		Color = Color3.fromRGB(98, 196, 216),
+	},
+	-- Tamsin, the Velmari Lamp-Sister: a Lampkeeper healer, the first Healer below Legendary.
+	hero_tamsin = {
+		HeroId = "hero_tamsin",
+		DisplayName = "Tamsin",
+		BannerOrigin = "STANDARD",
+		DropWeight = 10.0,
+		BaseStar = 1,
+		Rarity = 3,
+		Archetype = "Healer",
+		BaseHP_1Star = 270,
+		BaseATK_1Star = 26,
+		NativeHP = 270,
+		NativeATK = 26,
+		AttackInterval = 1.15,
+		AttackRange = 24,
+		BaseLabor_1Star = 18.0,
+		NativeLabor = 41.2,
+		PreferredFacility = "FACILITY_GODS_BLESSING",
+		Color = Color3.fromRGB(92, 224, 184),
+	},
+	-- Orin, the Kairnfolk Storm-Cantor: Highland Tempest falls as three thunderbolts.
+	hero_orin = {
+		HeroId = "hero_orin",
+		DisplayName = "Orin",
+		BannerOrigin = "STANDARD",
+		DropWeight = 4.0,
+		BaseStar = 1,
+		Rarity = 4,
+		Archetype = "Scholar",
+		BaseHP_1Star = 230,
+		BaseATK_1Star = 50,
+		NativeHP = 230,
+		NativeATK = 50,
+		AttackInterval = 1.00,
+		AttackRange = 28,
+		BaseLabor_1Star = 20.0,
+		NativeLabor = 34.6,
+		PreferredFacility = "FACILITY_TRAINING",
+		Color = Color3.fromRGB(85, 168, 255),
+	},
 
 	-- ------------------------------------------------------------------------
 	-- A STAR'S ARRIVAL (Limited Time Banner: 1★ to 7★)
@@ -452,6 +563,128 @@ HeroCatalog.Seeds = {
 		NativeLabor = 39.4,
 		PreferredFacility = "FACILITY_GUARD_POST",
 		Color = Color3.fromRGB(160, 100, 240),
+	},
+	-- Roster expansion (docs/hero-roster-expansion-concept.md): astral wanderers, Halcyr star-archivists and
+	-- Runeguard squires.
+	-- Pell, the Observatory Page: a Runeguard squire of the Halcyr archive.
+	hero_pell = {
+		HeroId = "hero_pell",
+		DisplayName = "Pell",
+		BannerOrigin = "LIMITED",
+		DropWeight = 50.0,
+		BaseStar = 1,
+		Rarity = 1,
+		Archetype = "Vanguard",
+		BaseHP_1Star = 440,
+		BaseATK_1Star = 23,
+		NativeHP = 440,
+		NativeATK = 23,
+		AttackInterval = 1.15,
+		AttackRange = 6,
+		BaseLabor_1Star = 14.0,
+		NativeLabor = 14.0,
+		PreferredFacility = "FACILITY_GUARD_POST",
+		Color = Color3.fromRGB(109, 148, 255),
+	},
+	-- Mira, the Comet-Step Runner: an astral courier.
+	hero_mira = {
+		HeroId = "hero_mira",
+		DisplayName = "Mira",
+		BannerOrigin = "LIMITED",
+		DropWeight = 50.0,
+		BaseStar = 1,
+		Rarity = 1,
+		Archetype = "Striker",
+		BaseHP_1Star = 270,
+		BaseATK_1Star = 35,
+		NativeHP = 270,
+		NativeATK = 35,
+		AttackInterval = 0.85,
+		AttackRange = 6,
+		BaseLabor_1Star = 13.0,
+		NativeLabor = 13.0,
+		PreferredFacility = "FACILITY_TRAINING",
+		Color = Color3.fromRGB(255, 138, 212),
+	},
+	-- Wren, the Chart-Scribe Apprentice: a Halcyr star-chart copyist.
+	hero_wren = {
+		HeroId = "hero_wren",
+		DisplayName = "Wren",
+		BannerOrigin = "LIMITED",
+		DropWeight = 50.0,
+		BaseStar = 1,
+		Rarity = 1,
+		Archetype = "Scholar",
+		BaseHP_1Star = 215,
+		BaseATK_1Star = 44,
+		NativeHP = 215,
+		NativeATK = 44,
+		AttackInterval = 1.00,
+		AttackRange = 26,
+		BaseLabor_1Star = 18.0,
+		NativeLabor = 18.0,
+		PreferredFacility = "FACILITY_TRAINING",
+		Color = Color3.fromRGB(245, 206, 98),
+	},
+	-- Draxen, the Meteorite Breaker: a star-forge smith.
+	hero_draxen = {
+		HeroId = "hero_draxen",
+		DisplayName = "Draxen",
+		BannerOrigin = "LIMITED",
+		DropWeight = 25.0,
+		BaseStar = 1,
+		Rarity = 2,
+		Archetype = "Berserker",
+		BaseHP_1Star = 340,
+		BaseATK_1Star = 42,
+		NativeHP = 340,
+		NativeATK = 42,
+		AttackInterval = 1.00,
+		AttackRange = 6,
+		BaseLabor_1Star = 20.0,
+		NativeLabor = 30.2,
+		PreferredFacility = "FACILITY_MARKET",
+		Color = Color3.fromRGB(255, 122, 56),
+	},
+	-- Lyra, the Dusk-String Huntress: a twilight archer.
+	hero_lyra = {
+		HeroId = "hero_lyra",
+		DisplayName = "Lyra",
+		BannerOrigin = "LIMITED",
+		DropWeight = 13.5,
+		BaseStar = 1,
+		Rarity = 3,
+		Archetype = "Marksman",
+		BaseHP_1Star = 220,
+		BaseATK_1Star = 41,
+		NativeHP = 220,
+		NativeATK = 41,
+		AttackInterval = 0.80,
+		AttackRange = 30,
+		BaseLabor_1Star = 16.0,
+		NativeLabor = 36.6,
+		PreferredFacility = "FACILITY_GUARD_POST",
+		Color = Color3.fromRGB(146, 107, 255),
+	},
+	-- Celeste, the Vespers Cantor: Twin Star-Hymn mends two allies (TWIN_MEND).
+	hero_celeste = {
+		HeroId = "hero_celeste",
+		DisplayName = "Celeste",
+		BannerOrigin = "LIMITED",
+		DropWeight = 6.5,
+		BaseStar = 1,
+		Rarity = 4,
+		Archetype = "Healer",
+		BaseHP_1Star = 270,
+		BaseATK_1Star = 30,
+		NativeHP = 270,
+		NativeATK = 30,
+		AttackInterval = 1.10,
+		AttackRange = 26,
+		BaseLabor_1Star = 19.0,
+		NativeLabor = 32.8,
+		PreferredFacility = "FACILITY_GODS_BLESSING",
+		Color = Color3.fromRGB(156, 214, 255),
 	},
 	hero_archon = {
 		HeroId = "hero_archon",
@@ -733,6 +966,17 @@ HeroCatalog.Epithets = table.freeze({
 	hero_caspian = "Your strength, held up to the light.",
 	hero_seraphine = "Every spell, cast twice.",
 	hero_rook = "The last piece left standing.",
+	hero_bram = "Holds the gate until someone better arrives.",
+	hero_kestrel = "Counts the targets before she counts the arrows.",
+	hero_corvin = "Never pays full price, never fights face-on.",
+	hero_tamsin = "Keeps a wick dry for the darkest floor.",
+	hero_orin = "Hears the thunder six floors before the cloud.",
+	hero_pell = "Polishes his shield until the stars show in it.",
+	hero_mira = "Arrives before the lantern light catches up.",
+	hero_wren = "Misspelled one star and lit up the whole corridor.",
+	hero_draxen = "If it fell from the sky, he can split it in two.",
+	hero_lyra = "Looses on the beat between two stars.",
+	hero_celeste = "Reads the quietest verse when the fight is loudest.",
 } :: { [string]: string })
 
 local ARCHETYPE_EPITHETS: { [string]: string } = {
@@ -756,10 +1000,10 @@ function HeroCatalog.RarityName(tier: number?): string
 end
 
 HeroCatalog.PoolByStar = {
-	[1] = { "hero_gide", "hero_shurn", "hero_jenna" },
-	[2] = { "hero_aaron", "hero_velkist" },
-	[3] = { "hero_catio", "hero_eolka" },
-	[4] = { "hero_aeli", "hero_morrigan" },
+	[1] = { "hero_gide", "hero_shurn", "hero_jenna", "hero_bram", "hero_kestrel", "hero_pell", "hero_mira", "hero_wren" },
+	[2] = { "hero_aaron", "hero_velkist", "hero_corvin", "hero_draxen" },
+	[3] = { "hero_catio", "hero_eolka", "hero_tamsin", "hero_lyra" },
+	[4] = { "hero_aeli", "hero_morrigan", "hero_orin", "hero_celeste" },
 	[5] = { "hero_ignis", "hero_diran", "hero_archon", "hero_valeria" },
 	[6] = { "hero_edis", "hero_vane", "hero_solaris", "hero_rhyman" },
 	[7] = { "hero_han", "hero_astrea" },
