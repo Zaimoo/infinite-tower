@@ -317,9 +317,8 @@ test("Assigned anchor retains valid objective, uses connector route cost across 
 	})
 	assert(selSameTick == sel1, "Assigned anchor did not reuse per-tick cached result")
 
-	-- Retain current objective on subsequent tick even if heroes move closer to another mob
-	h1.Position = apexPos + v3(4, 0, 0)
-	h2.Position = apexPos + v3(-4, 0, 0)
+	-- Retain current objective on the next tick while nothing stands in the squad's path
+	-- (a mob the squad walks past is fought first: see the en-route test below)
 	local selRetained = SquadMovement.SelectAssignedAnchor(owner, {
 		FloorId = 18,
 		RoomGeneration = 1,
@@ -356,6 +355,89 @@ test("Assigned anchor retains valid objective, uses connector route cost across 
 		PlaceOnGround = function(base, off) return base + off end,
 	})
 	assert(regroupPlan.IsSprinting == false and regroupPlan.BaseFollowSpeed == 20, "Assigned regroup depended on owner sprint state")
+	SquadMovement.Reset(owner)
+end)
+
+test("Assigned squad fights mobs in its path on the way to its camp, then resumes the tour", function()
+	local owner = {}
+	SquadMovement.Reset(owner)
+	local floorId = 18
+	local origin = v3(0, 0, 0)
+	local layout = Layout.Get(3, floorId)
+	local basin = layout.Platforms.Basin
+	local basinPos = v3(basin.X, basin.Y, basin.Z)
+	local order = SquadMovement.PatrolOrder(floorId, origin, basinPos)
+	local target = order[1]
+
+	local heroes = {}
+	for slot = 1, 3 do
+		heroes[slot] = { NetId = slot, SlotIndex = slot, FloorId = floorId, RoomGeneration = 1, Position = basinPos + v3(slot, 0, 0), CurrentHP = 100, State = "FOLLOW_MASTER", MoveSpeed = 20 }
+	end
+	local function mob(netId, pos, campId)
+		return { NetId = netId, FloorId = floorId, RoomGeneration = 1, EntityGeneration = 1, IsAlive = true, CampId = campId, Position = pos }
+	end
+	-- The squad's camp, far enough that it has to walk there.
+	local campMob = mob(501, target.Position + v3(0, 0, 0), target.CampId)
+	local mobs = { [501] = campMob }
+	local clock = 1.0
+	local function select()
+		clock += 0.2
+		return SquadMovement.SelectAssignedAnchor(owner, {
+			FloorId = floorId, RoomGeneration = 1, Origin = origin, DefaultSpawnPosition = basinPos,
+			Heroes = heroes, Mobs = mobs, Now = clock,
+		})
+	end
+	local function moveSquad(pos)
+		for slot, h in ipairs(heroes) do
+			h.Position = pos + v3(slot, 0, 0)
+		end
+	end
+	-- Put the squad somewhere on the Basin well away from its camp.
+	local start = basinPos
+	if flatDist(start, target.Position) <= SquadMovement.ENROUTE_ENGAGE_RADIUS * 2 then
+		start = basinPos + (basinPos - target.Position).Unit * (SquadMovement.ENROUTE_ENGAGE_RADIUS * 2)
+		start = v3(start.X, basinPos.Y, start.Z)
+	end
+	moveSquad(start)
+	local sel = select()
+	assert(sel.ObjectiveNetId == 501 and sel.PatrolCampId == target.CampId, "Squad did not head for its first camp")
+
+	-- A roaming mob a few studs ahead on the same level is fought on the way.
+	local stray = mob(601, start + v3(12, 0, 0), nil)
+	-- One just as close but far above (a terrace overhead) is left alone.
+	local above = mob(602, start + v3(-10, 40, 0), nil)
+	mobs[601], mobs[602] = stray, above
+	sel = select()
+	assert(sel.ObjectiveNetId == 601, "Squad walked past a mob in its path: " .. tostring(sel.ObjectiveNetId))
+	local assist = SquadMovement.BuildAssignedAssistList(owner, heroes[1], heroes)
+	assert(assist[1] == 601, "Heroes' assist list does not lead with the mob in the path")
+
+	-- While fighting it, the squad stays on it.
+	sel = select()
+	assert(sel.ObjectiveNetId == 601 and sel.Retained, "Squad dropped the en-route fight")
+
+	-- A mob already attacking the squad counts from further out than one minding its own business.
+	stray.IsAlive = false
+	local idle = mob(603, start + v3(0, 0, SquadMovement.ENROUTE_ENGAGE_RADIUS + 8), nil)
+	mobs[603] = idle
+	sel = select()
+	assert(sel.ObjectiveNetId == 501, "Squad chased an idle mob outside the en-route radius: " .. tostring(sel.ObjectiveNetId))
+	idle.TargetNetId = 2
+	moveSquad(start) -- back off the camp
+	sel = select()
+	assert(sel.ObjectiveNetId == 603, "Squad ignored a mob attacking it on the way: " .. tostring(sel.ObjectiveNetId))
+
+	-- Once the path is clear the tour resumes at the camp it was walking to.
+	idle.IsAlive = false
+	sel = select()
+	assert(sel.ObjectiveNetId == 501 and sel.PatrolCampId == target.CampId, "Tour did not resume at its camp after the detour")
+
+	-- At its camp, a mob of another camp close by does not pull the squad away mid-fight.
+	moveSquad(target.Position)
+	local neighbour = mob(604, target.Position + v3(14, 0, 0), "CAMP_SOMEWHERE_ELSE")
+	mobs[604] = neighbour
+	sel = select()
+	assert(sel.ObjectiveNetId == 501, "Squad left its camp's fight for a neighbouring mob")
 	SquadMovement.Reset(owner)
 end)
 

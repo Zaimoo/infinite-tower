@@ -887,6 +887,14 @@ SquadMovement.PATROL_ARRIVE_RADIUS = 14.0
 -- Added to a mob's distance when the connector graph has no route to it (terrain-heavy floors), so such
 -- mobs rank behind graph-reachable ones instead of being skipped. Navigation still decides reachability.
 SquadMovement.UNROUTED_COST_PENALTY = 10000.0
+-- Fighting on the way (SelectAssignedAnchor step 1b): while the squad walks to its objective or its next camp,
+-- a mob within ENROUTE_ENGAGE_RADIUS flat studs of it (ENROUTE_AGGRO_RADIUS if the mob is already attacking a
+-- squad hero) and within ENROUTE_HEIGHT_GAP studs of its level is fought first, unless reaching it takes a route
+-- longer than ENROUTE_ROUTE_SLACK x that radius (a mob on a terrace above or across a chasm is left alone).
+SquadMovement.ENROUTE_ENGAGE_RADIUS = 32.0
+SquadMovement.ENROUTE_AGGRO_RADIUS = 48.0
+SquadMovement.ENROUTE_HEIGHT_GAP = 10.0
+SquadMovement.ENROUTE_ROUTE_SLACK = 1.75
 
 export type PatrolStop = { CampId: string, Position: Vector3, Radius: number }
 
@@ -1080,22 +1088,14 @@ function SquadMovement.SelectAssignedAnchor(ownerKey: any, input: {
 		end
 	end
 
-	-- 2. Retain current squad engagement objective while still valid
-	if not chosenMob and state.AssignedObjectiveNetId then
-		local m = usableObjective(state.AssignedObjectiveNetId)
-		if m and state.AssignedObjectiveGeneration == (m.EntityGeneration or 0) then
-			chosenId = state.AssignedObjectiveNetId
-			chosenMob = m
-			retained = true
-		end
-	end
-
 	-- Bucket the usable mobs by camp once; costs are only computed for the camp being picked from.
 	local campBuckets: { [any]: { number } } = {}
 	local loose: { number } = {}
+	local usableIds: { number } = {}
 	for netId, _ in pairs(mobs) do
 		local candidate = usableObjective(netId)
 		if candidate then
+			table.insert(usableIds, netId)
 			if candidate.CampId ~= nil then
 				local bucket = campBuckets[candidate.CampId]
 				if not bucket then
@@ -1127,6 +1127,82 @@ function SquadMovement.SelectAssignedAnchor(ownerKey: any, input: {
 		return bestId, bestMob
 	end
 
+	-- A mob in the squad's path while it walks to its objective (or its next camp), or nil while the squad is
+	-- already at its fight. Mobs attacking the squad come first and count from further out.
+	local function enRouteMob(): (number?, any?)
+		local radius = SquadMovement.ENROUTE_ENGAGE_RADIUS
+		local heightGap = SquadMovement.ENROUTE_HEIGHT_GAP
+		local function atFight(m: any?): boolean
+			return m ~= nil and flatDist(refPos, m.Position) <= radius and math.abs(m.Position.Y - refPos.Y) <= heightGap
+		end
+		local committedCamp = state.AssignedObjectiveCampId
+		if atFight(usableObjective(state.AssignedObjectiveNetId)) then
+			return nil, nil
+		end
+		if committedCamp ~= nil then
+			for _, netId in ipairs(campBuckets[committedCamp] or {}) do
+				if atFight(mobs[netId]) then
+					return nil, nil
+				end
+			end
+		end
+		local squadIds: { [number]: boolean } = {}
+		for _, h in ipairs(heroes) do
+			if h.NetId then
+				squadIds[h.NetId] = true
+			end
+		end
+		local bestId: number?, bestMob: any?, bestAggro, bestCost = nil, nil, false, math.huge
+		for _, netId in ipairs(usableIds) do
+			local m = mobs[netId]
+			if committedCamp ~= nil and m.CampId == committedCamp then
+				continue
+			end
+			local aggro = m.TargetNetId ~= nil and squadIds[m.TargetNetId] == true
+			local reach = if aggro then SquadMovement.ENROUTE_AGGRO_RADIUS else radius
+			local flat = flatDist(refPos, m.Position)
+			local dy = math.abs(m.Position.Y - refPos.Y)
+			if flat > reach or dy > heightGap then
+				continue
+			end
+			local cost = SquadMovement.RouteCost(floorId, refPos, m.Position, origin)
+			if cost == math.huge then
+				cost = flat + dy * 2.5 -- off the connector graph but on the squad's level
+			elseif cost > reach * SquadMovement.ENROUTE_ROUTE_SLACK then
+				continue -- close as the crow flies, but only reachable by a long detour
+			end
+			local better = if aggro ~= bestAggro then aggro
+				else cost < bestCost or (cost == bestCost and bestId ~= nil and netId < bestId)
+			if bestId == nil or better then
+				bestId, bestMob, bestAggro, bestCost = netId, m, aggro, cost
+			end
+		end
+		return bestId, bestMob
+	end
+
+	-- 1b. Fight what is in the path: a mob the squad walks past is fought before it walks on, and the patrol
+	-- tour resumes where it was once that fight (and the rest of that mob's camp) is cleared.
+	local detour = false
+	if not chosenMob then
+		local id, mob = enRouteMob()
+		if mob then
+			chosenId = id
+			chosenMob = mob
+			detour = true
+		end
+	end
+
+	-- 2. Retain current squad engagement objective while still valid
+	if not chosenMob and state.AssignedObjectiveNetId then
+		local m = usableObjective(state.AssignedObjectiveNetId)
+		if m and state.AssignedObjectiveGeneration == (m.EntityGeneration or 0) then
+			chosenId = state.AssignedObjectiveNetId
+			chosenMob = m
+			retained = true
+			detour = state.Detour == true
+		end
+	end
+
 	-- The patrol tour (built once per floor visit, starting from the camp nearest the arrival point).
 	local patrol = state.Patrol
 	if not patrol or patrol.Origin ~= origin then
@@ -1146,6 +1222,7 @@ function SquadMovement.SelectAssignedAnchor(ownerKey: any, input: {
 			chosenId = id
 			chosenMob = mob
 			retained = true
+			detour = state.Detour == true
 		end
 	end
 
@@ -1158,6 +1235,7 @@ function SquadMovement.SelectAssignedAnchor(ownerKey: any, input: {
 				if m and not isHeroTargetRejected(h, tId, m, now) then
 					chosenId = tId
 					chosenMob = m
+					detour = state.Detour == true
 					break
 				end
 			end
@@ -1198,7 +1276,9 @@ function SquadMovement.SelectAssignedAnchor(ownerKey: any, input: {
 		state.AssignedObjectiveNetId = chosenId
 		state.AssignedObjectiveGeneration = chosenMob.EntityGeneration or 0
 		state.AssignedObjectiveCampId = chosenMob.CampId
-		local tourIndex = chosenMob.CampId ~= nil and patrol.IndexOf[chosenMob.CampId] or nil
+		state.Detour = detour
+		-- A detour never moves the tour on: the squad goes back to the camp it was walking to.
+		local tourIndex = chosenMob.CampId ~= nil and not detour and patrol.IndexOf[chosenMob.CampId] or nil
 		if tourIndex then
 			patrol.Index = tourIndex
 			patrolCampId = chosenMob.CampId
@@ -1225,6 +1305,7 @@ function SquadMovement.SelectAssignedAnchor(ownerKey: any, input: {
 		state.AssignedObjectiveGeneration = nil
 		state.AssignedObjectiveCampId = nil
 		state.AssignedCampMobIds = nil
+		state.Detour = nil
 		anchorPos = regroupAnchor
 		-- Nobody alive anywhere: keep walking the tour. Reaching the current stop moves on to the next.
 		if stopCount > 0 then
